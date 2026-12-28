@@ -1,0 +1,165 @@
+import { problemOf, StudioError, type Creation, type KeepRequest, type KeptFestival, type KeptStub, type Studio, type StudioApi, type StudioProblem } from './client'
+
+// What the member has made, while the pages are open. A change is shown at once and sent a moment later by itself; there is no Save to forget. Until the
+// server has confirmed it, the change stays here and is sent again. Nothing is written to the device, so nothing of a member is left on it.
+
+/** `waiting`: not sent yet or to be sent again. `changed`: another window or device wrote it meanwhile, and the member decides. `refused`: sending again would not help. */
+export type Saving = { state: 'saved' | 'waiting' | 'saving' | 'changed' } | { state: 'refused'; why: StudioProblem }
+export interface Shelf { studio: Studio; saving: ReadonlyMap<string, Saving> }
+
+const PAUSE_MS = 900
+const AGAIN_MS = 15_000
+const SAVED: Saving = { state: 'saved' }
+/** Problems that pass. Anything else is the member's to solve. */
+const PASSES = new Set<StudioProblem>(['offline', 'failed'])
+
+interface Work { timer?: ReturnType<typeof setTimeout>; sending: boolean; dirty: boolean; /** The attempt whose answer has not arrived. */ attempt?: { saveId: string; document: Creation['document'] }; lastSave?: string }
+
+export class StudioStore {
+  private now: Shelf | null = null
+  private readonly listeners = new Set<() => void>()
+  private readonly work = new Map<string, Work>()
+  private asking: Promise<void> | null = null
+  private readonly api: StudioApi
+  private readonly newId: () => string
+
+  constructor(api: StudioApi, newId: () => string = () => crypto.randomUUID()) { this.api = api; this.newId = newId }
+
+  readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
+  readonly read = () => this.now
+  private tell(next: Shelf) { this.now = next; for (const listener of this.listeners) listener() }
+
+  /** Reads everything once; `again` asks anew. Changes that are not confirmed yet are kept over the answer. */
+  load(again = false): Promise<void> {
+    if (this.now && !again) return Promise.resolve()
+    this.asking ??= this.api.studio().then((studio) => {
+      const open = [...(this.now?.studio.stubs ?? []), ...(this.now?.studio.festivals ?? [])].filter(({ id }) => this.unsent(id))
+      this.tell({ studio: open.reduce(withCreation, studio), saving: this.now?.saving ?? new Map() })
+    }).finally(() => { this.asking = null })
+    return this.asking
+  }
+
+  find(id: string): Creation | undefined { return this.now?.studio.stubs.find((one) => one.id === id) ?? this.now?.studio.festivals.find((one) => one.id === id) }
+  private unsent(id: string) { const work = this.work.get(id); return Boolean(work && (work.dirty || work.sending)) }
+  unsaved(): boolean { return [...this.work.keys()].some((id) => this.unsent(id)) }
+
+  private mark(id: string, saving: Saving) {
+    if (!this.now) return
+    const next = new Map(this.now.saving)
+    if (saving.state === 'saved') next.delete(id); else next.set(id, saving)
+    this.tell({ ...this.now, saving: next })
+  }
+  savingOf(id: string): Saving { return this.now?.saving.get(id) ?? SAVED }
+
+  /** A new creation, or the next state of one. */
+  put(creation: Creation, soon = false) {
+    if (!this.now) return
+    this.tell({ ...this.now, studio: withCreation(this.now.studio, creation) })
+    const work = this.work.get(creation.id) ?? { sending: false, dirty: false }
+    this.work.set(creation.id, work)
+    work.dirty = true
+    const { state } = this.savingOf(creation.id)
+    if (state === 'changed') return
+    if (state !== 'saving') this.mark(creation.id, { state: 'waiting' })
+    this.sendIn(creation.id, soon ? 0 : PAUSE_MS)
+  }
+
+  private sendIn(id: string, ms: number) {
+    const work = this.work.get(id)
+    if (!work) return
+    clearTimeout(work.timer)
+    if (ms === 0) void this.send(id); else work.timer = setTimeout(() => void this.send(id), ms)
+  }
+  /** Sends at once what is waiting: the page is being left, or the connection is back. */
+  flush() { for (const [id, work] of this.work) if (work.dirty && !work.sending && this.savingOf(id).state === 'waiting') this.sendIn(id, 0) }
+
+  private async send(id: string): Promise<void> {
+    const work = this.work.get(id), creation = this.find(id)
+    if (!work || !creation || work.sending || !work.dirty) return
+    clearTimeout(work.timer)
+    work.sending = true
+    work.dirty = false
+    // The same document sent again keeps its number, so a save whose answer got lost is not carried out twice.
+    const attempt = work.attempt?.document === creation.document ? work.attempt : { saveId: this.newId(), document: creation.document }
+    const before = work.attempt
+    work.attempt = attempt
+    this.mark(id, { state: 'saving' })
+    try {
+      const { revision } = await this.api.keep(requestOf(creation, attempt.saveId))
+      work.attempt = undefined
+      work.lastSave = attempt.saveId
+      this.settle(id, revision)
+    } catch (error) {
+      const why = problemOf(error), detail = error instanceof StudioError ? error.detail : {}
+      work.sending = false
+      if (this.work.get(id) !== work) return
+      work.dirty = true
+      // The save before this one was carried out and only its answer was lost: what is stored is this member's own last state.
+      if (why === 'revision' && detail.revision && detail.lastSave && [before?.saveId, work.lastSave].includes(detail.lastSave)) { this.rebase(id, detail.revision); return void this.send(id) }
+      if (why === 'revision') return this.mark(id, { state: 'changed' })
+      if (!PASSES.has(why)) return this.mark(id, { state: 'refused', why })
+      this.mark(id, { state: 'waiting' })
+      this.sendIn(id, AGAIN_MS)
+    }
+  }
+
+  private rebase(id: string, revision: number) {
+    const creation = this.find(id)
+    if (creation && this.now) this.tell({ ...this.now, studio: withCreation(this.now.studio, { ...creation, revision }) })
+  }
+  private settle(id: string, revision: number) {
+    const work = this.work.get(id)
+    if (!work) return
+    work.sending = false
+    this.rebase(id, revision)
+    if (work.dirty) { this.mark(id, { state: 'waiting' }); this.sendIn(id, PAUSE_MS) } else this.mark(id, SAVED)
+  }
+
+  /** After another window wrote it: this version goes over the other one, or the other one is taken. */
+  async decide(id: string, mine: boolean) {
+    const work = this.work.get(id), creation = this.find(id)
+    if (!work || !creation || !this.now) return
+    const answer = await this.api.studio(), other = [...answer.stubs, ...answer.festivals].find((one) => one.id === id)
+    work.attempt = undefined
+    if (!mine) { this.work.delete(id); this.tell({ ...this.now, studio: other ? withCreation(this.now.studio, other) : without(this.now.studio, id) }); return this.mark(id, SAVED) }
+    this.rebase(id, other?.revision ?? 0)
+    this.mark(id, { state: 'waiting' })
+    this.sendIn(id, 0)
+  }
+
+  /** Takes a creation away. It is asked for only after `ms`, so that Undo, the answer, needs no server. */
+  remove(id: string, ms: number, failed: (why: StudioProblem) => void): () => void {
+    const creation = this.find(id)
+    if (!creation || !this.now) return () => {}
+    this.tell({ ...this.now, studio: without(this.now.studio, id) })
+    const work = this.work.get(id)
+    clearTimeout(work?.timer)
+    this.work.delete(id)
+    this.mark(id, SAVED)
+    const back = () => { if (this.now) this.tell({ ...this.now, studio: withCreation(this.now.studio, creation) }) }
+    let open = true
+    const carryOut = async () => {
+      if (!open) return
+      open = false
+      this.leaving.delete(carryOut)
+      if (!creation.revision) return
+      try { await this.api.remove(id, creation.revision) } catch (error) { if (problemOf(error) !== 'not_found') { back(); failed(problemOf(error)) } }
+    }
+    const timer = setTimeout(() => void carryOut(), ms)
+    this.leaving.add(carryOut)
+    return () => { if (!open) return; open = false; clearTimeout(timer); this.leaving.delete(carryOut); back(); if (work && (work.dirty || work.sending || !creation.revision)) this.put(creation) }
+  }
+  private readonly leaving = new Set<() => Promise<void>>()
+  /** The page is closed: deletions that still wait for Undo are carried out, and changes are sent. */
+  end() { for (const run of [...this.leaving]) void run(); this.flush() }
+}
+
+const requestOf = (creation: Creation, saveId: string): KeepRequest => {
+  const { id, revision: baseRevision } = creation
+  return creation.kind === 'stub' ? { saveId, id, baseRevision, kind: 'stub', showId: creation.showId, document: creation.document } : { saveId, id, baseRevision, kind: 'festival', document: creation.document }
+}
+const newestDay = (a: KeptStub, b: KeptStub) => b.facts.day.localeCompare(a.facts.day) || b.facts.no - a.facts.no
+const newestMade = (a: KeptFestival, b: KeptFestival) => b.createdAt.localeCompare(a.createdAt)
+const swap = <T extends { id: string }>(list: readonly T[], one: T, order: (a: T, b: T) => number): T[] => [...list.filter(({ id }) => id !== one.id), one].sort(order)
+const withCreation = (studio: Studio, one: Creation): Studio => (one.kind === 'stub' ? { ...studio, stubs: swap(studio.stubs, one, newestDay) } : { ...studio, festivals: swap(studio.festivals, one, newestMade) })
+const without = (studio: Studio, gone: string): Studio => ({ ...studio, stubs: studio.stubs.filter(({ id }) => id !== gone), festivals: studio.festivals.filter(({ id }) => id !== gone) })
