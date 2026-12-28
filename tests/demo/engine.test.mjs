@@ -368,7 +368,7 @@ test('artist, release, poster and merchandise images point at the demo\'s own ar
 })
 
 test('the sample journal cards say what the application would say about their shows, on this week\'s dates, with the demo\'s own artwork', async () => {
-  const { readFactsOfShow } = await import('../../lib/journal/server/facts.server.ts')
+  const { readCardShow } = await import('../../lib/journal/server/facts.server.ts')
   const { cardLayoutSchema, photoIdsOf } = await import('../../lib/journal/layout.ts')
   const { followFacts } = await import('../../lib/journal/draw/designs.ts')
   const { demoJournalPhoto } = await import('../../lib/demo/journal-photos.ts')
@@ -381,7 +381,7 @@ test('the sample journal cards say what the application would say about their sh
     assert.equal(error, null)
     assert.ok(data.length >= 3 && data.every((card) => card.user_id === member), `only the member's own, never those of ${other}`)
     for (const { show_id, facts, layout, photos } of data) {
-      assert.deepEqual(facts, await readFactsOfShow(db, member, show_id), facts.showName)
+      assert.deepEqual(facts, (await readCardShow(db, member, show_id)).facts, facts.showName)
       const read = followFacts(layout, facts)
       assert.equal(cardLayoutSchema.safeParse(read).success, true, facts.showName)
       assert.deepEqual(photoIdsOf(read).sort(), photos.map(({ id }) => id).sort(), facts.showName)
