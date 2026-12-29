@@ -38,8 +38,32 @@
 .member-poster.tp-sign > svg { position: static; inset: auto; width: clamp(14px, 34%, 40px); height: auto; aspect-ratio: 1; }
 .tp-pile .member-poster.tp-sign > svg { width: 50%; }
 
+/* A back-to-back set: a circle for each artist, the first in front, in the place one picture takes. Its corners show what is behind, so in a pile it has a ground. */
+.tp-faces { position: relative; display: block; width: 100%; aspect-ratio: 1; isolation: isolate; }
+.tp-faces > span { position: absolute; width: var(--face); aspect-ratio: 1; overflow: hidden; border-radius: 999px; background: var(--edge, var(--card)); box-shadow: 0 0 0 2px var(--edge, var(--card)); }
+.tp-faces .member-poster { height: 100%; border-radius: inherit; }
+.tp-faces > :nth-child(1) { z-index: 3; }
+.tp-faces > :nth-child(2) { z-index: 2; }
+.tp-faces > :nth-child(3) { z-index: 1; }
+.tp-faces[data-n='2'] { --face: 65%; }
+.tp-faces[data-n='2'] > :nth-child(1) { inset: 0 auto auto 0; }
+.tp-faces[data-n='2'] > :nth-child(2) { inset: auto 0 0 auto; }
+.tp-faces[data-n='3'] { --face: 56%; }
+.tp-faces[data-n='3'] > :nth-child(1) { inset: 0 auto auto 22%; }
+.tp-faces[data-n='3'] > :nth-child(2) { inset: auto auto 2% 0; }
+.tp-faces[data-n='3'] > :nth-child(3) { inset: auto 0 2% auto; }
+.tp-faces[data-n='4'] { --face: 53%; }
+.tp-faces[data-n='4'] > :nth-child(1) { inset: 0 auto auto 0; }
+.tp-faces[data-n='4'] > :nth-child(2) { inset: 0 0 auto auto; }
+.tp-faces[data-n='4'] > :nth-child(3) { inset: auto auto 0 0; }
+.tp-faces[data-n='4'] > :nth-child(4) { inset: auto 0 0 auto; }
+.tp-pile > :has(> .tp-faces) { overflow: visible; background: var(--edge); box-shadow: none; }
+.tp-pile .tp-faces > span { box-shadow: 0 0 0 1.5px var(--edge); }
+.tp-pile > :has(> .tp-faces)::after, .tp-art > span:has(> .tp-faces)::after { display: none; }
+.ed-art:has(> .tp-faces) { overflow: visible; }
+
 /* ---- opened ---- */
-.tp-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 240ms cubic-bezier(0.3, 0.7, 0.3, 1), visibility 240ms; }
+.tp-body { --edge: var(--background); display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 240ms cubic-bezier(0.3, 0.7, 0.3, 1), visibility 240ms; }
 .tp-body[data-open] { grid-template-rows: 1fr; visibility: visible; }
 .tp-body > div { min-width: 0; min-height: 0; overflow-y: clip; }
 .tp-inner { --lead: 118px; --next: 86px; --gap: 8px; display: grid; gap: 22px; padding: 16px 0 10px; }
@@ -105,7 +129,7 @@
 @media (prefers-reduced-motion: reduce) { .tp-body, .tp-chev, .tp-preview, .tp-actions { transition: none !important; } }
 
 /* ---- the editor: three places on top, everything else as pictures below ---- */
-.fame-editor-body { display: grid; gap: 14px; }
+.fame-editor-body { --edge: var(--popover); display: grid; gap: 14px; }
 .fame-editor-body [data-slot='segmented-control'] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 44px; width: 100%; height: auto; }
 .fame-editor-body [data-slot='segmented-control'] > label { height: 100%; margin-block: 0; padding-inline: 4px; }
 .fame-editor-body [data-slot='segmented-control'] > label:nth-child(n + 4) { border-top: 1px solid var(--border); }

@@ -122,8 +122,8 @@ export interface HallSet {
   tag: string | null
   /** Two or more artists share the set. */
   b2b: boolean
-  /** A picture of one of its artists, where the reader has one: two sets of one night share a poster. */
-  art?: string | null
+  /** A picture for each of its artists, in lineup order, null where the reader has none: two sets of one night share a poster. */
+  faces?: (string | null)[]
   /** The viewer of a profile was there too. */
   together?: boolean
 }
@@ -233,8 +233,8 @@ function setOf(show: HallSourceShow, performance: ReturnType<typeof performances
   }
 }
 
-const withArt = (entry: HallSet, art: ReadonlyMap<string, string>): HallSet =>
-  ({ ...entry, art: entry.artists.map((artist) => (artist.artistId ? art.get(artist.artistId) : undefined)).find(Boolean) ?? null })
+const withFaces = (entry: HallSet, art: ReadonlyMap<string, string>): HallSet =>
+  ({ ...entry, faces: entry.artists.map((artist) => (artist.artistId && art.get(artist.artistId)) || null) })
 
 function festivalOf(series: HallSourceSeries, edition: ReadonlyArray<{ id: string; date_time: string }>, anchor: HallSourceShow, attended: ReadonlySet<string> | null): HallFestival {
   return {
@@ -270,7 +270,7 @@ export function resolveHall(picks: HallPicks, shows: ReadonlyMap<string, HallSou
       if (!show) return null
       // Exactly the chosen performance: one that shares an entry with it (a new partner, half of a split set) is another.
       const entry = performancesOf(show.lineup).flatMap((performance) => setOf(show, performance) ?? []).find((set) => set.key === pickKey(pick))
-      return entry ? withArt(entry, artistArt) : null
+      return entry ? withFaces(entry, artistArt) : null
     })),
     festivals: once(picks.festivals.map((pick) => {
       const group = series.get(pick.series)
@@ -343,7 +343,7 @@ export function hallCandidates(attended: readonly HallAttendedShow[], series: Re
     concerts: newest.map((show) => ({ kind: 'concert' as const, key: show.id, pick: { show: show.id }, show: cardOf(show) })),
     sets: newest.flatMap((show) => seenPerformances(show.lineup, show.selected).flatMap((performance) => {
       const entry = setOf(show, performance)
-      return entry ? withArt(entry, artistArt) : []
+      return entry ? withFaces(entry, artistArt) : []
     })),
     festivals: festivals.reverse(),
   }

@@ -237,6 +237,24 @@ const fameSet = (n, artists, over = {}) => ({ kind: 'set', key: `f-${n}:p`, pick
 const fameHall = { concerts: [fameConcert(3), fameConcert(1)], sets: [fameSet(2, ['Alpha', 'Beta']), fameSet(4, ['Gamma'], { tag: 'Detox' })], festivals: [], artists: [], albums: [],
   songs: [{ kind: 'song', key: 'song:1', pick: { music: 'm-1' }, name: 'Glass Tide', by: 'Far Act', image: null, href: 'https://open.spotify.com/track/1' }] }
 
+test('Top Picks: a set several artists played shows each of them, one without a picture has a sign, and more than four are named only', async (t) => {
+  const face = (name) => `https://i.scdn.co/image/${name}`
+  const poster = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/fame-set.jpg'
+  const drawn = (node) => [...node.querySelectorAll('.tp-faces > span')].map((one) => decodeURIComponent(one.querySelector('img')?.getAttribute('src') ?? 'sign').match(/image\/([a-z]+)|sign/)?.[1] ?? 'sign')
+  const five = ['a', 'b', 'c', 'd', 'e']
+  const sets = [fameSet(2, ['Alpha', 'Beta'], { faces: [face('alpha'), null] }), fameSet(4, five, { faces: five.map(face) }),
+    { ...fameSet(5, ['Gamma', 'Delta'], { faces: [null, null] }), show: { ...fameShow(5), poster_url: poster } }]
+  await render(t, { hallOfFame: { ...fameHall, concerts: [], songs: [], sets } }, async (view) => {
+    const pile = [...view.container.querySelectorAll('.tp-pile > span')]
+    assert.deepEqual(pile.map(drawn), [['alpha', 'sign'], ['a', 'b', 'c', 'd'], []], 'already in the closed bar')
+    await view.click('Top Picks'); await view.settle()
+    const large = [...view.container.querySelectorAll('.tp-group .tp-art')]
+    assert.deepEqual(large.map(drawn), [['alpha', 'sign'], ['a', 'b', 'c', 'd'], []])
+    assert.match(decodeURIComponent(large[2].querySelector('img').getAttribute('src')), /fame-set/, 'no picture of any of them: the poster of the show')
+    assert.match(view.text(), /a b2b b b2b c b2b d b2b e/, 'the name says all of them')
+  })
+})
+
 test('Top Picks: closed until pressed, categories in the member\'s order, an empty one takes no space, and nothing shows for another member who chose nothing', async (t) => {
   const open = async (view) => { await view.click('Top Picks'); await view.settle() }
   const toggle = (view) => [...view.container.querySelectorAll('button')].find((button) => button.textContent === 'Top Picks')
