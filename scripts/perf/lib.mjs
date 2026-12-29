@@ -1,16 +1,11 @@
 // Shared by the measurements of scripts/perf: the bench facts, the browser, sign-in and small statistics.
 import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { DIR, PROXY_PORT } from './stack.mjs'
 
 export const APP = process.env.PERF_APP ?? 'http://127.0.0.1:3460'
 export const PROXY = `http://127.0.0.1:${PROXY_PORT}`
 export const bench = JSON.parse(fs.readFileSync(path.join(DIR, 'bench.json'), 'utf8'))
-export const RESULTS = process.env.PERF_RESULTS ?? path.join(DIR, 'results')
-fs.mkdirSync(RESULTS, { recursive: true })
-/** Whether this file was started itself, not read by another. */
-export const isMain = (url) => url === pathToFileURL(process.argv[1]).href
 
 /** A network of a phone on good mobile reception or home Wi-Fi: 40 ms there and back, 20 Mbit/s down, a processor four times slower than this computer's. */
 export const GOOD = { latency: 40, down: 20e6 / 8, up: 8e6 / 8, cpu: 4 }
@@ -80,4 +75,7 @@ export function depth(rows) {
   return Math.max(0, ...ends.map((entry) => entry.level))
 }
 
-export const save = (name, data) => fs.writeFileSync(path.join(RESULTS, `${name}.json`), JSON.stringify({ at: new Date().toISOString(), ...data }, null, 1))
+/** How many of these were asked for again: three times the same is two repeats. */
+export const repeats = (asked) => asked.length - new Set(asked).size
+
+export { isMain, RESULTS, writeResult as save } from './results.mjs'

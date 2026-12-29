@@ -1,0 +1,28 @@
+{
+  "about": "A difference counts when it is at least `least` AND at least `share` of the figure before. The limits are the noise of this bench: above the largest difference between two checkpoints of one build. They are no targets. Measures marked `time` are judged only when both checkpoints ran under the same conditions. cpuMs is shown and never judged: one request can pay for the clean-up of others, and two runs of one build differed by up to 79 percent.",
+  "from": [
+    "2026-12-28: 2.3.1 (6ec52e1f) measured twice on one computer (4 cores, Linux, 40 ms a call, 5 repetitions, members ordinary and extreme): calls, rounds, repeats and script sizes identical in all figures; ms differed by at most 50 or 21 percent; dbMs by at most 102 or 33 percent; the wire size of Notifications by 1.3 KB; memory slope 8.6 and 4.7 MB per 1,000 requests",
+    "Browser measures: the rule of the V2.2 pass (differences under about 15 percent are not believed). Not confirmed with a pair of runs yet: do that on the computer that has the browser, and correct the figures here"
+  ],
+  "measures": {
+    "kb": { "share": 0.005, "least": 1 },
+    "css": { "share": 0.005, "least": 1 },
+    "rounds": { "share": 0, "least": 1 },
+    "calls": { "share": 0, "least": 1 },
+    "again": { "share": 0, "least": 1 },
+    "sentKb": { "share": 0.05, "least": 2 },
+    "readKb": { "share": 0.05, "least": 15 },
+    "ms": { "share": 0.25, "least": 40, "time": true },
+    "dbMs": { "share": 0.4, "least": 60, "time": true },
+    "slope": { "share": 0.5, "least": 15, "time": true },
+    "heapMb": { "share": 0.15, "least": 20, "time": true },
+    "residentMb": { "share": 0.15, "least": 100, "time": true },
+    "screenMs": { "share": 0.15, "least": 100, "time": true },
+    "contentMs": { "share": 0.15, "least": 100, "time": true },
+    "requests": { "share": 0.1, "least": 3 },
+    "apiRequests": { "share": 0, "least": 1 },
+    "apiAgain": { "share": 0, "least": 1 },
+    "scriptKb": { "share": 0.01, "least": 2 },
+    "nodes": { "share": 0.15, "least": 300 }
+  }
+}

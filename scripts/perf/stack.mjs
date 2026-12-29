@@ -4,6 +4,7 @@
 //   node scripts/perf/stack.mjs seed [shows] [upcoming]    creates the members and the data in it (a few seconds; once for each start)
 //   node scripts/perf/stack.mjs clone <member> <copies>    more members with the same records (ordinary2, ordinary3 ...), so that measurements can run side by side
 //   node scripts/perf/stack.mjs edge                       the rare cases (partial attendance, joint sets, old names, the bin), once, for same.mjs
+//   node scripts/perf/stack.mjs scale                     the large catalogue on top (scale.sql), once: a festival of 3 days with 10 stages, 6,000 artists, 400 accounts
 //   node scripts/perf/stack.mjs stop                       removes the stack and its data
 //
 // The members small, ordinary, large (an administrator) and extreme went to 1, 8, 40 and 100 percent of the past shows.
@@ -11,6 +12,9 @@
 // throwaway keys of this local stack only. The folder is .local/perf-stack and is git-ignored. Slot 60 of the port scheme of tests/local-auth:
 // nothing is shared with the real-Auth suite. The application reaches the database through scripts/perf/latency-proxy.mjs, which adds the
 // round trip a hosted database costs; without it every saved call looks free.
+//
+// PERF_CHECKOUT names another checkout of the application (a release tag in its own worktree): the stack is then built from its migrations, so
+// that every checkpoint runs on its own database. The data is the same for all of them.
 import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -18,6 +22,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
+const CHECKOUT = path.resolve(process.env.PERF_CHECKOUT ?? ROOT)
 const SLOT = 60
 const PROJECT = `st-perf-bench-${SLOT}`
 const BASE = 54420 + 10 * SLOT
@@ -48,10 +53,10 @@ function start() {
   if (fs.existsSync(path.join(DIR, 'supabase', 'config.toml'))) cli(['stop', '--no-backup'])
   fs.rmSync(path.join(DIR, 'supabase', 'migrations'), { recursive: true, force: true })
   fs.mkdirSync(path.join(DIR, 'supabase', 'migrations'), { recursive: true })
-  const config = fs.readFileSync(path.join(ROOT, 'tests/local-auth/config.toml'), 'utf8').replace(/^project_id = ".*"/m, `project_id = "${PROJECT}"`)
+  const config = fs.readFileSync(path.join(CHECKOUT, 'tests/local-auth/config.toml'), 'utf8').replace(/^project_id = ".*"/m, `project_id = "${PROJECT}"`)
     .replace(/^(\s*\w*port\s*=\s*)(5442\d)(\s*)$/gm, (_all, before, port, after) => before + (Number(port) + 10 * SLOT) + after)
   fs.writeFileSync(path.join(DIR, 'supabase', 'config.toml'), config)
-  const source = path.join(ROOT, 'supabase', 'migrations')
+  const source = path.join(CHECKOUT, 'supabase', 'migrations')
   for (const file of fs.readdirSync(source).filter((f) => f.endsWith('.sql'))) fs.copyFileSync(path.join(source, file), path.join(DIR, 'supabase', 'migrations', file))
   if (cli(['start', '-x', 'studio,imgproxy,edge-runtime,logflare,vector,postgres-meta,realtime,storage-api']) !== 0) throw new Error(`supabase start failed: ${path.join(DIR, 'start.log')}`)
 }
@@ -80,7 +85,7 @@ async function seed(shows, upcoming) {
   const out = psql(`create table if not exists private.bench_members (id uuid, name text, share numeric); truncate private.bench_members; insert into private.bench_members values ${members};\n`
     + fs.readFileSync(path.join(ROOT, 'scripts/perf/seed.sql'), 'utf8'), ['-1', '-v', `shows=${shows}`, '-v', `upcoming=${upcoming}`])
   const facts = JSON.parse(out.split('\n').filter((line) => line.startsWith('{')).at(-1))
-  fs.writeFileSync(path.join(DIR, 'bench.json'), JSON.stringify({ password, users, ...facts }, null, 2))
+  fs.writeFileSync(path.join(DIR, 'bench.json'), JSON.stringify({ seed: { shows, upcoming, migrations: fs.readdirSync(path.join(DIR, 'supabase', 'migrations')).filter((f) => f.endsWith('.sql')).sort().at(-1) }, password, users, ...facts }, null, 2))
   const proxied = `http://127.0.0.1:${PROXY_PORT}`
   fs.writeFileSync(path.join(DIR, 'app.env'), Object.entries({
     NEXT_PUBLIC_SUPABASE_URL: proxied, SUPABASE_URL: proxied, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.PUBLISHABLE_KEY, SUPABASE_SECRET_KEY: env.SECRET_KEY,
@@ -120,12 +125,23 @@ async function clone(member, copies) {
   fs.writeFileSync(path.join(DIR, 'bench.json'), JSON.stringify(bench, null, 2))
 }
 
+function scale() {
+  const file = path.join(DIR, 'bench.json')
+  const bench = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (bench.big) throw new Error('The large catalogue is there already')
+  const out = psql(fs.readFileSync(path.join(ROOT, 'scripts/perf/scale.sql'), 'utf8'), ['-1'])
+  const { counts, ...big } = JSON.parse(out.split('\n').filter((line) => line.startsWith('{')).at(-1))
+  fs.writeFileSync(file, JSON.stringify({ ...bench, counts: { ...bench.counts, ...counts }, big }, null, 2))
+  console.log(JSON.stringify(counts))
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const [command, shows = '900', upcoming = '60'] = process.argv.slice(2)
   if (command === 'start') start()
   else if (command === 'seed') await seed(Number(shows), Number(upcoming))
   else if (command === 'clone') await clone(shows, Number(process.argv[4] ?? 3))
+  else if (command === 'scale') scale()
   else if (command === 'edge') console.log(psql(fs.readFileSync(new URL('./edge.sql', import.meta.url), 'utf8'), ['-1']))
   else if (command === 'stop') { cli(['stop', '--no-backup']); console.log('stopped') }
-  else throw new Error('start, seed, clone, edge or stop')
+  else throw new Error('start, seed, clone, edge, scale or stop')
 }

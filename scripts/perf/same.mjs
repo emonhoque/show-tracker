@@ -4,7 +4,7 @@
 //
 // Then the pages that read on the server, by what they show. Object keys may be in any order; everything else must match. Clocks that move between the two requests are left out by name.
 import { APP, bench, browser, signedIn } from './lib.mjs'
-import { reads } from './endpoints.mjs'
+import { reads } from './addresses.mjs'
 
 const [candidate, members = 'small,ordinary,large,extreme', filter = ''] = process.argv.slice(2)
 const MOVING = new Set(['readAt', 'savedAt', 'generatedAt', 'now', 'asOf'])
