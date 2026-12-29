@@ -381,6 +381,8 @@ const ROUTINES = {
     // V2.3.6 (MIG-159): corrections. The first four answer an active member about their own requests; the last three ask for the "manage" permission of the kind of record.
     'public.correction_form(text, uuid)', 'public.send_correction(text, uuid, text, jsonb, text, text)', 'public.my_corrections()', 'public.withdraw_correction(uuid)',
     'public.count_open_corrections()', 'public.admin_corrections(text, text, integer, uuid)', 'public.answer_correction(uuid, text, text)',
+    // V2.3.6 (MIG-160, MIG-162, MIG-163): what a route did with the server key before, each asking for its permission inside.
+    'public.unlink_artist_spotify(uuid, text)', 'public.delete_unused_venue(uuid)', 'public.delete_group(uuid)',
     // The Journal (MIG-135, MIG-137): the member's own cards and photos (SECURITY DEFINER, the member is auth.uid(), each requires a member), its switch, the
     // preferred gallery (SECURITY INVOKER), and for administrators the totals of the store and its limits (checked inside). private.journal_open() backs the
     // rule for adding a file to the private store.
@@ -2627,6 +2629,10 @@ await journalStore({ rec, psql, rows, auth, rest, rpc, API, PUB, SEC, admin: T,
 // Studio's ticket stubs and dream festivals (V2.3.5).
 const { studioStore } = await import('./studio-store.mjs')
 await studioStore({ rec, psql, rows, rest, rpc, API, PUB, admin: T, invited })
+
+// Permissions for members and corrections (V2.3.6).
+const { delegatedAdministration } = await import('./delegated-administration.mjs')
+await delegatedAdministration({ rec, psql, rows, rest, rpc, admin: T, invited })
 
 // Everything the Data API offers, asked for by someone who may not have it. Last, because it needs the rows the checks above leave behind.
 const { authorizationSweep } = await import('./authorization-sweep.mjs')

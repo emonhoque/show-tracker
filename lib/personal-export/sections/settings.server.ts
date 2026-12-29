@@ -1,20 +1,30 @@
 import 'server-only'
+import { KIND_LABELS, topicLabel, valueText, type OwnCorrection } from '@/lib/corrections'
 import { featureChoices, featureVisible, offeredFeatures } from '@/lib/features'
 import { readMyFeatures } from '@/lib/feature-access.server'
 import { LINK_SERVICES, linkServices } from '@/lib/link-services'
 import { NOTIFICATION_CATEGORIES, REMINDER_LEADS } from '@/lib/notifications/categories'
 import { effectiveChoices, effectiveSettings } from '@/lib/notifications/preferences'
 import { readOwn, type ReadSection } from '@/lib/personal-export/own.server'
+import { adminAccessOf, permissionLabel } from '@/lib/permissions'
+
+const STATES = { open: 'Open', done: 'Done', declined: 'Declined', withdrawn: 'Taken back' }
 
 /** Choices, never devices, addresses or codes: push devices and the calendar address are not read at all. */
 export const readSettingsSection: ReadSection = async (own) => {
-  const [preferences, choices, settings, guides, access] = await Promise.all([
+  const [preferences, choices, settings, guides, access, asked, admin] = await Promise.all([
     readOwn<{ user_id: string; show_expenses_by_default: boolean; share_attendance_names: boolean; export_brand_name: boolean; feature_visibility: unknown; music_service: string | null; maps_service: string | null }>(own, 'member_preferences', 'user_id, show_expenses_by_default, share_attendance_names, export_brand_name, feature_visibility, music_service, maps_service', ['user_id']),
     readOwn<{ category: string; in_app: boolean; push: boolean }>(own, 'notification_preferences', 'category, in_app, push', ['category']),
     readOwn<Parameters<typeof effectiveSettings>[0] & { user_id: string }>(own, 'notification_settings', 'user_id, quiet_enabled, quiet_start, quiet_end, timezone, reminder_lead, lock_screen_details, festival_lead_minutes', ['user_id']),
     readOwn<{ guide_key: string; explored_at: string }>(own, 'explore_progress', 'guide_key, explored_at', ['guide_key']),
     readMyFeatures(own.db),
+    // Both answer for the signed-in member alone. A file without them would look complete, so a failure is one of the whole export.
+    own.db.rpc('my_corrections'),
+    own.db.rpc('my_admin_access'),
   ])
+  if (asked.error || admin.error) throw new Error(`Could not read ${asked.error ? 'corrections' : 'permissions'}: ${(asked.error ?? admin.error)!.code}`)
+  const corrections = (asked.data ?? []) as OwnCorrection[]
+  const administration = adminAccessOf(admin.data)
   const { show_expenses_by_default = false, share_attendance_names = true, export_brand_name = true } = preferences[0] ?? {}
   // Hiding a feature hides it on the pages only: what it holds is in the file all the same.
   const features = featureChoices(preferences[0]?.feature_visibility)
@@ -43,6 +53,18 @@ export const readSettingsSection: ReadSection = async (own) => {
       {
         key: 'guides', title: 'Guides you explored', columns: [{ key: 'guide', label: 'Guide' }, { key: 'explored_at', label: 'Explored', kind: 'moment' }],
         rows: guides.map((row) => ({ guide: row.guide_key, explored_at: row.explored_at })),
+      },
+      {
+        // The database answers with the newest 200.
+        key: 'corrections', title: corrections.length === 200 ? 'Corrections you sent, the newest 200' : 'Corrections you sent',
+        columns: [{ key: 'sent_at', label: 'Sent', kind: 'moment' }, { key: 'record', label: 'About' }, { key: 'kind', label: 'Kind' }, { key: 'what', label: 'What is wrong' }, { key: 'proposed', label: 'You proposed' },
+          { key: 'note', label: 'Your note' }, { key: 'source', label: 'Source', kind: 'link' }, { key: 'state', label: 'State' }, { key: 'answered_at', label: 'Answered', kind: 'moment' }, { key: 'reason', label: 'Reason' }],
+        rows: corrections.map((row) => ({ sent_at: row.created_at, record: row.record_label, kind: KIND_LABELS[row.kind].one, what: topicLabel(row.kind, row.topic), proposed: row.other?.label ?? valueText(row.proposed),
+          note: row.note, source: row.source_url, state: STATES[row.state], answered_at: row.answered_at, reason: row.reason })),
+      },
+      {
+        key: 'administration', title: 'What you may administer', columns: [{ key: 'may', label: 'You may' }],
+        rows: administration.administrator ? [{ may: 'Everything (full administrator)' }] : administration.permissions.map((permission) => ({ may: permissionLabel(permission) })),
       },
     ],
   }

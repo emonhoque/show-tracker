@@ -106,7 +106,8 @@ export type AuditQuery = z.infer<typeof auditQuerySchema>
 export function auditFilter({ from, to, ...rest }: AuditQuery): Record<string, string | string[]> {
   const startOf = (value: string) => fromZonedTime(`${value}T00:00:00`, ADMIN_TIME_ZONE).toISOString()
   const nextDay = (value: string) => new Date(Date.parse(`${value}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
-  const filter: Record<string, string | string[]> = {}
+  // MIG-156: this version can show the kinds of record that came with the permissions; without this word the database leaves them out.
+  const filter: Record<string, string | string[]> = { kinds: 'all' }
   for (const [key, value] of Object.entries(rest)) if (value) filter[key] = value
   if (from) filter.from = startOf(from)
   if (to) filter.to = startOf(nextDay(to))

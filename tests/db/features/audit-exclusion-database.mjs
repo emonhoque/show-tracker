@@ -66,6 +66,12 @@ export async function auditExclusionChecks(db, ok) {
     const page = await read({ entity: SHOW, exclude_actors: Array.from({ length: 20 }, (_, i) => `f2420000-0000-4000-8000-${String(200 + i).padStart(12, '0')}`) })
     return page.events.length === everything.events.length || 'the filter changed the result'
   })
+  await step('the kinds of record of V2.3.6 come only for an application that asks for them: the one before it could not show them (MIG-156)', async () => {
+    await db.query("insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, operation, changes) values (private.audit_event(), 'member_permissions', $1, 'Fixture Member', 'updated', '{}')", [BEN])
+    const kinds = (page) => page.events.flatMap((e) => e.changes.map((c) => c.entity_type))
+    const old = await read({ entity: BEN }), now = await read({ entity: BEN, kinds: 'all' }), other = await read({ entity: SHOW }), otherNow = await read({ entity: SHOW, kinds: 'all' })
+    return (!kinds(old).includes('member_permissions') && kinds(now).includes('member_permissions') && other.events.length > 0 && JSON.stringify(other) === JSON.stringify(otherNow)) || JSON.stringify([kinds(old), kinds(now)])
+  })
   await step('only administrators read the log: a member, an anonymous caller and the service role are refused, with or without the filter', async () => {
     for (const filter of [{}, { exclude_actors: [BEN] }]) {
       const e = await failure(() => read(filter, BEN))

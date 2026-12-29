@@ -15,7 +15,7 @@ export async function authorizationSweep({ rec, rows, rest, rpc, member }) {
         where p.grantee = 'authenticated' and p.table_schema = 'public' and p.table_name = c.relname and p.privilege_type = 'UPDATE') as writable
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p', 'v') order by 1`)
   const functions = rows(`select p.proname as name, coalesce((select array_agg(x.n) from unnest(p.proargnames[1:p.pronargs]) x(n)), '{}') as args,
-      has_function_privilege('authenticated', p.oid, 'execute') as member, p.prosrc ~ 'is_admin' as admin
+      has_function_privilege('authenticated', p.oid, 'execute') as member, p.prosrc ~ 'is_admin|private\\.(may|require_permission|require_badge_revoker|correction_kinds)\\(' as admin
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prorettype <> 'trigger'::regtype and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') order by 1`)
   const nothing = (args) => Object.fromEntries(args.map((name) => [name, null]))

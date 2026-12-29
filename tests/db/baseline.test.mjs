@@ -312,12 +312,14 @@ await db.exec(`insert into public.user_badges (user_id, badge_key, metadata) val
 await db.exec(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${BOB}', 'ticket', 777)`)
 // Secret badges: administrators work on them through the server's key alone, so the refusal of everyone else is the database's own.
 const secretBadgesClosed = async (who) => {
-  for (const [what, sql] of [
+  for (const [what, sql, inside] of [
     ['create', "insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_probe', 'sp-probe', 'Probe', 'Synthetic.', 'lifetime')"],
     ['edit', "update public.secret_badge_definitions set name = 'Changed'"], ['archive', 'update public.secret_badge_definitions set archived_at = now()'],
-    ['delete', 'delete from public.secret_badge_definitions'], ['revoke', `select public.revoke_secret_badge('${S1}', 'probe', 0, 0)`], ['reactivate', `select public.reactivate_secret_badge('${S1}', 'probe')`],
+    ['delete', 'delete from public.secret_badge_definitions'],
+    // MIG-157: these two are functions a signed-in person can call since a member may be given badges.revoke; without it the function refuses.
+    ['revoke', `select public.revoke_secret_badge('${S1}', 'probe', 0, 0)`, true], ['reactivate', `select public.reactivate_secret_badge('${S1}', 'probe')`, true],
     ['reach the administrators of', `insert into public.app_admins (user_id) values ('${ALEX}')`],
-  ]) await expectError(`${who} cannot ${what} secret badges directly`, sql, /permission denied/)
+  ]) await expectError(`${who} cannot ${what} secret badges directly`, sql, inside && who !== 'a visitor' ? /^This needs a permission you do not have\.$/ : /permission denied/)
 }
 await as('anon', null, () => secretBadgesClosed('a visitor'))
 console.log('RLS / grants: member (Alex)')
@@ -1190,14 +1192,15 @@ ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
   (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
-ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043); the MAINT-22 data overview only counts and lists groups (MIG-052), and a directory import changes a group only for an administrator (V2.2.5)',
+ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043); the MAINT-22 data overview only counts and lists groups (MIG-052), a directory import changes a group only for an administrator (V2.2.5), and corrections and groups.manage use it behind their own checks (MIG-159, MIG-163)',
   (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
     JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug', 'show_series_guard_recycled')`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')
-    and not (pronamespace = 'private'::regnamespace and proname = 'apply_directory_change')`))[0].c === 0)
+    and not (pronamespace = 'private'::regnamespace and proname in ('apply_directory_change', 'correction_record', 'correction_current', 'correction_topics'))
+    and not (pronamespace = 'public'::regnamespace and proname = 'delete_group' and prosrc like '%private.require_permission(''groups.delete'')%')`))[0].c === 0)
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
   and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') group by privilege_type order by privilege_type`)
@@ -1811,7 +1814,7 @@ await as('anon', null, async () => {
 ok('creating an untracked identity with a Spotify ID adds no Discord follow (tracking is separate)', (await q(`select count(*)::int c from public.discord_artist_follows where artist_id = '${spotifyIdentity.id}'`))[0].c === 0)
 const unused = (await q(`insert into public.artists (artist_name, is_active) values ('Unused Identity', false) returning id`))[0].id
 await as('authenticated', ALEX, async () => {
-  await expectError('a member cannot delete even an unused identity', `select public.delete_unused_artist('${unused}')`, /Only administrators/)
+  await expectError('a member cannot delete even an unused identity', `select public.delete_unused_artist('${unused}')`, /^This needs a permission you do not have\.$/)
 })
 await as('authenticated', ADMIN, async () => {
   await expectError('an administrator cannot delete an identity on a lineup', `select public.delete_unused_artist('${localArtist.id}')`, /on a show lineup/)

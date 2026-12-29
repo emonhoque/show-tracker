@@ -278,6 +278,11 @@ begin
        and (v_from is null or e.occurred_at >= v_from)
        and (v_to is null or e.occurred_at < v_to)
        and (v_action is distinct from 'import' or e.actor_kind = 'migration')
+       -- V2.3.6: the kinds of record that came with it are only for an application that says it knows them. The one before it, back after a rollback,
+       -- could not show such an entry and would fail on the whole page; nothing is lost, the entries are there again with the newer application.
+       and (p_filter ->> 'kinds' is not distinct from 'all'
+            or not exists (select 1 from private.audit_changes c
+                            where c.event_id = e.id and c.entity_type in ('member_permissions', 'administrator', 'feature_access', 'correction')))
        and ((v_record is null and v_entity is null and (v_action is null or v_action = 'import'))
             or exists (select 1 from private.audit_changes c
                         where c.event_id = e.id

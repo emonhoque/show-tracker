@@ -35,7 +35,7 @@ test('JSON has every value with its ids, and the administrator’s import refuse
   const file = JSON.parse(body)
   assert.equal(name, 'show-tracker-my-data-2026-12-26.json') // the day in the show zone
   assert.match(type, /^application\/json/)
-  assert.deepEqual(file.show_tracker_personal_export, { version: 3, exported_at: '2026-12-27T03:00:00.000Z' })
+  assert.deepEqual(file.show_tracker_personal_export, { version: 4, exported_at: '2026-12-27T03:00:00.000Z' })
   assert.deepEqual(file.profile, { name: 'Ada & Co', picture: null })
   assert.equal(file.show_expenses[0].amount, 12.5)
   assert.equal(file.show_expenses[0].show_id, 'abc')
