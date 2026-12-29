@@ -145,6 +145,14 @@ export function needsDatabase(root, file, seen = new Set()) {
   return false
 }
 
+/**
+ * The tests that read folders of the source instead of one file: rules for every route, page, component or migration. They name no
+ * changed file, so the development loop adds them by this property. The ones that need a database stay with the complete run.
+ */
+export function sourceWideTests(root) {
+  return testFiles(root).filter((file) => /\breaddirSync\b|\bls-files\b/.test(readFileSync(join(root, file), 'utf8')) && !needsDatabase(root, file))
+}
+
 export function suiteFiles(root) {
   const files = testFiles(root)
   const db = files.filter((file) => needsDatabase(root, file))
