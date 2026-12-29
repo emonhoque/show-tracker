@@ -599,7 +599,13 @@
 /* WS-C (DEC-726): sections and panels are plain. A disclosure is a hairline-led section, the group of them one bordered
    list, a filter panel and a card have no box of their own, and an icon beside a disclosure's title has no tile. */
 .settings-admin-content .disclosure { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
-.settings-admin-content .disclosure-trigger { padding-inline: 0; border-radius: 0; }
+/* What answers the pointer is a soft shape around the row, inside its hairlines and the frame of the list, never a box cut off at the text. */
+.settings-admin-content .disclosure-trigger { position: relative; z-index: 0; padding-inline: 0; border-radius: 0; }
+@media (hover: hover) {
+  .settings-admin-content .disclosure-trigger:hover { background: transparent; }
+  .settings-admin-content .disclosure-trigger::before { position: absolute; inset: 4px -8px; z-index: -1; border-radius: var(--radius-control); content: ''; }
+  .settings-admin-content .disclosure-trigger:hover::before { background: var(--muted); }
+}
 .settings-admin-content .disclosure-panel { padding: 4px 0 14px; border-top: 0; }
 .settings-admin-content .disclosure-icon { background: transparent; width: 20px; height: 20px; color: var(--muted-foreground); }
 @media (max-width: 639px) { .settings-admin-content .disclosure[data-has-icon='true'] .disclosure-status { padding-left: 32px; } }

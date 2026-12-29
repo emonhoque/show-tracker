@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { FileUp, TriangleAlert } from 'lucide-react'
+import { ValueChange } from '@/components/import-export/ValueChange'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -45,7 +46,7 @@ day,stage,act,start,end,label
 Do not guess or add anything that is not printed. Put a text with a comma in quotation marks. Answer with the CSV only.`
 
 const ACTIONS: ReadonlyArray<{ value: RowAction; label: string }> = [
-  { value: 'skip', label: 'Keep what is there' }, { value: 'save', label: 'Replace it' }, { value: 'add', label: 'Add as another set' },
+  { value: 'skip', label: 'Keep it as it is' }, { value: 'save', label: 'Replace it with the time in the text' }, { value: 'add', label: 'Keep it and add another set' },
 ]
 const BY_NAME = 'name'
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -138,7 +139,7 @@ export function TimetableImportDialog({ festival, days: given, openDay, onClose,
         <DialogHeader>
           <DialogTitle tabIndex={-1}>{plan ? 'Review the timetable' : 'Import set times'}</DialogTitle>
           <DialogDescription>
-            {plan ? `${count(read!.sets.length, 'set')} read for ${festival}. Only what is ticked is saved, and nothing is removed.`
+            {plan ? `${count(read!.sets.length, 'set')} read for ${festival}. A ticked set is saved. A set that is there with other times stays as it is until you choose something else under it. Nothing is removed.`
               : `For the days ${festival} already has. You see what changes before anything is saved.`}
           </DialogDescription>
         </DialogHeader>
@@ -202,12 +203,12 @@ export function TimetableImportDialog({ festival, days: given, openDay, onClose,
                   <DialogSection key={day.showId} title={dayName(day)}>
                     <ul className="timetable-import-rows">
                       {rows.filter((row) => row.status !== 'same').map((row) => (
-                        <ImportLine key={row.key} row={row} zone={day.zone} clash={clashes.get(row.key)} disabled={saving} onChoose={(change) => choose(row, change)} linkChoice={choices.rows[row.key]?.link} />
+                        <ImportLine key={row.key} row={row} day={day} clash={clashes.get(row.key)} disabled={saving} onChoose={(change) => choose(row, change)} linkChoice={choices.rows[row.key]?.link} />
                       ))}
                     </ul>
                     {there.length > 0 && (
                       <Disclosure title={`${count(there.length, 'set')} already there`}>
-                        <ul className="timetable-import-lines">{there.map((row) => <li key={row.key}>{row.item!.label}, {setWords(row.item!, day.zone)}</li>)}</ul>
+                        <ul className="timetable-import-lines">{there.map((row) => <li key={row.key}>{row.item!.label}, {setWords(row.item!, day)}</li>)}</ul>
                       </Disclosure>
                     )}
                     {kept > 0 && <p className="timetable-import-note">{count(kept, 'other entry', 'other entries')} of this day {kept === 1 ? 'is' : 'are'} not in the text and {kept === 1 ? 'stays' : 'stay'}.</p>}
@@ -238,15 +239,15 @@ export function TimetableImportDialog({ festival, days: given, openDay, onClose,
   )
 }
 
-function ImportLine({ row, zone, clash, disabled, linkChoice, onChoose }: {
+function ImportLine({ row, day, clash, disabled, linkChoice, onChoose }: {
   row: ImportRow
-  zone: ImportDay['zone']
+  day: ImportDay
   clash: string | undefined
   disabled: boolean
   linkChoice: string | undefined
   onChoose: (change: RowChoice) => void
 }) {
-  const words = setWords(row, zone)
+  const words = setWords(row, day)
   const written = looseKey(row.written.act) !== looseKey(row.label) && !looseKey(row.label).startsWith(looseKey(row.written.act)) ? `Written “${row.written.act}”.` : ''
   const saved = row.item && entryOf({ ...row, action: 'save' })
   const notes = [...row.notes, ...(written ? [written] : []), ...(clash ? [clash] : [])]
@@ -255,9 +256,9 @@ function ImportLine({ row, zone, clash, disabled, linkChoice, onChoose }: {
       {row.status === 'change' ? (
         <>
           <p className="timetable-import-name">{row.item!.label}</p>
-          <p className="timetable-import-change"><span>Now {setWords(row.item!, zone)}</span> <span>In the text {setWords(saved!, zone)}</span></p>
+          <div className="timetable-import-change"><ValueChange from={setWords(row.item!, day)} to={setWords(saved!, day)} /></div>
           <Field label={`What to do with ${row.item!.label}`} hideLabel>
-            <NativeSelect value={row.action} disabled={disabled} onChange={(event) => onChoose({ action: event.target.value as RowAction })}>
+            <NativeSelect value={row.action} data-chosen={row.action === 'skip' ? undefined : ''} disabled={disabled} onChange={(event) => onChoose({ action: event.target.value as RowAction })}>
               {ACTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </NativeSelect>
           </Field>
@@ -266,7 +267,7 @@ function ImportLine({ row, zone, clash, disabled, linkChoice, onChoose }: {
         <><p className="timetable-import-name">{row.written.act}</p><p className="timetable-import-change">{words}</p></>
       ) : (
         <CheckboxField label={row.item?.label ?? row.label} disabled={disabled} checked={row.action !== 'skip'}
-          description={row.status === 'fill' ? `Is there already. Adds what is missing: ${setWords(saved!, zone)}` : words}
+          description={row.status === 'fill' ? `Is there already. Adds what is missing: ${setWords(saved!, day)}` : words}
           onChange={(event) => onChoose({ action: !event.target.checked ? 'skip' : row.status === 'duplicate' ? 'add' : 'save' })} />
       )}
       {row.options.length > 0 && (

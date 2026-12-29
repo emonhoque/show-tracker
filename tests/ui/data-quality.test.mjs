@@ -25,6 +25,13 @@ test('faults and things to review need attention; optional details and valid sho
     assert.deepEqual(under(view, 'Needs attention').length, 2)
     assert.match(under(view, 'Needs attention')[0], /Shows with two start times: 1/, 'the fault comes first')
     assert.deepEqual(under(view, 'For information').length, 2)
+    // The section says what its findings are; the ones that need attention each say their class.
+    const list = (heading) => { let node = [...view.container.querySelectorAll('h2')].find((entry) => entry.textContent === heading); while (node && node.tagName !== 'UL') node = node.nextElementSibling; return node }
+    assert.equal(list('Needs attention').querySelectorAll('.disclosure-status').length, 2)
+    assert.equal(list('For information').querySelectorAll('.disclosure-status').length, 0)
+    const clear = view.container.querySelector('.admin-clear')
+    assert.ok(clear.children.length > 0 && [...clear.children].every((item) => item.querySelector('svg')))
+    assert.match(view.text(), /No issues found/)
     assert.match(view.text(), /None of these is an error/)
     assert.match(view.text(), /written 7:00 PM, stored 8:00 PM/, 'both times, because one has to be chosen')
     assert.match(view.text(), /2 of them name a venue that already has a record and only need linking/)

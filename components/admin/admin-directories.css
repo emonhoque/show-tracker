@@ -92,6 +92,9 @@
 .admin-stat-note { font-size: 0.75rem; color: var(--muted-foreground); }
 .admin-section-title { margin-top: 8px; font-size: 0.9375rem; font-weight: 700; color: var(--foreground); }
 .admin-samples { display: grid; gap: 4px; margin: 0; padding-left: 1.1rem; list-style: disc; font-size: 0.875rem; }
+.admin-clear { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+.admin-clear li { display: flex; align-items: flex-start; gap: 8px; }
+.admin-clear svg { flex: none; width: 1rem; height: 1rem; margin-top: 0.15em; color: var(--color-success); }
 .admin-samples a { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
 .admin-samples span { color: var(--muted-foreground); }
 

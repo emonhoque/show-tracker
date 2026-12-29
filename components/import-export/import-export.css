@@ -28,12 +28,11 @@
 .transfer-name { font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
 .transfer-name span, .transfer-field { margin-inline-start: 4px; font-weight: 400; color: var(--muted-foreground); }
 .transfer-name span + span::before, .transfer-field + .transfer-field::before { content: '·'; margin-inline-end: 4px; }
-/* The present and the new value, one under the other, each with its name in front. */
-.transfer-change { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 2px 10px; margin-top: 2px; }
-.transfer-side { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
-.transfer-new { color: var(--foreground); }
-.transfer-change .transfer-new { font-weight: 600; }
-.transfer-note { display: block; color: var(--color-warning); }
+/* What to know before approving: a consequence has the warning sign and full-strength text, a remark is quiet. */
+.transfer-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; color: var(--muted-foreground); }
+.transfer-note[data-tone='warning'] { color: var(--foreground); font-weight: 500; }
+.transfer-note svg { flex: none; width: 1rem; height: 1rem; margin-top: 0.1em; color: var(--color-warning); }
+.transfer-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); }
 
 /* One of a few answers; the whole box is the target. */
 .transfer-options { display: grid; gap: 6px; margin-top: 8px; }

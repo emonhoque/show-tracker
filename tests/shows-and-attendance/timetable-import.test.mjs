@@ -6,7 +6,7 @@ import { act, createElement } from 'react'
 import { root, json, mount } from '../helpers/ui/route-harness.mjs'
 
 const { readTimetable, readDay } = await import(new URL('lib/companion/timetable-text.ts', root).href)
-const { dayOf, entriesFor, noChoices, planImport, sameEntries, stageClashes } = await import(new URL('lib/companion/timetable-import.ts', root).href)
+const { dayOf, entriesFor, noChoices, planImport, sameEntries, setWords, stageClashes } = await import(new URL('lib/companion/timetable-import.ts', root).href)
 
 const brief = (sets) => sets.map(({ stage, act: who, label, start, end }) => [stage, who, label, start, end])
 
@@ -90,6 +90,15 @@ test('a set goes to the festival day it is written under; after midnight it stay
   assert.equal(dayOf({ weekday: 5, month: 9, date: 19 }, days()), null, 'a weekday and a date that disagree are no day')
   const dated = plan('act,start\nAlpha,2026-09-19 00:30\nBeta,2026-09-19 15:00', days())
   assert.deepEqual(dated.rows.map((row) => row.showId), ['fri', 'sat'], 'a start with its own date finds its night')
+})
+
+test('a time past midnight says that it is on the next day, once per set', () => {
+  const [fri] = days()
+  const set = (starts_at, ends_at = null, stage = null) => setWords({ starts_at, ends_at, stage }, fri)
+  assert.equal(set('2026-09-19T01:00:00.000Z', '2026-09-19T02:15:00.000Z', 'Main'), '9:00 PM – 10:15 PM · Main')
+  assert.equal(set('2026-09-19T03:00:00.000Z', '2026-09-19T04:30:00.000Z'), '11:00 PM – 12:30 AM (next day)')
+  assert.equal(set('2026-09-19T05:00:00.000Z', '2026-09-19T06:00:00.000Z', 'Tent'), '1:00 AM (next day) – 2:00 AM · Tent')
+  assert.equal(set('2026-09-19T04:00:00.000Z'), '12:00 AM (next day)')
 })
 
 test('sets without a day wait until one is chosen', () => {
@@ -193,7 +202,7 @@ test('review, then save: only the approved sets are sent, day by day, and the sa
   await openImport(t, { server, text: 'Friday\n3 PM Gamma\n9-10 PM Tiesto\nSaturday\n5 PM Somebody', run: async ({ doc, press, button }) => {
     const dialog = doc.querySelector('[role="dialog"]')
     assert.match(dialog.textContent, /3 sets read for Fixture Fest/)
-    assert.match(dialog.textContent, /Now 2:00 PM.*In the text 3:00 PM/)
+    assert.match(dialog.textContent, /Before 2:00 PM.*After 3:00 PM/)
     assert.equal(dialog.querySelector('select[aria-label], .timetable-import-row select').value, 'skip', 'a different time keeps what is there until it is chosen')
     assert.ok(button('Save 2 sets'))
     await press('Save 2 sets')
@@ -211,7 +220,7 @@ test('times somebody changed during the review are shown again, not overwritten;
     await press('Save 2 sets')
     assert.equal(server.puts.length, 0)
     assert.match(doc.querySelector('[role="dialog"]').textContent, /The times of Fri, Sep 18 changed during the review/)
-    assert.match(doc.querySelector('[role="dialog"]').textContent, /Now 8:00 PM.*In the text 9:00 PM – 10:00 PM/)
+    assert.match(doc.querySelector('[role="dialog"]').textContent, /Before 8:00 PM.*After 9:00 PM – 10:00 PM/)
     server.items.fri = []
     await press('Save 1 set')
     // Friday has nothing approved now, so only Saturday is saved.

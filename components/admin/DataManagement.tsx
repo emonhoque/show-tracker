@@ -113,16 +113,16 @@ function Overview() {
           <h2 className="admin-section-title">For information</h2>
           <p className="admin-card-lede">Optional details that are not filled in, and counts that are fine as they are. None of these is an error.</p>
           <ul className="admin-cards">
-            {information.map(({ id, check: result, definition }) => <Finding key={id} id={id} check={result} definition={definition} />)}
+            {information.map(({ id, check: result, definition }) => <Finding key={id} id={id} check={result} definition={definition} labelled={false} />)}
           </ul>
         </>
       )}
 
       {clear.length > 0 && (
-        <Disclosure as="h2" title="Nothing found" summary={`${clear.length} ${clear.length === 1 ? 'check' : 'checks'} came back clear`}>
-          <ul className="admin-samples">
+        <Disclosure as="h2" title="No issues found" summary={`${clear.length} ${clear.length === 1 ? 'check' : 'checks'} came back clear`}>
+          <ul className="admin-clear">
             {clear.map(({ id, definition }) => (
-              <li key={id}><CheckCircle2 aria-hidden="true" className="mr-1 inline size-4 text-success" />{definition.title}</li>
+              <li key={id}><CheckCircle2 aria-hidden="true" />{definition.title}</li>
             ))}
           </ul>
         </Disclosure>
@@ -131,13 +131,14 @@ function Overview() {
   )
 }
 
-function Finding({ id, check, definition }: { id: DiagnosticId; check: DiagnosticCheck; definition: DiagnosticDefinition }) {
+/** `labelled`: with its class beside it. Under "For information" the section says it once for all of them. */
+function Finding({ id, check, definition, labelled = true }: { id: DiagnosticId; check: DiagnosticCheck; definition: DiagnosticDefinition; labelled?: boolean }) {
   const titleId = `finding-${id}`
   const shown = check.samples.length
   return (
     <li>
       <Disclosure as="h3" id={titleId} title={`${definition.title}: ${check.count.toLocaleString('en-US')}`} summary={definition.what}
-        status={<Badge variant={DIAGNOSTIC_CLASS_TONES[definition.kind]}>{DIAGNOSTIC_CLASS_LABELS[definition.kind]}</Badge>}>
+        status={labelled && <Badge variant={DIAGNOSTIC_CLASS_TONES[definition.kind]}>{DIAGNOSTIC_CLASS_LABELS[definition.kind]}</Badge>}>
       <dl className="admin-facts">
         <div className="contents"><dt>Why it matters</dt><dd>{definition.why}</dd></div>
         <div className="contents"><dt>What to do</dt><dd>{definition.action}</dd></div>

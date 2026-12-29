@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { FileUp } from 'lucide-react'
+import { FileUp, TriangleAlert } from 'lucide-react'
 import { CorrectionEffect } from '@/components/admin/MemberEffect'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -16,7 +16,7 @@ import { checkLinks, findImport, loadRecords, resolveSlugs, saveImport, type Imp
 import { isApproved, linksToCheck, planTransfer, requestChanges, startApprovals, type Ask, type Change, type Left, type LinkCheck, type NewRecord } from '@/lib/data-transfer/compare'
 import type { ImportEffect } from '@/lib/data-transfer/effects.server'
 import { TRANSFER_LIMITS, isRecordId, readTransferFile, type TransferFile } from '@/lib/data-transfer/file'
-import { KINDS, TRANSFER_KINDS, asText, type TransferKind, type TransferRecord, type TransferRecords, type Value } from '@/lib/data-transfer/kinds'
+import { KINDS, TRANSFER_KINDS, type TransferKind, type TransferRecord, type TransferRecords } from '@/lib/data-transfer/kinds'
 import { indexRecords, type RowChoice } from '@/lib/data-transfer/match'
 import { readPackageAsCorrections } from '@/lib/data-transfer/package'
 import { venueNameFile } from '@/lib/data-transfer/venue-names'
@@ -24,6 +24,7 @@ import { failureText } from '@/lib/failure-text'
 import type { ImportExportView } from '@/lib/settings-sections'
 import { formatImportDate } from '@/components/show-import/words'
 import { ValueChange } from './ValueChange'
+import { changeWords, readable, written } from './words'
 
 const VenueDatesDialog = dynamic(() => import('@/components/admin/VenueDatesDialog').then((module) => module.VenueDatesDialog), { ssr: false })
 
@@ -40,8 +41,8 @@ const LINKS_AT_ONCE = 20
 const SHOWN = 50
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 const NAMES = 'Venue names on shows'
-/** Links without what every one of them starts with; an empty value says so. */
-const written = (value: Value) => asText(value).replace(/^https:\/\/(www\.)?/, '') || 'empty'
+/** Has a consequence of its own, so it is ticked by itself and its note is a warning. */
+const weighty = (change: Change) => change.alone || change.kind === 'conflict'
 
 export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: false | 'review' | 'import') => void; onView: (view: ImportExportView) => void }) {
   const [phase, setPhase] = useState<Phase>({ name: 'start' })
@@ -224,6 +225,10 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
   const later = added.filter((change) => change.past), planned = added.filter((change) => !change.past)
   const doubtful = filled.filter((change) => change.alone), plainFills = filled.filter((change) => !change.alone)
   const grouped = (list: readonly Change[]) => ({ keys: list.filter((change) => !change.alone).map(({ key }) => key), approved, onApprove: answer })
+  // Every change that says nothing special, in one step: none with a note, none that is confirmed by itself, and none to a show that is over.
+  const ordinary = [...titles, ...starts, ...places, ...others, ...planned].filter((change) => !weighty(change) && !change.note && !change.past && !change.needs).map(({ key }) => key)
+  const missing = ordinary.filter((key) => !approved.has(key))
+  const seen = [...new Set(later.flatMap((change) => (isApproved(change, approved) && change.step?.do === 'add' ? [change.step.artist] : [])))]
   const tick = (change: Change) => <Tick key={change.key} change={change} row={!names} checked={isApproved(change, approved)} disabled={Boolean(change.needs && !approved.has(change.needs))} onChange={(yes) => answer([change.key], yes)} />
 
   return (
@@ -241,12 +246,18 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
           <Button variant="outline" size="sm" className="mt-2" onClick={() => void findImport(operation.current.id).then(settle)}>Check</Button></Alert>
       )}
 
-      {effect && <Effect effect={effect.value} again={effect.again} />}
+      {effect && <Effect effect={effect.value} again={effect.again} added={seen} />}
       <fieldset className="transfer-sections" disabled={saving} hidden={effect !== null}>
         <Section title="Needs you" count={plan.asks.length + conflicts.length}>
           <Rows items={plan.asks} row={(ask) => <WhichRecord key={ask.line} ask={ask} one={one} choice={choices.get(ask.line)} onChoose={(choice) => setChoices((known) => new Map(known).set(ask.line, choice))} />} />
           <Rows items={conflicts} row={(change) => <Conflict key={change.key} change={change} use={approved.has(change.key)} onUse={(use) => answer([change.key], use)} />} />
         </Section>
+        {ordinary.length > 1 && !names && (
+          <div className="transfer-all">
+            <p className="transfer-muted transfer-measure">{ordinary.length} of the changes below have no warning and touch no past show’s date, venue or lineup. Everything else is approved one by one, or in its own section.</p>
+            <Button variant="outline" size="sm" onClick={() => answer(ordinary, missing.length > 0)}>{missing.length > 0 ? `Approve these ${ordinary.length}` : `Take back these ${ordinary.length}`}</Button>
+          </div>
+        )}
         <Section title="Titles" count={titles.length} approve={grouped(titles)}><Rows items={titles} row={tick} /></Section>
         <Section title="Dates and start times" count={starts.length} approve={grouped(starts)} hint="Read on the clock of the venue."><Rows items={starts} row={tick} /></Section>
         <Section title="Venues" count={places.length} approve={grouped(places)} hint={names ? 'A show may keep the name its venue had that night. Approve only what was never right.' : undefined}><Rows items={places} row={tick} /></Section>
@@ -254,7 +265,7 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
           <Rows items={[...others, ...doubtful]} row={tick} />
         </Section>
         <Section title="Adds to a lineup" count={planned.length} approve={grouped(planned)}><Rows items={planned} row={tick} /></Section>
-        <Section title="Adds to a past lineup" count={later.length} approve={grouped(later)} hint="Members who were Going count as having seen an added artist. Whoever did not can deselect it in Artists Seen. Whoever had left that artist out before is not counted."><Rows items={later} row={tick} /></Section>
+        <Section title="Adds to a past lineup" count={later.length} approve={grouped(later)} warning="Members who were Going count as having seen an added artist. Whoever did not can deselect it in Artists Seen. Whoever had left that artist out before is not counted."><Rows items={later} row={tick} /></Section>
         <Section title="Empties a field" count={cleared.length}><Rows items={cleared} row={tick} /></Section>
         {plan.unknown > 0 && KINDS[kind].creates && (
           <Section title={`New ${kind}`} count={plan.creates.length || plan.unknown}>
@@ -266,7 +277,7 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
         {plainFills.length > 0 && <Disclosure title={`Fills an empty field (${plainFills.length})`}><Rows items={plainFills} row={tick} /></Disclosure>}
         {plan.left.length > 0 && (
           <Disclosure title={`Left out (${plan.left.length})`}>
-            <Rows items={plan.left} row={(entry, at) => <li key={at} className="transfer-row"><p className="transfer-name">{entry.name}{entry.day && <span>{formatImportDate(entry.day)}</span>}{entry.label && <span>{entry.label}</span>}{!names && entry.line > 0 && <span>Row {entry.line}</span>}</p><p className="transfer-muted">{entry.reason}</p>
+            <Rows items={plan.left} row={(entry, at) => <li key={at} className="transfer-row"><p className="transfer-name">{entry.name}{entry.day && <span>{formatImportDate(entry.day)}</span>}{entry.label && <span>{entry.label}</span>}{!names && entry.line > 0 && <span>Row {entry.line}</span>}</p><p className="transfer-muted">{readable(entry.reason)}</p>
               {entry.clock && <Button variant="outline" size="sm" className="mt-2" onClick={() => setClock(entry.clock!)}>Check start times</Button>}</li>} />
           </Disclosure>
         )}
@@ -288,17 +299,17 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
 }
 
 /** The second look at an import that changes what members' statistics count. The approvals stand behind it, one step back. */
-function Effect({ effect, again }: { effect: ImportEffect; again?: string }) {
+function Effect({ effect, again, added }: { effect: ImportEffect; again?: string; added: readonly string[] }) {
   return (
     <section className="transfer-group" aria-labelledby="transfer-effect">
       {again && <Alert tone="warning"><p>{again}</p></Alert>}
       <h3 id="transfer-effect" className="transfer-strong">What changes for members</h3>
-      <CorrectionEffect effect={effect} />
+      <CorrectionEffect effect={effect} added={added} />
     </section>
   )
 }
 
-function Section({ title, count, hint, approve, children }: { title: string; count: number; hint?: string; approve?: { keys: string[]; approved: ReadonlySet<string>; onApprove: (keys: string[], yes: boolean) => void }; children: ReactNode }) {
+function Section({ title, count, hint, warning, approve, children }: { title: string; count: number; hint?: string; /** What approving here means for members. */ warning?: string; approve?: { keys: string[]; approved: ReadonlySet<string>; onApprove: (keys: string[], yes: boolean) => void }; children: ReactNode }) {
   if (count === 0) return null
   const every = approve?.keys.every((key) => approve.approved.has(key))
   return (
@@ -310,6 +321,7 @@ function Section({ title, count, hint, approve, children }: { title: string; cou
         )}
       </div>
       {hint && <p className="transfer-muted transfer-hint">{hint}</p>}
+      {warning && <Alert tone="warning" className="my-2"><p>{warning}</p></Alert>}
       {children}
     </section>
   )
@@ -327,14 +339,19 @@ function Rows<T>({ items, row }: { items: readonly T[]; row: (item: T, at: numbe
   )
 }
 
+function Note({ text, warning }: { text: string; warning: boolean }) {
+  return <span className="transfer-note" data-tone={warning ? 'warning' : undefined}>{warning && <TriangleAlert aria-hidden="true" />}<span>{readable(text)}.</span></span>
+}
+
 function Tick({ change, row, checked, disabled, onChange }: { change: Change; row: boolean; checked: boolean; disabled: boolean; onChange: (yes: boolean) => void }) {
+  const { from, to } = changeWords(change)
   return (
     <li className="transfer-row">
       <CheckboxField checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)}
         label={<>{change.name} {change.day && <span className="transfer-field">{formatImportDate(change.day)}</span>}<span className="transfer-field">{change.label}</span>{row && <span className="transfer-field">Row {change.line}</span>}</>}
         description={<>
-          <ValueChange from={change.from === null ? null : written(change.from)} to={written(change.to)} />
-          {change.note && <span className="transfer-note">{change.note}</span>}
+          <ValueChange from={from} to={to} />
+          {change.note && <Note text={change.note} warning={weighty(change) || Boolean(change.start)} />}
         </>} />
     </li>
   )
@@ -343,7 +360,7 @@ function Tick({ change, row, checked, disabled, onChange }: { change: Change; ro
 function NewOne({ entry, checked, onChange }: { entry: NewRecord; checked: boolean; onChange: (yes: boolean) => void }) {
   const more = Object.entries(entry.values).filter(([key]) => key !== 'name').map(([, value]) => written(value))
   return <li className="transfer-row"><CheckboxField checked={checked} onChange={(event) => onChange(event.target.checked)} label={entry.name}
-    description={(more.length > 0 || entry.notes.length > 0) && <><span className="wrap-anywhere">{more.join(', ')}</span>{entry.notes.length > 0 && <span className="transfer-note">{entry.notes.join('. ')}</span>}</>} /></li>
+    description={(more.length > 0 || entry.notes.length > 0) && <><span className="wrap-anywhere">{more.join(', ')}</span>{entry.notes.length > 0 && <Note text={entry.notes.join('. ')} warning={entry.notes.some((note) => note !== 'without Spotify')} />}</>} /></li>
 }
 
 const describe = (record: TransferRecord) => [record.detail, Number(record.values.shows) > 0 && plural(Number(record.values.shows), 'show')].filter(Boolean).join(', ')
@@ -365,13 +382,14 @@ function WhichRecord({ ask, one, choice, onChoose }: { ask: Ask; one: string; ch
 }
 
 function Conflict({ change, use, onUse }: { change: Change; use: boolean; onUse: (use: boolean) => void }) {
+  const { from, to } = changeWords(change)
   return (
     <li className="transfer-row">
       <p className="transfer-name">{change.name} {change.day && <span>{formatImportDate(change.day)}</span>}<span>{change.label}</span> <span>Row {change.line}</span></p>
-      <p className="transfer-muted">{change.note}</p>
+      {change.note && <Note text={change.note} warning />}
       <div className="transfer-options" data-pair="" role="radiogroup" aria-label={`${change.name}: ${change.label}`}>
-        <Option name={change.key} checked={!use} onChoose={() => onUse(false)}>Keep {written(change.from)}</Option>
-        <Option name={change.key} checked={use} onChoose={() => onUse(true)}>Use {written(change.to)}</Option>
+        <Option name={change.key} checked={!use} onChoose={() => onUse(false)}>{change.step?.do === 'add' ? 'Leave the lineup as it is' : <>Keep {from ?? 'empty'}</>}</Option>
+        <Option name={change.key} checked={use} onChoose={() => onUse(true)}>{change.step?.do === 'add' ? to : <>Use {to}</>}</Option>
       </div>
     </li>
   )

@@ -288,7 +288,11 @@ export function sameEntries(a: readonly ScheduleItem[], b: readonly Omit<Schedul
   return text(a) === text(b)
 }
 
-/** "9:00 – 10:15 PM · Main Stage", as a set is or would be. */
-export function setWords(set: { starts_at: string; ends_at: string | null; stage: string | null }, zone: string | null | undefined): string {
-  return `${clockOf(set.starts_at, zone)}${set.ends_at ? ` – ${clockOf(set.ends_at, zone)}` : ''}${set.stage ? ` · ${set.stage}` : ''}`
+/** "9:00 PM – 10:15 PM · Main Stage", as a set is or would be. A time after midnight says that it is on the day after the festival day. */
+export function setWords(set: { starts_at: string; ends_at: string | null; stage: string | null }, { start, zone }: Pick<ImportDay, 'start' | 'zone'>): string {
+  const own = showDay(start, zone)
+  const time = (instant: string) => ({ clock: clockOf(instant, zone), next: showDay(instant, zone) > own })
+  const from = time(set.starts_at), until = set.ends_at ? time(set.ends_at) : null
+  // Said once: after the start when the whole set is past midnight, else after the end.
+  return `${from.clock}${from.next ? ' (next day)' : ''}${until ? ` – ${until.clock}${until.next && !from.next ? ' (next day)' : ''}` : ''}${set.stage ? ` · ${set.stage}` : ''}`
 }

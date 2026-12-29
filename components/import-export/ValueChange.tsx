@@ -1,3 +1,5 @@
+import './value-change.css'
+
 /**
  * What stands there now and what would. Both are named and stand under each other, so they are told apart without color, on a phone too.
  * Without a present value there is only the new one.
