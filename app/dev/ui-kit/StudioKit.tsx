@@ -21,6 +21,7 @@ import { StudioStore } from '@/lib/studio/store'
 import { posterOf as loadPoster } from '@/lib/studio/requests'
 import { firstStub, visitsOf } from '@/lib/studio/stub'
 import { apiOf, build, MEMBER, placeOfHref as journalPlace, show, SHOWS, type Kit } from './JournalKit'
+import { PosterGallery } from './PosterGallery'
 import { NAMES, sampleFestival, StudioSheet, withSets } from './StudioSheet'
 
 /*
@@ -159,5 +160,5 @@ export function StudioKit() {
     })
     return () => { left = true }
   }, [])
-  return ready === null ? <p className="m-4">Painting the cards</p> : typeof ready === 'string' ? <StudioSheet of={ready} /> : <Pages {...ready} />
+  return ready === null ? <p className="m-4">Painting the cards</p> : ready === 'gallery' ? <PosterGallery /> : typeof ready === 'string' ? <StudioSheet of={ready} /> : <Pages {...ready} />
 }
