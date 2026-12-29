@@ -59,6 +59,10 @@ export async function personalExportChecks(db, ok) {
     await q(`insert into public.notification_settings (user_id, timezone, quiet_start) values ($1, $2, $3)`, [user, n === 5 ? 'Europe/Berlin' : 'America/Denver', n === 5 ? '21:15' : '23:30'])
     await q(`insert into public.notification_preferences (user_id, category, in_app, push) values ($1, 'show_changes', false, false)`, [user])
     await q('insert into public.member_preferences (user_id, show_expenses_by_default, feature_visibility) values ($1, true, $2) on conflict (user_id) do update set show_expenses_by_default = true, feature_visibility = excluded.feature_visibility', [user, JSON.stringify({ merch: false })])
+    const other = n === 5 ? ONLY_CAL : NIGHT
+    await q('update public.member_preferences set hall_of_fame = $2, showdown = $3 where user_id = $1', [user,
+      JSON.stringify({ concerts: [{ show: DAY }, { show: other }], sets: [{ show: DAY, entries: ['00000000-0000-4000-8000-00000000dead'], label: `${mark} b2b Gone` }], festivals: [{ series: FEST, show: DAY }] }),
+      JSON.stringify({ concerts: { a: [[`show:${DAY}`, `show:${other}`, n === 5 ? 't' : 'f'], [`show:${DAY}`, `show:${BINNED}`, 's']], r: 0, l: 10, s: 0, p: 'all' } })])
     await q('insert into public.explore_progress (user_id, guide_key, revision) values ($1, $2, 1)', [user, mark.toLowerCase()])
     await q(`insert into public.user_badges (user_id, badge_key, scope_year) values ($1, 'artist_devotee', $2)`, [user, null])
     await q('update public.profiles set bio = $2, pronouns = $3 where id = $1', [user, `${mark} bio`, `${mark}/they`])
@@ -94,6 +98,9 @@ export async function personalExportChecks(db, ok) {
       json.show_expenses.length === 2 && json.show_expenses[0].amount === 22.22, json.festival_expenses[0].amount === 202.02 && json.festival_expenses[0].festival === 'Lake Fest',
       json.merch.length === 1 && json.merch[0].quantity === 2 && json.merch[0].pictures[0] === 'https://example.test/BENMARK.jpg',
       json.badges.length === 1, json.passport.map((row) => `${row.venue} ${row.first_visit} ${row.visits}`).sort().join() === 'Lake Park 2026-07-04 1,Sunset Hall 2026-03-01 1',
+      json.hall_of_fame.map((row) => `${row.list} ${row.place} ${row.choice}`).join() === 'Concerts 1 Lake Fest Day,Concerts 2 Late Night,Sets 1 BENMARK b2b Gone at Lake Fest Day,Festivals 1 Lake Fest 2026'
+        && json.hall_of_fame[2].hidden.startsWith('The lineup changed') && json.hall_of_fame[0].hidden === null,
+      json.help_me_choose.length === 2 && json.help_me_choose[0].first.startsWith('Lake Fest Day') && json.help_me_choose[0].answer === 'The first' && json.help_me_choose[1].second === 'No longer in your history',
       json.goals.length === 1 && json.goals[0].target === 14 && json.goals[0].counted === 2, json.bucket_list.length === 2 && json.bucket_list.every((row) => row.artist === 'Low Tide'),
       json.settings.time_zone === 'America/Denver' && json.settings.spending_shown === true, json.features.find((row) => row.feature === 'Merch').shown === false && json.features.find((row) => row.feature === 'Goals').shown === true, json.notifications.find((row) => row.about === 'Show changes').push === false, json.guides[0].guide === 'benmark',
     ]
@@ -105,7 +112,7 @@ export async function personalExportChecks(db, ok) {
   })
   await step('an administrator’s export holds only their own data, and asking with another member’s id does not show that member’s private rows', async () => {
     const ada = await exportOf(ADA)
-    const empty = ['shows', 'planned_sets', 'show_expenses', 'festival_expenses', 'merch', 'goals', 'bucket_list', 'artists_followed', 'badges'].every((key) => ada.json[key].length === 0)
+    const empty = ['shows', 'planned_sets', 'show_expenses', 'festival_expenses', 'merch', 'goals', 'bucket_list', 'artists_followed', 'badges', 'hall_of_fame', 'help_me_choose'].every((key) => ada.json[key].length === 0)
     const forged = await readPersonalExport(api.client('authenticated', ADA), CAL).then((data) => JSON.stringify(data.sections), () => '')
     const leaked = ['CALMARK ticket', 'CALMARK hotel', 'CALMARK shirt', 'CALMARK earplugs'].filter((text) => forged.includes(text))
     return (empty && !/CALMARK|BENMARK/.test(ada.all) && leaked.length === 0) || { empty, leaked }

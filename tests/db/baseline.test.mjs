@@ -42,6 +42,8 @@ import { importCorrectionsChecks } from './features/import-corrections-applicati
 import { venueGuideChecks } from './features/venue-guide-database.mjs'
 import { memberChoicesChecks } from './features/member-choices-database.mjs'
 import { JOURNAL_STORAGE_STUBS, journalChecks } from './features/journal-database.mjs'
+import { hallOfFameChecks } from './features/hall-of-fame-database.mjs'
+import { showdownChecks } from './features/showdown-database.mjs'
 import { setOfTheNightChecks } from './features/set-of-the-night-database.mjs'
 import { chosenSetIdentityChecks } from './features/chosen-set-identity-database.mjs'
 import { setOfTheNightApplicationChecks } from './features/set-of-the-night-application.mjs'
@@ -2107,10 +2109,10 @@ await as('anon', null, async () => {
   await expectError('anonymous callers cannot save a preference', 'select public.set_my_expense_visibility(true)', /permission denied/)
 })
 ok('service_role is granted nothing on the preferences', (await q(`select count(*)::int c from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'service_role'`))[0].c === 0)
-ok('authenticated holds exactly SELECT on the table, INSERT on (user_id and the ten preferences the member sets) and UPDATE on (those ten preferences)',
+ok('authenticated holds exactly SELECT on the table, INSERT on (user_id and the eleven preferences the member sets) and UPDATE on (those eleven preferences); the Hall of Fame has neither',
   JSON.stringify(await q(`select privilege_type p from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'authenticated' order by 1`)) === '[{"p":"SELECT"}]' &&
   JSON.stringify(await q(`select column_name c, privilege_type p from information_schema.column_privileges where table_name = 'member_preferences' and grantee = 'authenticated' and privilege_type <> 'SELECT' order by 1, 2`)) ===
-    '[{"c":"account_checklist_dismissed_at","p":"INSERT"},{"c":"account_checklist_dismissed_at","p":"UPDATE"},{"c":"export_brand_name","p":"INSERT"},{"c":"export_brand_name","p":"UPDATE"},{"c":"feature_visibility","p":"INSERT"},{"c":"feature_visibility","p":"UPDATE"},{"c":"journal_view","p":"INSERT"},{"c":"journal_view","p":"UPDATE"},{"c":"maps_service","p":"INSERT"},{"c":"maps_service","p":"UPDATE"},{"c":"music_service","p":"INSERT"},{"c":"music_service","p":"UPDATE"},{"c":"passport_stamped","p":"INSERT"},{"c":"passport_stamped","p":"UPDATE"},{"c":"recap_posters","p":"INSERT"},{"c":"recap_posters","p":"UPDATE"},{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
+    '[{"c":"account_checklist_dismissed_at","p":"INSERT"},{"c":"account_checklist_dismissed_at","p":"UPDATE"},{"c":"export_brand_name","p":"INSERT"},{"c":"export_brand_name","p":"UPDATE"},{"c":"feature_visibility","p":"INSERT"},{"c":"feature_visibility","p":"UPDATE"},{"c":"journal_view","p":"INSERT"},{"c":"journal_view","p":"UPDATE"},{"c":"maps_service","p":"INSERT"},{"c":"maps_service","p":"UPDATE"},{"c":"music_service","p":"INSERT"},{"c":"music_service","p":"UPDATE"},{"c":"passport_stamped","p":"INSERT"},{"c":"passport_stamped","p":"UPDATE"},{"c":"recap_posters","p":"INSERT"},{"c":"recap_posters","p":"UPDATE"},{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"showdown","p":"INSERT"},{"c":"showdown","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
 ok('set_my_expense_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_expense_visibility(boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
@@ -3088,6 +3090,20 @@ await journal.exec(JOURNAL_STORAGE_STUBS)
 for (const file of files) await journal.exec(readFileSync(join(dir, file), 'utf8'))
 await journalChecks(journal, ok)
 await journal.close()
+
+console.log('The Hall of Fame: favorite concerts, sets and festival editions chosen from a member\'s own history (FT-0389)')
+const hallOfFame = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await hallOfFame.exec(STUBS)
+for (const file of files) await hallOfFame.exec(readFileSync(join(dir, file), 'utf8'))
+await hallOfFameChecks(hallOfFame, ok)
+await hallOfFame.close()
+
+console.log('Showdown: a member\'s own answers, kept per category and private (FT-0394)')
+const showdown = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showdown.exec(STUBS)
+for (const file of files) await showdown.exec(readFileSync(join(dir, file), 'utf8'))
+await showdownChecks(showdown, ok)
+await showdown.close()
 
 console.log('Set of the Night: one favorite set of a show a member went to (FT-0391)')
 const setOfTheNight = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

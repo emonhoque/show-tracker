@@ -219,7 +219,7 @@ for (const [t, [ins, upd]] of Object.entries({
   // A device's address and keys are never readable by an API role: only these columns, and the member's own rows by policy.
   push_subscriptions: [[], []],
   notification_deliveries: [[], []],
-  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view']],
+  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view', 'showdown'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view', 'showdown']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   // FT-0097 (MIG-089): festival-wide expenses are owner-private exactly like show_costs, keyed by the festival group.
@@ -373,6 +373,8 @@ const ROUTINES = {
     'public.my_journal_storage()', 'public.reserve_journal_photo(uuid, uuid, text, integer)', 'public.confirm_journal_photo(uuid)',
     'public.save_journal_card(uuid, uuid, uuid, integer, jsonb, jsonb, text, uuid, uuid[])', 'public.delete_journal_card(uuid, integer)',
     // V2.3.3 (MIG-149): the member's own Set of the Night, and which picks of a show may be seen. Written only through these.
+    // V2.3.3 (MIG-150, MIG-151): the member's own Hall of Fame and any member's as others may see it; their own Showdown answers (SECURITY INVOKER).
+    'public.set_my_hall_of_fame(jsonb, jsonb)', 'public.member_hall_of_fame(uuid)', 'public.set_my_showdown(text, jsonb)',
     'public.save_set_of_the_night(uuid, uuid[])', 'public.clear_set_of_the_night(uuid)', 'public.show_sets_of_the_night(uuid)',
     'public.journal_access(boolean)', 'public.set_my_journal_view(text)', 'private.journal_open()', 'public.admin_journal_store()', 'public.set_journal_limits(integer, integer)',
     // FT-0296 (MIG-128): where a venue is and its guide. An invoker function that requires an administrator, over the checked directory change.

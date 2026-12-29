@@ -1,0 +1,56 @@
+/* The Hall of Fame on a community profile, and its editor (FT-0389).
+   Colors, edges and type come from the theme's own tokens, so every theme, light and dark, draws it as it draws the rest of the profile. */
+
+.fame-groups { display: grid; gap: 20px; }
+.fame-group h3 { margin-bottom: 8px; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
+.fame-invite { display: grid; justify-items: start; gap: 10px; }
+
+/* Concerts: three posters in a row, the member's order numbered on each. */
+.fame-concerts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
+.fame-concert { display: block; border-radius: 4px; }
+.fame-art { position: relative; display: block; }
+.fame-art .member-poster { border-radius: 4px; }
+.fame-rank {
+  position: absolute; inset-inline-start: 6px; inset-block-start: 6px; display: grid; place-items: center; min-width: 24px; height: 24px; padding-inline: 6px;
+  border-radius: 999px; background: color-mix(in srgb, var(--card) 92%, transparent); color: var(--foreground); font-size: 0.75rem; font-weight: 800;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+.fame-concert .fame-text { display: grid; gap: 1px; padding: 6px 1px 0; font-size: 0.8125rem; line-height: 1.3; }
+.fame-concert .fame-title { display: -webkit-box; overflow: hidden; font-weight: 700; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fame-concert time { color: var(--muted-foreground); font-size: 0.75rem; }
+@media (hover: hover) { .fame-concert:hover .fame-title { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* Sets and festivals: rows, each with its picture, name and where it happened. */
+.fame-rows { border-top: 1px solid var(--border); }
+.fame-rows > li { border-bottom: 1px solid var(--border); }
+.fame-row { position: relative; display: grid; grid-template-columns: auto 48px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; }
+.fame-row:not(:has(> .fame-row-rank)) { grid-template-columns: 48px minmax(0, 1fr); }
+.fame-row .member-poster { border-radius: 6px; }
+.fame-row-rank { min-width: 1.25rem; color: var(--muted-foreground); font-size: 0.9375rem; font-variant-numeric: tabular-nums; font-weight: 800; text-align: center; }
+.fame-row .fame-text { display: grid; gap: 3px; min-width: 0; font-size: 0.875rem; line-height: 1.3; }
+.fame-row .fame-title { font-weight: 700; overflow-wrap: anywhere; }
+.fame-cover::after { content: ''; position: absolute; inset: 0; }
+@media (hover: hover) { .fame-cover:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.fame-meta { color: var(--muted-foreground); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.fame-square { position: relative; display: block; overflow: hidden; aspect-ratio: 1; border-radius: 6px; background: var(--surface-raised, var(--muted)); }
+
+/* The editor: the picks on top with their order controls, the history below. */
+.fame-editor-body { display: grid; gap: 14px; }
+.fame-editor-body [data-slot="segmented-control"] { width: 100%; }
+.fame-editor-picks, .fame-editor-list { border-top: 1px solid var(--border); }
+.fame-editor-picks > li, .fame-editor-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; border-bottom: 1px solid var(--border); }
+.fame-editor-picks > li { grid-template-columns: auto minmax(0, 1fr) auto; }
+.fame-editor-entry { min-width: 0; }
+.fame-editor-entry:not(.fame-row, .fame-hidden) { display: block; }
+.fame-editor-entry .fame-row-rank { display: none; }
+.fame-editor-actions { display: flex; gap: 2px; }
+.fame-editor-choose { display: grid; gap: 10px; }
+.fame-editor-none { padding: 8px 0; }
+.fame-editor-choose > button { justify-self: start; }
+.fame-hidden { display: grid; gap: 2px; padding-block: 10px; font-size: 0.875rem; line-height: 1.3; }
+.fame-hidden .fame-title { font-weight: 700; overflow-wrap: anywhere; }
+.fame-groups + .fame-note { margin-top: 12px; }
+
+@media (min-width: 640px) {
+  .fame-concerts { grid-template-columns: repeat(3, minmax(0, 180px)); gap: 14px 16px; }
+}

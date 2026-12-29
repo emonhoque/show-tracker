@@ -122,7 +122,7 @@ const base = {
   viewer: { displayName: 'Mina', avatarUrl: null },
   totals: { shows: 14, artists: 9, venues: 1, firstAttended: '2017-02-10T01:00:00Z' },
   plans: [], shared: { count: 0, first: null, recent: [], artists: { named: [], total: 0 } },
-  badges: { featured: [], more: [], total: 0 }, wall: { years: [], first: null }, unavailable: [],
+  badges: { featured: [], more: [], total: 0 }, wall: { years: [], first: null }, hallOfFame: { concerts: [], sets: [], festivals: [] }, unavailable: [],
 }
 const shared = { count: 7, first: { title: 'The Old One', date_time: '2018-03-10T01:00:00Z' }, recent: [show(1), show(2)], artists: { named: [{ name: 'Aurora', artistId: 'a1' }, { name: 'Echo', artistId: null }], total: 9 } }
 const render = (t, over, check, { isOwner = false, routes = {} } = {}) =>
@@ -227,4 +227,33 @@ test('the wall: an empty answer for shows that exist is shown as a failure, not 
     assert.doesNotMatch(view.text(), /could not be loaded/)
     assert.equal(view.container.querySelectorAll('.member-wall > li').length, 1)
   }, { routes: { '/api/members/u1/shows': () => json({ shows: empty ? [] : [wallShow(5, true)], total: empty ? 0 : 1, next: null }) } })
+})
+
+// The Hall of Fame (FT-0389): the member's own order, no space for an empty category, nothing at all for another member when nothing is
+// chosen, and the editor for the member themselves. The choices are checked by the database (tests/db/features/hall-of-fame-database.mjs).
+const fameShow = (n, over = {}) => ({ id: `f-${n}`, slug: null, title: `Fame ${n}`, date_time: `2025-0${n}-10T01:00:00Z`, venue: 'Hall', city: 'Boston', poster_url: null, ...over })
+const fameConcert = (n) => ({ kind: 'concert', key: `f-${n}`, pick: { show: `f-${n}` }, show: fameShow(n) })
+const fameSet = (n, artists, over = {}) => ({ kind: 'set', key: `f-${n}:p`, pick: { show: `f-${n}`, entries: [`e-${n}`] }, show: fameShow(n), artists: artists.map((name) => ({ name, artistId: null })), tag: null, b2b: artists.length > 1, ...over })
+const fameHall = { concerts: [fameConcert(3), fameConcert(1)], sets: [fameSet(2, ['Alpha', 'Beta']), fameSet(4, ['Gamma'], { tag: 'Detox' })], festivals: [] }
+
+test('the Hall of Fame: categories in the member\'s order, an empty one takes no space, and nothing shows for another member who chose nothing', async (t) => {
+  await render(t, { hallOfFame: fameHall }, async (view) => {
+    assert.ok(headings(view).includes('Hall of Fame'))
+    assert.ok(headings(view).includes('Concerts') && headings(view).includes('Sets') && !headings(view).includes('Festivals'), 'no festival list without a festival')
+    assert.deepEqual([...view.container.querySelectorAll('.fame-concerts .fame-title')].map((node) => node.textContent), ['Fame 3', 'Fame 1'], 'the member\'s order, not the date')
+    assert.deepEqual([...view.container.querySelectorAll('.fame-concerts .fame-rank')].map((node) => node.textContent), ['1', '2'])
+    const sets = [...view.container.querySelectorAll('.fame-rows .fame-title')].map((node) => node.textContent)
+    assert.deepEqual(sets, ['Alpha b2b Beta', 'Gamma (Detox)'])
+    assert.match(view.text(), /Fame 2 ·/, 'a set names its show')
+    assert.ok(!view.has('button[aria-haspopup="dialog"]') || ![...view.container.querySelectorAll('button')].some((b) => b.textContent === 'Edit'), 'another member cannot edit it')
+  })
+  await render(t, {}, async (view) => {
+    assert.ok(!headings(view).includes('Hall of Fame'), 'nothing chosen: no section for another member')
+  })
+  await render(t, { hallOfFame: { ...fameHall, hidden: 2 } }, async (view) => {
+    assert.doesNotMatch(view.text(), /hidden/, 'another member is never told')
+  })
+  await render(t, { hallOfFame: { ...fameHall, hidden: 2 } }, async (view) => {
+    assert.match(view.text(), /2 of your choices are hidden for now/)
+  }, { isOwner: true })
 })

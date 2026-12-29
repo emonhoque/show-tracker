@@ -57,6 +57,7 @@ const REVIEWED_WITHOUT_FILTER = {
   'private.carry_attendance_choices': 'granted to nobody; runs only inside public.set_show_lineup, which has locked the live show and treats a recycled one as not found',
   'private.show_dependency_counts': 'administrator counts only',
   'private.show_has_other_member_records': 'creator deletion rule (FT-0058): counts other members records of a live show; its callers lock the live show and treat a recycled show as not found',
+  'public.set_my_hall_of_fame': 'locks the chosen shows only; which choices hold is decided by private.hall_of_fame_kept, which treats a recycled show as not attended',
   'public.admin_discord_deliveries': 'administrator reads of Discord deliveries',
   // Member removal, consolidation and V1 identity work: they act on a member's own records, recycled shows included, on purpose.
   'private.account_lifecycle_hold': 'member lifecycle: acts on the member own rows, recycled shows included',

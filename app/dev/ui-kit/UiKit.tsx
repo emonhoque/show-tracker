@@ -84,6 +84,7 @@ import { InstallCardSpecimens, InstallSettingsSpecimens } from './InstallSpecime
 import { ResponsiveFrame } from './ResponsiveFrame'
 import { ThemeWorkshop } from './ThemeWorkshop'
 import { MerchKit } from './MerchKit'
+import { ShowdownKit } from './ShowdownKit'
 import { searchSample } from './kit-data'
 import { appearanceModes, isExperimentalTheme, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 
@@ -736,6 +737,10 @@ export function UiKit() {
 
         <Specimen label="Merchandise: toolbar, artist selector, shelves, filters and one item (FT-0386)" className="grid gap-4">
           <MerchKit />
+        </Specimen>
+
+        <Specimen label="Help me choose (Showdown) on made-up data: a round, ties, Undo, a year and the suggestions; nothing is saved (FT-0394)" className="grid gap-4">
+          <ShowdownKit />
         </Specimen>
 
         <Specimen label="File drop (nothing is opened here): drag a file over the page to see it outlined" className="max-w-md">

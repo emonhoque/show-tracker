@@ -103,6 +103,8 @@ const handler = async (url, init) => {
     const held = (store.member_badges ?? []).filter((row) => row.member === JSON.parse(init.body ?? 'null')?.p_member)
     return respond(held, 200, '', held.length)
   }
+  // FT-0389: the database leaves out any choice that no longer holds (tests/db); here a member has chosen nothing.
+  if (table === 'rpc/member_hall_of_fame') return Response.json({ concerts: [], sets: [], festivals: [] })
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
   if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows' || table === 'rpc/artist_releases') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
@@ -1605,7 +1607,7 @@ test('FT-0034: the shows-together count is past Going on both sides, never on th
     assert.deepEqual([mine.shared, mine.viewer], [null, null], 'own profile')
     assert.equal((await readMemberProfile(client, B, new Date(NOW))).data.shared, null, 'no viewer given')
     const own = JSON.stringify(Object.keys(other.data).sort())
-    assert.equal(own, JSON.stringify(['badges', 'plans', 'profile', 'shared', 'totals', 'unavailable', 'viewer', 'wall']), 'the approved field list')
+    assert.equal(own, JSON.stringify(['badges', 'hallOfFame', 'plans', 'profile', 'shared', 'totals', 'unavailable', 'viewer', 'wall']), 'the approved field list')
     // When the member's shows cannot be read at all, no count is offered (never a wrong zero).
     failedTable = failedJoin = 'rsvps'; failedMethod = 'GET'
     const failed = await readMemberProfile(client, B, new Date(NOW), A)
