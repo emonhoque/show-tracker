@@ -71,8 +71,8 @@ export async function hallOfFameChecks(db, ok) {
   })
   await step('Hall of Fame: another signed-in member sees the same lists, in the same order', async () => same(await shown(CAL, BEN), full))
   await step('Hall of Fame: an empty list is allowed, each category on its own', async () => {
-    const saved = await save(CAL, { concerts: [] })
-    return saved.concerts.length === 0 && saved.sets.length === 0 && saved.festivals.length === 0
+    const saved = await save(CAL, { concerts: [], sets: [], festivals: [] })
+    return Object.keys(saved).length === 3 && saved.concerts.length === 0 && saved.sets.length === 0 && saved.festivals.length === 0
   })
 
   const refused = async (value, code) => {
@@ -82,7 +82,7 @@ export async function hallOfFameChecks(db, ok) {
   await step('Hall of Fame: a fourth concert is refused', () => refused({ concerts: [{ show: PAST_A }, { show: PAST_B }, { show: PAST_C }, { show: PAST_D }] }, '22023'))
   await step('Hall of Fame: the same concert twice is refused', () => refused({ concerts: [{ show: PAST_A }, { show: PAST_A }] }, '22023'))
   await step('Hall of Fame: an unknown category or field is refused', async () =>
-    (await refused({ songs: [] }, '22023')) === true && (await refused({ concerts: [{ show: PAST_A, rank: 1 }] }, '22023')) === true
+    (await refused({ playlists: [] }, '22023')) === true && (await refused({ concerts: [{ show: PAST_A, rank: 1 }] }, '22023')) === true
     && (await refused({ sets: [{ show: PAST_A, entries: [] }] }, '22023')) === true && (await refused({ sets: [{ show: PAST_A, entries: DELTA }] }, '22023')) === true
     && (await refused({ sets: [{ show: PAST_A, entries: [DELTA], label: 'Mine' }] }, '22023')) === true && (await refused({ sets: 3 }, '22023')) === true && (await refused([], '22023')) === true)
   await step('Hall of Fame: a concert that has not happened yet is refused', () => refused({ concerts: [{ show: FUTURE }] }, 'P0002'))
@@ -203,6 +203,85 @@ export async function hallOfFameChecks(db, ok) {
     return ((await shown(CAL, BEN)).sets.length === 1 && (await own(BEN)).sets.length === 2) || { shown: await shown(CAL, BEN), own: await own(BEN) }
   })
 
+  // Favorite artists, songs and albums (MIG-165). A pick names a row the application has, or a music reference the trusted server kept.
+  const sid = (c) => c.repeat(22)
+  const keep = (items) => dbSession(db).as('service_role', null, () => q('select * from public.keep_music_references($1::jsonb)', [JSON.stringify(items)]))
+  const IMAGE = 'https://i.scdn.co/image/ab67616d0000b273'
+  const SONG = { kind: 'track', spotify_id: sid('s'), name: 'Glass Tide', artists: 'Far Away Act', image_url: IMAGE }
+  const ALBUM = { kind: 'album', spotify_id: sid('a'), name: 'Long Album', artists: 'Far Away Act, Other Act', image_url: null }
+  const FAR = { kind: 'artist', spotify_id: sid('f'), name: 'Far Away Act', artists: null, image_url: null }
+  const RELEASE = id(0x71)
+  await db.query(`insert into public.releases (id, spotify_id, name, release_type, release_date) values ($1, $2, 'Own Album', 'album', '2026-01-01')`, [RELEASE, sid('r')])
+  const directory = () => one(`select (select count(*) from public.artists)::int artists, (select count(*) from public.artists where is_active)::int tracked, (select count(*) from public.releases)::int releases,
+    (select count(*) from public.user_artists)::int follows, (select count(*) from public.artist_bucket_list)::int listed, (select count(*) from public.notification_deliveries)::int notices,
+    (select count(*) from public.discord_artist_follows)::int channels, (select count(*) from public.show_attendance_entries)::int seen`)
+  let song, album, far
+  const lists = (value) => ['artists', 'songs', 'albums'].map((k) => (value[k] ?? []).map((pick) => Object.values(pick)[0]).join('+')).join('|')
+  await step('Top Picks: artists, songs and albums are kept in the member\'s order, seen by others, and touch no follow, list, notice or directory', async () => {
+    const before = JSON.stringify(await directory())
+    const kept = await keep([SONG, ALBUM, FAR])
+    ;[song, album, far] = ['track', 'album', 'artist'].map((kind) => kept.find((row) => row.kind === kind).id)
+    const value = { artists: [{ music: far }, { artist: PARTNER }, { artist: OTHER }], songs: [{ music: song }], albums: [{ release: RELEASE }, { music: album }] }
+    await save(BEN, value)
+    const seen = await shown(CAL, BEN)
+    return (lists(seen) === lists(value) && JSON.stringify(await directory()) === before) || { seen, before, after: await directory() }
+  })
+  await step('Top Picks: a page opened before the music lists existed cannot delete or overwrite them', async () => {
+    const before = lists(await own(BEN))
+    const saved = await save(BEN, { concerts: [{ show: PAST_B }], sets: [], festivals: [] })
+    return (lists(saved) === before && saved.concerts.length === 1) || saved
+  })
+  await step('Top Picks: only the shapes each list has, at most three, each once', async () => {
+    const wrong = [{ songs: [{ release: RELEASE }] }, { songs: [{ artist: PARTNER }] }, { artists: [{ artist: PARTNER, music: far }] }, { artists: [{}] }, { artists: ['x'] }, { artists: null }, { albums: [{ release: RELEASE }, { release: RELEASE }] },
+      { songs: [{ music: song, name: 'Mine' }] }, { songs: [{ spotify: sid('s') }] }, { artists: [PARTNER, OTHER, ACT, far].map((artist) => ({ artist })) }]
+    const answers = []
+    for (const value of wrong) answers.push(await refused(value, '22023'))
+    return answers.every((answer) => answer === true) || answers
+  })
+  await step('Top Picks: a reference of another kind and an id that names nothing are refused', async () => {
+    const answers = []
+    for (const value of [{ songs: [{ music: album }] }, { albums: [{ music: song }] }, { artists: [{ music: song }] }, { artists: [{ artist: id(0x999) }] }, { albums: [{ release: id(0x999) }] }]) answers.push(await refused(value, 'P0002'))
+    return answers.every((answer) => answer === true) || answers
+  })
+  await step('Top Picks: members read music references and cannot write them; a visitor reads nothing; only the server keeps one', async () => {
+    const read = (await member(CAL, () => q('select name from public.music_references order by name'))).map((row) => row.name).join()
+    const errors = []
+    for (const sql of ["insert into public.music_references (kind, spotify_id, name) values ('artist', repeat('z', 22), 'Z')", "update public.music_references set name = 'Z'", 'delete from public.music_references', "select public.keep_music_references('[]')"]) {
+      errors.push((await failure(() => member(BEN, () => q(sql))))?.code)
+    }
+    const anon = await failure(() => dbSession(db).as('anon', null, () => q('select 1 from public.music_references')))
+    return (read === 'Far Away Act,Glass Tide,Long Album' && errors.every((code) => code === '42501') && anon?.code === '42501') || { read, errors, anon: anon?.code }
+  })
+  await step('Top Picks: the same song is one row for everyone, with its newest name; what Spotify never sends is refused', async () => {
+    const again = await keep([{ ...SONG, name: 'Glass Tide (2027)' }])
+    const refusedItems = []
+    for (const item of [{ ...SONG, image_url: 'https://evil.example/x.png' }, { ...SONG, spotify_id: 'short' }, { ...SONG, artists: null }, { ...FAR, artists: 'x' }, { ...SONG, kind: 'playlist' }, { ...SONG, name: ' ' }]) refusedItems.push((await failure(() => keep([item])))?.code)
+    const many = await failure(() => keep(Array.from({ length: 10 }, (_, n) => ({ ...SONG, spotify_id: sid(String(n)) }))))
+    return (again[0].id === song && (await q('select 1 from public.music_references')).length === 3 && refusedItems.every((code) => code === '23514') && (await one("select name from public.music_references where kind = 'track'")).name === 'Glass Tide (2027)' && many?.code === '22023') || { again, refusedItems, many: many?.code }
+  })
+  await step('Top Picks: a reference nobody picks goes a day later; one that is picked, and one just named, stay', async () => {
+    await keep([{ ...SONG, spotify_id: sid('o'), name: 'Old' }, { ...SONG, spotify_id: sid('n'), name: 'New' }])
+    await db.query("update public.music_references set kept_at = now() - interval '2 days' where name <> 'New'")
+    await keep([SONG])
+    return (await q('select name from public.music_references order by name')).map((row) => row.name).join() === 'Far Away Act,Glass Tide,Long Album,New' || await q('select name from public.music_references')
+  })
+  await step('Top Picks: joining two artists turns a pick of the removed one into the kept one, once and in its place', async () => {
+    const move = (from, to) => db.query('select private.move_artist_picks($1, $2)', [from, to])
+    await save(CAL, { artists: [{ artist: OTHER }] })
+    await move(PARTNER, ACT)
+    const first = lists(await own(BEN)).split('|')[0]
+    await move(OTHER, ACT)
+    const second = lists(await own(BEN)).split('|')[0]
+    const cal = lists(await own(CAL)).split('|')[0]
+    await save(CAL, { artists: [] })
+    return (first === `${far}+${ACT}+${OTHER}` && second === `${far}+${ACT}` && cal === ACT) || { first, second, cal }
+  })
+  await step('Top Picks: a pick whose artist or release is gone is hidden from others and stays the member\'s own', async () => {
+    await db.query('delete from public.releases where id = $1', [RELEASE])
+    const seen = await shown(CAL, BEN)
+    return (lists(seen) === `${far}+${ACT}|${song}|${album}` && (await own(BEN)).albums.length === 2) || seen
+  })
+
   await step('Hall of Fame: a show deleted for good leaves every list that named it', async () => {
     await removeShowsPermanently(db, ADA, PAST_C)
     await save(CAL, {})
@@ -225,14 +304,15 @@ export async function hallOfFameChecks(db, ok) {
   })
   await step('Hall of Fame: joining two accounts keeps the kept account\'s lists, takes over a list it does not have, and archives one that gives way', async () => {
     await db.exec('alter table auth.users add column if not exists banned_until timestamptz')
-    await save(BEN, { concerts: [{ show: PAST_A }], festivals: [{ series: SERIES, show: FEST_1 }] })
-    await save(CAL, { concerts: [{ show: PAST_B }], sets: [{ show: PAST_B, entries: [ALPHA, BETA] }] })
+    await save(BEN, { concerts: [{ show: PAST_A }], sets: [], festivals: [{ series: SERIES, show: FEST_1 }], artists: [] })
+    await save(CAL, { concerts: [{ show: PAST_B }], sets: [{ show: PAST_B, entries: [ALPHA, BETA] }], festivals: [], artists: [{ artist: PARTNER }] })
     await db.query("update auth.users set banned_until = now() + interval '30 days' where id = $1", [CAL])
     const plan = (await one('select private.preview_consolidation($1, $2, false, false) r', [BEN, CAL])).r
     await one('select private.consolidate_accounts($1, $2, $3, $4, $5, $6, false, false) r', [BEN, CAL, ADA, 'signed_in_to_both', plan.digest, plan.confirm_with ?? 'keep ben_hof retire cal_hof'])
     const joined = await own(BEN)
     const archived = (await q("select row_data from private.consolidation_archive where source = 'hall_of_fame'")).map((row) => row.row_data)
     return (joined.concerts.length === 1 && joined.concerts[0].show === PAST_A && joined.sets.length === 1 && joined.festivals.length === 1
+      && joined.artists?.length === 1 && joined.artists[0].artist === PARTNER
       && archived.length === 1 && archived[0].concerts?.[0].show === PAST_B) || { joined, archived }
   })
 }
