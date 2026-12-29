@@ -79,6 +79,22 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
   const reminders = await runNotificationJob(store, sender, new Date())
   const repeat = await runNotificationJob(store, sender, new Date())
   const reminder = rows(`select user_id, category, visible_at, cancelled_at from public.notifications where kind = 'show.reminder' and url = '/shows/${soon}'`)
+  // A new venue with the same start: the reminder stands again with the new venue. A member who takes the answer back is not reminded, and is when they are Going again.
+  const state = () => rows(`select cancelled_at is null standing, planned_at is null waiting, body from public.notifications where kind = 'show.reminder' and url = '/shows/${soon}'`)
+  psql(`update public.shows set venue = 'Other Hall' where id = '${soon}'`)
+  psql(`update private.notification_events set process_after = now() - interval '1 minute' where subject_id = '${soon}'`)
+  const venueRun = await runNotificationJob(store, sender, new Date())
+  const afterVenue = state()
+  psql(`update public.rsvps set status = 'maybe', updated_at = now() - interval '2 days' where show_id = '${soon}' and user_id = '${member.id}'`)
+  await runNotificationJob(store, sender, new Date())
+  const afterMaybe = state()
+  psql(`update public.rsvps set status = 'going' where show_id = '${soon}' and user_id = '${member.id}'`)
+  await runNotificationJob(store, sender, new Date())
+  const afterGoing = state()
+  rec('LR-144b', 'a reminder that is not delivered yet follows the show and the answer in the real database: a new venue keeps the one reminder with the new venue in it, a member who is no longer Going loses it and one who is Going again has it back',
+    venueRun.status === 'succeeded' && afterVenue.length === 1 && afterVenue[0].standing && afterVenue[0].waiting && /Other Hall/.test(afterVenue[0].body) &&
+    afterMaybe.length === 1 && !afterMaybe[0].standing && afterGoing.length === 1 && afterGoing[0].standing && afterGoing[0].waiting,
+    `${venueRun.status} ${JSON.stringify(venueRun.counts)}, ${JSON.stringify([afterVenue, afterMaybe, afterGoing])}`)
   // Moving the show withdraws the reminder that is not yet visible; the next run schedules one for the new start.
   psql(`update public.shows set date_time = date_time + interval '1 day' where id = '${soon}'`)
   psql(`update private.notification_events set process_after = now() - interval '1 minute' where subject_id = '${soon}'`)
@@ -117,11 +133,11 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
   const stored = Number(psql(`select count(*) from public.notifications where user_id = '${member.id}' and dedup_key = '${key}'`))
   const createdTotal = made.reduce((sum, m) => sum + m.created, 0)
 
-  // An idle run makes 13 requests. Two things depend on the clock and not on the code: from 03:00 to 10:00 UTC the reminder of the fixture moved
+  // An idle run makes 14 requests (one of them reads the standing show reminders). Two things depend on the clock and not on the code: from 03:00 to 10:00 UTC the reminder of the fixture moved
   // above is inside the look-ahead and is asked for again (4 more, nothing created), and the clean-up runs in the first five minutes of 03, 09, 15
-  // and 21 UTC (1 more). So 18 is the most, at 03:00; with 16 this check failed at night.
+  // and 21 UTC (1 more). So 19 is the most, at 03:00; with 16 this check failed at night.
   rec('LR-145', 'the notification job costs a handful of requests and no work when nothing is due, overlapping runs never both work, and the same notification produced by concurrent workers is stored once',
-    idle.status === 'succeeded' && requests >= 4 && requests <= 18 && idleQuiet && idleMs < 5000 &&
+    idle.status === 'succeeded' && requests >= 4 && requests <= 19 && idleQuiet && idleMs < 5000 &&
     statuses === 'busy+succeeded' && stored === 1 && createdTotal === 1,
     `idle ${idle.status} ${requests} requests ${JSON.stringify(paths)} in ${idleMs} ms counts ${JSON.stringify(idle.counts)}, overlapping ${statuses}, stored ${stored}, created ${createdTotal}`)
 

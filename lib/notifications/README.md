@@ -74,7 +74,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 
 | Producer | Key |
 | --- | --- |
-| Show change | `show-changed:<show>:<hash of the resulting start, venue and city>` |
+| Show change | `show-changed:<show>:<hash of the resulting start, venue and city>`, and the event's id when the show was in another state since |
 | Show reminder | `show-reminder:<show>:<start instant in ms>` (not the timing: a member who changes the timing is reminded once) |
 | Achievement | `achievement:<award id>` |
 | New shows | `new-shows:<member>:<when they were announced>` (one per announcement, however many shows) |
@@ -86,11 +86,14 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
   own transaction when the start, venue or city of a show that has not started changes. The job waits 10 minutes (so quick
   successive edits become one notice), compares the earliest previous values with the show as it is now (an edit that was undone
   says nothing), and tells members who answered Going or Maybe, except the editors. A show starting within 6 hours is `urgent`.
-  It withdraws the scheduled reminders for that show; the reminder step recreates them from the new start. An event older than
+  It withdraws the scheduled reminders for that show; the reminder step of the same run creates them from the new start, or lets them
+  stand again when the start is the same. Each show is closed on its own, so one that fails does not hold back the others. An event older than
   three days is handled without a notice, so a scheduler that was off for a while announces nothing stale on its first run.
 * **Show reminders** (`consumers/show-reminders.ts`). For members who are Going to a show within 72 hours, creates the reminder
   once the due time (morning of 9 AM / two hours before, the default; or evening before 6 PM; in the member's zone, or none) is within
   36 hours; it is invisible until due. A member who said Going after the due time is not reminded of what they just decided.
+  Every run compares the reminders not delivered yet with the shows, the answers and the settings as they are now: one that is no longer
+  true is withdrawn, one that is true again stands again with the show's present text. A delivered reminder never changes.
 * **New shows** (`consumers/new-shows.ts`, FT-0403). `public.notification_new_shows` decides what is due and for whom: an upcoming show, added
   after the feature, is due when it is 2 minutes old. A show added up to 30 minutes after an announcement follows it: those are due together
   when nobody added another one for 15 minutes, or after two hours. Everything due together is one notification, so an import is one. Left out: who added it, who answered it, and who was just told by their bucket list. The database returns an

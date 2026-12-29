@@ -285,6 +285,82 @@ test('a member who said Going after the reminder was due is not reminded; a show
   assert.deepEqual([summary.candidates, summary.created], [3, 0])
 })
 
+const evening = { settings: { reminder_lead: 'evening_before' } }
+const standing = (store) => store.state.notifications.filter((n) => n.kind === 'show.reminder' && !n.cancelled_at)
+
+test('a venue change on the day before a show does not lose the reminder: it stands again, at its time, with the new venue', async () => {
+  const store = memoryStore({ members: { [BEN]: evening }, shows: { [SHOW]: showAt('2027-07-11T00:00:00Z') }, audience: { [SHOW]: [{ user_id: BEN, status: 'going' }] }, candidates: [candidate(BEN, '2027-07-11T00:00:00Z')] })
+  await reminders.generateShowReminders(store, at('2027-07-09T15:00:00Z'))
+  const moved = showAt('2027-07-11T00:00:00Z', { venue: 'Annex', venue_time_zone: 'America/New_York' })
+  store.state.shows.set(SHOW, moved)
+  store.state.candidates = [{ ...candidate(BEN, '2027-07-11T00:00:00Z'), show: { id: SHOW, ...moved } }]
+  store.state.events.push({ ...event(1, { venue: 'Main Hall' }), done: false, created_at: '2027-07-09T15:50:00Z' })
+  const summary = await job.runNotificationJob(store, null, at('2027-07-09T16:00:00Z'))
+  assert.equal(summary.counts.reminders_updated, 1)
+  const [reminder, ...more] = standing(store)
+  assert.equal(more.length, 0)
+  assert.equal(new Date(reminder.visible_at).toISOString(), '2027-07-09T22:00:00.000Z')
+  assert.match(reminder.body, /Annex/)
+  await job.runNotificationJob(store, null, at('2027-07-09T22:05:00Z'))
+  assert.ok(standing(store)[0].planned_at, 'it is delivered when it is due')
+})
+
+test('a show moved away and back keeps one reminder, and a delivered one is not given again', async () => {
+  const store = memoryStore({ members: { [BEN]: evening }, candidates: [candidate(BEN, '2027-07-11T00:00:00Z')] })
+  await reminders.generateShowReminders(store, at('2027-07-09T15:00:00Z'))
+  store.state.candidates = [candidate(BEN, '2027-07-11T02:00:00Z')]
+  assert.deepEqual(await reminders.generateShowReminders(store, at('2027-07-09T15:05:00Z')), { candidates: 1, scheduled: 1, created: 1, withdrawn: 1 })
+  store.state.candidates = [candidate(BEN, '2027-07-11T00:00:00Z')]
+  assert.deepEqual(await reminders.generateShowReminders(store, at('2027-07-09T15:10:00Z')), { candidates: 1, scheduled: 1, created: 0, updated: 1, withdrawn: 1 })
+  assert.equal(standing(store).length, 1)
+  assert.match(standing(store)[0].dedup_key, new RegExp(`:${at('2027-07-11T00:00:00Z').getTime()}$`))
+  standing(store)[0].planned_at = '2027-07-09T22:00:00Z'
+  const before = structuredClone(store.state.notifications)
+  await reminders.generateShowReminders(store, at('2027-07-09T22:05:00Z'))
+  assert.deepEqual(store.state.notifications, before)
+})
+
+test('a member who is no longer Going, or switched reminders off, is not reminded; Going again brings the reminder back', async () => {
+  const store = memoryStore({ members: { [BEN]: evening, [CAL]: evening }, candidates: [candidate(BEN, '2027-07-11T00:00:00Z'), candidate(CAL, '2027-07-11T00:00:00Z')] })
+  await reminders.generateShowReminders(store, at('2027-07-09T15:00:00Z'))
+  store.state.candidates = [candidate(CAL, '2027-07-11T00:00:00Z')]
+  store.state.members.set(CAL, { settings: { reminder_lead: 'off' } })
+  assert.equal((await reminders.generateShowReminders(store, at('2027-07-09T15:05:00Z'))).withdrawn, 2)
+  assert.equal(standing(store).length, 0)
+  store.state.candidates = [candidate(BEN, '2027-07-11T00:00:00Z', '2027-07-09T16:00:00Z')]
+  await reminders.generateShowReminders(store, at('2027-07-09T16:05:00Z'))
+  assert.deepEqual(standing(store).map((n) => n.user_id), [BEN])
+})
+
+test('a show that returns to an earlier state is news again, also when the edits were hours apart; a second run over the same state is not', async () => {
+  const first = { date_time: '2027-07-19T00:00:00Z', venue: 'Main Hall', city: 'Brooklyn' }
+  const other = { ...first, date_time: '2027-07-20T00:00:00Z' }
+  const store = memoryStore({ ...base(), shows: {} })
+  const edit = async (id, from, to) => {
+    store.state.shows.set(SHOW, showAt(to.date_time))
+    store.state.events.push({ ...event(id, from), done: false, created_at: NOW.toISOString() })
+    return (await changes.processShowChanges(store, NOW)).notified
+  }
+  assert.equal(await edit(1, first, other), 3)
+  assert.equal(await edit(2, other, first), 3)
+  assert.equal(await edit(3, first, other), 3, 'the last thing they heard was the first date')
+  store.state.events.at(-1).done = false
+  assert.equal((await changes.processShowChanges(store, NOW)).notified, 0)
+})
+
+test('one show that fails does not hold back the notices of the others, and only its own events stay for the next run', async () => {
+  const OTHER = synthetic(99)
+  const seed = { ...base(), audience: { ...audience, [OTHER]: [{ user_id: BEN, status: 'going' }] }, shows: { [SHOW]: showAt('2027-07-19T00:00:00Z'), [OTHER]: showAt('2027-07-19T00:00:00Z') } }
+  const store = memoryStore({ ...seed, events: [event(1, { venue: 'Old Hall' }), event(2, { venue: 'Old Hall' }, null, OTHER)] })
+  const read = store.showAudience
+  store.showAudience = async (id) => { if (id === SHOW) throw new Error('synthetic failure'); return read(id) }
+  await assert.rejects(changes.processShowChanges(store, NOW), /synthetic failure/)
+  assert.deepEqual(store.state.notifications.map((n) => n.topic), [`show:${OTHER}`])
+  assert.deepEqual(store.state.events.map((e) => e.done), [false, true])
+  store.showAudience = read
+  assert.equal((await changes.processShowChanges(store, NOW)).notified, 3)
+})
+
 // ---- the job ---------------------------------------------------------------------------------------------------------
 
 test('one run creates, plans and sends, and an overlapping call answers busy without touching anything', async () => {
