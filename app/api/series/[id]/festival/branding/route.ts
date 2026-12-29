@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
+import { permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
-import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
+import { companionFailure, jsonBody, reply } from '@/lib/companion/api.server'
 import { BRANDING_COLUMNS } from '@/lib/companion/branding.server'
 import { brandingInput } from '@/lib/companion/festival-info'
 import { stageColorsOf } from '@/lib/companion/stage-colors'
@@ -8,7 +9,7 @@ import { updateOrInsert } from '@/lib/supabase/update-or-insert'
 
 /*
  * The festival's own look (FT-0174, D-06; logo, banner and stage colours MIG-145). Used inside Festival Mode and on the
- * festival's group page, colours fitted to each member's own theme. Administrators only (the database policies decide).
+ * festival's group page, colours fitted to each member's own theme. For whoever may manage groups (the database policies ask again, MIG-163).
  *
  * PUT { accent?: "#rrggbb" | null, logo_url?: trusted url | null, banner_url?: trusted url | null, stage_colors?: { stage: "#rrggbb" } }
  *
@@ -21,8 +22,8 @@ const isEmpty = (row: Row) => !row.accent && !row.logo_url && !row.banner_url &&
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await companionSession()
-    if ('refused' in session) return session.refused
+    const session = await permissionSession('groups.manage')
+    if (!session.ok) return session.response
     const seriesId = uuidParam.safeParse((await params).id)
     if (!seriesId.success) return reply({ error: 'Invalid festival ID' }, 400)
     const parsed = brandingInput.safeParse(await jsonBody(request))
@@ -55,7 +56,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       if (!removed?.length) {
         const { data: left, error: readError } = await supabase.from('festival_branding').select('series_id').eq('series_id', seriesId.data).maybeSingle()
         if (readError) return companionFailure(readError, 'festival branding')
-        if (left) return reply({ error: 'Only administrators can change this.' }, 403)
+        if (left) return reply({ error: 'You may not change this.' }, 403)
       }
       return reply(legacy ? { accent: null } : after)
     }

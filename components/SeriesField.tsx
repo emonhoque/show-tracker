@@ -38,7 +38,7 @@ interface SeriesOption extends SeriesRef {
  * historical show never loses or hides its series.
  */
 export function SeriesField({ locked, ...props }: Choice & {
-  /** Edit Show for a member: only administrators change the group of a show that exists, so it is said and not chosen. */
+  /** Edit Show for who does not manage groups: the group of a show that exists is said and not chosen. */
   locked?: boolean
 }) {
   if (!locked) return <SeriesChoice {...props} />

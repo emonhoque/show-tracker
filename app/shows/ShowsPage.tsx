@@ -27,6 +27,7 @@ import { ReturnScroll } from '@/components/ReturnScroll'
 import { isCalendarDay, parseMonth, weekAnchor, appDay, appMonthOf } from '@/lib/show-calendar'
 import { PageMemoryContext } from '@/lib/page-memory'
 import { useToast } from '@/components/ui/toast'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { useIsClient, useIsOnline, useMediaQuery } from '@/lib/hooks/browser-state'
@@ -104,7 +105,7 @@ function ShowsLists() {
   const [showAddModal, setShowAddModal] = useState(false)
   const addMounted = useOnceOpen(showAddModal)
   const isOffline = !useIsOnline()
-  const management = useShowManagement({ onChanged: lists.invalidate, isAdmin: profile?.is_admin ?? false })
+  const management = useShowManagement({ onChanged: lists.invalidate, isAdmin: profile?.is_admin ?? false, mayGroup: mayWith(profileAccess(profile), 'groups.manage') })
 
   const handleShowAdded = async () => {
     showToast({ title: 'Show added', type: 'success', duration: 4000 })

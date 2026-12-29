@@ -19,6 +19,6 @@ export function EditImportedShow({ showId, onClose }: { showId: string; onClose:
     // Read once for the show it was opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showId])
-  return <EditShowDialog open isAdmin onOpenChange={(open) => { if (!open) onClose() }} show={show} isPast={show ? hasShowStarted(show.date_time) : false}
+  return <EditShowDialog open mayGroup onOpenChange={(open) => { if (!open) onClose() }} show={show} isPast={show ? hasShowStarted(show.date_time) : false}
     onShowUpdated={() => { showToast({ title: 'Show updated', type: 'success', duration: 4000 }); onClose() }} />
 }

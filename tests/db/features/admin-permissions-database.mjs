@@ -374,3 +374,67 @@ export async function venuePermissionsChecks(db, ok) {
   check('merging checks the number of shows, takes one in the recycling bin along and names none', !JSON.stringify([stale, done]).includes('Rehearsal') && stale.status === 'stale' && done.status === 'merged' && (await one('select venue_id v from public.shows where id = $1', [bin])).v === hall, [stale, done])
   for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
 }
+
+/** Groups by a delegate, on their own session (MIG-163). */
+export async function groupPermissionsChecks(db, ok) {
+  const { one, q, member, server, failure } = dbSession(db, { headers: true })
+  const check = (title, cond, detail) => ok(`groups by permission: ${title}`, cond, cond ? '' : JSON.stringify(detail))
+  await seedAccessRoles(db)
+  const { admin, member: plain, suspended, manager, stronger, other } = ACCESS
+  const code = async (fn) => (await failure(fn))?.code ?? null
+  const make = async (name, type = 'festival') => (await db.query('insert into public.show_series (name, type) values ($1, $2) returning id', [name, type])).rows[0].id
+  const show = async (n, series) => (await db.query("insert into public.shows (title, date_time, time_local, venue, city, series_id) values ($1, now() + interval '20 days', '20:00', 'Hall', 'City', $2) returning id", [`Permission Show ${n}`, series])).rows[0].id
+  const fest = await make('Permission Festival'), bare = await make('Festival Without Expenses'), tour = await make('Permission Tour', 'tour'), empty = await make('Empty Group', null)
+  const first = await show(1, null), second = await show(2, tour)
+  await holdPermissions(db, manager, ['groups.manage']); await holdPermissions(db, stronger, ['groups.manage', 'groups.delete']); await holdPermissions(db, suspended, ['groups.manage', 'groups.delete'])
+  await holdPermissions(db, other, ['badges.manage', 'badges.revoke', 'artists.manage', 'artists.merge', 'releases.manage', 'venues.manage', 'venues.merge', 'shows.manage', 'shows.recycle'])
+  const last = (type, id) => one("select e.actor_id, e.actor_is_admin, e.permission, c.changes, c.operation from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = $1 and c.entity_id = $2 order by c.id desc limit 1", [type, id])
+
+  // Which group an existing show is in
+  const put = (who, id, series) => member(who, () => q('update public.shows set series_id = $2 where id = $1 returning id', [id, series]))
+  check('a delegate puts a show into a group and moves one from another', (await put(manager, first, fest)).length === 1 && (await put(manager, second, fest)).length === 1)
+  const moved = await last('show', second)
+  check('the audit log names the delegate, the permission and both groups', moved?.actor_id === manager && !moved.actor_is_admin && moved.permission === 'groups.manage' && moved.changes.series_id.from.name === 'Permission Tour', moved)
+  await put(manager, second, null)
+  for (const [who, name] of [[plain, 'a member'], [other, 'a delegate of every other area']]) check(`${name} does not`, (await code(() => put(who, first, null))) === '42501')
+  check('nor does a suspended member who still holds the permissions', (await member(suspended, () => q('update public.shows set series_id = null where id = $1 returning id', [first])).catch((error) => (error.code === '42501' ? [] : [error]))).length === 0 && (await one('select series_id s from public.shows where id = $1', [first])).s === fest)
+
+  // The look and the information of a festival, by the table rules
+  const look = (who, accent) => member(who, () => q('insert into public.festival_branding (series_id, accent) values ($1, $2) on conflict (series_id) do update set accent = excluded.accent returning series_id', [fest, accent]))
+  const info = (who, title) => member(who, () => q("insert into public.festival_info_items (series_id, kind, title) values ($1, 'map', $2) returning id", [fest, title]))
+  await look(manager, '#112233'); const [{ id: entry }] = await info(manager, 'Secret Gate')
+  const noted = await last('group', fest)
+  check('a delegate sets the color and adds information; the log says what was changed, never the text', noted?.actor_id === manager && noted.permission === 'groups.manage' && noted.changes.festival_information?.to === 'Entry added' && !JSON.stringify(noted).includes('Secret Gate'), noted)
+  check('changing and removing an entry are noted too', (await member(manager, () => q("update public.festival_info_items set title = 'Gate' where id = $1 returning id", [entry]))).length === 1 && (await last('group', fest)).changes.festival_information.to === 'Entry changed')
+  const count = async () => Number((await one("select count(*) n from private.audit_changes where entity_type = 'group' and entity_id = $1", [fest])).n)
+  const before = await count(); await look(manager, '#112233')
+  check('saving the same again is no change', await count() === before)
+  for (const [who, name] of [[plain, 'a member'], [suspended, 'a suspended member who still holds the permissions'], [other, 'a delegate of every other area']]) {
+    const changed = [...await member(who, () => q("update public.festival_info_items set title = 'x' where series_id = $1 returning id", [fest])), ...await member(who, () => q("update public.festival_branding set accent = '#000000' where series_id = $1 returning series_id", [fest])),
+      ...await member(who, () => q('delete from public.festival_info_items where series_id = $1 returning id', [fest])), ...await member(who, () => q('delete from public.festival_branding where series_id = $1 returning series_id', [fest]))]
+    check(`${name} changes neither`, changed.length === 0 && (await code(() => info(who, 'x'))) === '42501' && (await code(() => look(who, '#000000'))) === '42501', changed)
+  }
+  check('the look keeps to trusted pictures and the information to https, also past the form', (await code(() => member(manager, () => q("update public.festival_branding set logo_url = 'https://evil.example/x.png' where series_id = $1", [fest])))) === '23514'
+    && (await code(() => member(manager, () => q("update public.festival_info_items set url = 'http://hall.example' where series_id = $1", [fest])))) === '23514')
+  check('a full administrator changes them as before, noted without a permission', (await look(admin, '#445566')).length === 1 && (await last('group', fest)).permission === null && (await last('group', fest)).actor_id === admin)
+
+  // Deleting
+  const drop = (who, id) => member(who, async () => (await one('select public.delete_group($1) r', [id])).r)
+  for (const [who, name] of [[manager, 'managing groups'], [other, 'every other permission'], [plain, 'no permission'], [suspended, 'a suspended account']]) check(`${name} is not enough to delete a group`, (await code(() => drop(who, empty))) === '42501')
+  check('nor is the server’s key', (await code(() => server(() => q('select public.delete_group($1)', [empty])))) === '42501')
+  check('the table itself lets no delegate delete', (await member(stronger, () => q('delete from public.show_series where id = $1 returning id', [empty]))).length === 0)
+  await db.query("insert into public.festival_costs (series_id, user_id, category, amount_minor) values ($1, $2, (enum_range(null::public.cost_category))[1], 5000)", [fest, plain])
+  await db.query("update public.show_series set type = 'tour' where id = $1", [fest])
+  const renamed = await drop(stronger, fest)
+  await db.query("update public.show_series set type = 'festival' where id = $1", [fest])
+  check('a festival stays, with the same answer without expenses and for one that is called a tour now, and nothing of the expenses goes', await drop(stronger, bare) === 'festival' && renamed === 'festival' && await drop(stronger, fest) === 'festival' && Number((await one('select count(*) n from public.festival_costs where series_id = $1', [fest])).n) === 1)
+  const binned = await show(3, tour)
+  await db.query('update public.shows set recycled_at = now() where id = $1', [binned])
+  check('one with a show in the recycling bin stays', await drop(stronger, tour) === 'recycled_show')
+  await db.query('update public.shows set recycled_at = null where id = $1', [binned])
+  check('any other is deleted and its show stays, without a group', await drop(stronger, tour) === 'deleted' && (await one('select series_id s from public.shows where id = $1', [binned])).s === null && await drop(stronger, tour) === 'not_found')
+  const dropped = await last('group', tour), left = await last('show', binned)
+  check('both stand in the audit log by the permission to delete', dropped?.operation === 'deleted' && dropped.actor_id === stronger && dropped.permission === 'groups.delete' && left?.permission === 'groups.delete', [dropped, left])
+  check('a full administrator deletes that festival as before', await drop(admin, fest) === 'deleted' && Number((await one('select count(*) n from public.festival_info_items where series_id = $1', [fest])).n) === 0)
+  for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
+}

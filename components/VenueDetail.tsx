@@ -156,7 +156,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
 
         <EntityShowSections
           shows={shows}
-          isAdmin={profile?.is_admin ?? false}
+          access={access}
           patchShow={page.patchShow}
           onChanged={page.reload}
           emptyText="No shows are linked to this venue yet."

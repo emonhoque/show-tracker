@@ -187,7 +187,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
 
         <EntityShowSections
           shows={shows}
-          isAdmin={profile?.is_admin ?? false}
+          access={access}
           patchShow={page.patchShow}
           onChanged={page.reload}
           emptyText="No shows list this artist yet."

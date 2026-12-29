@@ -30,6 +30,8 @@ export const FUNCTIONS = {
   // Secret badges
   'public.admin_secret_badges': 'badges.manage', 'public.create_secret_badge': 'badges.manage', 'public.change_secret_badge': 'badges.manage', 'public.delete_secret_badge': 'badges.manage',
   'public.revoke_secret_badge': 'badges.revoke', 'public.reactivate_secret_badge': 'badges.revoke', 'private.require_badge_revoker': 'internal',
+  // Groups
+  'public.delete_group': 'groups.delete', 'private.audit_festival': 'internal',
   'public.admin_badge_holds': 'administrator', 'public.decide_badge_hold': 'administrator',
   // Artists
   'public.set_artist_apple_music': 'artists.manage', 'public.link_artists_apple_music': 'artists.manage', 'public.set_artist_soundcloud': 'artists.manage', 'public.set_artist_platform_absent': 'artists.manage',
@@ -76,8 +78,8 @@ export const ALSO_SERVER = ['public.revoke_secret_badge', 'public.reactivate_sec
 
 /** Table rules, as `table.rule`. */
 export const POLICIES = {
-  'festival_branding.festival_branding_insert_admins': 'administrator', 'festival_branding.festival_branding_update_admins': 'administrator', 'festival_branding.festival_branding_delete_admins': 'administrator',
-  'festival_info_items.festival_info_items_insert_admins': 'administrator', 'festival_info_items.festival_info_items_update_admins': 'administrator', 'festival_info_items.festival_info_items_delete_admins': 'administrator',
+  'festival_branding.festival_branding_insert_managers': 'groups.manage', 'festival_branding.festival_branding_update_managers': 'groups.manage', 'festival_branding.festival_branding_delete_managers': 'groups.manage',
+  'festival_info_items.festival_info_items_insert_managers': 'groups.manage', 'festival_info_items.festival_info_items_update_managers': 'groups.manage', 'festival_info_items.festival_info_items_delete_managers': 'groups.manage',
   'show_series.show_series_delete_admins': 'administrator',
   'show_companion.show_companion_insert_admins': 'administrator', 'show_companion.show_companion_update_admins': 'administrator',
   'shows.shows_delete_admins': 'administrator', 'venues.venues_delete_admins': 'administrator',

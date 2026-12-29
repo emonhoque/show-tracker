@@ -48,6 +48,7 @@ import { festivalCompanionPath, festivalDoor } from '@/lib/companion/navigation'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { useOpensDrawn } from '@/lib/page-answers'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useFocusAfterShowRemoval } from '@/lib/hooks/use-focus-after-show-removal'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
@@ -215,6 +216,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const spending = useFeature('spending')
   const share = useShareLink()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
+  const access = profileAccess(profile), mayManage = mayWith(access, 'groups.manage')
   const [isCompact] = useShowDensity()
   const { state, reload, retry, setData } = usePageLoad<GroupAnswer>(`/api/series/${seriesId}`, { subject: 'group' })
   const [editingSeries, setEditingSeries] = useState(false)
@@ -222,7 +224,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const [choosingColor, setChoosingColor] = useState(false)
   const [reporting, setReporting] = useState(false)
   // Opened from a correction, by whoever answers it: a color starts with the one proposed, everything else is told in words.
-  const work = useCorrectionWork(profile?.is_admin ?? false)
+  const work = useCorrectionWork(mayManage)
   const asksColor = work.correction?.topic === 'color'
   const [colorOpened, setColorOpened] = useState(false)
   if (!colorOpened && asksColor && work.state === 'open') { setColorOpened(true); setChoosingColor(true) }
@@ -241,7 +243,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   // A festival's own color (FT-0174) runs through its page; every other group keeps the plain page.
   const brand = state.phase === 'ready' ? state.data.branding?.accent ?? null : null
   const brandAccent = useCompanionAccent(null, null, brand)
-  const management = useShowManagement({ onChanged: reload, isAdmin: profile?.is_admin ?? false })
+  const management = useShowManagement({ onChanged: reload, isAdmin: access?.administrator, mayGroup: mayManage })
 
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
     setData(group => ({ ...group, shows: group.shows.map(show => show.id === showId ? change(show) : show) }))
@@ -349,7 +351,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         onDelete={() => management.requestDelete(show)}
         onChangeStatus={management.changeStatus}
         onAddMerch={tookPlace(show) ? management.addMerch : undefined}
-        onRemoveFromSeries={profile?.is_admin ? () => { setRemoveError(''); setRemoving(show) } : undefined}
+        onRemoveFromSeries={mayManage ? () => { setRemoveError(''); setRemoving(show) } : undefined}
         onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
         onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
         onGuestsUpdate={(guests) => updates.updateGuests(show.id, guests)}
@@ -397,14 +399,14 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
               label="Group actions"
               primary={(
                 // FT-0372: a group mostly gathers shows that already exist, so that comes first; creating one stays beside it. Which
-                // group an existing show is in is an administrator's decision; a member adds new ones.
+                // group an existing show is in is for whoever manages groups; a member adds new ones.
                 <>
-                  {profile?.is_admin && (
+                  {mayManage && (
                     <ActionButton type="button" variant="default" className="group-action" data-order="1" title="Add shows" onClick={() => setAddingExisting(true)}>
                       <ListPlus aria-hidden="true" /><span>Add shows</span>
                     </ActionButton>
                   )}
-                  <ActionButton type="button" variant={profile?.is_admin ? undefined : 'default'} className="group-action" data-order="2" title="New show" aria-label="New show"
+                  <ActionButton type="button" variant={mayManage ? undefined : 'default'} className="group-action" data-order="2" title="New show" aria-label="New show"
                     onClick={newShow}>
                     <Plus aria-hidden="true" /><span>New show</span>
                   </ActionButton>
@@ -416,9 +418,9 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
               )}
               menu={[
                 { label: 'Edit group', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditingSeries(true) },
-                profile?.is_admin && series.type === 'festival' && { label: 'Festival color', icon: <Palette aria-hidden="true" />, onSelect: () => setChoosingColor(true) },
+                mayManage && series.type === 'festival' && { label: 'Festival color', icon: <Palette aria-hidden="true" />, onSelect: () => setChoosingColor(true) },
                 reportItem(() => setReporting(true)),
-                profile?.is_admin && {
+                mayWith(access, 'groups.delete') && {
                   label: 'Delete group',
                   icon: <Trash2 aria-hidden="true" />,
                   danger: true,
@@ -439,7 +441,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         )}
 
         {orderedShows.length === 0 ? (
-          !profile?.is_admin ? (
+          !mayManage ? (
             <EmptyState icon={Layers} title="No shows yet" description="Add a new show here. An administrator can add shows that already exist."
               actionLabel="New show" onAction={newShow} />
           ) : <FirstShows seriesId={series.id} onAdded={() => {
@@ -501,7 +503,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           <FestivalColorDialog festivalId={series.id} name={series.name} accent={accent} proposed={asksColor && work.state === 'open' ? work.correction?.proposed?.value : null} poster={seriesArtwork(series, orderedShows)}
             onClose={() => setChoosingColor(false)} onSaved={() => { setChoosingColor(false); reload(); showToast({ title: 'Festival color saved', type: 'success', duration: 4000 }); void work.saved() }} />
         )}
-        {profile?.is_admin && <SeriesAddShowsDialog open={addingExisting} onOpenChange={setAddingExisting}
+        {mayManage && <SeriesAddShowsDialog open={addingExisting} onOpenChange={setAddingExisting}
           seriesId={series.id} seriesName={series.name} onCreateShow={() => { setAddingExisting(false); newShow() }}
           onAdded={(count) => { reload(); showToast({ title: addedText(count), type: 'success', duration: 4000 }) }} />}
         {addDate && (

@@ -1,16 +1,16 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { adminSession } from '@/lib/admin-session.server'
-import { GROUP_ADMINISTRATORS, arrivingNotes, leavingNotes, type GroupName, type MoveQuestion } from '@/lib/group-membership'
+import type { permissionSession } from '@/lib/admin-session.server'
+import { GROUP_REFUSED, arrivingNotes, leavingNotes, type GroupName, type MoveQuestion } from '@/lib/group-membership'
 
-/** The gate of every route that changes which group an existing show is in. The database asks the same (MIG-143). */
-export async function groupAdministrator(): ReturnType<typeof adminSession> {
-  const session = await adminSession()
+/** The gate of every route that changes which group an existing show is in, `permissionSession('groups.manage')`, with its refusal in words. The database asks the same (MIG-163). */
+export async function toGroup(asked: ReturnType<typeof permissionSession>): ReturnType<typeof permissionSession> {
+  const session = await asked
   return session.ok || session.response.status !== 403 ? session : { ok: false, response: groupRefusal() }
 }
 
-export const groupRefusal = () => NextResponse.json({ error: GROUP_ADMINISTRATORS }, { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
+export const groupRefusal = () => NextResponse.json({ error: GROUP_REFUSED }, { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
 
 /** A show as the group routes read it. */
 export interface GroupedShow { id: string; title: string; date_time: string; series_id: string | null; group: GroupName | null }

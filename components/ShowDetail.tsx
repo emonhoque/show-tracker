@@ -26,6 +26,7 @@ import { ShowExpenses } from '@/components/ShowExpenses'
 import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted, tookPlace } from '@/lib/attendance'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
@@ -71,7 +72,7 @@ export function ShowDetail({ showId }: { showId: string }) {
   const readAgain = () => { reload(); setFestivalReads((count) => count + 1) }
 
   // Changing the show reloads it; deleting it leaves the page for the list.
-  const management = useShowManagement({ onChanged: readAgain, onDeleted: () => router.replace('/shows'), isAdmin: profile?.is_admin ?? false })
+  const management = useShowManagement({ onChanged: readAgain, onDeleted: () => router.replace('/shows'), isAdmin: profile?.is_admin ?? false, mayGroup: mayWith(profileAccess(profile), 'groups.manage') })
 
   // Opened from a correction, by whoever answers it.
   const work = useCorrectionWork(profile?.is_admin ?? false)

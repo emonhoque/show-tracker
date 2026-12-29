@@ -17,9 +17,10 @@ const OTHER = '10000000-0000-4000-8000-000000000009'
 const STORE_URL = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/series/a.png'
 
 let handleRequest
-const client = createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => handleRequest(new URL(url), init) } })
+const client = createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => new URL(url).pathname.endsWith('/rpc/my_admin_access')
+  ? Response.json({ administrator: globalThis.seriesTestAdmin, permissions: globalThis.seriesTestPermissions ?? [] }) : handleRequest(new URL(url), init) } })
 globalThis.seriesTestSession = { supabase: client, user: { id: me } }
-// Whether the person is an administrator, which only the secret-key client can read; it is asked nothing else here.
+// Whether the person is an administrator: my_admin_access on the own session, and the secret-key client, which is asked nothing else here.
 globalThis.seriesTestAdmin = true
 const stubs = {
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
@@ -53,6 +54,8 @@ const candidates = await import('../../app/api/series/[id]/candidates/route.ts')
 
 const json = (method, body) => new Request('http://localhost/x', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 const ctx = (params) => ({ params: Promise.resolve(params) })
+/** Runs as somebody who holds only these permissions. */
+const holding = async (permissions, fn) => { globalThis.seriesTestPermissions = permissions; try { return await asMember(fn) } finally { delete globalThis.seriesTestPermissions } }
 /** Runs as a member who is not an administrator. */
 const asMember = async (fn) => { globalThis.seriesTestAdmin = false; try { return await fn() } finally { globalThis.seriesTestAdmin = true } }
 const signedOut = async (fn) => {
@@ -478,10 +481,12 @@ test('Edit Show changes a show’s group only for an administrator, and leaving 
 
   for (const series_id of [SERIES, '']) {
     const [status, answer] = await asMember(() => put({ series_id, series_from: FEST.id }))
-    assert.deepEqual([status, answer, saved], [403, { error: 'Only administrators can change the group of an existing show.' }, undefined], 'also with the confirmation')
+    assert.deepEqual([status, answer, saved], [403, { error: 'You may not change the group of an existing show.' }, undefined], 'also with the confirmation')
   }
   assert.equal((await asMember(() => put({ series_id: FEST.id })))[0], 200, 'a member still saves a show in a group: naming the group it has changes nothing')
   assert.equal((await asMember(() => put({})))[0], 200)
+  assert.equal((await holding(['shows.manage', 'groups.delete'], () => put({ series_id: '', series_from: FEST.id })))[0], 403, 'no other permission does')
+  assert.deepEqual([(await holding(['groups.manage'], () => put({ series_id: '', series_from: FEST.id })))[0], saved.series_id], [200, null], 'whoever manages groups does')
 
   let [status, answer] = await put({ series_id: SERIES })
   assert.deepEqual([status, answer.reason, answer.moving, answer.to, saved], [409, 'group', [{ id: SHOW, title: 'Day One', group: FEST }], TOUR, undefined])
@@ -637,7 +642,7 @@ test('series membership routes are for administrators: a member is told so and n
     () => candidates.GET(new Request('http://x'), ctx({ id: SERIES })),
   ]) {
     const response = await asMember(call)
-    assert.deepEqual([response.status, await response.json()], [403, { error: 'Only administrators can change the group of an existing show.' }])
+    assert.deepEqual([response.status, await response.json()], [403, { error: 'You may not change the group of an existing show.' }])
   }
   // Where the database refuses all the same, the answer says why instead of failing.
   handleRequest = (url, init) => init.method === 'PATCH' ? Response.json({ code: '42501', message: 'x' }, { status: 403 }) : Response.json([{ id: SHOW, title: 'One', date_time: '2027-01-01T00:00:00Z', series_id: null, group: null }])
@@ -744,16 +749,24 @@ test('series page route: a missing series is 404; shows come back in date order 
   }
 })
 
-test('series delete is decided by the database: a withheld delete is 403 for an existing series and 404 for a missing one', async () => {
-  const request = new Request('http://x', { method: 'DELETE' })
-  handleRequest = (url, init) => init.method === 'DELETE' ? Response.json([]) : Response.json([{ id: SERIES }])
-  assert.equal((await seriesOne.DELETE(request, ctx({ id: SERIES }))).status, 403, 'a non-admin: the row exists but RLS deleted nothing')
-  handleRequest = () => Response.json([])
-  assert.equal((await seriesOne.DELETE(request, ctx({ id: SERIES }))).status, 404)
-  handleRequest = () => Response.json([{ id: SERIES }])
-  assert.equal((await seriesOne.DELETE(request, ctx({ id: SERIES }))).status, 200, 'an administrator')
+test('series delete: only for whoever may delete groups, and the database says what stands in its way', async () => {
+  const remove = () => seriesOne.DELETE(new Request('http://x', { method: 'DELETE' }), ctx({ id: SERIES }))
+  handleRequest = () => assert.fail('a request without the permission reached the database')
+  assert.equal((await asMember(remove)).status, 403)
+  assert.equal((await holding(['groups.manage'], remove)).status, 403, 'managing groups is not enough')
+  let status, asked
+  handleRequest = (url, init) => { asked = [url.pathname, JSON.parse(init.body)]; return Response.json(status) }
+  for (const [answer, code, text] of [['deleted', 200], ['not_found', 404, /not found/], ['recycled_show', 409, /recycling bin/], ['festival', 409, /Only a full administrator/], ['anything new', 500]]) {
+    status = answer
+    const response = await holding(['groups.manage', 'groups.delete'], remove)
+    assert.equal(response.status, code, answer)
+    if (text) assert.match((await response.json()).error, text)
+  }
+  assert.deepEqual(asked, ['/rest/v1/rpc/delete_group', { p_id: SERIES }])
+  handleRequest = () => Response.json({ code: '42501', message: 'x' }, { status: 403 })
+  assert.equal((await remove()).status, 403, 'the database asks again')
   const source = readFileSync(new URL('../../app/api/series/[id]/route.ts', import.meta.url), 'utf8')
-  assert.doesNotMatch(source, /admin/i.test(source.replace(/Admin-only|administrators?|Only admins/gi, '')) ? /^$/ : /createSupabaseAdminClient|app_admins/, 'the route never uses the service role or its own admin check')
+  assert.doesNotMatch(source, /createSupabaseAdminClient|app_admins/, 'the route never uses the service role')
 })
 
 test('series membership routes: shows without a group are added, one in another group moves only when that was agreed to, detach is scoped to the series', async () => {

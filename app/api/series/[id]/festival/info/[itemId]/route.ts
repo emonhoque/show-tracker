@@ -1,10 +1,11 @@
 import { NextRequest } from 'next/server'
+import { permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
-import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
+import { companionFailure, jsonBody, reply } from '@/lib/companion/api.server'
 import { infoPatch } from '@/lib/companion/festival-info'
 
 /*
- * One festival information entry (FT-0174, D-06). Administrators only (the database policies decide). An entry that is not in
+ * One festival information entry (FT-0174, D-06). For whoever may manage groups (the database policies ask again, MIG-163). An entry that is not in
  * this festival is not found.
  *
  * PATCH  { kind?, title?, body?, url?, sort_order? }
@@ -21,8 +22,8 @@ async function target(context: Context) {
 
 export async function PATCH(request: NextRequest, context: Context) {
   try {
-    const session = await companionSession()
-    if ('refused' in session) return session.refused
+    const session = await permissionSession('groups.manage')
+    if (!session.ok) return session.response
     const ids = await target(context)
     if (!ids) return reply({ error: 'Invalid ID' }, 400)
     const parsed = infoPatch.safeParse(await jsonBody(request))
@@ -40,13 +41,13 @@ export async function PATCH(request: NextRequest, context: Context) {
 
 export async function DELETE(_request: NextRequest, context: Context) {
   try {
-    const session = await companionSession()
-    if ('refused' in session) return session.refused
+    const session = await permissionSession('groups.manage')
+    if (!session.ok) return session.response
     const ids = await target(context)
     if (!ids) return reply({ error: 'Invalid ID' }, 400)
     const { data, error } = await session.supabase.from('festival_info_items').delete().eq('id', ids.item).eq('series_id', ids.series).select('id')
     if (error) return companionFailure(error, 'festival information')
-    // A refused delete (not an administrator) and a missing entry both leave nothing deleted.
+    // A refused delete and a missing entry both leave nothing deleted.
     if (!data?.length) return reply({ error: 'That entry could not be removed.' }, 404)
     return reply({ ok: true })
   } catch (error) {

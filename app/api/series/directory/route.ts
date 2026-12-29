@@ -1,13 +1,13 @@
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import type { DirectoryGroup } from '@/lib/group-directory'
 import { SERIES_COLUMNS } from '@/lib/series'
 import { VENUE_PLACE_EMBED, showPlace, type VenuePlace } from '@/lib/place-label'
 import { showDay } from '@/lib/show-calendar'
 import type { SeriesType } from '@/lib/types'
 
-// MAINT-18 (18E, decision 8): every group with its show count, cities and dates, for Group Management. Administrators
-// only, checked on the server. Read-only, on the administrator's own session. Removing a group is the existing
-// DELETE /api/series/[id], which the database authorizes for administrators.
+// MAINT-18 (18E, decision 8): every group with its show count, cities and dates, for Group Management. For whoever may
+// manage groups (MIG-163), checked on the server. Read-only, on the person's own session. Removing a group is
+// DELETE /api/series/[id], which asks for the stronger permission.
 
 interface Row {
   id: string; slug: string | null; name: string; description: string | null; artwork_url: string | null; type: SeriesType | null
@@ -16,7 +16,7 @@ interface Row {
 
 export async function GET() {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('groups.manage')
     if (!session.ok) return session.response
     const { data, error } = await session.supabase
       .from('show_series').select(`${SERIES_COLUMNS}, shows(city, date_time, ${VENUE_PLACE_EMBED}, zone:venues(time_zone))`)

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
 import { readFestivalBranding } from '@/lib/companion/branding.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
@@ -7,16 +8,10 @@ import { SERIES_COLUMNS } from '@/lib/series'
 import { seriesPatchSchema } from '@/lib/series-schemas'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
 import { memberDirectory, readAll } from '@/lib/statistics-read'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 type Ctx = { params: Promise<{ id: string }> }
-
-async function seriesExists(supabase: SupabaseClient, id: string) {
-  const { data } = await supabase.from('show_series').select('id').eq('id', id).maybeSingle()
-  return Boolean(data)
-}
 
 /** A series with all of its dates in chronological order, each with the member's own RSVP and ticket data. */
 export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: Ctx) => {
@@ -93,31 +88,33 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   }
 }
 
+const NOT_DELETED: Record<string, [number, string]> = {
+  not_found: [404, 'Group not found'],
+  recycled_show: [409, 'A show in the recycling bin still belongs to this group. Restore or delete it first.'],
+  festival: [409, 'Members can record expenses for a whole festival, and those would go with it. Only a full administrator can delete it.'],
+}
+
 /**
- * Admin-only, decided by the database (RLS), not by this route and not through the service role. The shows stay;
+ * For whoever may delete groups: public.delete_group (MIG-163) asks for the permission again, on the person's own session. The shows stay;
  * the foreign key sets their series to none, so attendance, expenses, badges and show counts are untouched.
  */
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const session = await permissionSession('groups.delete')
+    if (!session.ok) return session.response
     const id = uuidParam.safeParse((await params).id)
-    if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
-
-    const { data, error } = await supabase.from('show_series').delete().eq('id', id.data).select('id')
+    if (!id.success) return adminReply({ error: 'Invalid group ID' }, 400)
+    const { data: status, error } = await session.supabase.rpc('delete_group', { p_id: id.data })
     if (error) {
-      if (error.code === '23503' || error.code === '23001') return NextResponse.json({ error: 'A show in the recycling bin still belongs to this group. Restore or delete it first.' }, { status: 409 })
-      console.error('Database error:', error)
-      return NextResponse.json({ error: 'Could not delete the group' }, { status: 500 })
+      if (error.code === '42501') return adminReply({ error: 'You may not delete groups.' }, 403)
+      console.error('Database error:', error.code ?? 'unexpected')
+      return adminReply({ error: 'Could not delete the group' }, 500)
     }
-    if ((data?.length ?? 0) === 0) {
-      // Nothing deleted: it is gone already, or RLS withheld the delete from a non-admin.
-      if (await seriesExists(supabase, id.data)) return NextResponse.json({ error: 'Only admins can delete a group' }, { status: 403 })
-      return NextResponse.json({ error: 'Group not found' }, { status: 404 })
-    }
-    return NextResponse.json({ success: true }, { headers: PRIVATE })
+    if (status === 'deleted') return adminReply({ success: true })
+    const [code, message] = NOT_DELETED[status as string] ?? [500, 'Could not delete the group']
+    return adminReply({ error: message }, code)
   } catch (error) {
     console.error('API error:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    return adminReply({ error: 'Internal server error' }, 500)
   }
 }

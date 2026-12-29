@@ -75,6 +75,12 @@ export const PERMISSION_AREAS: readonly PermissionArea[] = [
     not: 'Time zones, which move the times of past shows, and who is shown the guides stay with full administrators.',
   },
   {
+    id: 'groups', label: 'Groups',
+    manage: { permission: 'groups.manage', label: 'Manage groups', can: 'put existing shows into tours and festivals and take them out, and change the look and information of a festival' },
+    stronger: { permission: 'groups.delete', label: 'Delete groups', can: 'delete a group; its shows stay' },
+    not: 'Festivals are deleted by full administrators only: members’ expenses for the whole festival go with them.',
+  },
+  {
     id: 'badges', label: 'Secret badges',
     manage: { permission: 'badges.manage', label: 'Manage secret badges', can: 'create secret badges, change, archive and restore them, and delete one nobody was awarded', sees: 'all secret badges, also those they have not earned' },
     stronger: { permission: 'badges.revoke', label: 'Revoke secret badges', can: 'take a secret badge away from everybody who has it, and reactivate it' },

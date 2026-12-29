@@ -61,3 +61,17 @@ test('the venue form: managing gives region, country and stamp, never the time z
     })
   }
 })
+
+test('Group Management: removing groups, and choosing them for it, needs the permission to delete', async (t) => {
+  const group = { id: 'g1', slug: null, name: 'Winter Tour', description: null, artwork_url: null, type: 'tour', show_count: 2, cities: [], places: [], first_date: null, last_date: null }
+  for (const [profile, removes] of [[as('groups.manage'), false], [as('groups.manage', 'groups.delete'), true], [FULL, true]]) {
+    await mount(t, adminPage('components/groups/GroupManagement.tsx'), { '/api/profile': profile, '/api/series/directory': () => json({ groups: [group] }) }, async (view) => {
+      await view.until(() => view.text().includes('Winter Tour'))
+      const labels = [...view.container.querySelectorAll('button')].map((node) => node.getAttribute('aria-label'))
+      assert.ok(labels.includes('Add shows to Winter Tour') && labels.includes('Edit Winter Tour'))
+      assert.equal(labels.includes('Remove Winter Tour'), removes)
+      assert.equal(view.container.querySelector('input[type="checkbox"]') !== null, removes)
+      assert.equal((await openMenu(view, 'More actions for Winter Tour')).includes('Remove group…'), removes)
+    })
+  }
+})

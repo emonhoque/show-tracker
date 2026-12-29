@@ -11,6 +11,8 @@ import { editEffect } from '@/lib/show-editor/effect.server'
 import { savedStart, showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { isAdministrator } from '@/lib/admin'
+import { readAdminAccess } from '@/lib/admin-access.server'
+import { mayWith } from '@/lib/permissions'
 import { groupRefusal, moveQuestion, type GroupedShow } from '@/lib/group-membership.server'
 import type { GroupName } from '@/lib/group-membership'
 import { readShow } from '@/lib/show-read'
@@ -229,11 +231,13 @@ export async function PUT(
     }
     if (!current) return NextResponse.json({ error: 'Show not found' }, { status: 404 })
 
-    // Only administrators put an existing show into a group, move it or take it out (also in the database, MIG-143). Before it leaves a group they
+    // Only whoever manages groups puts an existing show into one, moves it or takes it out (also in the database, MIG-163). Before it leaves a group they
     // are asked, as in Group Management: the answer names the group and what stays with it, and the second request says which group was seen.
     const groupId = seriesValidation.data || null
     if (Object.hasOwn(body, 'series_id') && groupId !== current.series_id) {
-      if (!await isAdministrator(user.id)) return groupRefusal()
+      const access = await readAdminAccess(supabase)
+      if (!access) return NextResponse.json({ error: 'Your permissions could not be checked. Try again.' }, { status: 503 })
+      if (!mayWith(access, 'groups.manage')) return groupRefusal()
       if (current.series_id && body.series_from !== current.series_id) {
         const { data: to, error: groupError } = groupId
           ? await supabase.from('show_series').select('id, name, type').eq('id', groupId).maybeSingle().overrideTypes<GroupName, { merge: false }>() : { data: null, error: null }

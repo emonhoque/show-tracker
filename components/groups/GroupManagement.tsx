@@ -26,6 +26,7 @@ import {
 } from '@/lib/group-directory'
 import { addedText } from '@/lib/group-membership'
 import { useStartAddress } from '@/lib/hooks/use-start-address'
+import { useMay } from '@/lib/hooks/use-admin-status'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import { seriesPath } from '@/lib/show-share'
@@ -36,8 +37,8 @@ import type { SeriesRef } from '@/lib/types'
 import './group-management.css'
 import '@/components/settings/admin-directory.css'
 
-// MAINT-18 (18E): the administrator's directory of every group. The route checks administrator status on the server;
-// removal is the existing DELETE /api/series/[id], which the database authorizes for administrators. Removing a group
+// MAINT-18 (18E): the directory of every group, for whoever may manage groups; the route asks again. Removal is
+// DELETE /api/series/[id], for whoever may also delete them. Removing a group
 // keeps every show: nothing is ever selected for removal until the administrator picks it.
 
 const PAGE_SIZE = 50
@@ -66,6 +67,7 @@ function Directory() {
   const { showToast } = useToast()
   const { load, reload, setData } = useLoad(readGroups)
   const memory = useReturnMemory('admin:groups')
+  const mayDelete = useMay('groups.delete')
   const address = useStartAddress()
   useReturnedScroll(memory, load.phase === 'ready')
   const [search, setSearch] = useRememberedIn(memory, 'search', '')
@@ -150,8 +152,8 @@ function Directory() {
         <>
           <IdentityList className="admin-directory">
             {page.map((group) => (
-              <GroupRow key={group.id} group={group} checked={selected.has(group.id)} onToggle={() => toggleSelected(group.id)}
-                onEdit={() => setEditing(group)} onAddShows={() => setAdding(group)} onRemove={() => setRemoving([group])} />
+              <GroupRow key={group.id} group={group} checked={selected.has(group.id)} onToggle={mayDelete ? () => toggleSelected(group.id) : undefined}
+                onEdit={() => setEditing(group)} onAddShows={() => setAdding(group)} onRemove={mayDelete ? () => setRemoving([group]) : undefined} />
             ))}
           </IdentityList>
           {shown.length > page.length && (
@@ -205,17 +207,18 @@ function Directory() {
 function GroupRow({ group, checked, onToggle, onEdit, onAddShows, onRemove }: {
   group: DirectoryGroup
   checked: boolean
-  onToggle: () => void
+  /** Without these two the person may not delete groups. */
+  onToggle?: () => void
   onEdit: () => void
   onAddShows: () => void
-  onRemove: () => void
+  onRemove?: () => void
 }) {
   const art = group.artwork_url && isTrustedBlobUrl(group.artwork_url) ? group.artwork_url : null
   return (
     <IdentityRow
       thumb={(
         <span className="group-row-lead">
-          <CheckboxField label={<span className="sr-only">Select {group.name}</span>} checked={checked} onChange={onToggle} />
+          {onToggle && <CheckboxField label={<span className="sr-only">Select {group.name}</span>} checked={checked} onChange={onToggle} />}
           <IdentityThumb src={art} kind="group" size={36} />
         </span>
       )}
@@ -234,7 +237,7 @@ function GroupRow({ group, checked, onToggle, onEdit, onAddShows, onRemove }: {
         <>
           <Button variant="outline" className="admin-quick" onClick={onAddShows} aria-label={`Add shows to ${group.name}`}><ListPlus aria-hidden="true" />Add shows</Button>
           <Button variant="outline" className="admin-quick" onClick={onEdit} aria-label={`Edit ${group.name}`}><Pencil aria-hidden="true" />Edit</Button>
-          <Button variant="outline" className="admin-quick" onClick={onRemove} aria-label={`Remove ${group.name}`}><Trash2 aria-hidden="true" />Remove</Button>
+          {onRemove && <Button variant="outline" className="admin-quick" onClick={onRemove} aria-label={`Remove ${group.name}`}><Trash2 aria-hidden="true" />Remove</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton type="button" label={`More actions for ${group.name}`} variant="outline" className="admin-menu-only"><MoreHorizontal aria-hidden="true" /></IconButton>
@@ -242,7 +245,7 @@ function GroupRow({ group, checked, onToggle, onEdit, onAddShows, onRemove }: {
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={onAddShows}><ListPlus aria-hidden="true" />Add shows</DropdownMenuItem>
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit group</DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={onRemove}><Trash2 aria-hidden="true" />Remove group…</DropdownMenuItem>
+              {onRemove && <DropdownMenuItem variant="destructive" onSelect={onRemove}><Trash2 aria-hidden="true" />Remove group…</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </>

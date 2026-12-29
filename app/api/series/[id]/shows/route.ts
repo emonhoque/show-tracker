@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
 import { seriesShowIdsSchema } from '@/lib/series-schemas'
 import type { GroupName } from '@/lib/group-membership'
-import { groupAdministrator, groupRefusal, moveQuestion, type GroupedShow } from '@/lib/group-membership.server'
+import { toGroup, groupRefusal, moveQuestion, type GroupedShow } from '@/lib/group-membership.server'
 
 /**
- * Places existing shows in the group, for administrators (also in the database, MIG-143). Only `series_id` changes on those shows, so attendance, tickets, expenses and Journal cards stay
+ * Places existing shows in the group, for whoever may manage groups (also in the database, MIG-163). Only `series_id` changes on those shows, so attendance, tickets, expenses and Journal cards stay
  * as they are. A show in another group is moved only when `moves` says from which group: otherwise nothing is written and the answer
  * lists what would move and what stays behind (409, `moving`, `notes`). A show that is already here is left alone and not counted.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await groupAdministrator()
+    const session = await toGroup(permissionSession('groups.manage'))
     if (!session.ok) return session.response
     const { supabase } = session
     const id = uuidParam.safeParse((await params).id)

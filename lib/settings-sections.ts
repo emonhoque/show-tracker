@@ -36,7 +36,7 @@ export const administrationSections = [
   { id: 'artist-management', group: 'content', label: 'Artists', summary: 'Link, tidy and track artists.', href: '/profile/settings/admin/artists', permission: 'artists.manage' },
   { id: 'release-management', group: 'content', label: 'Releases', summary: 'Tracked releases and Apple Music links.', href: '/profile/settings/admin/releases', permission: 'releases.manage' },
   { id: 'venue-management', group: 'content', label: 'Venues', summary: 'Edit venues and review duplicates.', href: '/profile/settings/admin/venues', permission: 'venues.manage' },
-  { id: 'group-management', group: 'content', label: 'Groups', summary: 'Tours, festivals and other groups.', href: '/profile/settings/admin/groups' },
+  { id: 'group-management', group: 'content', label: 'Groups', summary: 'Tours, festivals and other groups.', href: '/profile/settings/admin/groups', permission: 'groups.manage' },
   { id: 'bulk-import', group: 'content', label: 'Import & Export', summary: 'Import shows, and edit lists outside the app.', href: '/profile/settings/admin/bulk-importer' },
   { id: 'registration', group: 'community', label: 'Registration & Members', summary: 'Who can join, invitations and members.', href: '/profile/settings/admin/registration' },
   { id: 'access', group: 'community', label: 'Access Management', summary: 'Who has which feature, and who may administer what.', href: '/profile/settings/admin/access' },

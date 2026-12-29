@@ -51,6 +51,7 @@ import { failureText } from '@/lib/failure-text'
 import { ReturningPage } from '@/components/ReturningPage'
 import { useOpensDrawn } from '@/lib/page-answers'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useOfflineMode } from '@/lib/offline/mode'
@@ -113,7 +114,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
   const [openingEditor, setOpeningEditor] = useState(false)
   // What the live board follows: every stage, one stage or the member's own plan (V2.1.3). Chosen per visit; Back is the same visit.
   const [scope, setScope] = useRememberedIn(memory, 'scope', 'all')
-  const isAdmin = profile?.is_admin ?? false
+  const isAdmin = profile?.is_admin ?? false, mayManageGroup = mayWith(profileAccess(profile), 'groups.manage')
 
   // What this page has just read or changed online also refreshes the device's offline copy of this festival (FT-0275).
   const fresh = !saved && state.phase === 'ready' ? state.data : null
@@ -261,7 +262,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     const live = going && windowOpen && arrival.live
     const today = dayWord(show.date_time, now, isPast && windowOpen, zone)
     const arrivedIds = new Set(day.arrivals ?? [])
-    const manages = isAdmin && !readOnly
+    const manages = mayManageGroup && !readOnly
     const editTimes = readOnly ? null : (
       <Button type="button" variant="outline" size="sm" loading={openingEditor} onClick={() => void openScheduleEditor(day)}>
         {day.schedule.length ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{day.schedule.length ? 'Edit times' : 'Add times'}

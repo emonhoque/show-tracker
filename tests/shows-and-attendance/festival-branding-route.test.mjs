@@ -10,12 +10,14 @@ const root = new URL('../../', import.meta.url)
 const stubs = {
   'server-only': '',
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ supabase: globalThis.client, user: { id: "me" } })',
+  '@/lib/admin-session.server': `export const permissionSession = async (permission) => globalThis.may === permission ? { ok: true, supabase: globalThis.client } : { ok: false, response: new Response(null, { status: 403 }) }`,
 }
 registerHooks({ resolve: (specifier, context, next) => stubResolution(stubs, specifier) ?? next(specifier === 'next/server' ? 'next/server.js' : specifier, context) })
 const { NextRequest } = await import('next/server.js')
 const { PUT } = await import(new URL('app/api/series/[id]/festival/branding/route.ts', root).href)
 
 const SERIES = '10000000-0000-4000-8000-000000000001'
+globalThis.may = 'groups.manage'
 /** A client whose delete removes `removed`, and after which `left` is still there. */
 const client = (removed, left) => ({ from: () => ({
   delete: () => ({ eq: () => ({ select: async () => ({ data: removed, error: null }) }) }),

@@ -30,13 +30,15 @@ export interface ShowManagement {
   dialogs: ReactNode
 }
 
-export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
+export function useShowManagement({ onChanged, onDeleted, isAdmin = false, mayGroup = isAdmin }: {
   /** A show was edited: the host reloads what it shows. */
   onChanged: () => void
   /** A show was deleted. Defaults to `onChanged`. */
   onDeleted?: (showId: string) => void
   /** Administrators keep their own wording and path even for a show they added. */
   isAdmin?: boolean
+  /** Whoever may change which group an existing show is in. */
+  mayGroup?: boolean
 }): ShowManagement {
   const { showToast } = useToast()
   const [editing, setEditing] = useState<Show | null>(null)
@@ -139,7 +141,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
           setEditOpen(open)
         }}
         show={editing}
-        isAdmin={isAdmin}
+        mayGroup={mayGroup}
         onShowUpdated={() => {
           showToast({ title: 'Show updated', type: 'success', duration: 4000 })
           setEditOpen(false)

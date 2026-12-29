@@ -124,7 +124,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
     // FT-0304: the recycling bin. A note only; the recycled columns themselves are not audited as values.
     recycled: 'Recycling bin', purged: 'Permanent deletion',
   },
-  group: { name: 'Name', type: 'Type', description: 'Description', artwork_url: 'Artwork' },
+  // MIG-163: that a festival's look or information was changed, without the text.
+  group: { name: 'Name', type: 'Type', description: 'Description', artwork_url: 'Artwork', festival_look: 'Festival look', festival_information: 'Festival information' },
   artist: {
     artist_name: 'Name', disambiguation: 'Disambiguation', spotify_id: 'Spotify ID', spotify_url: 'Spotify link',
     // MAINT-20 (MIG-050): the Apple Music profile, an administrator-only link.

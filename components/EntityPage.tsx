@@ -16,6 +16,7 @@ import { PageContent } from '@/components/PageContent'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
+import { mayWith, type AdminAccess } from '@/lib/permissions'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted, isAhead } from '@/lib/attendance'
 import { goesAhead, isPending } from '@/lib/show-lifecycle'
@@ -193,7 +194,7 @@ const EntityShowCard = memo(function EntityShowCard({ show, isPast, compact, hea
 /** Upcoming shows (soonest first), optional middle section (e.g. releases), then compact year-grouped past history. */
 export function EntityShowSections({
   shows,
-  isAdmin,
+  access,
   patchShow,
   onChanged,
   emptyText,
@@ -206,7 +207,8 @@ export function EntityShowSections({
   onPlanChange,
 }: {
   shows: LoadedShow[]
-  isAdmin: boolean
+  /** What the viewer may administer; null while it is not known. */
+  access: AdminAccess | null
   patchShow: (showId: string, change: (show: LoadedShow) => LoadedShow) => void
   onChanged: () => void
   emptyText: string
@@ -229,7 +231,8 @@ export function EntityShowSections({
   const { showToast } = useToast()
   const mounted = useIsClient()
   const [isCompact] = useShowDensity()
-  const management = useShowManagement({ onChanged, isAdmin })
+  const isAdmin = access?.administrator ?? false
+  const management = useShowManagement({ onChanged, isAdmin, mayGroup: mayWith(access, 'groups.manage') })
   const updates = showUpdates<LoadedShow>({
     patchShow,
     storeAttendance: (showId, rsvps) => patchShow(showId, (show) => ({ ...show, rsvps })),
