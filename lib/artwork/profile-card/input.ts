@@ -8,6 +8,7 @@
  * goals, the bucket list) starts off. The rest is on their community profile, or, for the artists they saw most, on the Recap picture they can
  * already share. Nothing is uploaded or stored: the picture is drawn on the member's device.
  */
+import { featureVisible, type FeatureChoices } from '@/lib/features'
 import { looksLikeEmail } from '../recap/input'
 import { number, plural } from '../recap/kit'
 
@@ -61,6 +62,13 @@ export function initialsOf(name: string): string {
   const letters = (words.length > 1 ? [words[0], words.at(-1)!] : words).map((word) => Array.from(word)[0] ?? '')
   return letters.join('').toLocaleUpperCase('en-US') || '♪'
 }
+
+/** The source without the features the member hides (lib/features.ts): those are not offered. */
+export const withoutHidden = (source: ProfileCardSource, features: FeatureChoices): ProfileCardSource => ({
+  ...source,
+  goals: featureVisible(features, 'goals') ? source.goals : [],
+  bucketList: featureVisible(features, 'bucket_list') ? source.bucketList : [],
+})
 
 /** The blocks this member has something for: a choice for an empty block is not offered. */
 export function availableBlocks(source: ProfileCardSource): CardBlock[] {

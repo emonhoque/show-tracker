@@ -154,11 +154,11 @@ export async function personalExportChecks(db, ok) {
     ]
     return facts.every(Boolean) || { failed: facts.map((fact, index) => (fact ? null : index)).filter((index) => index !== null), card, asked }
   })
-  await step('a feature the member hides is not offered on the card; without favorites the latest shows are; another member’s private rows never', async () => {
-    await q(`update public.member_preferences set feature_visibility = '{"goals":false,"bucket_list":false}', hall_of_fame = '{}' where user_id = $1`, [BEN])
+  await step('without favorites the card offers the latest shows; another member’s goals and bucket list are never read', async () => {
+    await q(`update public.member_preferences set hall_of_fame = '{}' where user_id = $1`, [BEN])
     const card = await cardOf(BEN)
     const forged = await cardOf(ADA, CAL)
-    return (card.goals.length === 0 && card.bucketList.length === 0 && !card.shows.favorites && card.shows.list.map((show) => show.title).join() === 'Lake Fest Day,Late Night'
+    return (card.goals.length === 1 && card.bucketList.join() === 'Low Tide' && !card.shows.favorites && card.shows.list.map((show) => show.title).join() === 'Lake Fest Day,Late Night'
       && forged.goals.length === 0 && forged.bucketList.length === 0) || { card, forged }
   })
 

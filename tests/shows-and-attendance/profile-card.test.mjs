@@ -9,7 +9,7 @@ import { recorder } from '../helpers/ui/canvas-recorder.mjs'
 
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'server-only' ? { shortCircuit: true, url: 'data:text/javascript,' } : next(specifier, context)) })
 
-const { CARD_BLOCKS, availableBlocks, cardFileName, cardInput, defaultChoices, initialsOf, passportLine } = await import('../../lib/artwork/profile-card/input.ts')
+const { CARD_BLOCKS, availableBlocks, cardFileName, cardInput, defaultChoices, withoutHidden, initialsOf, passportLine } = await import('../../lib/artwork/profile-card/input.ts')
 const { CARD_STYLES, NO_PICTURES, renderCard } = await import('../../lib/artwork/profile-card/render.ts')
 const { RECAP_COLORS } = await import('../../lib/artwork/recap/colors.ts')
 const { themeRegistry } = await import('../../lib/theme-registry.ts')
@@ -48,6 +48,15 @@ test('a block that is off is in no design; a block with nothing in it is not off
   const empty = source({ artists: [], badges: null, goals: [], bucketList: [], passport: null, figures: null })
   assert.deepEqual(availableBlocks(empty), ['identity', 'shows'])
   assert.deepEqual(CARD_BLOCKS.map(({ id }) => id).filter((id) => /spend|cost|money|email|ticket|journal|secret/i.test(id)), [])
+})
+
+test('a feature the member hides is not offered, and is not drawn even when its block was on', () => {
+  const all = Object.fromEntries(CARD_BLOCKS.map(({ id }) => [id, true]))
+  const hidden = withoutHidden(source(), { goals: false, bucket_list: false })
+  assert.deepEqual(availableBlocks(source()).filter((block) => !availableBlocks(hidden).includes(block)), ['goals', 'bucketList'])
+  const input = cardInput(hidden, all)
+  for (const { id } of CARD_STYLES) assert.doesNotMatch(drawn(id, input).text, /Attend 25|Velvet Static/i, id)
+  assert.deepEqual(withoutHidden(source(), {}), source(), 'nothing is left out while the member hides nothing')
 })
 
 test('a display name that is an email address is never printed', () => {

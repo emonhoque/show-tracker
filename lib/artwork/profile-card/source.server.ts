@@ -3,7 +3,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { featuredEntries } from '@/lib/achievements/featured'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { readBucketList } from '@/lib/bucket-list.server'
-import { featureChoices, featureVisible, type FeatureId } from '@/lib/features'
 import { goalTitle, periodState, type AttendedFact } from '@/lib/goals'
 import { readAttendedFacts, readGoalRows, readGoals } from '@/lib/goals.server'
 import { readMemberHallOfFame } from '@/lib/hall-of-fame.server'
@@ -16,8 +15,8 @@ import { countryName } from '@/lib/venue-region'
 import type { ProfileCardSource } from './input'
 
 // What a profile card may be drawn from (FT-0213), read on the member's own session and only for the member. Every reader is one an existing page
-// already uses, and the attended shows are read once for all of it. Nothing about money, email, tickets or the Journal is read. A feature the
-// member hides (lib/features.ts) is not offered. A part that fails is left out; the card is drawn from the rest.
+// already uses, and the attended shows are read once for all of it. Nothing about money, email, tickets or the Journal is read. Whether
+// a feature is hidden is not asked here: the dialog leaves it out (input.ts withoutHidden). A part that fails is left out; the card is drawn from the rest.
 
 /** Rows a design can use at most. */
 const SHOWS = 3, ARTISTS = 8, BADGES = 4, GOALS = 3, PLACES = 3, WANTED = 4
@@ -29,20 +28,13 @@ async function settled<T>(part: string, work: Promise<T>): Promise<T | null> {
 export async function readProfileCardSource(db: SupabaseClient, userId: string, now: Date = new Date()): Promise<ProfileCardSource> {
   const facts = readAttendedFacts(db, userId, now)
   const shows = settled('shows', facts)
-  // Whether a private feature is shown: when it cannot be told, it is not offered.
-  const features = db.from('member_preferences').select('feature_visibility').eq('user_id', userId).maybeSingle()
-    .then(({ data, error }) => (error ? null : featureChoices(data?.feature_visibility)))
-  const ifShown = async <T>(feature: FeatureId, read: () => Promise<T>): Promise<T | null> => {
-    const choices = await features
-    return choices && featureVisible(choices, feature) ? settled(feature, read()) : null
-  }
   const [profile, attended, fame, badges, goals, wanted] = await Promise.all([
     db.from('profiles').select('display_name, username, avatar_url').eq('id', userId).maybeSingle(),
     shows,
     settled('Hall of Fame', readMemberHallOfFame(db, userId, now)),
     settled('badges', readMemberBadges(db, userId)),
-    ifShown('goals', async () => readGoals(db, userId, now, (await readGoalRows(db, userId)).filter((goal) => periodState(goal, appDay(now)) === 'active'), facts)),
-    ifShown('bucket_list', () => readBucketList(db, userId)),
+    settled('goals', readGoalRows(db, userId).then((rows) => readGoals(db, userId, now, rows.filter((goal) => periodState(goal, appDay(now)) === 'active'), facts))),
+    settled('bucket list', readBucketList(db, userId)),
   ])
   if (profile.error || !profile.data) throw new Error('Could not load the profile', { cause: profile.error })
   const favorites = fame?.concerts.map(({ show }) => show) ?? []

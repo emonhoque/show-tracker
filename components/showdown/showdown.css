@@ -16,7 +16,6 @@
 .showdown-choice .member-poster { border-radius: 6px; }
 @media (hover: hover) { .showdown-choice:hover { border-color: var(--primary); } }
 .showdown-choice:active { transform: scale(0.985); }
-.showdown-choice:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 2px; }
 .showdown-choice-text { display: grid; gap: 3px; min-width: 0; }
 .showdown-title { font-size: 0.9375rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .showdown-detail { color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.35; overflow-wrap: anywhere; }

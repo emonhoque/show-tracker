@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import { Download, RefreshCw, Share2 } from 'lucide-react'
+import { useFeatures } from '@/components/features/FeatureVisibility'
 import { useTheme } from '@/components/ThemeProvider'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -18,7 +19,7 @@ import type { loadFlyer } from '@/lib/artwork/create'
 import { RECAP_COLORS } from '@/lib/artwork/recap/colors'
 import { createCardImage, drawCardThumbnail, loadCardPictures } from '@/lib/artwork/profile-card/create'
 import {
-  availableBlocks, CARD_BLOCKS, CARD_FORMATS, cardFileName, cardInput, defaultChoices,
+  availableBlocks, CARD_BLOCKS, CARD_FORMATS, cardFileName, cardInput, defaultChoices, withoutHidden,
   type CardBlock, type CardChoices, type CardFormat, type ProfileCardSource,
 } from '@/lib/artwork/profile-card/input'
 import { CARD_STYLES, cardFormat, type CardPictures, type CardStyle } from '@/lib/artwork/profile-card/render'
@@ -35,14 +36,16 @@ interface Props {
 }
 
 export function ProfileCardDialog({ open, onOpenChange, source: given, load }: Props & { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const [source, setSource] = useState<ProfileCardSource | null>(given ?? null)
+  const [read, setRead] = useState<ProfileCardSource | null>(given ?? null)
+  const { choices: features } = useFeatures()
+  const source = useMemo(() => read && withoutHidden(read, features), [read, features])
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (given) return
     const abort = new AbortController()
     fetch('/api/profile/card', { signal: abort.signal })
-      .then(async (response) => { if (!response.ok) throw new Error('card'); setSource(await response.json() as ProfileCardSource) })
+      .then(async (response) => { if (!response.ok) throw new Error('card'); setRead(await response.json() as ProfileCardSource) })
       .catch(() => { if (!abort.signal.aborted) setFailed(true) })
     return () => abort.abort()
   }, [given, attempt])
