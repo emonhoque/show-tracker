@@ -43,8 +43,10 @@ alter table private.feature_settings add constraint feature_settings_audit_id un
 comment on table private.feature_settings is
   'The register of the features a full administrator makes available: one row each. Asked through private.feature_open and public.my_features, changed only through public.set_feature_audience.';
 
+-- "feature" is no foreign key on purpose: set_feature_member checks it, and restoring a backup empties private.feature_settings, whose rows this file writes,
+-- before it loads them. That is refused while a table that is not emptied with it refers to it.
 create table private.feature_access (
-  feature  text not null references private.feature_settings (feature) on delete cascade,
+  feature  text not null,
   user_id  uuid not null references auth.users (id) on delete cascade,
   given_by uuid references auth.users (id) on delete set null,
   given_at timestamp with time zone not null default now(),

@@ -103,5 +103,6 @@ export async function featureAvailabilityChecks(db, ok) {
   await remove(second)
   check('a removed administrator leaves what they gave and recorded, without a name', same(await one("select passed_at is not null as passed, passed_by from private.feature_requirements where code = 'V4'"), { passed: true, passed_by: null }))
   await remove(ben)
+  check('only the table emptied with it refers to the register of features, or a backup could not be restored', (await one("select string_agg(conrelid::regclass::text, ',') t from pg_constraint where contype = 'f' and confrelid = 'private.feature_settings'::regclass")).t === 'private.feature_requirements')
   check('access goes with the account', (await one('select count(*)::int n from private.feature_access where user_id = $1', [ben])).n === 0)
 }
