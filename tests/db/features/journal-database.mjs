@@ -114,6 +114,25 @@ export async function journalChecks(db, ok) {
     const c = next(), p = await send(MIA, c, 'preview', 10), second = await save(MIA, c, S1, 0, p.photo, [])
     return (r.join() === 'not_attended,not_attended,not_attended' && second.status === 'card_exists' && second.card === CARD) || JSON.stringify({ r, second })
   })
+  await step('MIG-150: a cancelled show gets no new card, and one that is restored does; a card and its photos outlive what becomes of the show', async () => {
+    const mark = (s, status) => db.query("update public.shows set lifecycle_status = $2, lifecycle_changed_at = now() where id = $1", [s, status])
+    const kept = () => one('select (select count(*)::int from public.journal_cards where id = $1) cards, (select count(*)::int from public.journal_photos where card_id = $1) photos', [CARD])
+    const before = JSON.stringify(await kept()), r = []
+    for (const status of ['cancelled', 'postponed']) {
+      await mark(S2, status); await mark(S1, status)
+      const c = next(), p = await send(MIA, c, 'preview', 10)
+      r.push((await save(MIA, c, S2, 0, p.photo, [])).status, JSON.stringify(await kept()) === before)
+    }
+    await mark(S1, null); await mark(S2, null)
+    // Moved to a day still to come it waits for that day.
+    await db.query("update public.shows set date_time = date_time + interval '30 days' where id = $1", [S2])
+    const early = next(), q1 = await send(MIA, early, 'preview', 10)
+    r.push((await save(MIA, early, S2, 0, q1.photo, [])).status)
+    await db.query("update public.shows set date_time = date_time - interval '30 days' where id = $1", [S2])
+    const c = next(), p = await send(MIA, c, 'preview', 10), saved = await save(MIA, c, S2, 0, p.photo, [])
+    r.push(saved.status, (await call(MIA, 'delete_journal_card', [c, 1])).status)
+    return r.join() === 'not_attended,true,not_attended,true,not_attended,saved,deleted' || r.join()
+  })
   await step('MIG-135: a save on an old revision changes nothing and says which revision stands', async () => {
     const p2 = await send(MIA, CARD, 'preview', 310), p3 = await send(MIA, CARD, 'preview', 320)
     const first = await save(MIA, CARD, S1, 1, p2.photo, [photo.photo], { notes: 'phone' }), late = await save(MIA, CARD, S1, 1, p3.photo, [photo.photo], { notes: 'computer' })

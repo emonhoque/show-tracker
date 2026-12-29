@@ -122,6 +122,31 @@ export async function showStatusApplicationChecks(db, ok) {
     assert.deepEqual([plain, answer.show?.lifecycle_status], [200, 'postponed'], JSON.stringify(answer))
     assert.deepEqual((await send(5, { action: 'postpone' })), [409, { error: 'This show is already postponed.', reason: 'state' }])
     ok('show status, ahead: saved at once', true)
+
+    // -- Moved: who had answered is asked once whether it holds ---------------------------------------------------------------------
+    const { readShow } = await import('../../../lib/show-read.ts')
+    const asked = async () => { const read = await readShow(api.client('authenticated', FAN), FAN, show(5)); assert.equal(read.status, 'ok'); return [read.show.myStatus, read.show.reconfirm ?? false] }
+    assert.deepEqual(await asked(), ['going', false], 'not while it waits for a date')
+    assert.equal((await send(5, { action: 'reschedule', date_local: '2028-06-10', time_local: '20:00' }))[0], 200)
+    assert.deepEqual(await asked(), ['going', true], 'the answer is kept, and asked about')
+    assert.deepEqual(await asked(), ['going', true], 'reading changes nothing')
+    await api.client('authenticated', FAN).rpc('set_my_rsvp', { p_show_id: show(5), p_status: 'going' })
+    assert.deepEqual(await asked(), ['going', false], 'the same answer settles it')
+    assert.equal((await send(5, { action: 'reschedule', date_local: '2028-06-10', time_local: '21:00' }))[0], 200)
+    assert.deepEqual(await asked(), ['going', false], 'another hour asks nothing')
+    ok('show status, moved: the answer stays and is asked about once', true)
+
+    // -- The Journal: which shows can have a card, and what an existing card follows ---------------------------------------------------
+    const { readCardShow, readCardShows } = await import('../../../lib/journal/server/facts.server.ts')
+    const cardFor = async (n) => { const fan = api.client('authenticated', FAN); return [(await readCardShows(fan, FAN, NOW)).some(({ showId }) => showId === show(n)), (await readCardShow(fan, FAN, show(n)))?.facts.day ?? null] }
+    assert.deepEqual(await cardFor(2), [true, '2025-02-28'])
+    await confirm(2, { action: 'cancel' })
+    assert.deepEqual(await cardFor(2), [false, null], 'none is offered, and one that exists keeps what it says')
+    await confirm(2, { action: 'restore' })
+    assert.deepEqual(await cardFor(2), [true, '2025-02-28'], 'restored it can have one again')
+    await confirm(2, { action: 'reschedule', date_local: '2028-06-01', time_local: '20:00' })
+    assert.deepEqual(await cardFor(2), [false, null], 'moved to a day still to come it waits for that day')
+    ok('show status: a Journal card is for a show that took place', true)
   } finally {
     mock.timers.reset()
     logged.mock.restore()

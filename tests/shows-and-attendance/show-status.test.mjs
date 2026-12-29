@@ -13,7 +13,7 @@ const words = await import('../../lib/show-lifecycle-text.ts')
 const { isAhead, isAttended, tookPlace } = await import('../../lib/attendance.ts')
 const calendar = await import('../../lib/calendar.ts')
 const { feedShowToEvent } = await import('../../lib/calendar-feed.ts')
-const { countMonths } = await import('../../lib/show-months.ts')
+const { countMonths, monthsAfterAnswers, monthSummary } = await import('../../lib/show-months.ts')
 const { isSeriesArchived } = await import('../../lib/series.ts')
 const { companionDoor } = await import('../../lib/companion/navigation.ts')
 const { festivalTicketLine } = await import('../../lib/companion/festival-ticket-line.ts')
@@ -47,7 +47,9 @@ test('the words: a badge, what stands for the date, and a sentence', () => {
   assert.match(words.dateInstead(show(AHEAD, 'postponed')), /^New date to be announced, was \w+/)
   assert.match(words.dateInstead(show(AHEAD, 'cancelled')), /^Was \w+/)
   for (const status of OFF) assert.match(words.statusSentence(show(AHEAD, status)), /Your answer, ticket and expenses are kept\.$/)
-  assert.equal(words.offDates([show(AHEAD), show(AHEAD, 'cancelled'), show(PAST, 'postponed'), show(PAST, 'cancelled')]), '2 cancelled, 1 postponed')
+  const some = [show(AHEAD), show(AHEAD, 'cancelled'), show(PAST, 'postponed'), show(PAST, 'cancelled')]
+  assert.equal(words.offDates(some), '2 cancelled, 1 postponed')
+  assert.deepEqual([words.countWords(words.showCounts(some)), words.countWords(words.showCounts(some.slice(1, 2)), 'day'), words.countWords(words.showCounts([]))], ['1 show, 2 cancelled, 1 postponed', '1 cancelled', '0 shows'])
   assert.equal(words.offDates([show(AHEAD)]), '')
   const text = formatShowAsText({ id: 'x', title: 'Night', time_local: '20:00', venue: 'Hall', city: 'Boston', ...show(AHEAD, 'postponed') }, 'https://app.example.test')
   assert.match(text, /Postponed\. New date to be announced/, 'copied text never passes the old date on as the date')
@@ -55,7 +57,12 @@ test('the words: a badge, what stands for the date, and a sentence', () => {
 
 test('lists and groups: listed where it was, counted for nobody', () => {
   const at = (id, status, myStatus = 'going') => ({ id, venue_time_zone: null, myStatus, ...show('2027-06-02T00:00:00Z', status) })
-  assert.deepEqual(countMonths([at('a', null), at('b', 'cancelled')]), [{ month: '2027-06', shows: 2, mine: 1 }])
+  assert.deepEqual(countMonths([at('a', null), at('b', 'cancelled')]), [{ month: '2027-06', shows: 1, mine: 1, cancelled: 1 }], 'a cancelled show is counted apart')
+  assert.deepEqual(countMonths([at('b', 'cancelled')]), [{ month: '2027-06', shows: 0, mine: 0, cancelled: 1 }], 'and keeps its month')
+  assert.deepEqual([monthSummary({ month: '2027-06', shows: 9, mine: 2, cancelled: 1 }, true), monthSummary({ month: '2027-06', shows: 0, mine: 0, cancelled: 1 }, true)], ['9 shows, 1 cancelled, you went to 2', '1 cancelled'])
+  // One more Maybe turned into Went moves the member's part and leaves the cancelled one where it is.
+  const list = [at('a', null, 'maybe'), at('b', 'cancelled')]
+  assert.deepEqual(monthsAfterAnswers(countMonths(list), [{ ...list[0], myStatus: 'going' }, list[1]], new Map([['a', 'maybe'], ['b', 'going']]), () => true, true), [{ month: '2027-06', shows: 1, mine: 1, cancelled: 1 }])
   assert.equal(isSeriesArchived({ show_count: 2, last_date: PAST }, NOW), true)
   assert.equal(isSeriesArchived({ show_count: 2, last_date: PAST, postponed: 1 }, NOW), false, 'a group that waits for a new date is not over')
 })
@@ -126,10 +133,38 @@ test('notices: nothing for a change taken back, for history, or for an edit of a
   assert.equal((await told({}, {})).sent.length, 0, 'cancelled and restored within the ten minutes')
   assert.equal((await told({ date_time: PAST, lifecycle_status: 'cancelled' }, { date_time: PAST })).sent.length, 0, 'a show of last month turns out to have been cancelled')
   assert.equal((await told({ lifecycle_status: 'cancelled', venue: 'Other Hall' }, { lifecycle_status: 'cancelled' })).sent.length, 0)
-  assert.equal((await told({ date_time: PAST, lifecycle_status: 'cancelled' }, { date_time: PAST, lifecycle_status: 'postponed' })).sent.length, 2, 'but whoever still waits for a new date hears that there is none')
+  // Postponed before its date, so members were told and wait; postponed only afterwards, so nobody ever was.
+  const given = (lifecycle_changed_at, date_time = PAST) => told({ date_time, lifecycle_status: 'cancelled' }, { date_time, lifecycle_status: 'postponed', lifecycle_changed_at })
+  for (const [date, before] of [[PAST, '2027-05-20T00:00:00Z'], ['2021-06-01T00:00:00Z', '2021-05-20T00:00:00Z']]) {
+    const { sent } = await given(before, date)
+    assert.deepEqual(sent.map((n) => [n.title, n.urgent]), [['Night was cancelled', false], ['Night was cancelled', false]], 'whoever still waits for a new date hears that there is none, and is not woken')
+  }
+  for (const after of ['2027-07-01T00:00:00Z', null]) assert.equal((await given(after)).sent.length, 0, 'a postponement that was itself a correction is history')
+  assert.deepEqual((await given('2027-05-20T00:00:00Z', AHEAD)).sent.map((n) => n.urgent), [true, true], 'its planned date still ahead, the cancellation is urgent')
+  assert.equal((await told({ date_time: PAST }, { date_time: PAST, lifecycle_status: 'cancelled' })).sent.length, 0, 'a show of the past restored')
   const { lifecycle_status: _, ...old } = before
   void _
   assert.equal((await told({ venue: 'Other Hall' }, { ...old, lifecycle_status: undefined })).sent[0].title, 'Night has a new venue', 'an event of before the status existed')
+})
+
+test('notices: another day keeps the answer and asks to confirm it; another hour or place does not', async () => {
+  const { sent } = await told({ date_time: '2027-09-11T00:00:00Z' }, {})
+  assert.deepEqual(sent.map((n) => [n.user_id, n.body.split('). ')[1], n.urgent]).sort(), [
+    [BEN, 'Your Going answer is kept. Open the show to confirm or change it.', false], [CAL, 'Your Maybe answer is kept. Open the show to confirm or change it.', false]].sort())
+  assert.match(sent[0].body, /^Starts Fri, Sep 10, 8:00 PM \(was Sat, Jul 31, 8:00 PM\)\./)
+  assert.equal(sent[0].url, `/shows/${SHOW}`)
+  for (const change of [{ date_time: '2027-08-01T01:00:00Z' }, { venue: 'Other Hall' }]) assert.doesNotMatch((await told(change, {})).sent[0].body, /confirm/)
+  const long = (await told({ date_time: '2027-09-11T00:00:00Z', venue: 'V'.repeat(200), city: 'C'.repeat(80) }, {})).sent[0].body
+  assert.ok(long.length <= 300 && long.endsWith('confirm or change it.'), 'a long place never cuts the question off')
+})
+
+test('reconfirming: asked of Going and Maybe from before the move, until any answer after it', () => {
+  const moved = show(AHEAD, null, { rescheduled_from: PAST, lifecycle_changed_at: '2027-07-01T00:00:00Z' })
+  const asks = (row, status, updated_at = '2027-06-01T00:00:00Z', now = NOW) => lifecycle.asksToReconfirm(row, status && { status, updated_at }, now)
+  assert.deepEqual(['going', 'maybe', 'not_going', null].map((status) => asks(moved, status)), [true, true, false, false])
+  assert.equal(asks(moved, 'going', '2027-07-02T00:00:00Z'), false, 'answered since, the same answer included')
+  assert.equal(asks(moved, 'going', undefined, new Date('2027-08-02T00:00:00Z')), false, 'never about a show that has started')
+  for (const row of [show(AHEAD), { ...moved, lifecycle_status: 'postponed' }, { ...moved, lifecycle_status: 'cancelled' }, { ...moved, rescheduled_from: null }]) assert.equal(asks(row, 'going'), false)
 })
 
 test('notices: the same change is never told twice, and a second cancellation is', async () => {

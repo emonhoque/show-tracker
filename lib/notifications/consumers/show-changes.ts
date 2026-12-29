@@ -53,9 +53,12 @@ export async function processShowChanges(store: NotificationStore, now: Date = n
     summary.shows += 1
     const current = shows.get(showId)
     const first = group[0].payload as Partial<ShowSnapshot>
-    // A show that was waiting for a date is still to come, whatever its old date says.
+    const over = !!current && hasShowStarted(current.date_time, now)
+    // Members who were told that a show is postponed wait for its new date, and hear that there will be none, also after the old date has
+    // passed. One that was only marked postponed after its date is history, and so is cancelling it.
     const waited = first.lifecycle_status === 'postponed' && current?.lifecycle_status === 'cancelled'
-    if (!current || (hasShowStarted(current.date_time, now) && !waited)) { summary.quiet += 1; continue }
+      && !!first.lifecycle_changed_at && !!first.date_time && new Date(first.lifecycle_changed_at) < new Date(first.date_time)
+    if (!current || (over && !waited)) { summary.quiet += 1; continue }
     const before: Partial<ShowSnapshot> = {}
     if (typeof first.date_time === 'string' && !same(first.date_time, current.date_time)) before.date_time = first.date_time
     // An event of before the status existed does not mention it.
@@ -71,7 +74,8 @@ export async function processShowChanges(store: NotificationStore, now: Date = n
     const state = createHash('sha256').update(JSON.stringify([new Date(current.date_time).getTime(), current.venue, current.city,
       // Cancelled, restored and cancelled again is told each time; a show whose status never changed keeps the key it always had.
       ...(current.lifecycle_changed_at ? [current.lifecycle_status ?? null, new Date(current.lifecycle_changed_at).getTime()] : [])])).digest('hex').slice(0, 16)
-    const urgent = (before.lifecycle_status !== undefined && current.lifecycle_status === 'cancelled') || new Date(current.date_time).getTime() - now.getTime() < URGENT_WITHIN_MS
+    // Urgent is only what can still keep somebody from setting out: never a show whose planned date has passed.
+    const urgent = !over && ((before.lifecycle_status !== undefined && current.lifecycle_status === 'cancelled') || new Date(current.date_time).getTime() - now.getTime() < URGENT_WITHIN_MS)
     const requests: NotificationRequest[] = audience.map((member) => {
       const content = showChangeContent(before, current, member.status)
       return {

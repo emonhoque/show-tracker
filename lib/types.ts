@@ -50,6 +50,8 @@ export interface Show {
   lifecycle_status?: LifecycleStatus | null
   /** The start first announced, on a show that was moved to another day. */
   rescheduled_from?: string | null
+  /** The show was moved after the member's Going or Maybe, and they have not answered since. Only the single show read says so. */
+  reconfirm?: boolean
   city: string
   venue: string
   ticket_url?: string | null

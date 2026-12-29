@@ -91,12 +91,23 @@ export async function searchDatabaseChecks(db, ok) {
     for (const [group, rows] of Object.entries(await search(query))) if (rows[0]) fields[group] = Object.keys(rows[0]).sort().join()
   }
   ok('results carry display fields only', JSON.stringify(Object.entries(fields).sort()) === JSON.stringify([
-    ['artists', 'disambiguation,id,image_url,name,on_spotify,rank,show_count,slug'],
+    ['artists', 'cancelled_count,disambiguation,id,image_url,name,on_spotify,postponed_count,rank,show_count,slug'],
     ['members', 'id,image_url,name,rank,username'],
-    ['series', 'id,image_url,name,rank,show_count,slug'],
+    ['series', 'cancelled_count,id,image_url,name,postponed_count,rank,show_count,slug'],
     ['shows', 'city,date_time,id,lifecycle_status,poster_url,rank,slug,title,venue'],
-    ['venues', 'city,id,image_url,name,rank,show_count,slug'],
+    ['venues', 'cancelled_count,city,id,image_url,name,postponed_count,rank,show_count,slug'],
   ]), JSON.stringify(fields))
+
+  // What the result of an artist, venue or group says agrees with its page: the shows, and apart from them those that are off.
+  await db.exec(`insert into public.shows (id, title, date_time, time_local, venue, city, venue_id, series_id, lifecycle_status, lifecycle_changed_at) values
+    ('${show(8)}', 'Off One', now() - interval '3 days', '20:00', 'Café Étoile', 'Montréal', '${venue(1)}', '${SERIES}', 'cancelled', now()),
+    ('${show(9)}', 'Off Two', now() - interval '3 days', '20:00', 'Café Étoile', 'Montréal', '${venue(1)}', '${SERIES}', 'postponed', now());
+    insert into public.show_lineup (show_id, slot, billed_name, billing, artist_id) values ('${show(8)}', 0, 'Tiësto', 'Headliner', '${artist(1)}'), ('${show(9)}', 0, 'Tiësto', 'Headliner', '${artist(1)}');`)
+  const counted = searchGroups(await search('tiesto')).concat(searchGroups(await search('etoile')), searchGroups(await search('eclair')))
+  const line = (type) => counted.filter((group) => group.type === type).flatMap((group) => group.results.map((r) => r.context)).at(0)
+  ok('a cancelled or postponed show is none of the shows a result counts, and is named', ['artists', 'venues', 'series'].every((type) => line(type).endsWith('1 show, 1 cancelled, 1 postponed')), JSON.stringify(['artists', 'venues', 'series'].map(line)))
+  ok('and is found itself, with its status in place of the date', searchGroups(await search('off one'))[0].results[0].context.startsWith('Cancelled · '))
+  await db.exec(`delete from public.shows where id in ('${show(8)}', '${show(9)}')`)
 
   ok('a signed-in account without a profile finds nothing', empty(await search('sabai', OUTSIDER)) && empty(await search('noah', OUTSIDER)))
   const denied = (role) => as(role, null, () => call('sabai').then(() => false, (error) => error.code === '42501'))

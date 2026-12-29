@@ -107,7 +107,7 @@ test('the months follow the answer filter and the search, through the database f
   assert.deepEqual(await months({ rsvp: 'going' }), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 1 }])
   assert.deepEqual(await months({ rsvp: 'none' }), [{ month: '2025-10', shows: 1, mine: 0 }])
   const off = DATED.map((row) => ({ ...row, lifecycle_status: 'cancelled' }))
-  assert.deepEqual(await months({}, fake(off)), [{ month: '2025-10', shows: 1, mine: 0 }, { month: '2025-11', shows: 1, mine: 0 }, { month: '2026-04', shows: 2, mine: 0 }], 'listed, never "you went"')
+  assert.deepEqual(await months({}, fake(off)), [{ month: '2025-10', shows: 0, mine: 0, cancelled: 1 }, { month: '2025-11', shows: 0, mine: 0, cancelled: 1 }, { month: '2026-04', shows: 0, mine: 0, cancelled: 2 }], 'listed and counted apart (FT-0293), never "you went"')
   for (const rsvp of ['going', 'none']) assert.deepEqual(await months({ rsvp }, fake(off)), [], rsvp)
   const found = { ...fake(DATED), rpc: (_name, args) => Promise.resolve({ data: [{ id: 's2', total: 2 }, { id: 's3', total: 2 }].slice(args.p_offset, args.p_offset + 1), error: null }) }
   assert.deepEqual(await months({ search: 'harbor' }, found), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 0 }], 'every page of matches')

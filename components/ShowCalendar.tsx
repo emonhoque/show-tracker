@@ -25,7 +25,7 @@ import { dayText } from '@/lib/day-text'
 import { ShowStatusBadge } from '@/components/ShowStatus'
 import { isAhead, tookPlace } from '@/lib/attendance'
 import { goesAhead } from '@/lib/show-lifecycle'
-import { offDates } from '@/lib/show-lifecycle-text'
+import { countWords, offDates, showCounts } from '@/lib/show-lifecycle-text'
 import { ShowCalendarWeek, weekLabel } from '@/components/ShowCalendarWeek'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { groupShowsByDay, isCalendarDay, monthGrid, monthListUrl, monthsOfDays, shiftDay, shiftMonth, showDay, weekAnchor, weekDays, appDay, appMonthOf } from '@/lib/show-calendar'
@@ -51,10 +51,7 @@ const shortDayLabel = dayText({ weekday: 'short', month: 'short', day: 'numeric'
 const shortWeekdayLabel = dayText({ weekday: 'short' })
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 /** "4 shows, 1 cancelled": a postponed or cancelled show keeps its place on the calendar, marked, and is no show of that month (FT-0293). */
-export const countedShows = (shows: readonly Show[]) => {
-  const taking = shows.filter(goesAhead).length
-  return [(taking > 0 || shows.length === 0) && plural(taking, 'show'), offDates(shows)].filter(Boolean).join(', ')
-}
+const countedShows = (shows: readonly Show[]) => countWords(showCounts(shows))
 const dotStatus = (show: Show) => (!goesAhead(show) ? 'off' : tookPlace(show) ? 'past' : 'upcoming')
 
 interface MonthAnswer { shows?: Show[] }

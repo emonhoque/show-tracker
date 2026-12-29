@@ -4,7 +4,7 @@
 -- (lib/show-lifecycle.ts), so there is one new state column and no second lifecycle:
 --   shows.lifecycle_status      null: the show takes place, and its state is computed from time. 'postponed': it waits for a new date, and
 --                               date_time still holds the old one. 'cancelled': it does not take place.
---   shows.lifecycle_changed_at  when an administrator last changed that. It stays after a show is restored.
+--   shows.lifecycle_changed_at  when an administrator last changed that or moved the show to another day. It stays after a show is restored.
 --   shows.rescheduled_from      the start first announced, while the show has another day than that one.
 --
 -- public.set_show_lifecycle is the only writer (administrators). It never deletes anything: answers, tickets, expenses, notes, artwork, the
@@ -34,7 +34,7 @@ alter table public.shows
 comment on column public.shows.lifecycle_status is
   'Null: the show takes place and is upcoming, active or over by its time. postponed: it waits for a new date and date_time is the old one. cancelled: it does not take place. Written only by set_show_lifecycle (FT-0293).';
 comment on column public.shows.lifecycle_changed_at is
-  'When an administrator last postponed, cancelled, rescheduled or restored the show. Null when nobody ever did.';
+  'When an administrator last postponed, cancelled or restored the show or moved it to another day. An answer given after it was given for the day the show has now. Null when nobody ever did.';
 comment on column public.shows.rescheduled_from is
   'The start first announced, kept while the show is on another day at its venue. Null when it was never moved this way.';
 
@@ -788,36 +788,44 @@ AS $function$
     order by position limit 6
   ),
   artists as (
-    select m.id, m.slug, m.name, m.disambiguation, m.on_spotify, m.image_url, m.rank, m.show_count,
+    select m.id, m.slug, m.name, m.disambiguation, m.on_spotify, m.image_url, m.rank, m.show_count, m.cancelled_count, m.postponed_count,
            row_number() over (order by m.rank, m.show_count desc, lower(m.name), m.id) as position
     from (
       select a.id, a.slug, a.artist_name as name, a.disambiguation, a.spotify_id is not null as on_spotify, a.image_url,
              private.search_rank(a.artist_name, a.disambiguation, query.q) as rank,
-             (select count(distinct l.show_id) from public.show_lineup l where l.artist_id = a.id) as show_count
-      from query cross join public.artists a
+             n.show_count, n.cancelled_count, n.postponed_count
+      from query cross join public.artists a cross join lateral (
+        select count(distinct s.id) filter (where s.lifecycle_status is null) as show_count, count(distinct s.id) filter (where s.lifecycle_status = 'cancelled') as cancelled_count,
+               count(distinct s.id) filter (where s.lifecycle_status = 'postponed') as postponed_count
+          from public.show_lineup l join public.shows s on s.id = l.show_id where l.artist_id = a.id) n
       where private.search_key(concat_ws(' ', a.artist_name, a.disambiguation)) like all (query.patterns)
     ) m
     order by position limit 6
   ),
   venues as (
-    select m.id, m.slug, m.name, m.city, m.image_url, m.rank, m.show_count,
+    select m.id, m.slug, m.name, m.city, m.image_url, m.rank, m.show_count, m.cancelled_count, m.postponed_count,
            row_number() over (order by m.rank, m.show_count desc, lower(m.name), m.id) as position
     from (
       select v.id, v.slug, v.name, v.city, v.image_url, private.search_rank(v.name, v.city, query.q) as rank,
-             (select count(*) from public.shows s where s.venue_id = v.id) as show_count
-      from query cross join public.venues v
+             n.show_count, n.cancelled_count, n.postponed_count
+      from query cross join public.venues v cross join lateral (
+        select count(*) filter (where s.lifecycle_status is null) as show_count, count(*) filter (where s.lifecycle_status = 'cancelled') as cancelled_count,
+               count(*) filter (where s.lifecycle_status = 'postponed') as postponed_count
+          from public.shows s where s.venue_id = v.id) n
       where private.search_key(concat_ws(' ', v.name, v.city)) like all (query.patterns)
     ) m
     order by position limit 6
   ),
   series as (
-    select m.id, m.slug, m.name, m.image_url, m.rank, m.show_count,
+    select m.id, m.slug, m.name, m.image_url, m.rank, m.show_count, m.cancelled_count, m.postponed_count,
            row_number() over (order by m.rank, m.latest desc nulls last, lower(m.name), m.id) as position
     from (
       select g.id, g.slug, g.name, g.artwork_url as image_url, private.search_rank(g.name, null, query.q) as rank,
-             (select count(*) from public.shows s where s.series_id = g.id) as show_count,
-             (select max(s.date_time) from public.shows s where s.series_id = g.id) as latest
-      from query cross join public.show_series g
+             n.show_count, n.cancelled_count, n.postponed_count, n.latest
+      from query cross join public.show_series g cross join lateral (
+        select count(*) filter (where s.lifecycle_status is null) as show_count, count(*) filter (where s.lifecycle_status = 'cancelled') as cancelled_count,
+               count(*) filter (where s.lifecycle_status = 'postponed') as postponed_count, max(s.date_time) as latest
+          from public.shows s where s.series_id = g.id) n
       where private.search_key(g.name) like all (query.patterns)
     ) m
     order by position limit 6
@@ -1015,7 +1023,7 @@ alter policy companion_arrivals_insert_own on public.companion_arrivals
     and exists (select 1 from public.shows s where s.id = companion_arrivals.show_id and s.lifecycle_status is null
                  and now() >= s.date_time - interval '24 hours' and now() <= s.date_time + interval '72 hours'));
 
--- The outbox event of a changed show also carries the status before the change, and is written for a change of status. A show that was
+-- The outbox event of a changed show also carries the status before the change and since when it held, and is written for a change of status. A show that was
 -- postponed or cancelled is announced again when it gets a date, whatever its old date was.
 create or replace function private.record_show_change()
 returns trigger
@@ -1026,7 +1034,8 @@ as $$
 begin
   insert into private.notification_events (kind, subject_id, actor_id, payload, process_after)
   values ('show.changed', new.id, (select auth.uid()),
-          jsonb_build_object('date_time', old.date_time, 'venue', old.venue, 'city', old.city, 'lifecycle_status', old.lifecycle_status),
+          jsonb_build_object('date_time', old.date_time, 'venue', old.venue, 'city', old.city, 'lifecycle_status', old.lifecycle_status,
+            'lifecycle_changed_at', old.lifecycle_changed_at),
           now() + interval '10 minutes');
   return new;
 end;
@@ -1090,6 +1099,7 @@ declare
   v_start timestamptz;
   v_from timestamptz;
   v_zone text;
+  v_moved boolean := false;
 begin
   if not (select private.is_admin()) then
     raise exception using errcode = '42501', message = 'Only administrators can postpone, cancel or reschedule a show.';
@@ -1135,6 +1145,7 @@ begin
     select private.show_zone(v.time_zone) into v_zone from public.venues v where v.id = v_show.venue_id;
     v_zone := coalesce(v_zone, private.show_zone(null));
     v_from := coalesce(v_show.rescheduled_from, v_show.date_time);
+    v_moved := (v_show.date_time at time zone v_zone)::date <> (v_start at time zone v_zone)::date;
     if (v_from at time zone v_zone)::date = (v_start at time zone v_zone)::date then
       v_from := null;
     end if;
@@ -1147,7 +1158,9 @@ begin
   end if;
 
   update public.shows s
-     set lifecycle_status = v_status, lifecycle_changed_at = now(), date_time = v_start,
+     -- Another start on the same day is no other day: nobody is asked again whether they can come.
+     set lifecycle_status = v_status, date_time = v_start,
+         lifecycle_changed_at = case when v_moved or v_status is distinct from s.lifecycle_status then now() else s.lifecycle_changed_at end,
          time_local = coalesce(p_time_local, s.time_local), rescheduled_from = v_from
    where s.id = p_show_id
   returning * into v_show;

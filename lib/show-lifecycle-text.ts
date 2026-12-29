@@ -32,10 +32,25 @@ export function statusSentence(show: Dated): string | null {
   return wasRescheduled(show) ? `Moved from ${day(show.rescheduled_from!, show.venue_time_zone)}.` : null
 }
 
+type Status = Pick<ShowLifecycle, 'lifecycle_status'>
+
+/** How many shows take (or took) place, and how many do not. A cancelled or postponed show is never one of the shows counted. */
+export interface ShowCounts { shows: number; cancelled?: number; postponed?: number }
+
+export function showCounts(shows: readonly Status[]): Required<ShowCounts> {
+  const of = (status: LifecycleStatus) => shows.filter((show) => show.lifecycle_status === status).length
+  return { shows: shows.filter(goesAhead).length, cancelled: of('cancelled'), postponed: of('postponed') }
+}
+
+/** "1 cancelled, 2 postponed", or an empty text. */
+export const offWords = ({ cancelled = 0, postponed = 0 }: Partial<ShowCounts>) =>
+  [cancelled > 0 && `${cancelled} cancelled`, postponed > 0 && `${postponed} postponed`].filter(Boolean).join(', ')
+
 /** "1 cancelled, 2 postponed" among these shows, or an empty text. */
-export function offDates(shows: readonly Pick<ShowLifecycle, 'lifecycle_status'>[]): string {
-  return (['cancelled', 'postponed'] as const).flatMap((status) => {
-    const count = shows.filter((show) => show.lifecycle_status === status).length
-    return count > 0 ? [`${count} ${status}`] : []
-  }).join(', ')
+export const offDates = (shows: readonly Status[]): string => offWords(showCounts(shows))
+
+/** "9 shows, 1 cancelled": every count of shows in words, so that a list and its number say the same (FT-0293). "0 shows" only when there is none at all. */
+export function countWords(counts: ShowCounts, unit = 'show'): string {
+  const off = offWords(counts)
+  return [(counts.shows > 0 || !off) && `${counts.shows} ${unit}${counts.shows === 1 ? '' : 's'}`, off].filter(Boolean).join(', ')
 }

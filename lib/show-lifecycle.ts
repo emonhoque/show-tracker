@@ -59,6 +59,16 @@ export function showState(show: ShowLifecycle, now: Date = new Date(), entries: 
 export const wasRescheduled = (show: RescheduledShow): boolean => goesAhead(show) && Boolean(show.rescheduled_from)
 
 /**
+ * Whether a member is asked if their answer holds for the new day of a show that was moved: they had said Going or Maybe before the change, and
+ * the show is still to come. Any answer after it, the same one included, settles the question for good, so there is nothing else to store. The
+ * answer itself is never changed or cleared.
+ */
+export function asksToReconfirm(show: RescheduledShow & { lifecycle_changed_at?: string | null }, answer: { status: string; updated_at: string } | null, now: Date = new Date()): boolean {
+  return wasRescheduled(show) && time(show.date_time) > now.getTime() && (answer?.status === 'going' || answer?.status === 'maybe')
+    && !!show.lifecycle_changed_at && time(answer.updated_at) < time(show.lifecycle_changed_at)
+}
+
+/**
  * A postponed or cancelled show is told about beside the plans while that is news: a postponed one until it has a date, a cancelled one until
  * it would have started. After that a cancelled show is history, listed with the past and marked.
  */

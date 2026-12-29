@@ -12,7 +12,7 @@ import { tookPlace } from '@/lib/attendance'
 import { dayText } from '@/lib/day-text'
 import { showPlace } from '@/lib/place-label'
 import { goesAhead } from '@/lib/show-lifecycle'
-import { offDates } from '@/lib/show-lifecycle-text'
+import { countWords, showCounts } from '@/lib/show-lifecycle-text'
 import { showPath } from '@/lib/show-share'
 import { formatShowClock } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -41,8 +41,7 @@ interface Props {
 
 export function ShowCalendarWeek({ days, byDay, loading, today }: Props) {
   const shown = days.flatMap((day) => byDay.get(day) ?? [])
-  const total = shown.filter(goesAhead).length
-  const counted = [(total > 0 || shown.length === 0) && `${total} ${total === 1 ? 'show' : 'shows'}`, offDates(shown)].filter(Boolean).join(', ')
+  const counted = countWords(showCounts(shown))
   return (
     <>
       <p role="status" className="cal-summary sr-only">

@@ -69,9 +69,11 @@ export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnap
     const previous = place({ venue: before.venue ?? after.venue, city: before.city ?? after.city })
     lines.push(`At ${place(after)} (was ${previous}).`)
   }
+  // Another day may not suit everybody who answered. The answer stays as it is; the show's page has the question and the buttons.
+  const ask = dayChanged ? `Your ${answer === 'going' ? 'Going' : 'Maybe'} answer is kept. Open the show to confirm or change it.` : ''
   return {
     title: clip(title, LIMITS.title),
-    body: clip(lines.join(' '), LIMITS.body),
+    body: [clip(lines.join(' '), LIMITS.body - ask.length - 1), ask].filter(Boolean).join(' '),
     reason: answer === 'going' ? 'You are going to this show.' : 'You answered Maybe for this show.',
   }
 }

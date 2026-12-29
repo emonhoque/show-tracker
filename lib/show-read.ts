@@ -12,7 +12,7 @@ import { overlayLineup, type LineupArtistFields } from '@/lib/lineup-overlay'
 import { myTicketFrom, ticketStatusByMember, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { VenuePlace } from '@/lib/place-label'
 import { forecastPlace } from '@/lib/weather/sources.server'
-import type { LifecycleStatus } from '@/lib/show-lifecycle'
+import { asksToReconfirm, wasRescheduled, type LifecycleStatus } from '@/lib/show-lifecycle'
 import type { RSVPSummary, Show } from '@/lib/types'
 
 // The one place a show is read together with the signed-in member's own data: RSVPs, the community ticket
@@ -38,6 +38,8 @@ type Row = Record<string, unknown> & {
   id: string
   date_time: string
   lifecycle_status?: LifecycleStatus | null
+  lifecycle_changed_at?: string | null
+  rescheduled_from?: string | null
   created_at?: string
   rsvps?: EmbeddedRsvp[] | null
   venue_link?: ({ slug: string; time_zone: string | null; city: string } & VenuePlace) | null
@@ -126,6 +128,13 @@ export function withCurrentLineupArtists<T extends { show_artists?: unknown; lin
     ? { ...show, show_artists: overlayLineup(show.show_artists as LineupJson, linkedArtists(lineup_links)) } : show)) as Omit<T, 'lineup_links'>[]
 }
 
+/** Whether the member is asked if their answer holds for the new day. Only a moved show asks the database; without its answer nobody is asked. */
+async function readReconfirm(supabase: SupabaseClient, row: Row, viewerId: string): Promise<boolean> {
+  if (!wasRescheduled(row)) return false
+  const { data } = await supabase.from('rsvps').select('status, updated_at').eq('show_id', row.id).eq('user_id', viewerId).maybeSingle<{ status: string; updated_at: string }>()
+  return asksToReconfirm(row, data)
+}
+
 export type ReadShowResult =
   | { status: 'ok'; show: ShowWithMemberData }
   | { status: 'missing' }
@@ -147,8 +156,8 @@ export async function readShow(supabase: SupabaseClient, viewerId: string, id: s
   if (!data) return { status: 'missing' }
   try {
     const row = data as unknown as Row
-    const [show] = await shapeShows(supabase, [row], viewerId)
-    return { status: 'ok', show: forecastPlace(row.venue_link) ? { ...show, forecast_place: true } : show }
+    const [[show], reconfirm] = await Promise.all([shapeShows(supabase, [row], viewerId), readReconfirm(supabase, row, viewerId)])
+    return { status: 'ok', show: { ...show, ...(forecastPlace(row.venue_link) ? { forecast_place: true } : {}), ...(reconfirm ? { reconfirm } : {}) } }
   } catch {
     return { status: 'error' }
   }

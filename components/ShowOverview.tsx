@@ -20,7 +20,7 @@ import { ShowGuests } from '@/components/ShowGuests'
 import { ShowLineup } from '@/components/ShowLineup'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp } from '@/components/ShowRsvp'
-import { ShowStatusBadge, ShowStatusNotice } from '@/components/ShowStatus'
+import { ReconfirmAnswer, ShowStatusBadge, ShowStatusNotice } from '@/components/ShowStatus'
 import { ShowWeatherLine } from '@/components/ShowWeatherLine'
 import { useFeature } from '@/components/features/FeatureVisibility'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
@@ -37,8 +37,8 @@ import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { usePageMember } from '@/lib/page-answers'
 import { showPlace } from '@/lib/place-label'
-import { goesAhead } from '@/lib/show-lifecycle'
-import { dateInstead, STATUS_LABELS } from '@/lib/show-lifecycle-text'
+import { goesAhead, wasRescheduled } from '@/lib/show-lifecycle'
+import { dateInstead, STATUS_LABELS, statusSentence } from '@/lib/show-lifecycle-text'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatFestivalDay, formatOpening, formatShowClock, formatUserTime } from '@/lib/time'
 import { canHaveForecast } from '@/lib/weather/show-weather'
@@ -79,7 +79,7 @@ export function ShowOverview({
   const goes = goesAhead(show), went = isPast && goes, cancelled = show.lifecycle_status === 'cancelled'
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
+    handleRSVP, confirmAnswer, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
   const accent = useCompanionAccent(show.poster_url, show.id)
@@ -152,6 +152,7 @@ export function ShowOverview({
             </p>
           </div>
           <ShowStatusNotice show={show} className="show-hero-status" />
+          {!isPast && wasRescheduled(show) && <p className="show-hero-fact">{statusSentence(show)}</p>}
           {!isPast && goes && show.forecast_place && canHaveForecast(show.date_time, now) && (
             <ShowWeatherLine key={`${show.date_time} ${show.venue_id}`} showId={show.id} now={now} />
           )}
@@ -162,6 +163,7 @@ export function ShowOverview({
               actions={canRecordArtists && (
                 <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} progress={seen} onSaved={reloadSeen} />
               )}>
+              {!isPast && show.reconfirm && (userStatus === 'going' || userStatus === 'maybe') && <ReconfirmAnswer status={userStatus} loading={loading} onConfirm={() => void confirmAnswer()} />}
               {!isPast && (
                 <div className="show-ticket" aria-live="polite">
                   {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
@@ -172,7 +174,8 @@ export function ShowOverview({
               {guests && userStatus === 'going' && !showGuestQuestion && <ShowGuests title={show.title} {...guests} />}
               {went && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
             </ShowRsvp>
-            {journal && member && isPast && userStatus === 'going' && <NightCard key={show.id} member={member} showId={show.id} />}
+            {/* A card is made for a show that took place. One that exists stays in reach, whatever became of its show since. */}
+            {journal && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <NightCard key={show.id} member={member} showId={show.id} offered={went} />}
           </section>
 
           <ShowActions {...menu} hasLineup={hasLineup} />

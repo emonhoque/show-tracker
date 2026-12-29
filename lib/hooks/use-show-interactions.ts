@@ -146,8 +146,10 @@ export function useShowInteractions({ show, isPast: started, onRSVPUpdate, onTic
       // save passes through here, so the entry appears or disappears at once, without a reload.
       announceCompanionChange()
       // The ticket question is a separate, optional step that never blocks or undoes it.
-      setQuestionOpen(status === 'going' && !isPast && !ticket.questionResolved)
-      setGuestAsk(status === 'going' && !isPast && !!onGuestsUpdate && guestsOpen && !guestQuestionSettled(browserStorage(), show.id))
+      // Confirming the answer they already have asks nothing more.
+      const chosen = status === 'going' && userStatus !== 'going'
+      setQuestionOpen(chosen && !isPast && !ticket.questionResolved)
+      setGuestAsk(chosen && !isPast && !!onGuestsUpdate && guestsOpen && !guestQuestionSettled(browserStorage(), show.id))
 
       // Update RSVPs after successful API call
       await onRSVPUpdate?.(status)
@@ -157,6 +159,13 @@ export function useShowInteractions({ show, isPast: started, onRSVPUpdate, onTic
     } finally {
       setLoading(false)
     }
+  }
+
+  /** The same answer once more, for the new day of a show that was moved. Its question then goes, and focus returns to the answer. */
+  const confirmAnswer = async () => {
+    await handleRSVP(userStatus)
+    const scope = communityRef.current
+    if (scope && !scope.querySelector('[data-slot="reconfirm"]')) scope.querySelector<HTMLElement>(`[data-status="${userStatus}"]`)?.focus()
   }
 
   // Stores the answer. Throws on failure so the question stays open and offers a retry; the RSVP is unaffected.
@@ -217,7 +226,7 @@ export function useShowInteractions({ show, isPast: started, onRSVPUpdate, onTic
     loading, userStatus, ticket, showQuestion,
     guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion,
     communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink,
+    handleRSVP, confirmAnswer, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink,
     duplicate: { open: duplicateOpen, onOpenChange: setDuplicateOpen, request: requestDuplicate, onConfirm: handleDuplicate, error: duplicateError },
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   }
