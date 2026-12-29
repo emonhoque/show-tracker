@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.3.2] - Unreleased
+## [2.3.2] - 2026-12-29
 
 Smoother everyday use on a phone, ticket prices noted when you buy, and festivals with their own look and a timetable that is quicker to enter. No member data is removed or changed by the update.
 
