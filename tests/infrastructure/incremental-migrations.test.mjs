@@ -183,6 +183,7 @@ const PINNED_INCREMENTAL = {
   '20270113000200_group_membership_administrators.sql': '01186bb375eaccaf391d9004be53654a96b40e22ac532fd989f8f9735b865930',
   '20270113000300_free_ticket_expense.sql': 'da7c393267a7a402a8a36350b3a37f692ccc901b0d638019a1e8cb66183b1fd0',
   '20270113000400_festival_branding_assets.sql': 'b4e732b9964c82bb60e8fce2080dbef8454b34af591826e24121a7385a6525e9',
+  '20270113000500_stage_renames_and_counts.sql': '94ab4d2a3b0b359f376e6fb9b887e1430470950e7e5112dd5c54b653558f0b69',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
