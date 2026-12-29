@@ -188,6 +188,10 @@ const PINNED_INCREMENTAL = {
   '20270113000600_festival_wide_stage_renames.sql': '84775e0ea7e9927f62e260604886bef6def892e473b99c4ba031686225265707',
   // MIG-148 (V2.3.2): a timetable opened before a stage was renamed is not saved over the new name.
   '20270113000700_schedule_saved_as_opened.sql': 'bad195ba5246094afbe4924248bac611d1a094d0af6ce271e80a1a663741a3af',
+  // MIG-149 to MIG-151 (V2.3.3; FT-0391, FT-0389, FT-0394): final and tested locally.
+  '20270114000000_set_of_the_night.sql': '524f4ccbe58975ba997a57327b7dac9d0f7044115aff84464e2ecd19b824303e',
+  '20270114000100_hall_of_fame.sql': 'f3adaee437e7e0d24c3cdc3c51292f11cbf1ef988f049bcc3fefb02175d2a8de',
+  '20270114000200_showdown.sql': '7e5da91aef455925132073f86b8e2e3b916fd65437f20fa4aae42229aebb92eb',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
