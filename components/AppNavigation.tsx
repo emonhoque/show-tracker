@@ -12,6 +12,7 @@ import { BrandMark } from '@/components/BrandMark'
 import { LaunchSplashMeasure } from '@/components/launch-splash/LaunchSplashMeasure'
 import { usePageMotion } from '@/components/usePageMotion'
 import { keepTabsReady } from '@/lib/tabs-ahead'
+import { watchMember } from '@/lib/this-member'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/search/SearchOpener'
 import type { AccountIdentity } from '@/lib/auth/account'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
@@ -84,6 +85,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
   const router = useRouter()
   const memberId = member?.id
   useEffect(() => (memberId ? keepTabsReady(router, memberId) : undefined), [memberId, pathname, router])
+  useEffect(() => watchMember(memberId ?? null), [memberId])
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
   // The privacy policy and terms of service are public pages with their own frame (app/(legal)/layout.tsx).
