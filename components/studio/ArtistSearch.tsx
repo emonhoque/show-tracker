@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
+import { useRail } from '@/components/journal/Rail'
 import { useStudioHost } from '@/components/studio/StudioHost'
 import { ChipGroup } from '@/components/ui/chip'
 import { SearchField } from '@/components/ui/search-field'
@@ -20,7 +21,7 @@ const times = (n: number) => (n === 1 ? 'Seen once' : n === 2 ? 'Seen twice' : `
  * same artist as often as the member likes. `children` stand in place of the ideas while nothing is typed.
  */
 export function ArtistSearch({ festival, seen, wanted, full, onAdd, label = 'Add an artist', placeholder = 'Add any artist', children }: { label?: string; placeholder?: string; children?: ReactNode; festival: FestivalDocument; seen: ReadonlyArray<Found & { times: number }>; wanted: readonly Found[]; full: boolean; onAdd: (found: Found) => void }) {
-  const { store } = useStudioHost(), [query, setQuery] = useState(''), [answer, setAnswer] = useState<{ query: string; found: Found[]; lost?: string }>({ query: '', found: [] }), field = useRef<HTMLInputElement>(null)
+  const { store } = useStudioHost(), [query, setQuery] = useState(''), [answer, setAnswer] = useState<{ query: string; found: Found[]; lost?: string }>({ query: '', found: [] }), field = useRef<HTMLInputElement>(null), { hold } = useRail(seen)
   const typed = query.trim().replace(/\s+/g, ' ').slice(0, FESTIVAL_LIMITS.artist), key = actKey(typed)
   useEffect(() => {
     if (key.length < 2) return
@@ -53,7 +54,7 @@ export function ArtistSearch({ festival, seen, wanted, full, onAdd, label = 'Add
           {answer.query === key && answer.lost && <li className="st-none">{answer.lost}</li>}
         </ul>
       ) : children !== undefined ? children : ideas.length > 0 && (
-        <ChipGroup label="Artists from your shows and bucket list" scroll>{ideas.map((one) => <button key={one.name} type="button" className="st-idea" onClick={() => onAdd(one)}><Plus aria-hidden="true" />{one.name}</button>)}</ChipGroup>
+        <ChipGroup ref={hold} label="Artists from your shows and bucket list" scroll>{ideas.map((one) => <button key={one.name} type="button" className="st-idea" onClick={() => onAdd(one)}><Plus aria-hidden="true" />{one.name}</button>)}</ChipGroup>
       )}
     </div>
   )

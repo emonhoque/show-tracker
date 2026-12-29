@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Ticket } from 'lucide-react'
 import { NightList } from '@/components/journal/Nights'
+import { RailSteps, useRail } from '@/components/journal/Rail'
 import { TicketPicture } from '@/components/studio/Drawn'
 import { ticketHref, ticketNight } from '@/components/studio/MakeDialog'
 import { StudioLink, useShelf } from '@/components/studio/StudioHost'
@@ -23,7 +24,7 @@ const AT_ONCE = 12
 /** Every stub, by year or by the venue it is from, and above them the tickets that are still whole. */
 export function StubList() {
   const { shelf, problem, again } = useShelf(), [order, setOrder] = useState<'year' | 'venue'>('year'), [asking, setAsking] = useState(false)
-  const stubs = shelf?.studio.stubs, whole = useMemo(() => (shelf ? wholeTickets(shelf.studio) : []), [shelf])
+  const stubs = shelf?.studio.stubs, whole = useMemo(() => (shelf ? wholeTickets(shelf.studio) : []), [shelf]), { hold, ...rail } = useRail(whole)
   const piles = useMemo(() => {
     const all = new Map<string, KeptStub[]>()
     for (const stub of stubs ?? []) { const pile = order === 'year' ? stub.facts.day.slice(0, 4) : stub.facts.venue || 'Somewhere else'; all.set(pile, [...(all.get(pile) ?? []), stub]) }
@@ -36,8 +37,8 @@ export function StubList() {
     <>
       {whole.length > 0 && (
         <section className="st-whole">
-          <h2>Not torn yet</h2>
-          <ul>
+          <div className="jg-head"><h2>Not torn yet</h2><RailSteps rail={rail} of="Not torn yet" /></div>
+          <ul ref={hold}>
             {whole.slice(0, AT_ONCE).map((show) => (
               <li key={show.showId}><StudioLink to={{ at: 'ticket', showId: show.showId }}>
                 <TicketPicture {...show} document={firstStub(show.facts, Boolean(show.posterUrl))} part="whole" />

@@ -21,7 +21,8 @@ import { useToast } from '@/components/ui/toast'
 import { UNDO_MS } from '@/lib/journal/removing'
 import type { KeptFestival } from '@/lib/studio/client'
 import { billFits } from '@/lib/studio/draw/poster'
-import { actName, actsOn, addAct, billFromSeen, billWords, daysOf, FESTIVAL_LIMITS, isFull, moveAct, newFestival, POSTER_COLORS, removeAct, returnAct, splitDays, TIERS, type Act, type DayCount, type FestivalDocument, type Found, type Tier } from '@/lib/studio/festival'
+import { POSTERS } from '@/lib/studio/draw/posters'
+import { actName, actsOn, addAct, billFromSeen, billWords, daysOf, FESTIVAL_LIMITS, isFull, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, removeAct, returnAct, splitDays, TIERS, type Act, type DayCount, type FestivalDocument, type Found, type Tier } from '@/lib/studio/festival'
 import { savePoster } from '@/lib/studio/image'
 import { openingProblem } from '@/lib/studio/problems'
 import { seenArtists } from '@/lib/studio/wall'
@@ -120,7 +121,9 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
           <Button onClick={() => void image()} loading={making} disabled={!acts.length}>{!making && <Share aria-hidden="true" />}Save image</Button>
           {!fits && <p className="st-count">The names are getting very small. More days, or A to Z, gives them room.</p>}
           <div className="st-choices">
-            <DesignPicker festival={document} onPick={(one) => put({ ...document, design: one })} />
+            <DesignPicker title="Poster" every="Posters" kind="posters" designs={POSTER_DESIGNS} chosen={document.design} nameOf={(design) => POSTERS[design].name} onPick={(design) => put({ ...document, design })}>
+              {(design) => <PosterPicture festival={{ ...document, design }} decorative />}
+            </DesignPicker>
             <section>
               <h2 id="st-color">Color</h2>
               <div className="st-colors" role="group" aria-labelledby="st-color">

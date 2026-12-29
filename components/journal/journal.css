@@ -49,7 +49,14 @@
 
 /* Nights without a card */
 .jg-nights { margin-top: 18px; }
-.jg-nights h2 { margin-bottom: 10px; font-size: 1.0625rem; font-weight: 700; }
+.jg-nights h2 { font-size: 1.0625rem; font-weight: 700; }
+/* The heading of a row that scrolls sideways, and its two buttons where a mouse is used. A row that a mouse pulls lies still where it was let go. */
+.jg-head { display: flex; align-items: center; gap: 12px; min-height: 32px; margin-bottom: 6px; }
+.jg-head > h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.jg-steps { display: none; flex: none; margin-inline-end: -8px; }
+@media (hover: hover) and (pointer: fine) { .jg-steps { display: flex; } }
+[data-pulled] { scroll-snap-type: none !important; cursor: grabbing; user-select: none; -webkit-user-select: none; }
+[data-pulled] > * { pointer-events: none; }
 .jg-nights ul { display: flex; gap: 14px; overflow-x: auto; margin-inline: -16px; padding: 4px 16px 14px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
 .jg-nights li { flex: 0 0 118px; scroll-snap-align: start; font-size: 0.875rem; line-height: 1.3; overflow-wrap: anywhere; }
 .jg-nights b { display: block; }

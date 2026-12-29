@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { DesignPicker } from '@/components/studio/DesignPicker'
 import { TicketPicture, usePoster } from '@/components/studio/Drawn'
 import { useShelf, useStudioHost } from '@/components/studio/StudioHost'
 import { StudioShell } from '@/components/studio/StudioShell'
@@ -77,16 +78,9 @@ function Whole({ show, onTorn }: { show: StubShow; onTorn: () => void }) {
       </div>
       <fieldset className="st-choices st-before" disabled={apart}>
         <legend className="sr-only">How the ticket looks</legend>
-        <section>
-          <h2 id="st-design">Design</h2>
-          <div className="st-designs" data-kind="row" role="group" aria-labelledby="st-design">
-            {samples.map((design) => (
-              <button key={design} type="button" aria-pressed={document.design === design} onClick={() => setDocument({ ...document, design })}>
-                <TicketPicture document={{ ...document, design }} facts={facts} posterUrl={posterUrl} decorative /><span>{LOOKS[design].name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <DesignPicker title="Design" every="Ticket designs" kind="tickets" designs={samples} chosen={document.design} nameOf={(design) => LOOKS[design].name} onPick={(design) => setDocument({ ...document, design })}>
+          {(design) => <TicketPicture document={{ ...document, design }} facts={facts} posterUrl={posterUrl} decorative />}
+        </DesignPicker>
         <section>
           <h2 id="st-color">Color</h2>
           <div className="st-colors" role="group" aria-labelledby="st-color">

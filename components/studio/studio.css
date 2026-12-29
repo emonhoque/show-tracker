@@ -26,12 +26,10 @@
 .st-section[data-kind='stubs'] .st-row { padding: 4px 8px 20px; scroll-padding-inline: 8px; }
 .st-row > .st-rest { width: 96px; }
 .st-rest a { display: grid; place-items: center; min-height: 96px; font-size: 0.9375rem; font-weight: 600; }
-.st-steps { display: none; margin-inline-end: -8px; }
 @container (min-width: 560px) { .st-row { --fit: 4.3; --gap: 18px; } [data-kind='stubs'] > .st-row { --fit: 2.3; --gap: 8px; } }
 @container (min-width: 860px) { .st-row { --fit: 5.35; --gap: 20px; } [data-kind='stubs'] > .st-row { --fit: 3.3; } }
 @container (min-width: 1120px) { .st-row { --fit: 6.35; } }
 @media (hover: hover) { .st-row a:not(.st-rest a):hover { rotate: 0deg; scale: 1.03; } }
-@media (hover: hover) and (pointer: fine) { .st-steps { display: flex; } }
 .st-section > div:first-child { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 8px; }
 .st-section h2 { flex: 1; min-width: 0; font-size: 1.0625rem; font-weight: 700; }
 .st-section > div > a { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 44px; min-height: 44px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
@@ -73,23 +71,23 @@
 .st-stubs a, .st-line a { display: block; transition: scale var(--motion-slow) var(--ease-emphasized); }
 .st-stubs a:active { scale: 0.985; }
 .st-whole ul, .st-line { display: flex; gap: 10px; overflow-x: auto; margin-inline: -16px; padding: 0 12px 6px; scroll-snap-type: x proximity; scroll-padding-inline: 12px; scrollbar-width: none; }
-.st-whole li { flex: 0 0 min(82vw, 400px); scroll-snap-align: start; }
+.st-whole li { flex: 0 0 min(86vw, 400px); scroll-snap-align: start; }
 .st-line li { flex: 0 0 min(54vw, 240px); }
 .st-line small { padding-inline: 8px; }
 .st-line [aria-current] small { font-weight: 700; color: var(--foreground); }
 @media (hover: hover) { .st-stubs a:hover { scale: 1.02; } }
 
-/* The ticket, whole. On a phone the part for the door reaches over the edge, so the stub is large enough to read and to hold. */
+/* The ticket, whole, and never wider than the page: `--u` is one unit of its drawing. On a phone it takes the gutters too. What moves while it is torn moves by the same unit. */
 .st-when { margin-top: -6px; font-size: 0.875rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .st-table { container-type: inline-size; margin-inline: -16px; overflow: clip; padding-block: 44px 60px; }
-.st-ticket { --u: calc(100cqw / 1420); position: relative; width: calc(1600 * var(--u)); margin-inline-start: calc(-190 * var(--u)); height: calc(580 * var(--u)); }
+.st-ticket { --u: calc(100cqw / 1600); position: relative; width: calc(1600 * var(--u)); height: calc(580 * var(--u)); }
 .st-ticket .st-door { position: absolute; left: 0; top: 0; width: calc(400 * var(--u)); transition: translate 640ms var(--ease-emphasized), rotate 640ms var(--ease-emphasized), opacity 400ms 120ms; }
-.st-pulled { position: absolute; left: calc(340 * var(--u)); top: 0; width: calc(1260 * var(--u)); transform-origin: 3% 6%; rotate: calc(var(--pull, 0) * -5deg); translate: calc(var(--pull, 0) * 14px) calc(var(--pull, 0) * 3px); cursor: grab; touch-action: none; user-select: none; -webkit-touch-callout: none; transition: rotate 90ms linear, translate 90ms linear; }
+.st-pulled { position: absolute; left: calc(340 * var(--u)); top: 0; width: calc(1260 * var(--u)); transform-origin: 3% 6%; rotate: calc(var(--pull, 0) * -5deg); translate: calc(var(--pull, 0) * 30 * var(--u)) calc(var(--pull, 0) * 8 * var(--u)); cursor: grab; touch-action: none; user-select: none; -webkit-touch-callout: none; transition: rotate 90ms linear, translate 90ms linear; }
 .st-table[data-apart] .st-door { translate: -46% 30px; rotate: -9deg; opacity: 0; }
 .st-table[data-apart] .st-pulled { rotate: -1.5deg; translate: calc(-70 * var(--u)) 8px; transition: rotate 560ms var(--ease-emphasized), translate 560ms var(--ease-emphasized); }
 .st-tear { display: grid; justify-items: center; gap: 10px; text-align: center; }
 .st-tear p { max-width: 40ch; font-size: 0.875rem; color: var(--muted-foreground); }
-@media (min-width: 700px) { .st-table { width: 100%; max-width: 860px; align-self: center; margin-inline: auto; } .st-ticket { --u: calc(100cqw / 1600); margin-inline-start: 0; } }
+@media (min-width: 700px) { .st-table { width: 100%; max-width: 860px; align-self: center; margin-inline: auto; } }
 
 /* A stub, and what can be changed about it */
 .st-big { width: min(100% + 16px, 820px); margin-inline: -8px; align-self: center; }
@@ -100,11 +98,12 @@
 .st-designs[data-kind='row'] { display: flex; overflow-x: auto; margin-inline: -16px; padding: 2px 16px 6px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
 .st-designs[data-kind='row'] button { flex: 1 0 132px; scroll-snap-align: start; }
 .st-designs[data-of='posters'] button { flex: 0 0 104px; }
-@media (hover: hover) and (pointer: fine) { .st-designs[data-of='posters'] { scrollbar-width: thin; } }
+.st-designs[data-of='tickets'] button { flex: 0 0 148px; }
 .st-designs[data-kind='posters'] { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
-.st-pick { display: flex; align-items: center; justify-content: space-between; }
-.st-choices .st-pick h2 { margin: 0; }
-.st-pick button { min-width: 44px; min-height: 44px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); text-align: end; cursor: pointer; }
+.st-designs[data-kind='tickets'] { grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); }
+.st-pick { display: flex; align-items: center; gap: 12px; }
+.st-choices .st-pick h2 { flex: 1; margin: 0; }
+.st-pick > button { min-width: 44px; min-height: 44px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); text-align: end; cursor: pointer; }
 .st-designs button { display: grid; gap: 6px; align-content: start; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); cursor: pointer; }
 .st-designs .st-sheet { box-shadow: none; }
 .st-colors { display: flex; gap: 8px; }

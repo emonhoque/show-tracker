@@ -6,6 +6,7 @@ import { CardPicture } from '@/components/journal/CardPicture'
 import { Gallery } from '@/components/journal/Gallery'
 import { JournalLink, useJournalHost } from '@/components/journal/JournalHost'
 import { NightPicture, type Night } from '@/components/journal/Nights'
+import { RailSteps, useRail } from '@/components/journal/Rail'
 import { CollectionRow } from '@/components/studio/CollectionRow'
 import { FestivalList, NewFestivalSheet } from '@/components/studio/FestivalList'
 import { MakeDialog, NightDialog } from '@/components/studio/MakeDialog'
@@ -32,12 +33,12 @@ const KINDS = [['all', 'Everything'], ['journal', 'Journal'], ['stubs', 'Ticket 
 
 /** Studio, with a filter of four and nothing else to find one's way through. `onShow`: another kind was chosen, on the same page. */
 export function StudioFront({ shown: asked = 'all', onShow }: { shown?: Shown; onShow: (shown: Shown) => void }) {
-  const { journal } = useStudioHost(), [making, setMaking] = useState(false), shown = asked === 'journal' && !journal ? 'all' : asked
+  const { journal } = useStudioHost(), [making, setMaking] = useState(false), { hold } = useRail(journal), shown = asked === 'journal' && !journal ? 'all' : asked
   const make = shown === 'all' && <Button onClick={() => setMaking(true)}><Plus aria-hidden="true" />New</Button>
   return (
     <ProfileShell title="Studio" actions={make && <span className="st-new-bar">{make}</span>}><div className="st-front">
       <div className="st-top">
-        <ChipGroup label="What to show" scroll className="st-kinds">
+        <ChipGroup ref={hold} label="What to show" scroll className="st-kinds">
           {KINDS.filter(([kind]) => journal || kind !== 'journal').map(([kind, name]) => <FilterChip key={kind} selected={shown === kind} onClick={() => onShow(kind)}>{name}</FilterChip>)}
         </ChipGroup>
         {/* Below 760px it is in the title bar, which is only there for assistive technology on a wide screen. */}
@@ -121,11 +122,12 @@ function FromShows({ cards, journal, studio }: { cards: Journal['cards']; journa
     return studio.shows.filter(({ showId }) => (journal && !carded.has(showId)) || untorn.has(showId)).slice(0, 12)
       .map(({ showId, facts, posterUrl }) => ({ key: showId, showId, facts, posterUrl, card: Boolean(journal) && !carded.has(showId), ticket: untorn.has(showId) }))
   }, [cards, journal, studio, whole])
+  const { hold, ...rail } = useRail(nights)
   if (!nights.length) return null
   return (
     <section className="jg-nights">
-      <h2>From your shows</h2>
-      <ul>
+      <div className="jg-head"><h2>From your shows</h2><RailSteps rail={rail} of="From your shows" /></div>
+      <ul ref={hold}>
         {nights.map(({ card, ticket, ...one }) => (
           <li key={one.key}><button type="button" onClick={() => (card && ticket ? setNight(one) : card ? goTo({ at: 'new', showId: one.showId }) : go({ at: 'ticket', showId: one.showId }))}>
             <span className="jg-waiting"><NightPicture night={one} /><i aria-hidden="true">{ticket && !card ? <Ticket /> : card && !ticket ? <NotebookPen /> : <Plus />}</i></span>

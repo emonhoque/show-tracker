@@ -1,6 +1,7 @@
 'use client'
 
 import { ArrowLeft, ArrowRight, Plus, Trash2, X } from 'lucide-react'
+import { useRail } from '@/components/journal/Rail'
 import { ArtistSearch } from '@/components/studio/ArtistSearch'
 import { Button, IconButton } from '@/components/ui/button'
 import { ChipGroup } from '@/components/ui/chip'
@@ -16,7 +17,7 @@ interface Props { festival: FestivalDocument; act: Act; seen: ReadonlyArray<Foun
 /** One entry of the bill: how large, on which day, before or after whom, who plays it, and what the set is called. */
 export function ActDialog({ festival, act, seen, wanted, onChange, onRemove, onClose }: Props) {
   const { id, artists, label = '', tier, day } = act, today = actsOn(festival, day), near = today.filter((one) => one.tier === tier), at = near.indexOf(act), days = daysOf(festival)
-  const room = FESTIVAL_LIMITS.together - artists.length, others = today.filter((one) => one.id !== id && one.artists.length <= room)
+  const room = FESTIVAL_LIMITS.together - artists.length, others = today.filter((one) => one.id !== id && one.artists.length <= room), { hold } = useRail(others.length)
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent size="form">
@@ -45,7 +46,7 @@ export function ActDialog({ festival, act, seen, wanted, onChange, onRemove, onC
               {others.length > 0 && (
                 <div>
                   <p className="st-count mb-2">Or join with a set from this lineup</p>
-                  <ChipGroup label="Join with a set from this lineup" scroll>{others.map((one) => <button key={one.id} type="button" className="st-idea" onClick={() => onChange(joinActs(festival, id, one.id))}><Plus aria-hidden="true" />{actName(one)}</button>)}</ChipGroup>
+                  <ChipGroup ref={hold} label="Join with a set from this lineup" scroll>{others.map((one) => <button key={one.id} type="button" className="st-idea" onClick={() => onChange(joinActs(festival, id, one.id))}><Plus aria-hidden="true" />{actName(one)}</button>)}</ChipGroup>
                 </div>
               )}
             </ArtistSearch>
