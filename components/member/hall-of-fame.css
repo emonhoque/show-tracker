@@ -5,12 +5,12 @@
 [data-round='round'] .member-poster, [data-round='square'] .member-poster { aspect-ratio: 1; }
 
 /* ---- the bar ---- */
-.tp-bar { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 10px 0 14px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
+.tp-bar { --pad: 14px; position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 10px 0 var(--pad); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
 .member-page .tp-bar h2 { margin: 0; }
-.tp-toggle { color: inherit; font: inherit; text-align: start; white-space: nowrap; cursor: pointer; }
-.tp-toggle::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-.tp-bar:has(.tp-toggle:focus-visible) { outline: 2px solid var(--ring, var(--primary)); outline-offset: 2px; }
-.tp-toggle:focus-visible { outline: none; }
+/* The button is the whole bar, so its focus ring is too; the heading keeps the room of its words for the pictures beside it. */
+.tp-bar h2 { flex: none; min-width: 4.8em; }
+.tp-start h2 { min-width: 10.5em; }
+.tp-toggle { position: absolute; inset: 0; padding-inline-start: var(--pad); border-radius: var(--radius-card); color: inherit; font: inherit; text-align: start; white-space: nowrap; cursor: pointer; }
 .tp-chev { display: grid; flex: none; place-items: center; width: 24px; height: 24px; color: var(--foreground); transition: rotate 200ms; }
 .tp-chev svg { width: 20px; height: 20px; }
 [data-open] > .tp-chev { rotate: 180deg; }
@@ -86,7 +86,7 @@
 @container tp (max-width: 339.98px) { .tp-preview { gap: 4px; } }
 /* A computer: every choice in the bar, three categories beside each other. */
 @container tp (min-width: 900px) {
-  .tp-bar { min-height: 64px; padding-inline: 18px 14px; }
+  .tp-bar { --pad: 18px; min-height: 64px; padding-inline-end: 14px; }
   .tp-actions { inset-inline-end: 44px; }
   .tp-preview { gap: 20px; }
   .tp-pile { gap: 4px; }
