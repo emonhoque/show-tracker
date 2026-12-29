@@ -133,6 +133,21 @@ test('Journal: no card is offered for a show that did not take place, and one th
   assert.match(await seen(false, card), /Your card/)
 })
 
+test('Studio: no ticket is offered for a show that did not take place, and a stub that exists stays in reach', async (t) => {
+  const { StubRow } = await import(new URL('components/studio/StubRow.tsx', root).href)
+  const showId = id(9)
+  const stub = { id: 'stub-1', kind: 'stub', revision: 1, createdAt: '2020-01-02T00:00:00Z', showId, posterUrl: null, document: { format: 1, design: 'club', color: 0, note: '', printed: ['#120b0e', '#fff1f1', '#ff5a6e', '#2c1b21'] },
+    facts: { showName: 'Gone Night', day: '2020-01-01', venue: 'Hall', city: 'Boston', code: 'BOS', artists: ['Fen'], stamp: 1, no: 1, visit: 1, again: null, posterUrl: null } }
+  const seen = async (offered, found) => {
+    let text
+    await mount(t, async () => ({ default: () => createElement(StubRow, { member: `m${offered}${Boolean(found)}`, showId, offered }) }), { [`/api/studio/shows/${showId}`]: json({ stub: found }) }, async (view) => { await view.settle(); text = view.text() })
+    return text
+  }
+  assert.match(await seen(true, null), /Tear your ticket/)
+  assert.equal((await seen(false, null)).trim(), '', 'nothing to tear')
+  assert.match(await seen(false, stub), /Your ticket stub/)
+})
+
 const EFFECT = { shows: 1, members: 2, badges: [], keptDates: 1, years: [{ year: 2020, members: 2 }], goals: { changed: 0, reached: 0, noLongerReached: 0 }, figures: { artists: 0, venues: 0, cities: 0 }, told: { shows: 0, members: 0 }, print: 'seen' }
 
 test('Administrator: cancelling a show of the past shows first what it means for members, and is saved only after that', async (t) => {

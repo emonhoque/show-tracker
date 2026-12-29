@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, type ComponentProps, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import Link from '@/components/PressLink'
 import { serverJournal, type JournalApi } from '@/lib/journal/client'
 import { forgetShelf, touchesJournal } from '@/lib/journal/shelf'
@@ -45,19 +46,28 @@ export function useFollowsChanges() {
   }, [])
 }
 
+/**
+ * Where the cards are listed: in Studio while the member has it, else on the Journal's own page. That address opens either, so a member who came from
+ * it goes back to it.
+ */
+export function useJournalHome(): { href: string; label: string } {
+  const studio = useFeature('studio'), origin = useReturnOrigin()?.split(/[?#]/)[0]
+  return { href: studio && origin !== placeHref({ at: 'journal' }) ? '/profile/studio?show=journal' : placeHref({ at: 'journal' }), label: studio ? 'Studio' : 'Journal' }
+}
+
 /** The Journal of the signed-in member, on its own pages. */
 export function OwnJournal({ member, children }: { member: string; children: ReactNode }) {
-  const router = useRouter(), origin = useReturnOrigin()
+  const router = useRouter(), origin = useReturnOrigin(), { href: home } = useJournalHome()
   useFollowsChanges()
   const host = useMemo<JournalHost>(() => ({
     member, api: serverJournal,
     go(place, instead) {
-      const href = placeHref(place)
+      const href = place.at === 'journal' ? home : placeHref(place)
       if (instead && origin?.split(/[?#]/)[0] === href.split('?')[0]) router.back()
       else if (instead) router.replace(href)
       else router.push(href)
     },
-  }), [member, origin, router])
+  }), [member, origin, router, home])
   return <HostContext value={host}>{children}</HostContext>
 }
 

@@ -205,7 +205,7 @@ export const SHOWS = [
 const RECYCLED = 'x38'
 
 // RSVPs: "going" on a past show is attendance. Avery has years of travel behind them, Jordan goes most months, Riley just joined.
-const GOING = {
+export const GOING = {
   avery: ['u11', 'u12', 'c01', 'c02', 'c03', 'u01', 'x24', 'u02', 'u03', 'u05', 'x27', 'x28', 'x29', 'u07', 'x32', 'u09', 'u10', 'x35', 'x36', 'x37',
     'x23', 'p01', 'p02', 'p03', 'x21', 'p04', 'p05', 'p07', 'p09', 'p10', 'p12', 'p13', 'p14', 'x19', 'p16', 'p18', 'x18', 'p19', 'c04', 'c05', 'p20', 'p23', 'x16', 'p22', 'p24', 'p26',
     'x12', 'x09', 'x10', 'x11', 'x05', 'x06', 'x07', 'x08', 'x04', 'x01'],

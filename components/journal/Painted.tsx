@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { penOf, type Pen } from '@/lib/journal/draw/canvas'
+import { lateLettering, onLateLettering } from '@/lib/journal/draw/type'
 
 // Small pictures made by the drawing code: designs, papers, stickers. They are painted one after the other and in short turns, so that a tap is
 // never held up by them.
@@ -20,9 +21,10 @@ function turn() {
   if (running) setTimeout(turn, 0)
 }
 
-/** `of` names what is painted: another name paints it again. */
+const never = () => 0
+/** `of` names what is painted: another name paints it again, and so does a font that came late. */
 export function Painted({ width, height, of, paint, className }: { width: number; height: number; of: string; paint: (x: Pen, width: number, height: number) => void; className?: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null), latest = useRef(paint)
+  const canvas = useRef<HTMLCanvasElement>(null), latest = useRef(paint), late = useSyncExternalStore(onLateLettering, lateLettering, never)
   useEffect(() => { latest.current = paint })
   useEffect(() => {
     const here = canvas.current!
@@ -34,6 +36,6 @@ export function Painted({ width, height, of, paint, className }: { width: number
     })
     if (!running) { running = true; setTimeout(turn, 0) }
     return () => { jobs.delete(here) }
-  }, [of, width, height])
+  }, [of, width, height, late])
   return <canvas ref={canvas} width={width} height={height} className={className} aria-hidden="true" />
 }

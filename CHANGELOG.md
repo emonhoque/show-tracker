@@ -4,6 +4,23 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.5] - Unreleased
+
+A place for what you make yourself: Studio. No member data is removed or changed by the update.
+
+### Added
+- **Ticket stubs** — After a show, take a whole ticket, choose one of 12 designs and a color, and tear it. For 15 seconds you can undo the tear. After that the stub keeps its show, its design and the number of your visit for good, also when the show is changed or deleted later. You can always write a new note on it.
+- **Dream festivals** — Make up a festival: a name, one to four days, and up to 120 entries, with any artist as often as you like, back-to-back sets and labels. It becomes one of 20 posters and saves itself while you work.
+- **Studio** — One place in your profile for your Journal cards, ticket stubs and dream festivals, newest first. Only you can see what is in it. You can save or share a picture of each.
+
+### Improved
+- **Personal export** — Your ticket stubs and dream festivals are part of it.
+
+### For administrators and maintenance
+- **Studio, off until you turn it on** — In Administration, Studio, one switch shows it to every member, and "Preview for me" shows it to you alone. It does not depend on the switch of the Journal. Turning it off hides it and deletes nothing.
+
+---
+
 ## [2.3.4] - Unreleased
 
 Plans change: a show can now be postponed, cancelled or moved, everybody who is coming hears about it, and nothing you saved is lost. No member data is removed or changed by the update.

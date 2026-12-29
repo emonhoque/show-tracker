@@ -7,6 +7,7 @@ import { DEMO_ARTWORK_PATH } from '@/lib/demo/presentation'
 export const DEMO_RESTRICTIONS = {
   upload: 'Uploading images is not available in the demo. The demo uses its own fictional artwork.',
   journalSave: 'Cards are not kept in the demo. You can change one and save it as an image.',
+  studioSave: 'Nothing is kept in the demo. You can save it as an image.',
   imageProxy: 'Outside images are not loaded in the demo.',
   presaleReminder: 'Presale reminders are not connected in the demo, so no presale can be added here.',
   calendarFeed: 'Calendar subscriptions are not connected in the demo, because a calendar application cannot reach a visitor\'s private copy.',

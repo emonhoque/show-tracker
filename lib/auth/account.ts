@@ -3,6 +3,7 @@ import { cache } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { memberPath } from '@/lib/entities'
 import { readJournalAccess } from '@/lib/journal/server/access.server'
+import { readStudioAccess } from '@/lib/studio/server/access.server'
 import { introductionStatusOf, readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
 import { readOwnAccount, type OwnAccount } from '@/lib/own-account'
 import { featureChoices, type FeatureChoices } from '@/lib/features'
@@ -44,6 +45,8 @@ export interface AccountShell {
   features: FeatureChoices
   /** Whether the Journal is on for this member (MIG-137). */
   journal: boolean
+  /** Whether Studio is on for this member. */
+  studio: boolean
   /** Which music service and maps app come first (FT-0286). Unknown is the starting order. */
   links: LinkServices
 }
@@ -154,17 +157,18 @@ export async function getAccountShell(): Promise<AccountShell> {
   const readAt = Date.now()
   try {
     const session = await signedInMember()
-    if (!session) return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false, features: {}, journal: false, links: linkServices(null) }
-    const [[member, introduction, features, links], companion, admin, exploreEnabled, journal] = await Promise.all([
+    if (!session) return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: linkServices(null) }
+    const [[member, introduction, features, links], companion, admin, exploreEnabled, journal, studio] = await Promise.all([
       readIdentityAndIntroduction(session.supabase, session.userId),
       readSharedCompanionNav(),
       readAdminStatus(session.userId),
       readExploreEnabledOnce(session.userId),
       readJournalAccess(session.supabase),
+      readStudioAccess(session.supabase),
     ])
     // Row-level security answers the profile read only for an active member (SEC-041 (c)): without that row the status is not used.
-    return { member, introduction, companion, readAt, isAdmin: member?.preferences ? admin : null, exploreEnabled, features, journal: journal !== 'off', links }
+    return { member, introduction, companion, readAt, isAdmin: member?.preferences ? admin : null, exploreEnabled, features, journal: journal !== 'off', studio: studio !== 'off', links }
   } catch {
-    return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false, features: {}, journal: false, links: linkServices(null) }
+    return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: linkServices(null) }
   }
 }

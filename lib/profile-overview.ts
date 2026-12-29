@@ -32,6 +32,8 @@ export interface ProfileSummaries {
   spending: { shows: number; festivals: number } | null
   /** How many cards. Read only while the Journal is on for this member. */
   journal: { cards: number } | null
+  /** The same for Studio's own two; the cards of the Journal are counted above. */
+  studio: { stubs: number; festivals: number } | null
 }
 
 export interface ProfileOverview {
@@ -154,6 +156,12 @@ export function sectionFact<K extends SectionKey>(key: K, summaries: ProfileSumm
     case 'journal': {
       const own = summaries.journal
       return own && (own.cards === 0 ? 'No cards yet' : count(own.cards, 'card'))
+    }
+    case 'studio': {
+      const own = summaries.studio
+      if (!own) return null
+      const parts = [...(summaries.journal?.cards ? [count(summaries.journal.cards, 'card')] : []), ...(own.stubs ? [count(own.stubs, 'ticket stub')] : []), ...(own.festivals ? [count(own.festivals, 'festival')] : [])]
+      return parts.join(', ') || 'Nothing made yet'
     }
     case 'merch': {
       const own = summaries.merch

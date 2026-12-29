@@ -57,6 +57,8 @@ const UNTOUCHED: ReadonlyArray<[RegExp, 'all' | readonly KeptGroup[]]> = [
   [/^\/api\/(?:explore|calendar)\//, 'all'],
   [/^\/api\/(?:rsvp|costs|merch|goals|bucket-list|companion)(?:\/|$)/, ['music']],
   [/^\/api\/shows\/[^/]+\/(?:arrival|attendance|companion|costs|guests|ticket)(?:\/|$)/, ['music']],
+  // A stub or a festival is no show and no attendance: only the line on the Profile page counts them.
+  [/^\/api\/studio(?:\/|$)/, ['lists', 'show', 'series', 'artist', 'venue', 'music', 'badges', 'goals', 'bucket-list', 'recap']],
   // A medal has been looked at: only which ones are new is another answer now.
   [/^\/api\/badges\/reveals$/, ['lists', 'show', 'series', 'artist', 'venue', 'music', 'goals', 'bucket-list', 'recap']],
 ]

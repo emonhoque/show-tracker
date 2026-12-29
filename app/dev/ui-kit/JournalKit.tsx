@@ -24,9 +24,9 @@ import { readImageInfo } from '@/lib/image-file'
  * next requests of a kind fail, for the checks in a browser.
  */
 
-const MEMBER = 'kit-member'
-const show = (showName: string, day: string, venue: string, city: string, code: string, stamp: number, ...artists: string[]): CardFacts => ({ showName, day, venue, city, code, stamp, artists })
-const SHOWS: CardFacts[] = [
+export const MEMBER = 'kit-member'
+export const show = (showName: string, day: string, venue: string, city: string, code: string, stamp: number, ...artists: string[]): CardFacts => ({ showName, day, venue, city, code, stamp, artists })
+export const SHOWS: CardFacts[] = [
   show('Night Bureau', '2026-12-04', 'Paper Hall', 'Example City', 'EXC', 3, 'Night Bureau', 'Slow Lift'),
   show('Glasshouse Festival 2026', '2026-08-22', 'Sample Fields', 'Example Bay', 'EXB', 7, 'Marlow Vale', 'Juno Arcade', 'The Odd Weather', 'Fen', 'Second Sun', 'Low Tide Club'),
   show('Juno Arcade', '2026-05-09', 'The Placeholder', 'Example City', 'EXC', 1, 'Juno Arcade'),
@@ -58,7 +58,7 @@ const jpeg = async (canvas: HTMLCanvasElement) => (await canvasFile(canvas, 'ima
 
 interface Kept { id: string; showId: string | null; revision: number; facts: CardFacts; layout: CardLayout; notes: string; photos: string[]; preview: string; updatedAt: string }
 type Kind = 'journal' | 'card' | 'sendPhoto' | 'save' | 'saved' | 'remove'
-interface Kit { fail: { kind: Kind; code: ErrorCode; times: number; /** The request is carried out, only its answer is lost. */ after?: boolean }[]; calls: string[]; cards: Map<string, Kept>; files: Map<string, string>; bytes: Map<string, ArrayBuffer>; full: Journal['storage']['reason'] }
+export interface Kit { fail: { kind: Kind; code: ErrorCode; times: number; /** The request is carried out, only its answer is lost. */ after?: boolean }[]; calls: string[]; cards: Map<string, Kept>; files: Map<string, string>; bytes: Map<string, ArrayBuffer>; full: Journal['storage']['reason'] }
 declare global { interface Window { journalKit?: Kit } }
 
 function put(kit: Kit, id: string, bytes: ArrayBuffer) {
@@ -66,7 +66,7 @@ function put(kit: Kit, id: string, bytes: ArrayBuffer) {
   kit.files.set(id, url)
   kit.bytes.set(url, bytes)
 }
-async function build(withCards: boolean): Promise<Kit> {
+export async function build(withCards: boolean): Promise<Kit> {
   const kit: Kit = { fail: [], calls: [], cards: new Map(), files: new Map(), bytes: new Map(), full: null }
   if (!withCards) return kit
   await loadLettering(JSON.stringify(SHOWS))
@@ -86,7 +86,7 @@ async function build(withCards: boolean): Promise<Kit> {
   return kit
 }
 
-function apiOf(kit: Kit): JournalApi {
+export function apiOf(kit: Kit): JournalApi {
   let view: Journal['view'] = null
   const saves = new Map<string, SaveResult>()
   const ask = async <T,>(kind: Kind, work: () => T | Promise<T>): Promise<T> => {
@@ -132,7 +132,7 @@ function apiOf(kit: Kit): JournalApi {
   }
 }
 
-const placeOfHref = (href: string): Place | null => {
+export const placeOfHref = (href: string): Place | null => {
   const url = new URL(href, 'https://kit.invalid'), [, section, journal, id, edit] = url.pathname.split('/')
   if (section === 'shows') return { at: 'show', showId: journal }
   if (section !== 'profile' || journal !== 'journal') return null

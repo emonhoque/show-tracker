@@ -9,6 +9,7 @@ import { JournalLink, useJournalHost } from '@/components/journal/JournalHost'
 import { NightList, NightPicture, nightPlace, nightsOf, type Night } from '@/components/journal/Nights'
 import { Painted } from '@/components/journal/Painted'
 import { PicturesDialog } from '@/components/journal/PicturesDialog'
+import { RailSteps, useRail } from '@/components/journal/Rail'
 import { YearMenu } from '@/components/journal/YearMenu'
 import { Alert } from '@/components/ui/alert'
 import { Button, IconButton } from '@/components/ui/button'
@@ -68,7 +69,7 @@ const Waiting = () => (
 
 function Shelves({ journal, drafts, onLost, onView }: { journal: Journal; drafts: readonly Draft[]; onLost: () => void; onView: (journal: Journal) => void }) {
   const { member, api, go } = useJournalHost(), { cards, shows, storage } = journal, [asking, setAsking] = useState(false), [files, setFiles] = useState(false)
-  const nights = useMemo(() => nightsOf(shows, drafts), [shows, drafts])
+  const nights = useMemo(() => nightsOf(shows, drafts), [shows, drafts]), { hold, ...rail } = useRail(nights)
   const years = useMemo(() => { const all = new Map<string, number>(); for (const { facts } of cards) { const year = facts.day.slice(0, 4); all.set(year, (all.get(year) ?? 0) + 1) } return [...all] }, [cards])
   const unsaved = useMemo(() => new Set(drafts.filter(({ baseRevision }) => baseRevision > 0).map(({ cardId }) => cardId)), [drafts])
   const view = cards.length > 1 ? journal.view ?? 'wall' : 'wall'
@@ -108,8 +109,8 @@ function Shelves({ journal, drafts, onLost, onView }: { journal: Journal; drafts
 
       {nights.length > 0 && (
         <section className="jg-nights">
-          <h2>No card yet</h2>
-          <ul>
+          <div className="jg-head"><h2>No card yet</h2><RailSteps rail={rail} of="No card yet" /></div>
+          <ul ref={hold}>
             {nights.slice(0, 20).map((night) => (
               <li key={night.key}><JournalLink to={nightPlace(night)}>
                 <span className="jg-waiting"><NightPicture night={night} /><i aria-hidden="true">{night.draft ? <Pencil /> : <Plus />}</i></span>

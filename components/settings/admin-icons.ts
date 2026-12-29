@@ -1,4 +1,4 @@
-import { BookHeart, Compass, Database, Disc3, FileUp, History, Layers, MapPin, Mic2, Plug, Shield, Ticket, UserRoundPlus, type LucideIcon } from 'lucide-react'
+import { BookHeart, Compass, Database, Disc3, FileUp, History, Layers, MapPin, Mic2, Palette, Plug, Shield, Ticket, UserRoundPlus, type LucideIcon } from 'lucide-react'
 import type { AdministrationSection } from '@/lib/settings-sections'
 
 /** One icon per administrative destination, shared by the sidebar and the phone directory (MAINT-22, 22E). */
@@ -12,6 +12,7 @@ export const administrationIcons: Record<AdministrationSection, LucideIcon> = {
   registration: UserRoundPlus,
   explore: Compass,
   journal: BookHeart,
+  studio: Palette,
   'secret-badges': Shield,
   integrations: Plug,
   'data-management': Database,

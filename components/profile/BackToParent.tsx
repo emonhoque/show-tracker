@@ -25,7 +25,7 @@ export function BackToParent({ href, label, ownHistory = false, prefetch, onSele
   onSelect?: () => void
 }) {
   const router = useRouter()
-  const fromParent = useReturnOrigin()?.split(/[?#]/)[0] === href && !ownHistory
+  const fromParent = useReturnOrigin()?.split(/[?#]/)[0] === href.split(/[?#]/)[0] && !ownHistory
   return (
     <Button asChild variant="ghost" size="icon" className="profile-back" aria-label={`Back to ${label}`}>
       <Link href={href} prefetch={prefetch} data-nav-back="" onClick={(event) => {

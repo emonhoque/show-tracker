@@ -25,8 +25,44 @@ export function canShareImageFile(): boolean {
   }
 }
 
+export type HandedOver = 'shared' | 'cancelled' | 'downloaded'
+
+/** An iPad says it is a Mac, but no Mac is touched with fingers. */
+const isTablet = () => /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
+
+const toSheet = async (file: File): Promise<HandedOver> => {
+  try {
+    await navigator.share({ files: [file] })
+    return 'shared'
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') return 'cancelled'
+    downloadFile(file, file.name)
+    return 'downloaded'
+  }
+}
+
+/**
+ * For a picture that is only made after the tap. The browser opens its share sheet for a tap that is still fresh, and making the picture may take too
+ * long for that. Then nothing is downloaded behind the member's back: the answer is a function for one more tap, with the picture that is ready now.
+ */
+export async function shareMade(blob: Blob, name: string): Promise<HandedOver | (() => Promise<HandedOver>)> {
+  const file = new File([blob], name, { type: blob.type || 'image/png' })
+  if ((isPhone() || isTablet()) && navigator.share && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] })
+      return 'shared'
+    } catch (error) {
+      const { name: why } = error as Error
+      if (why === 'AbortError') return 'cancelled'
+      if (why === 'NotAllowedError') return () => toSheet(file)
+    }
+  }
+  downloadFile(blob, name)
+  return 'downloaded'
+}
+
 /** Phones get the share sheet when it accepts files; everyone else, and a failed share, gets a download. */
-export async function shareOrDownload(blob: Blob, name: string): Promise<'shared' | 'cancelled' | 'downloaded'> {
+export async function shareOrDownload(blob: Blob, name: string): Promise<HandedOver> {
   const file = new File([blob], name, { type: blob.type || 'image/png' })
   if (isPhone() && navigator.share && navigator.canShare?.({ files: [file] })) {
     try {
