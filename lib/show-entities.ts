@@ -106,7 +106,7 @@ export function showSaveError(error: { code?: string; message?: string }): { sta
  * conflict and nothing is saved. `details` adds set times and a presale to the same transaction. Runs on the member's session; the shows grants and RLS apply as for a direct write.
  */
 export async function saveShow(supabase: SupabaseClient, showId: string | null, show: ShowFields, lineup: LineupEntry[] | null, lineupRevision: number | null = null,
-  expected?: Partial<Pick<ShowFields, 'ticket_url' | 'ticket_provider' | 'poster_url'>>, details: SaveDetails | null = null, seen: SeenEffect | null = null) {
+  expected?: ShowFields, details: SaveDetails | null = null, seen: SeenEffect | null = null) {
   // A new show has no stored entries, so ids copied from another show's lineup are dropped.
   const entries = showId === null && lineup ? lineup.map((entry) => ({ ...entry, entry_id: undefined, same_act: undefined })) : lineup
   const args = { p_show_id: showId, p_show: show, p_lineup: entries, p_lineup_revision: lineupRevision }
@@ -120,7 +120,7 @@ export async function saveShow(supabase: SupabaseClient, showId: string | null, 
   if (error || !data) {
     const mapped = error ? showSaveError(error) : { status: 500, message: 'Something went wrong. Try again.' }
     if (mapped.status === 500) console.error('Error saving show:', error)
-    const reason = error?.code === 'PT409' ? (error.details === 'show_details_changed' ? 'details' : error.details === 'show_set_times_changed' ? 'set_times' : error.details === 'import_effect_changed' ? 'effect' : 'lineup') : undefined
+    const reason = error?.code === 'PT409' ? (error.details === 'show_details_changed' ? 'details' : error.details === 'show_fields_changed' ? 'fields' : error.details === 'show_set_times_changed' ? 'set_times' : error.details === 'import_effect_changed' ? 'effect' : 'lineup') : undefined
     return { ok: false as const, status: mapped.status, error: mapped.message, reason }
   }
   return { ok: true as const, show: data as Record<string, unknown> & { id: string; title: string; date_time: string; venue: string; city: string } }

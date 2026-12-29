@@ -512,6 +512,36 @@ test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one sav
   }
 })
 
+test('An edit writes only what differs from the show that was opened, and names what it had loaded', async () => {
+  const opened = { title: 'Night', notes: null, google_photos_url: null, series_id: SERIES, date_time: '2027-06-02T00:00:00+00:00', time_local: '20:00:00', venue_id: null, venue: 'Venue Hall', city: 'Boston' }
+  const body = { title: 'Night', date_local: '2027-06-01', time_local: '20:00', city: 'Boston', venue: 'Venue Hall', venue_id: null, series_id: SERIES, notes: '', google_photos_url: '', opened_show: opened }
+  let save, refusal = null
+  handleRequest = (url, init) => {
+    // Meanwhile somebody else moved the show by a day.
+    if (/shows\?select=date_time/.test(String(url))) return Response.json({ date_time: '2027-06-03T00:00:00Z', time_local: '20:00:00', venue_id: null, place: null })
+    save = JSON.parse(init.body)
+    return refusal ? Response.json(refusal, { status: 409 }) : Response.json({ id: SHOW })
+  }
+  const put = async (extra) => { const response = await showRoute.PUT(json('PUT', { ...body, ...extra }), ctx({ id: SHOW })); return [response.status, await response.json()] }
+  assert.equal((await put({ notes: 'Doors moved' }))[0], 200)
+  assert.deepEqual(save.p_show, { notes: 'Doors moved' }, 'the title, the start, the place and the group are not written back')
+  assert.deepEqual(save.p_expected, opened)
+  await put({})
+  assert.deepEqual(save.p_show, {})
+  await put({ series_id: '' })
+  assert.deepEqual(save.p_show, { series_id: null })
+  await put({ time_local: '21:00' })
+  assert.deepEqual(save.p_show, { date_time: '2027-06-02T01:00:00.000Z', time_local: '21:00', city: 'Boston', venue: 'Venue Hall', venue_id: null }, 'a start goes with its place')
+  // Set times are counted from the start of the form, so that start has to be the one that is stored.
+  await put({ set_times: [{ slot: 0, entry_id: SERIES, item_id: null, was: null, start: '21:00', end: '' }] })
+  assert.equal(save.p_show.date_time, '2027-06-02T00:00:00.000Z')
+  await put({ opened_show: undefined })
+  assert.equal(save.p_show.title, 'Night', 'a page of the previous version is saved as before')
+  refusal = { code: 'PT409', message: 'Somebody else changed this show since you opened it. Nothing was saved.', details: 'show_fields_changed' }
+  assert.deepEqual(await put({ title: 'Mine' }), [409, { error: refusal.message, reason: 'fields' }])
+  assert.equal((await put({ opened_show: { date_time: 'yesterday' } }))[0], 400)
+})
+
 test('V2.2.5: set times and a presale travel with the show in one save_show_details call, read on the venue\'s clock; without them nothing changes', async () => {
   const VENUE = '40000000-0000-4000-8000-000000000009'
   const body = { title: 'Night', date_local: '2027-03-13', time_local: '21:00', venue_id: VENUE, ticket_provider: '', show_artists: [{ name: 'Act', position: 'Headliner', artist_id: SERIES }] }

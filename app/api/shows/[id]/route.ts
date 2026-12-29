@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { readBadgeInputEpoch } from '@/lib/badges'
 import { parseSaveDetails } from '@/lib/show-editor/details.server'
 import { editEffect } from '@/lib/show-editor/effect.server'
+import { changedShowFields, openedShowSchema } from '@/lib/show-editor/opened'
 import { savedStart, showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { readShow } from '@/lib/show-read'
@@ -142,6 +143,8 @@ export async function PUT(
     if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Invalid show details' }, { status: 400 })
     const expected = expectedDetails.safeParse(body.expected_details ?? {})
     if (!expected.success) return NextResponse.json({ error: 'Invalid original show details' }, { status: 400 })
+    const opened = openedShowSchema.optional().safeParse(body.opened_show)
+    if (!opened.success) return NextResponse.json({ error: 'Invalid original show details' }, { status: 400 })
     const extra = parseSaveDetails(body)
     if (!extra.ok) return NextResponse.json({ error: extra.error }, { status: extra.status })
     const { title, date_local, time_local, ticket_url, ticket_provider, google_photos_url, poster_url, notes } = body
@@ -231,7 +234,7 @@ export async function PUT(
     // `correct_start`: the member said that the clock is right where an older import stored another start (DR-519), so it is computed anew.
     const utcDateTime = body.correct_start === true ? showLocalToUTC(typed.date, typed.time, zone) : savedStart({ ...current, zone: storedZone }, typed)
 
-    const fields: ShowFields = {
+    const sent: ShowFields = {
       title: titleValidation.sanitizedValue ?? null,
       date_time: utcDateTime.toISOString(),
       time_local: timeValidation.sanitizedValue ?? null,
@@ -245,12 +248,15 @@ export async function PUT(
       ...(venueLink.present ? { venue_id: venueLink.venueId } : {}),
       ...(Object.hasOwn(body, 'series_id') ? { series_id: seriesValidation.data || null } : {})
     }
+    // What the member left as it was is not written: somebody else may have changed it since the form was opened.
+    const fields = changedShowFields(sent, opened.data, typed, body.correct_start === true || (Array.isArray(body.set_times) && body.set_times.length > 0))
+    const startsAt = fields.date_time ? utcDateTime : new Date(current.date_time)
 
     // An administrator who adds an artist to a past show first sees what that changes for members (V2.3.1), as in an import; the second request
     // names what was seen. The answer names members and their badges, so nobody else gets it.
     const now = new Date()
     let seen: SeenEffect | null = null
-    if (lineup.lineup && [new Date(current.date_time), utcDateTime].some((start) => hasShowStarted(start.toISOString(), now))) {
+    if (lineup.lineup && [new Date(current.date_time), startsAt].some((start) => hasShowStarted(start.toISOString(), now))) {
       const { data: adminRow, error: adminError } = await createSupabaseAdminClient().from('app_admins').select('user_id').eq('user_id', user.id).maybeSingle()
       if (adminError) throw adminError
       // The epoch first, so that a change made while this reads is noticed when saving.
@@ -267,7 +273,7 @@ export async function PUT(
 
     // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
     // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.
-    const saved = await saveShow(supabase, id, fields, lineup.lineup, lineupRevision, expected.data, extra.details(utcDateTime.toISOString(), zone), seen)
+    const saved = await saveShow(supabase, id, fields, lineup.lineup, lineupRevision, { ...opened.data, ...expected.data }, extra.details(startsAt.toISOString(), zone), seen)
 
     if (!saved.ok) {
       return NextResponse.json(

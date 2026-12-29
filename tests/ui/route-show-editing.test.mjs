@@ -636,6 +636,32 @@ test('Edit Show: unchanged closes at once; Cancel, Escape and Close prompt befor
   })
 })
 
+test('Edit Show: what somebody else changed meanwhile is loaded on request, and what was typed here stays', async (t) => {
+  const bodies = []
+  let current = persistedShow
+  await showEditor(t, {
+    [`/api/shows/${editId}`]: (init) => {
+      if (init?.method !== 'PUT') return json(current)
+      bodies.push(JSON.parse(init.body))
+      return bodies.length === 1 ? json({ error: 'Somebody else changed this show since you opened it. Nothing was saved.', reason: 'fields' }, 409) : json(current)
+    },
+  }, async ({ press, dialog, button, type, values, open }) => {
+    await open()
+    await type('Notes', 'My note')
+    await type('Date', new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().slice(0, 10))
+    current = { ...persistedShow, title: 'Their title', notes: 'Their note' }
+    await press(button('Save changes'))
+    assert.deepEqual([bodies[0].opened_show.title, bodies[0].opened_show.notes, bodies[0].opened_show.date_time], ['Saved Title', 'Saved notes', persistedShow.date_time])
+    assert.match(dialog().textContent, /Somebody else changed this show/)
+    const mine = values()
+    await press(button('Reload the changes'))
+    assert.deepEqual([values()['Show title'], values().Notes, values().Date], ['Their title', 'Their note', mine.Date], 'their changes are shown, the date typed here stays')
+    await press(button('Save changes'))
+    assert.equal(bodies[1].opened_show.title, 'Their title')
+    assert.ok(!dialog(), 'the second save goes through')
+  })
+})
+
 test('Edit Show: when the saved show cannot be read, no editor opens and the member is told', async (t) => {
   await showEditor(t, { [`/api/shows/${editId}`]: () => failure() }, async ({ dialog, open }) => {
     globalThis.routeStatesToasts = []
@@ -757,6 +783,27 @@ test('Dialogs from a menu return focus to its button; a confirmation declared be
 })
 
 // ---- Poster upload failures keep the form and can be retried (Bundle 7B) ----------------------------------------------
+
+test('Edit group: only what was changed is sent, so a change somebody else saved meanwhile stays', async (t) => {
+  const { SeriesDialog } = await import(new URL('components/SeriesDialog.tsx', root).href)
+  const series = { ...SERIES_A, type: 'tour', description: 'As opened', artwork_url: null }
+  const bodies = []
+  let closed = 0
+  await mount(t, async () => ({ default: () => createElement(SeriesDialog, { open: true, onOpenChange() { closed++ }, series, onSaved() {} }) }), {
+    [`/api/series/${series.id}`]: (init) => { bodies.push(JSON.parse(init.body)); return json({ series }) },
+  }, async (view) => {
+    const doc = view.window.document
+    const save = async () => { await act(async () => { [...doc.querySelectorAll('button')].find((node) => node.textContent.trim() === 'Save group').click() }); await view.settle() }
+    const input = doc.querySelector('input[maxlength]')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, 'New name')
+      input.dispatchEvent(new view.window.Event('input', { bubbles: true }))
+    })
+    await save()
+    assert.deepEqual(bodies, [{ name: 'New name' }])
+    assert.equal(closed, 1)
+  })
+})
 
 test('Edit Show: a platform 413 (plain text, not JSON) shows a plain message, keeps the form, does not leave the dialog busy, and a retry saves', async (t) => {
   t.mock.method(URL, 'createObjectURL', () => 'blob:replacement')
