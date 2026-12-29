@@ -34,6 +34,7 @@ only figures of the same session can be compared. `node scripts/perf/stack.mjs s
 | `tables.mjs <load\|tap> <time\|cost> <title=file> ...` | The results of several states side by side, as tables for a report |
 | `chunks.mjs [paths]` | Which scripts does a page download, and what is in them? |
 | `cpu.mjs`, `trace.mjs`, `shift.mjs` `<from> '<link selector>' [member]` | Where does the time after one tap go, and what moves? |
+| `audit-log.mjs [events ...]` | How large does the administrative audit log grow, and how fast are its page and each filter at 10,000, 50,000 and 200,000 invented events? `PERF_AUDIT_TRY=<file.sql>` measures a proposal the same way. No browser needed; everything is rolled back |
 | `db-scale.mjs`, `demo-requests.mjs` | The earlier pass: the past search at size, and calls for each page in Demo Mode |
 
 `PERF_FRESH=1` empties the kept answers on the device before every tap, as on a new device; without it a tap finds what the member had before.
