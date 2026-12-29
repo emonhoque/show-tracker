@@ -32,7 +32,8 @@ The policy (which check for which stage, who repeats what, what a report must co
 section says how the commands behave.
 
 **While you work**, run what the code you touched needs and nothing wider: `node scripts/test.mjs quick` (types, ESLint of the changed files,
-the tests that name them) or `npm run test:feature -- <name>`. After a failure rerun only the failed file; `test:fast`, `test:db` and
+the tests that name them, and the tests that hold a rule for every route, page or component; about a minute) or `npm run test:feature -- <name>`. Run
+`quick` before a complete run too: complete runs have failed on those rules, and each such failure costs a second one. After a failure rerun only the failed file; `test:fast`, `test:db` and
 `test:feature` print the files that failed and the command for rerunning just them.
 
 **When a piece of work is complete**, run `npm run test:changed` once, on the final tree. It prints two classifications and what it trusted:
@@ -46,7 +47,8 @@ Carried forward from it (this change owes them no more than it did): art, auth
 
 `-- --plan` prints this without running anything. A suite the checkpoint has no result for is still run, so a small change after a verified
 high-risk one never drops real Auth, the artwork check or the demo check that the whole change owes. `-- --no-checkpoint` and `-- --release`
-measure from `main`; a release candidate is always everything. `-- --base <commit>` must name a verified ancestor, otherwise `main` is used.
+measure from `main`; a release candidate is always everything. `main` means `origin/main` when the local branch is older, and an option the
+runner does not know is refused. For a commit that is already on GitHub it names `trust-ci`, which records CI's run instead of repeating it. `-- --base <commit>` must name a verified ancestor, otherwise `main` is used.
 
 | Level | What changed | Runs |
 | --- | --- | --- |

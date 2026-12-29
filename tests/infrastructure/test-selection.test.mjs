@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { classifyPath, sameExceptWording, selectForEvent, selectSuites, suiteFiles, testFiles } from '../../scripts/lib/test-selection.mjs'
+import { classifyPath, sameExceptWording, selectForEvent, selectSuites, sourceWideTests, suiteFiles, testFiles } from '../../scripts/lib/test-selection.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }).split('\0').filter(Boolean)
@@ -101,6 +101,15 @@ test('the fast and database suites together are exactly npm test, and no fast te
   assert.ok(db.includes('tests/db/baseline.test.mjs') && db.includes('tests/import/v1-import.test.mjs') && db.includes('tests/demo/engine.test.mjs'))
   assert.match(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.test, /"tests\/\*\*\/\*\.test\.mjs"$/, 'npm test stays the complete set')
   for (const file of fast) assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /^import .* from '@electric-sql\/pglite/m, file)
+})
+
+test('the development loop knows the rules for the whole source, which name no changed file', () => {
+  const rules = sourceWideTests(root)
+  for (const file of ['administration/active-member', 'auth/member-get', 'infrastructure/outbound-requests', 'infrastructure/route-names', 'profile/feature-visibility', 'shows-and-attendance/show-guests', 'ui/focus-indicator']) {
+    assert.ok(rules.includes(`tests/${file}.test.mjs`), file)
+  }
+  const { db } = suiteFiles(root)
+  assert.deepEqual(rules.filter((file) => db.includes(file)), [], 'the database tests stay with the complete run')
 })
 
 test('CI narrows only a pull request it can compare, and asks for that comparison only then', async () => {
