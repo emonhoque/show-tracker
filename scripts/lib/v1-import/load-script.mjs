@@ -59,6 +59,8 @@ export const TRIGGER_KEEP = [
   ['rsvps', 'rsvps_refuse_recycled_show'], ['show_costs', 'show_costs_refuse_recycled_show'], ['show_lineup', 'show_lineup_refuse_recycled_show'], ['merch_items', 'merch_items_refuse_recycled_show'],
   // Records a start, venue or city change of an upcoming show into the notification outbox. After UPDATE only, so the importer's inserts never fire it.
   ['shows', 'shows_record_change'],
+  // Who may change the group of an existing show (MIG-143): before UPDATE OF series_id only, so the importer's inserts never fire it.
+  ['shows', 'shows_group_administrators'],
   ['venues', 'audit_delete'], ['venues', 'audit_write'], ['venues', 'badge_input_changed'], ['venues', 'venues_assign_stamp'], ['venues', 'zz_entity_slug'],
   ['user_artists', 'badge_input_changed'], ['user_badges', 'badge_input_changed'], ['user_badges', 'refuse_revoked_secret_award'], ['user_badges', 'stamp_secret_first_award'],
   ['legacy_identities', 'badge_input_changed'],

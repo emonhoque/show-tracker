@@ -6,7 +6,7 @@ import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pen
 import { AddShowDialog } from '@/components/ShowForms'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
-import { AdminFilters } from '@/components/admin/AdminFilters'
+import { AdminFilters, type ActiveFilter } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
 import { RecycleShowsDialog } from '@/components/admin/RecycleShowsDialog'
 import { RecyclingBin } from '@/components/admin/RecyclingBin'
@@ -24,11 +24,13 @@ import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import {
-  DIRECTORY_PAGE_SIZE, RSVP_FLAGS, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS,
+  DIRECTORY_PAGE_SIZE, RSVP_FLAGS, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_GAP_TONES, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS,
   countLabel, showGaps, type DirectoryShow, type ShowDirectoryPage, type ShowFlag, type ShowSort, type ShowWhen,
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
+import { addedText, addShowsToGroup, type MoveQuestion, type MovingShow } from '@/lib/group-membership'
+import { MoveShowsDialog } from '@/components/groups/MoveShowsDialog'
 import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
@@ -56,6 +58,8 @@ interface Filters {
 }
 
 const EMPTY: Filters = { q: '', when: 'all', year: '', sort: 'date_desc', flag: null, venue: null, artist: null, group: null }
+
+const ENTITY_LABELS = { venue: 'Venue', artist: 'Artist', group: 'Group' } as const
 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; page: ShowDirectoryPage }
 
@@ -191,6 +195,16 @@ function Directory() {
   const page = load.phase === 'ready' ? load.page : null
   const filtered = Boolean(filters.q.trim() || filters.when !== 'all' || filters.year || filters.flag || filters.venue || filters.artist || filters.group)
 
+  const active: ActiveFilter[] = [
+    ...(filters.when !== 'all' ? [{ key: 'when', label: SHOW_WHEN_LABELS[filters.when], clear: () => change({ when: 'all' }) }] : []),
+    ...(filters.year ? [{ key: 'year', label: filters.year, clear: () => change({ year: '' }) }] : []),
+    ...(filters.flag ? [{ key: 'flag', label: SHOW_FLAG_LABELS[filters.flag], clear: () => change({ flag: null }) }] : []),
+    ...(['venue', 'artist', 'group'] as const).flatMap((key) => {
+      const chosen = filters[key]
+      return chosen ? [{ key, label: `${ENTITY_LABELS[key]}: ${chosen.label}`, clear: () => change({ [key]: null }) }] : []
+    }),
+  ]
+
   const searchVenues = useCallback(async (text: string, signal: AbortSignal) => {
     const response = await fetch(`/api/venues?q=${encodeURIComponent(text)}`, { signal })
     const data = await response.json()
@@ -229,7 +243,7 @@ function Directory() {
         <NativeSelect aria-label="Sort shows" value={filters.sort} onChange={(event) => change({ sort: event.target.value as ShowSort })}>
           {SHOW_SORTS.map((value) => <option key={value} value={value}>{SHOW_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      <AdminFilters active={(filters.when !== 'all' ? 1 : 0) + (filters.year ? 1 : 0) + (filters.flag ? 1 : 0) + (filters.venue ? 1 : 0) + (filters.artist ? 1 : 0) + (filters.group ? 1 : 0)}>
+      <AdminFilters active={active}>
       <div className="admin-show-filters">
         <SegmentedControl className="shrink-0" label="When" value={filters.when} onValueChange={(when) => change({ when })}
           options={SHOW_WHEN.map((value) => ({ value, label: SHOW_WHEN_LABELS[value] }))} />
@@ -268,7 +282,7 @@ function Directory() {
         <ChipGroup label="Active filters">
           {(['venue', 'artist', 'group'] as const).map((key) => filters[key] && (
             <FilterChip key={key} selected onClick={() => change({ [key]: null })} aria-label={`Remove the ${key} filter ${filters[key]!.label}`}>
-              {key === 'venue' ? 'Venue' : key === 'artist' ? 'Artist' : 'Group'}: {filters[key]!.label}<X aria-hidden="true" className="size-3.5" />
+              {ENTITY_LABELS[key]}: {filters[key]!.label}<X aria-hidden="true" className="size-3.5" />
             </FilterChip>
           ))}
         </ChipGroup>
@@ -331,7 +345,7 @@ function Directory() {
       )}
       <AddToGroup open={grouping} onOpenChange={setGrouping} groups={groups} showIds={[...selected]}
         onDone={(name, added) => {
-          showToast({ title: 'Added to group', description: `${countLabel(added, 'show')} now belong to “${name}”.`, type: 'success', duration: 4000 })
+          showToast({ title: addedText(added), description: added === 0 ? `Every selected show belongs to “${name}”.` : `To “${name}”.`, type: 'success', duration: 4000 })
           setSelected(new Set())
           reload()
         }} />
@@ -378,7 +392,7 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
             </span>
           )}
           <span className="admin-row-flags">
-            {gaps.map((gap) => <Badge key={gap} variant="warning">{SHOW_FLAG_LABELS[gap]}</Badge>)}
+            {gaps.map((gap) => <Badge key={gap} variant={SHOW_GAP_TONES[gap]}>{SHOW_FLAG_LABELS[gap]}</Badge>)}
           </span>
         </>
       )}
@@ -434,23 +448,22 @@ function AddToGroup({ open, onOpenChange, groups, showIds, onDone }: {
   onDone: (groupName: string, added: number) => void
 }) {
   const [groupId, setGroupId] = useState('')
+  const [moving, setMoving] = useState<MoveQuestion | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const group = useMemo(() => groups?.find((option) => option.id === groupId) ?? null, [groups, groupId])
 
-  const submit = async () => {
+  const submit = async (confirmed?: MovingShow[]) => {
     if (!group) { setError('Choose a group.'); return }
     setBusy(true)
     setError('')
     try {
-      const response = await fetch(`/api/series/${group.id}/shows`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ show_ids: showIds }),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'Could not add the shows to the group.')
+      const result = await addShowsToGroup(group.id, showIds, (confirmed ?? []).map((show) => ({ show_id: show.id, from: show.group.id })))
+      if (result.status === 'confirm') { setMoving(result.question); return }
+      setMoving(null)
       onOpenChange(false)
       setGroupId('')
-      onDone(group.label, data.added ?? showIds.length)
+      onDone(group.label, result.added)
     } catch (caught) {
       setError(failureText(caught, 'Could not add the shows to the group.'))
     } finally {
@@ -464,7 +477,7 @@ function AddToGroup({ open, onOpenChange, groups, showIds, onDone }: {
         <DialogHeader>
           <DialogTitle>Add {countLabel(showIds.length, 'show')} to a group</DialogTitle>
           <DialogDescription>
-            Only the group changes. A selected show that already belongs to another group moves to the one you choose.
+            Only the group changes. If a selected show is in another group, you are asked before it moves.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -475,10 +488,15 @@ function AddToGroup({ open, onOpenChange, groups, showIds, onDone }: {
             </NativeSelect>
           </Field>
         </DialogBody>
-        <DialogFooter error={error}>
+        <DialogFooter error={moving ? undefined : error}>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
           <Button type="button" onClick={() => void submit()} loading={busy}>{busy ? 'Adding…' : 'Add to group'}</Button>
         </DialogFooter>
+        {/* Inside, so that asking is not a press outside this dialog. */}
+        {moving && (
+          <MoveShowsDialog question={moving} others={showIds.length - moving.moving.length} busy={busy} error={error}
+            onCancel={() => { setMoving(null); setError('') }} onConfirm={() => void submit(moving.moving)} />
+        )}
       </DialogContent>
     </Dialog>
   )

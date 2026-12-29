@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { STAGE_COLORS_MAX, STAGE_NAME_MAX } from '@/lib/companion/stage-colors'
 import { FESTIVAL_INFO_KINDS, INFO_BODY_MAX, INFO_TITLE_MAX, isInfoUrl, type FestivalInfoKind } from '@/lib/companion/festival-info-items'
 
 // What an administrator's requests may say. The information itself: festival-info-items.ts.
@@ -17,6 +19,18 @@ export const infoInput = z.strictObject({
 })
 export const infoPatch = infoInput.partial()
 
+const hex = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a color like #2f9e6f.')
+const trustedPicture = z.string().trim().refine((value) => isTrustedBlobUrl(value), 'Upload the picture first.').nullable()
+
+/**
+ * Any part of the festival's look; a part left out is unchanged (FT-0174, MIG-145). `{ accent: null }` alone still means
+ * "no colour of its own", as it did before logos, banners and stage colours.
+ */
 export const brandingInput = z.strictObject({
-  accent: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #2f9e6f.').nullable(),
-})
+  accent: hex.nullable().optional(),
+  logo_url: trustedPicture.optional(),
+  banner_url: trustedPicture.optional(),
+  stage_colors: z.record(z.string().trim().min(1).max(STAGE_NAME_MAX), hex)
+    .refine((value) => Object.keys(value).length <= STAGE_COLORS_MAX, `At most ${STAGE_COLORS_MAX} stages.`)
+    .optional(),
+}).refine((value) => Object.keys(value).length > 0, 'Nothing to change.')

@@ -4,9 +4,9 @@ import { uuidParam } from '@/lib/api-schemas'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
 import { ARTIST_IDENTITY_COLUMNS } from '@/lib/entities'
 
-// FT-0383: mark an artist as having no Apple Music or SoundCloud profile, or take the mark back. Administrators only, checked here
+// FT-0383: mark an artist as having no Spotify (MIG-141), Apple Music or SoundCloud profile, or take the mark back. Administrators only, checked here
 // and again inside the database function, which refuses to mark an artist that has a link for that service.
-const bodySchema = z.strictObject({ platform: z.enum(['apple', 'soundcloud']), absent: z.boolean() })
+const bodySchema = z.strictObject({ platform: z.enum(['spotify', 'apple', 'soundcloud']), absent: z.boolean() })
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

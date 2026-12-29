@@ -1,0 +1,12 @@
+/* The review of an imported festival timetable (TimetableImportDialog.tsx). */
+.timetable-import-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.timetable-import-note, .timetable-import-change { margin: 0; font-size: 0.875rem; color: var(--muted-foreground); }
+.timetable-import-change { font-variant-numeric: tabular-nums; }
+.timetable-import-row [data-chosen] { border-color: var(--primary); }
+.timetable-import-lines { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 0.875rem; overflow-wrap: anywhere; }
+.timetable-import-rows { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.timetable-import-row { display: grid; gap: 6px; min-width: 0; padding-block: 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.timetable-import-row:last-child { border-bottom: 0; }
+.timetable-import-name { margin: 0; font-size: 0.875rem; font-weight: 600; }
+.timetable-import-warning { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 0.8125rem; }
+.timetable-import-warning svg { flex: none; width: 1em; height: 1em; margin-top: 0.2em; color: var(--color-warning, var(--muted-foreground)); }

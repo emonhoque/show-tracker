@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { AdminPageViews, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { AppleMusicDirectory } from '@/components/releases/AppleMusicTab'
+import { AppleMusicDirectory, initialAppleStatus } from '@/components/releases/AppleMusicTab'
 import { CatalogDirectory, initialCatalogParams } from '@/components/releases/ReleaseCatalogTab'
 import { SpotifyVisibilityTab } from '@/components/releases/SpotifyVisibilityTab'
 import { useStartAddress } from '@/lib/hooks/use-start-address'
@@ -24,6 +24,7 @@ export default function ReleaseManagement() {
   const address = useStartAddress()
   const [tab, setTab] = useState<ReleaseTab>(() => initialTab(address()))
   const [seed, setSeed] = useState(() => initialCatalogParams(address()))
+  const [appleStatus] = useState(() => initialAppleStatus(address()))
   const [catalogArtistId, setCatalogArtistId] = useState(seed.artistId)
   const [catalogRefresh, setCatalogRefresh] = useState(0)
 
@@ -31,6 +32,7 @@ export default function ReleaseManagement() {
     const url = new URL(window.location.href)
     if (tab === 'catalog') url.searchParams.delete('tab')
     else url.searchParams.set('tab', tab)
+    if (tab !== 'apple-music') url.searchParams.delete('status')
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
   }, [tab])
 
@@ -71,7 +73,7 @@ export default function ReleaseManagement() {
         </TabsContent>
 
         <TabsContent value="apple-music">
-          <AppleMusicDirectory onChanged={() => setCatalogRefresh((n) => n + 1)} />
+          <AppleMusicDirectory initialStatus={appleStatus} onChanged={() => setCatalogRefresh((n) => n + 1)} />
         </TabsContent>
       </Tabs>
     </AdminWorkspaceLayout>

@@ -44,21 +44,30 @@
 .audit-text { grid-area: text; display: grid; min-width: 0; overflow-wrap: anywhere; }
 .audit-title { font-size: 0.875rem; font-weight: 600; color: var(--foreground); }
 .audit-meta { font-size: 0.8125rem; color: var(--muted-foreground); }
-.audit-chevron { grid-area: chevron; width: 1rem; height: 1rem; color: var(--muted-foreground); transition: transform var(--motion-fast); }
+.audit-chevron { grid-area: chevron; align-self: center; width: 1rem; height: 1rem; color: var(--muted-foreground); transition: transform var(--motion-fast); }
 .audit-summary[aria-expanded='true'] .audit-chevron { transform: rotate(180deg); }
 .audit-detail { border-top: 1px solid var(--border); padding: 12px 14px 14px; font-size: 0.875rem; }
 .audit-detail[hidden] { display: none; }
-.audit-record + .audit-record { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
-.audit-record h4 { margin-bottom: 4px; font-size: 0.8125rem; font-weight: 700; overflow-wrap: anywhere; }
-.audit-record h4:not(:first-child) { margin-top: 14px; }
+/* One line between two records and none under the last row before it, so a line always means "the next record". */
+.audit-record + .audit-record, .audit-figures + .audit-record { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 14px; }
+.audit-record h4 { font-size: 0.875rem; font-weight: 700; overflow-wrap: anywhere; }
+.audit-record h4 span { margin-inline-start: 4px; font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+.audit-record h5 { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
+.audit-record h5:not(:first-child) { margin-top: 10px; }
+/* The two ways on stand side by side and keep the full height for a finger. */
+.audit-record-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; }
 .audit-history { min-height: var(--control-height); text-decoration: underline; }
-.audit-record-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; }
-.audit-gone { color: var(--muted-foreground); font-size: 0.875rem; }
+.audit-gone { padding-block: 6px; color: var(--muted-foreground); }
+.audit-figures { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-block: 2px 6px; }
+.audit-figures > div { display: flex; gap: 6px; }
+.audit-figures dt { color: var(--muted-foreground); }
+.audit-figures dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Comparisons: field, before, after. Long values stack on narrow screens instead of wrapping into thin columns. */
 .audit-field { display: grid; grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .audit-fields[data-sides='1'] .audit-field { grid-template-columns: 5.5rem minmax(0, 1fr); }
 .audit-field dt { color: var(--muted-foreground); }
+.audit-fields > .audit-field:last-child, .audit-lineup li:last-child, .audit-counts tbody tr:last-child > * { border-bottom: 0; }
 .audit-field-head { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
 .audit-field dd { min-width: 0; white-space: pre-line; }
 .audit-field dd[data-side='after'] { font-weight: 600; }

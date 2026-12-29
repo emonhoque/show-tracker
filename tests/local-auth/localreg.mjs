@@ -231,7 +231,7 @@ for (const [t, [ins, upd]] of Object.entries({
   show_companion: [['show_id', 'details', 'hidden'], ['details', 'hidden']],
   // V2.2 WS-F (D-06, MIG-091): administrator-written festival information and accent colour.
   festival_info_items: [['series_id', 'kind', 'title', 'body', 'url', 'sort_order'], ['kind', 'title', 'body', 'url', 'sort_order']],
-  festival_branding: [['series_id', 'accent'], ['accent']],
+  festival_branding: [['series_id', 'accent', 'logo_url', 'banner_url', 'stage_colors'], ['accent', 'logo_url', 'banner_url', 'stage_colors']],
   artist_bucket_list: [['artist_id', 'alerts'], ['alerts']],
   // V2.2 WS-J (MIG-093, MIG-095): a member's own goals; the goal can be edited and its celebration claimed.
   member_goals: [['kind', 'target', 'artist_id', 'period_kind', 'period_start', 'period_end'], ['kind', 'target', 'artist_id', 'period_kind', 'period_start', 'period_end', 'celebrated_at']],
@@ -304,6 +304,9 @@ const ROUTINES = {
     'public.add_venue_alias(uuid, text)', 'public.remove_venue_alias(uuid, text)', 'public.merge_venues(uuid, uuid, integer)',
     'public.admin_data_overview()', 'private.venue_key(text)', 'private.venue_loose_key(text)', 'private.venue_duplicate_pairs()',
     'private.admin_like(text)',
+    // MIG-142: the show directory asks these as the administrator who calls it; each reads only what every member may read.
+    'private.is_placeholder_venue(text)', 'private.show_clock_differs(timestamp with time zone, text, text)', 'private.same_city_text(text, text)',
+    'private.linkable_shows()', 'private.venue_text_differs(uuid, text, text)',
     // WP-02 (MIG-053): administrator-only identity link, review list and review; each is SECURITY DEFINER and checks private.is_admin() inside.
     'public.link_artist_spotify(uuid, text, text, text, text, jsonb)', 'public.list_artist_identity_decisions(text, integer)',
     'public.review_artist_identity_decision(uuid, text, text)',
@@ -320,6 +323,11 @@ const ROUTINES = {
     // FT-0171: the timetable save (any member, MIG-082) and the administrator's day-of information save. Both are SECURITY INVOKER and check
     // private.is_member() or private.is_admin() inside; the RLS policies decide every write.
     'public.save_show_schedule(uuid, jsonb, uuid[])', 'public.save_show_companion(uuid, text, boolean)',
+    // MIG-146: the same save for a day on which stages were renamed, and the SECURITY DEFINER step inside it that moves their festival colours (members only).
+    // MIG-147: the rename reaches every day of the festival edition, which the SECURITY INVOKER step festival_edition names.
+    'public.save_show_schedule_renamed(uuid, jsonb, uuid[], jsonb)', 'private.carry_stage_colors(uuid, text[], jsonb)', 'private.festival_edition(uuid)',
+    // MIG-148: the same saves, refused when a stage the editor had loaded was renamed or changed meanwhile. SECURITY INVOKER, members only.
+    'public.save_show_schedule_opened(uuid, jsonb, uuid[], jsonb, jsonb)',
     // FT-0315: the member's own guest count. SECURITY DEFINER; takes the member from auth.uid() and requires a Going RSVP of their own.
     'public.set_my_guests(uuid, integer)',
     // FT-0053: a member's own calendar feed credential. Each is SECURITY DEFINER (the credential table has no API privilege), requires a member and acts on auth.uid() only.
@@ -903,21 +911,24 @@ const badArtwork = await rest('/show_series', { method: 'POST', body: { name: 'B
 const otherStoreArtwork = await rest('/show_series', { method: 'POST', body: { name: 'Other store', artwork_url: 'https://otherstore123.public.blob.vercel-storage.com/a.png' }, token: siA.token, headers: prefer })
 const emptyName = await rest('/show_series', { method: 'POST', body: { name: '   ' }, token: siA.token, headers: prefer })
 const anonSeries = await rest('/show_series?select=*')
-const assign = await rest(`/shows?id=in.(${SS1},${SS2})`, { method: 'PATCH', body: { series_id: serId }, token: siA.token, headers: prefer })
+// Which group an existing show is in is an administrator's decision (MIG-143).
+const mAssign = await rest(`/shows?id=in.(${SS1},${SS2})`, { method: 'PATCH', body: { series_id: serId }, token: siA.token, headers: prefer })
+const assign = await rest(`/shows?id=in.(${SS1},${SS2})`, { method: 'PATCH', body: { series_id: serId }, token: T, headers: prefer })
 const serEmbed = await rest(`/shows?select=id,series_id,series:show_series(id,name,description,artwork_url,type)&series_id=eq.${serId}&order=date_time`, { token: uM.token })
 const mEdit = await rest(`/show_series?id=eq.${serId}`, { method: 'PATCH', body: { name: 'Fixture Tour (edited by member two)', type: 'festival' }, token: uM.token, headers: prefer })
 const mDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: uM.token, headers: prefer })
 const mDetach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: null }, token: uM.token, headers: prefer })
-const mReattach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: serId }, token: uM.token, headers: prefer })
-const ghostSeries = await rest(`/shows?id=eq.${SS1}`, { method: 'PATCH', body: { series_id: '30000000-0000-4000-8000-0000000000ff' }, token: siA.token, headers: prefer })
+const aDetach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: null }, token: T, headers: prefer })
+const aReattach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: serId }, token: T, headers: prefer })
+const ghostSeries = await rest(`/shows?id=eq.${SS1}`, { method: 'PATCH', body: { series_id: '30000000-0000-4000-8000-0000000000ff' }, token: T, headers: prefer })
 const serAssigned = serviceRecords() === seriesBefore
 const aDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: T, headers: prefer })
-rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), assigns shows, a second member sees it embedded, edits it and detaches and re-attaches a show; a member cannot delete it; an administrator can, which detaches the shows and changes no RSVP, expense or badge',
+rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), a second member sees it embedded and edits it; a member cannot assign or detach existing shows or delete it; an administrator can, which detaches the shows and changes no RSVP, expense or badge',
   mkSeries.status === 201 && mkSeries.json?.[0]?.type === 'tour' && Boolean(serId) && forgedId.status >= 400 && badArtwork.status >= 400 && otherStoreArtwork.status >= 400 && emptyName.status >= 400 && anonSeries.status >= 400 &&
-  assign.status < 300 && assign.json?.length === 2 &&
+  mAssign.status === 403 && assign.status < 300 && assign.json?.length === 2 &&
   serEmbed.status === 200 && serEmbed.json?.length === 2 && serEmbed.json.every((show) => show.series?.id === serId && show.series.name === 'Fixture Tour' && show.series.type === 'tour') &&
   mEdit.status < 300 && mEdit.json?.[0]?.type === 'festival' && mDelete.status < 300 && mDelete.json?.length === 0 &&
-  mDetach.json?.length === 1 && mReattach.json?.length === 1 && ghostSeries.status >= 400 && serAssigned &&
+  mDetach.status === 403 && aDetach.json?.length === 1 && aReattach.json?.length === 1 && ghostSeries.status >= 400 && serAssigned &&
   aDelete.status < 300 && aDelete.json?.length === 1 &&
   Number(psql(`select count(*) from public.shows where id in ('${SS1}', '${SS2}') and series_id is null`)) === 2 && serviceRecords() === seriesBefore,
   `create ${mkSeries.status}, forged id ${forgedId.status}, bad art ${badArtwork.status}/${otherStoreArtwork.status}, empty ${emptyName.status}, anon ${anonSeries.status}, assign ${assign.json?.length}, embed ${serEmbed.json?.length}, member edit ${mEdit.json?.length}, member delete ${mDelete.json?.length}, admin delete ${aDelete.json?.length}`)

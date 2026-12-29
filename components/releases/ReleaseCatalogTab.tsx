@@ -165,7 +165,12 @@ export function CatalogDirectory({
             <option key={value} value={value}>{RELEASE_CATALOG_SORT_LABELS[value]}</option>
           ))}
         </NativeSelect>
-      <AdminFilters active={(year ? 1 : 0) + (artistId ? 1 : 0) + (type !== 'all' ? 1 : 0) + (issuesOnly ? 1 : 0)}>
+      <AdminFilters active={[
+        ...(year ? [{ key: 'year', label: year, clear: () => { setYear(''); setOffset(0) } }] : []),
+        ...(artistId ? [{ key: 'artist', label: `Artist: ${page?.artists.find((artist) => artist.id === artistId)?.artist_name ?? 'selected'}`, clear: () => { onArtistIdChange(''); setOffset(0) } }] : []),
+        ...(type !== 'all' ? [{ key: 'type', label: RELEASE_CATALOG_TYPE_LABELS[type], clear: () => { setType('all'); setOffset(0) } }] : []),
+        ...(issuesOnly ? [{ key: 'issues', label: 'Metadata notes', clear: () => { setIssuesOnly(false); setOffset(0) } }] : []),
+      ]}>
       <div className="release-catalog-filters">
         <NativeSelect
           aria-label="Release year"

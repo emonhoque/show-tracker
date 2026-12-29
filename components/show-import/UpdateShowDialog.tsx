@@ -3,6 +3,7 @@
 // What a package adds to a show that is in Show Tracker already (V2.2.5). A value that fills an empty field is ticked; one that replaces
 // something is not. Nothing is ever taken away.
 import { useState } from 'react'
+import { ValueChange } from '@/components/import-export/ValueChange'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogSection, DialogTitle } from '@/components/ui/dialog'
@@ -41,6 +42,8 @@ export function UpdateShowDialog({ show, ctx, plan, start, poster, onSave, onEdi
   const targets = possibleTargets(ctx, show)
   const target = targets.find(({ id }) => id === choice.targetId)
   const found = target ? describeEnrichment(ctx, show, target) : null
+  /** A past show keeps its lineup here, so what the package says about it is left out on purpose. */
+  const keepsLineup = Boolean(target && isPastShow(target, ctx.now) && (show.lineup.length > 0 || show.schedule.length > 0))
   const tick = (key: string, yes: boolean) => setChoice((now) => ({ ...now, approved: yes ? [...now.approved, key] : now.approved.filter((other) => other !== key) }))
 
   return (
@@ -72,14 +75,14 @@ export function UpdateShowDialog({ show, ctx, plan, start, poster, onSave, onEdi
           </DialogSection>
           {target && found && (
             <DialogSection title={found.proposals.length ? 'From the package' : undefined} aria-label="From the package">
-              {found.proposals.length === 0 && <p className="transfer-muted">Show Tracker has everything the package says about this show.</p>}
+              {found.proposals.length === 0 && <p className="transfer-muted">{keepsLineup ? 'Nothing to add here.' : 'Show Tracker has everything the package says about this show.'}</p>}
               <ul className="transfer-rows">
                 {found.proposals.map((proposal) => {
                   const { label, from, to } = proposalWords(proposal)
                   return (
                     <li key={proposal.key} className="transfer-row">
                       <CheckboxField label={label} checked={choice.approved.includes(proposal.key)} onChange={(event) => tick(proposal.key, event.target.checked)}
-                        description={(from || to) && <>{from && <><s className="wrap-anywhere">{from}</s>{' '}</>}{to && <span className="transfer-new wrap-anywhere">{to}</span>}</>} />
+                        description={(from || to) && <ValueChange from={from} to={to} />} />
                       {proposal.kind === 'poster' && (
                         <div className="import-posters">
                           {proposal.previous && isTrustedBlobUrl(proposal.previous) && <PosterPreview label="Now" url={proposal.previous} />}
@@ -90,7 +93,7 @@ export function UpdateShowDialog({ show, ctx, plan, start, poster, onSave, onEdi
                   )
                 })}
               </ul>
-              {isPastShow(target, ctx.now) && show.lineup.length > 0 && <p className="transfer-muted">The lineup of a past show stays as it is here. Add an artist in Edit Show, or compare the package under Import.</p>}
+              {keepsLineup && <p className="transfer-muted">This show is over, so its lineup and set times were not compared. To correct them, open the package under Import.</p>}
               {found.artistNotes.filter(({ message }) => !message.startsWith('Already')).map(({ name, message }) => <p key={name} className="transfer-muted">{name}: {message}</p>)}
             </DialogSection>
           )}

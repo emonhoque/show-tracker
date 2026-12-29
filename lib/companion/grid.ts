@@ -35,6 +35,9 @@ export interface Grid {
   to: number
   width: number
   hours: number[]
+  /** The shortened stretches, and what they take of the width together. */
+  gaps: GridGap[]
+  gapPixels: number
   lanes: GridLane[]
   /** Pixels from the left edge for an instant, or null when it is outside the axis. */
   at: (instant: number) => number | null
@@ -42,6 +45,69 @@ export interface Grid {
 
 export const PX_PER_MINUTE = 2.4
 export const MIN_CELL_WIDTH = 96
+
+// ---- Long empty stretches (V2.3.2) ----------------------------------------------------------------------------------------------
+
+/** A stretch in which nothing at all is on is drawn short from this length on. */
+export const GAP_MINUTES = 60
+/** What a shortened stretch takes, whatever its length: room for the words that say how long it is. */
+const GAP_WIDTH = 76
+const GAP_HEIGHT = 40
+
+export interface IdleTime { from: number; to: number }
+/** A shortened stretch as it is drawn: where its band starts and how much of the axis the band takes. */
+export interface GridGap extends IdleTime { at: number; size: number }
+
+/**
+ * The stretches of a day in which nothing is on: on no stage, and no other entry either (fireworks, a raffle). Doors are a moment, and
+ * they end a stretch too. Read from the whole day, so choosing one stage or the own plan never hides that others play meanwhile.
+ */
+export function idleTimes(items: readonly ScheduleItem[], minutes = GAP_MINUTES): IdleTime[] {
+  const timed = items.filter((item) => item.kind !== 'doors')
+  const spans = items.map((item) => {
+    const start = Date.parse(item.starts_at)
+    return { start, end: item.kind === 'doors' ? start : performanceEnd(timed, item) }
+  }).sort((a, b) => a.start - b.start)
+  const idle: IdleTime[] = []
+  let busyUntil = spans[0]?.end ?? 0
+  for (const span of spans) {
+    if (span.start - busyUntil >= minutes * MINUTE) idle.push({ from: busyUntil, to: span.start })
+    busyUntil = Math.max(busyUntil, span.end)
+  }
+  return idle
+}
+
+/**
+ * The axis of either grid: pixels for an instant. Outside the shortened stretches every minute takes the same room, so sets keep their
+ * proportions; inside one the time still runs evenly, so the clock line passes through it. A short set drawn larger than it lasts keeps its
+ * room: the band starts after it. A stretch the band would not make shorter stays as it is.
+ */
+function timeAxis(timed: readonly ScheduleItem[], from: number, to: number, pxPerMinute: number, minSize: number, bandSize: number, idle: readonly IdleTime[]) {
+  const of = (span: number) => (span / MINUTE) * pxPerMinute
+  const short = idle.filter((gap) => gap.from >= from && gap.to <= to).map((gap) => {
+    const overhang = Math.max(0, ...timed.filter((item) => Date.parse(item.starts_at) < gap.from).map((item) => minSize - of(gap.from - Date.parse(item.starts_at))))
+    return { ...gap, overhang, whole: overhang + bandSize }
+  }).filter((gap) => gap.whole < of(gap.to - gap.from))
+  const px = (instant: number) => {
+    let at = 0
+    let since = from
+    for (const gap of short) {
+      if (instant <= gap.from) break
+      at += of(gap.from - since)
+      if (instant < gap.to) return at + ((instant - gap.from) / (gap.to - gap.from)) * gap.whole
+      at += gap.whole
+      since = gap.to
+    }
+    return at + of(instant - since)
+  }
+  return {
+    px,
+    gaps: short.map((gap): GridGap => ({ from: gap.from, to: gap.to, at: px(gap.from) + gap.overhang, size: bandSize })),
+    gapPixels: short.reduce((sum, gap) => sum + gap.whole, 0),
+    /** The whole hours to name: one inside a shortened stretch would stand where no hour is. */
+    isNamed: (hour: number) => !short.some((gap) => hour > gap.from && hour < gap.to),
+  }
+}
 
 /**
  * Packs one stage's sets along the time axis. A track (a row on a wide screen, a side-by-side column on a phone) is shared by sets
@@ -69,8 +135,9 @@ function pack(spans: ReadonlyArray<{ start: number; end: number }>, minSize: num
 /**
  * @param items  the day's sets and other entries (doors are not drawn in a lane: they are a moment, not a performance)
  * @param stages the lanes to draw, in order (null entries for no stage); sets of another stage are left out
+ * @param idle   the stretches to draw short (idleTimes of the whole day); none draws every hour in full
  */
-export function layoutGrid(items: readonly ScheduleItem[], stages: ReadonlyArray<string | null>, pxPerMinute = PX_PER_MINUTE): Grid {
+export function layoutGrid(items: readonly ScheduleItem[], stages: ReadonlyArray<string | null>, pxPerMinute = PX_PER_MINUTE, idle: readonly IdleTime[] = []): Grid {
   const timed = items.filter((item) => item.kind !== 'doors')
   // A set with no published end runs to the next set on its stage (an hour when it is the last), as the live board does.
   const endOf = (item: ScheduleItem) => performanceEnd(timed, item)
@@ -78,9 +145,9 @@ export function layoutGrid(items: readonly ScheduleItem[], stages: ReadonlyArray
   const ends = timed.map(endOf)
   const from = starts.length ? Math.floor(Math.min(...starts) / HOUR) * HOUR : 0
   const to = ends.length ? Math.ceil(Math.max(...ends) / HOUR) * HOUR : from
-  const px = (instant: number) => ((instant - from) / MINUTE) * pxPerMinute
+  const { px, gaps, gapPixels, isNamed } = timeAxis(timed, from, to, pxPerMinute, MIN_CELL_WIDTH, GAP_WIDTH, idle)
   const hours: number[] = []
-  for (let hour = from; hour < to; hour += HOUR) hours.push(hour)
+  for (let hour = from; hour < to; hour += HOUR) if (isNamed(hour)) hours.push(hour)
 
   const lanes: GridLane[] = stages.map((stage) => {
     const own = sortSchedule(timed.filter((item) => (item.stage ?? null) === stage))
@@ -90,7 +157,7 @@ export function layoutGrid(items: readonly ScheduleItem[], stages: ReadonlyArray
   })
 
   const width = Math.max(px(to), lanes.reduce((widest, lane) => Math.max(widest, ...lane.cells.map((cell) => cell.left + cell.width)), 0))
-  return { from, to, width, hours, lanes, at: (instant) => (instant < from || instant > to ? null : px(instant)) }
+  return { from, to, width, hours, gaps, gapPixels, lanes, at: (instant) => (instant < from || instant > to ? null : px(instant)) }
 }
 
 // ---- A phone: time runs down the page, like the concert timetable (V2.1.3) ------------------------------------------------
@@ -122,6 +189,8 @@ export interface TallGrid {
   to: number
   height: number
   hours: number[]
+  gaps: GridGap[]
+  gapPixels: number
   lanes: TallLane[]
   /** Pixels from the top edge for an instant, or null when it is outside the axis. */
   at: (instant: number) => number | null
@@ -150,16 +219,16 @@ export const stageFits = (height: number, nameLines: number, foot: boolean) =>
  * @param items  the day's sets and other entries (doors are not drawn in a column: they are a moment, not a performance)
  * @param stages the stage columns to draw, in order (null entries for no stage); sets of another stage are left out
  */
-export function layoutTallGrid(items: readonly ScheduleItem[], stages: ReadonlyArray<string | null>, pxPerMinute = TALL_PX_PER_MINUTE): TallGrid {
+export function layoutTallGrid(items: readonly ScheduleItem[], stages: ReadonlyArray<string | null>, pxPerMinute = TALL_PX_PER_MINUTE, idle: readonly IdleTime[] = []): TallGrid {
   const timed = items.filter((item) => item.kind !== 'doors')
   const endOf = (item: ScheduleItem) => performanceEnd(timed, item)
   const starts = timed.map((item) => Date.parse(item.starts_at))
   const ends = timed.map(endOf)
   const from = starts.length ? Math.floor(Math.min(...starts) / HOUR) * HOUR : 0
   const to = ends.length ? Math.ceil(Math.max(...ends) / HOUR) * HOUR : from
-  const px = (instant: number) => ((instant - from) / MINUTE) * pxPerMinute
+  const { px, gaps, gapPixels, isNamed } = timeAxis(timed, from, to, pxPerMinute, MIN_CELL_HEIGHT, GAP_HEIGHT, idle)
   const hours: number[] = []
-  for (let hour = from; hour < to; hour += HOUR) hours.push(hour)
+  for (let hour = from; hour < to; hour += HOUR) if (isNamed(hour)) hours.push(hour)
 
   const lanes: TallLane[] = stages.map((stage) => {
     const own = sortSchedule(timed.filter((item) => (item.stage ?? null) === stage))
@@ -171,5 +240,5 @@ export function layoutTallGrid(items: readonly ScheduleItem[], stages: ReadonlyA
   })
 
   const height = Math.max(px(to), lanes.reduce((tallest, lane) => Math.max(tallest, ...lane.cells.map((cell) => cell.top + cell.height)), 0))
-  return { from, to, height, hours, lanes, at: (instant) => (instant < from || instant > to ? null : px(instant)) }
+  return { from, to, height, hours, gaps, gapPixels, lanes, at: (instant) => (instant < from || instant > to ? null : px(instant)) }
 }

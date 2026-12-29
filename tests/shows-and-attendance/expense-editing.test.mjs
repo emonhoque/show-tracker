@@ -133,7 +133,7 @@ test('a session with an invalid amount is not sent, and each row says why', () =
   const loaded = [cost(COST_1, 'ticket', 8550)]
   const drafts = [...editor.draftsFrom(loaded), { ...editor.newDraft(), note: 'no amount yet' }, { ...editor.newDraft(), amount: '-4' }]
   drafts[0] = { ...drafts[0], amount: 'abc' }
-  assert.deepEqual(drafts.map(editor.draftError), ['Enter a valid amount greater than zero', 'Enter an amount', 'Enter a valid amount greater than zero'])
+  assert.deepEqual(drafts.map(editor.draftError), ['Enter a valid amount, or 0 for a free ticket', 'Enter an amount', 'Enter a valid amount, or 0 for a free ticket'])
   assert.deepEqual(editor.buildChanges(loaded, drafts), { ok: false, invalid: drafts.map((d) => d.key) })
   // A removed row is never in error, whatever it holds.
   assert.equal(editor.draftError({ ...drafts[0], removed: true }), null)
@@ -165,11 +165,22 @@ test('route: one call to save_show_costs with the session, the saved list back, 
   }]])
 })
 
+test('a ticket may be free and nothing else may; a fraction of a cent is not zero', async () => {
+  const free = { ...editor.newDraft('ticket'), amount: '0' }
+  assert.equal(editor.draftError(free), null)
+  assert.deepEqual(editor.buildChanges([], [free]).changes.inserts, [{ category: 'ticket', amount_minor: 0, note: null }])
+  assert.equal(editor.draftError({ ...free, category: 'merch' }), 'Enter a valid amount greater than zero')
+  assert.equal(editor.draftError({ ...free, amount: '0.001' }), 'Enter a valid amount, or 0 for a free ticket')
+  reset({ rpc: () => ({ data: [], error: null }) })
+  assert.equal((await put({ ...validBatch, inserts: [{ category: 'ticket', amount_minor: 0, note: null }] })).status, 200)
+})
+
 test('route: signed-out, malformed and oversized sessions never reach the database', async () => {
   reset({ who: 'anonymous' })
   assert.equal((await put(validBatch)).status, 401)
   reset()
-  for (const body of ['not json', {}, { ...validBatch, inserts: [{ category: 'ticket', amount_minor: 0, note: null }] },
+  for (const body of ['not json', {}, { ...validBatch, inserts: [{ category: 'merch', amount_minor: 0, note: null }] },
+    { ...validBatch, updates: [{ id: COST_1, category: 'travel', amount_minor: 0, note: null }] }, { ...validBatch, inserts: [{ category: 'ticket', amount_minor: -1, note: null }] },
     { ...validBatch, inserts: [{ category: 'drinks', amount_minor: 100, note: null }] },
     { ...validBatch, updates: [{ id: 'nope', category: 'ticket', amount_minor: 100, note: null }] },
     { ...validBatch, inserts: [{ category: 'ticket', amount_minor: 1_000_000_001, note: null }] },

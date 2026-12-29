@@ -1,19 +1,20 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRightLeft, Check, Plus, TriangleAlert } from 'lucide-react'
+import { ArrowRightLeft, Check, Plus, TriangleAlert, UnfoldHorizontal } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ArtistArt } from '@/components/companion/ArtistArt'
-import { layoutGrid, layoutTallGrid, PX_PER_MINUTE, TALL_PX_PER_MINUTE, stageFits } from '@/lib/companion/grid'
+import { idleTimes, layoutGrid, layoutTallGrid, PX_PER_MINUTE, stageFits, type GridGap } from '@/lib/companion/grid'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { artworkOf, showsTimelineNow } from '@/lib/companion/live'
 import { plannerText, type SchedulePlanning } from '@/lib/companion/planning'
-import { clockOf, nowAndNext, overlapsOf, performanceEnd, sortSchedule, stageChanges, stagesOf, type ScheduleItem } from '@/lib/companion/schedule'
+import { clockOf, lengthText, nowAndNext, overlapsOf, performanceEnd, sortSchedule, stageChanges, stagesOf, type ScheduleItem } from '@/lib/companion/schedule'
 import { useRemembered } from '@/lib/page-memory'
+import { stageVariables, type FittedStageColors } from '@/lib/companion/stage-colors'
 import type { ShowArtist } from '@/lib/types'
 
 /*
@@ -49,7 +50,7 @@ function columnMinWidth(labels: readonly string[], columns: number): number {
   return Math.max(...labels.map(tileNeed), tileNeed('')) * columns
 }
 
-export function FestivalSchedule({ items, now, live, showStart, zone, lineup, planning, labelledBy }: {
+export function FestivalSchedule({ items, now, live, showStart, zone, lineup, planning, labelledBy, stageColors }: {
   items: readonly ScheduleItem[]
   now: Date
   /** Whether the day's companion is open: On now and Next only mean something on the day. */
@@ -62,8 +63,12 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
   lineup?: readonly ShowArtist[]
   planning: SchedulePlanning
   labelledBy: string
+  /** The festival's stage colours fitted to the member's theme (FT-0174 extension): a stage with none keeps the page's own look. */
+  stageColors?: FittedStageColors
 }) {
   const [view, setView] = useRemembered<View>('timetable:view', 'grid')
+  const stageStyle = (stage: string | null | undefined) => stageVariables(stageColors, stage) as React.CSSProperties | undefined
+  const coloured = (stage: string | null | undefined) => (stageStyle(stage) ? '' : undefined)
   const [filter, setFilter] = useRemembered<Filter>(`timetable:filter:${showStart}`, 'all')
   const mine = planning.mine
   const planned = sortSchedule(items.filter((item) => item.kind === 'set' && mine.has(item.id)))
@@ -91,9 +96,15 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
   }, [])
   // On a wide screen the time axis stretches to the width it is given (a normal day fills the page), within limits; a very long
   // day keeps its minimum scale and scrolls sideways instead of squeezing the sets.
-  const natural = wide ? layoutGrid(shown, visibleLanes) : null
-  const minutes = natural ? natural.width / PX_PER_MINUTE : 0
-  const fitToPage = minutes > 0 && gridWidth > 0 ? Math.min(FIT_MAX, Math.max(FIT_MIN, (gridWidth - GRID_CHROME) / minutes)) : PX_PER_MINUTE
+  //
+  // An hour or more in which nothing is on anywhere is drawn short (V2.3.2), and the member can have every hour drawn in full.
+  const [full, setFull] = useRemembered('timetable:full', false)
+  const idle = idleTimes(items)
+  const breaks = full ? [] : idle
+  const hasBreaks = idle.length > 0 && (wide ? layoutGrid(shown, visibleLanes, PX_PER_MINUTE, idle) : layoutTallGrid(shown, visibleLanes, undefined, idle)).gaps.length > 0
+  const natural = wide ? layoutGrid(shown, visibleLanes, PX_PER_MINUTE, breaks) : null
+  const minutes = natural ? (natural.width - natural.gapPixels) / PX_PER_MINUTE : 0
+  const fitToPage = minutes > 0 && gridWidth > 0 ? Math.min(FIT_MAX, Math.max(FIT_MIN, (gridWidth - GRID_CHROME - natural!.gapPixels) / minutes)) : PX_PER_MINUTE
   // ...but never narrower than a name needs: the scale rises until every set of 40 minutes or more is wide enough for its own name and
   // time, and a day wider than the screen scrolls sideways. (A shorter set is drawn at the minimum width instead.)
   const needed = natural ? Math.max(0, ...natural.lanes.flatMap((lane) => lane.cells).map((cell) => {
@@ -102,8 +113,8 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
     return minutesLong >= 40 ? tileNeed(cell.item.label) / minutesLong : 0
   })) : 0
   const fitted = Math.min(FIT_NEEDED_MAX, Math.max(fitToPage, needed))
-  const grid = natural ? layoutGrid(shown, visibleLanes, fitted) : null
-  const tall = wide ? null : layoutTallGrid(shown, visibleLanes)
+  const grid = natural ? layoutGrid(shown, visibleLanes, fitted, breaks) : null
+  const tall = wide ? null : layoutTallGrid(shown, visibleLanes, undefined, breaks)
   const clashNames = [...overlaps.entries()].flatMap(([id, others]) => others.map((other) => [id, other] as const))
     .filter(([a, b]) => a < b)
     .map(([a, b]) => `${labelOf.get(a)} and ${labelOf.get(b)}`)
@@ -116,10 +127,19 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
       <div className="companion-festival-tools">
         <SegmentedControl<View> label="Timetable view" value={view} onValueChange={setView}
           options={[{ value: 'grid', label: 'Grid' }, { value: 'day', label: <>My day<span className="companion-count">{planned.length}</span></> }]} />
+        {view === 'grid' && hasBreaks && (
+          <Button type="button" variant="ghost" size="sm" className="companion-grid-breaks" aria-pressed={full} onClick={() => setFull(!full)}>
+            <UnfoldHorizontal aria-hidden="true" />Full timeline
+          </Button>
+        )}
         {view === 'grid' && (
           <ChipGroup label="Show sets" scroll>
             <FilterChip selected={filter === 'all'} onClick={() => setFilter('all')}>All stages</FilterChip>
-            {stages.map((stage) => <FilterChip key={stage} selected={filter === `stage:${stage}`} onClick={() => setFilter(`stage:${stage}`)}>{stage}</FilterChip>)}
+            {stages.map((stage) => (
+              <FilterChip key={stage} selected={filter === `stage:${stage}`} onClick={() => setFilter(`stage:${stage}`)} style={stageStyle(stage)} data-stage-colour={coloured(stage)}>
+                {stageStyle(stage) && <span className="companion-stage-dot" aria-hidden="true" />}{stage}
+              </FilterChip>
+            ))}
             <FilterChip selected={filter === 'mine'} count={planned.length} onClick={() => setFilter('mine')}>My plan</FilterChip>
           </ChipGroup>
         )}
@@ -133,7 +153,9 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
         ) : (
           wide && grid ? (
             <div ref={watchGrid} className="companion-grid-scroll" role="region" aria-label="Stage grid, scrolls sideways" tabIndex={0}>
-              <div className="companion-grid" style={{ ['--grid-width' as string]: `${grid.width}px`, ['--px-min' as string]: fitted }}>
+              <div className="companion-grid" style={{ ['--grid-width' as string]: `${grid.width}px` }}>
+                <div className="companion-grid-lines" aria-hidden="true">{grid.hours.map((hour) => <i key={hour} style={{ left: grid.at(hour) ?? 0 }} />)}</div>
+                {grid.gaps.map((gap) => <Break key={gap.from} gap={gap} zone={zone} style={{ left: `calc(var(--lane-label) + ${gap.at}px)`, width: gap.size }} />)}
                 <div className="companion-grid-axis">
                   <span className="companion-grid-corner" />
                   <div className="companion-grid-hours" aria-hidden="true">
@@ -144,7 +166,7 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
                   </div>
                 </div>
                 {grid.lanes.map((lane) => (
-                  <div key={lane.stage ?? NO_STAGE} className="companion-lane" role="group" aria-label={lane.stage ?? NO_STAGE}>
+                  <div key={lane.stage ?? NO_STAGE} className="companion-lane" role="group" aria-label={lane.stage ?? NO_STAGE} style={stageStyle(lane.stage)} data-stage-colour={coloured(lane.stage)}>
                     <div className="companion-lane-label">
                       <b>{lane.stage ?? NO_STAGE}</b>
                       <span>{lane.cells.length} {lane.cells.length === 1 ? 'set' : 'sets'}</span>
@@ -164,10 +186,10 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
             </div>
           ) : tall ? (
             <div className="companion-grid-scroll companion-tall-scroll" role="region" aria-label="Stage grid, scrolls sideways" tabIndex={0}>
-              <div className="companion-tall-grid" data-stages={tall.lanes.length} style={{ ['--px-min' as string]: TALL_PX_PER_MINUTE, gridTemplateColumns: `var(--hours-col) ${tall.lanes.map((lane) => `minmax(${columnMinWidth(lane.cells.map((cell) => cell.item.label), lane.columns)}px, ${lane.columns}fr)`).join(' ')}` }}>
+              <div className="companion-tall-grid" data-stages={tall.lanes.length} style={{ gridTemplateColumns: `var(--hours-col) ${tall.lanes.map((lane) => `minmax(${columnMinWidth(lane.cells.map((cell) => cell.item.label), lane.columns)}px, ${lane.columns}fr)`).join(' ')}` }}>
                 <span className="companion-tall-grid-corner" />
                 {tall.lanes.map((lane) => (
-                  <div key={`head-${lane.stage ?? NO_STAGE}`} className="companion-tall-lane-label" aria-hidden="true">
+                  <div key={`head-${lane.stage ?? NO_STAGE}`} className="companion-tall-lane-label" aria-hidden="true" style={stageStyle(lane.stage)} data-stage-colour={coloured(lane.stage)}>
                     <b>{lane.stage ?? NO_STAGE}</b>
                     <span>{lane.cells.length} {lane.cells.length === 1 ? 'set' : 'sets'}</span>
                   </div>
@@ -179,8 +201,10 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
                   ))}
                   {nowY !== null && <span className="companion-tall-grid-now-tag" style={{ top: nowY }}>{clockOf(now.toISOString(), zone).replace(/ [AP]M$/, '')}</span>}
                 </div>
+                <div className="companion-tall-grid-lines" aria-hidden="true">{tall.hours.map((hour) => <i key={hour} style={{ top: tall.at(hour) ?? 0 }} />)}</div>
+                {tall.gaps.map((gap) => <Break key={gap.from} gap={gap} zone={zone} style={{ top: gap.at, height: gap.size }} />)}
                 {tall.lanes.map((lane) => { const tileWidth = columnMinWidth(lane.cells.map((cell) => cell.item.label), 1); return (
-                  <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height }}>
+                  <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height, ...stageStyle(lane.stage) }} data-stage-colour={coloured(lane.stage)}>
                     {lane.cells.map((cell) => (
                       <li key={cell.item.id} style={{ top: cell.top, height: cell.height, left: `${(cell.column / lane.columns) * 100}%`, width: `${100 / lane.columns}%` }} className="companion-tall-cell" data-short={cell.short ? '' : undefined}>
                         <Tile zone={zone} cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
@@ -196,7 +220,7 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
           ) : null
         )
       ) : (
-        <MyDay planned={planned} zone={zone} lineup={lineup} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} />
+        <MyDay planned={planned} zone={zone} lineup={lineup} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} stageStyle={stageStyle} />
       )}
 
       {view === 'grid' && clashNames.length > 0 && (
@@ -207,6 +231,17 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
       )}
       <p className="text-xs text-muted-foreground">Plans show who intends to see a set. They are not attendance; your RSVP for the day is.</p>
     </div>
+  )
+}
+
+/** A long empty stretch drawn short: how long it really is, in words. */
+function Break({ gap, zone, style }: { gap: GridGap; zone: string | null | undefined; style: React.CSSProperties }) {
+  return (
+    <p className="companion-grid-gap" style={style}>
+      <span>Nothing on <b>{lengthText(Math.round((gap.to - gap.from) / 60_000))}</b>
+        <span className="sr-only">, from {clockOf(new Date(gap.from).toISOString(), zone)} to {clockOf(new Date(gap.to).toISOString(), zone)}</span>
+      </span>
+    </p>
   )
 }
 
@@ -278,7 +313,7 @@ function Tile({ cell, zone, lineup, isNow, isNext, planning, clash, stage }: {
   )
 }
 
-function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds, nextIds, onOpenGrid, labelledBy }: {
+function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds, nextIds, onOpenGrid, labelledBy, stageStyle }: {
   planned: ScheduleItem[]
   zone: string | null | undefined
   lineup?: readonly ShowArtist[]
@@ -289,6 +324,7 @@ function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds,
   nextIds: Set<string>
   onOpenGrid: () => void
   labelledBy: string
+  stageStyle: (stage: string | null | undefined) => React.CSSProperties | undefined
 }) {
   // A removed set leaves with its button: the keyboard moves to the next one, or to the way back to the grid.
   const area = useRef<HTMLDivElement>(null)
@@ -330,11 +366,11 @@ function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds,
                 <ArrowRightLeft aria-hidden="true" className="size-4 shrink-0" />
                 <span>
                   {change.from.stage} to {change.to.stage}
-                  {change.minutes === null ? '' : change.minutes < 0 ? `, overlaps by ${-change.minutes} min` : `, ${change.minutes} min after ${change.from.label} ends`}
+                  {change.minutes === null ? '' : change.minutes < 0 ? `, overlaps by ${lengthText(-change.minutes)}` : change.minutes === 0 ? `, right after ${change.from.label}` : `, ${lengthText(change.minutes)} after ${change.from.label} ends`}
                 </span>
               </p>
             )}
-            <div className="companion-itinerary-set">
+            <div className="companion-itinerary-set" style={stageStyle(item.stage)} data-stage-colour={stageStyle(item.stage) ? '' : undefined}>
               <span className="companion-slot-time"><span>{clockOf(item.starts_at, zone)}</span>{item.ends_at && <span className="companion-slot-until">to {clockOf(item.ends_at, zone)}</span>}</span>
               <div className="companion-itinerary-body">
                 <ArtistArt artwork={artworkOf(item, lineup)} size={32} />
@@ -343,7 +379,7 @@ function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds,
                   {currentIds.has(item.id) && <Badge variant="success">On now</Badge>}
                   {nextIds.has(item.id) && <Badge variant="outline">Next</Badge>}
                 </p>
-                {item.stage && <p className="companion-slot-meta">{item.stage}</p>}
+                {item.stage && <p className="companion-slot-meta"><span className={stageStyle(item.stage) ? 'companion-stage-tag' : undefined}>{item.stage}</span></p>}
                 {clash && (
                   <p className="companion-slot-warning">
                     <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />

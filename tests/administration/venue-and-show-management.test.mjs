@@ -43,10 +43,11 @@ test('directory queries: strict, bounded, and only known filters and sorts', () 
 })
 
 test('completeness: gaps come from the data, in display order; optional fields are never gaps', () => {
-  const show = { poster_url: null, lineup_count: 2, headliner_count: 0, unlinked_count: 1, venue_id: null, time_irregular: true }
+  const show = { venue: 'Lantern Room', poster_url: null, lineup_count: 2, headliner_count: 0, unlinked_count: 1, venue_id: null, time_irregular: true }
   assert.deepEqual(directories.showGaps(show), ['no_poster', 'unlinked', 'no_venue', 'time'], 'a show without a headliner is valid (FT-0357): no gap, only a filter')
   assert.deepEqual(directories.showGaps({ ...show, lineup_count: 0, unlinked_count: 0 }), ['no_poster', 'no_lineup', 'no_venue', 'time'])
-  assert.deepEqual(directories.showGaps({ poster_url: 'x', lineup_count: 3, headliner_count: 1, unlinked_count: 0, venue_id: V1, time_irregular: false }), [])
+  assert.deepEqual(directories.showGaps({ ...show, venue: 'TBA', time_irregular: false, clock_differs: true }), ['no_poster', 'unlinked', 'placeholder', 'clock'], 'a venue that is not announced has no record to miss')
+  assert.deepEqual(directories.showGaps({ venue: 'x', poster_url: 'x', lineup_count: 3, headliner_count: 1, unlinked_count: 0, venue_id: V1, time_irregular: false }), [])
   assert.deepEqual(Object.keys(directories.SHOW_FLAG_LABELS), [...directories.SHOW_FLAGS])
 })
 

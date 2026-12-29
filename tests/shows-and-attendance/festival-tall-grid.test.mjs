@@ -93,3 +93,58 @@ test('a set names its stage when there is room for it: a name on two lines or a 
   assert.equal(grid.stageFits(grid.MIN_CELL_HEIGHT, 2, true), false)
   assert.equal(grid.stageFits(minutes(15), 1, false), false, 'a squeezed short set keeps its name and time')
 })
+
+// ---- Long empty stretches (V2.3.2): drawn short, on both grids, without moving anything else out of proportion -------------------
+const quiet = [
+  item('open', '14:00', '15:00', 'Main'), item('tent', '14:30', '15:20', 'Tent'),
+  item('late', '18:00', '19:30', 'Main'), item('last', '18:30', '20:00', 'Tent'),
+]
+const instant = (hhmm) => Date.parse(at(hhmm))
+
+test('only a stretch of an hour or more with nothing on anywhere is a break: every stage, entry and door time counts', () => {
+  const idle = (items) => grid.idleTimes(items).map((gap) => [new Date(gap.from).toISOString().slice(11, 16), new Date(gap.to).toISOString().slice(11, 16)])
+  assert.deepEqual(idle(quiet), [['15:20', '18:00']], 'from the end of the last set on any stage')
+  assert.deepEqual(idle([...quiet, item('fire', '16:00', '16:10', null, 'other')]), [['16:10', '18:00']], 'fireworks are something on; 40 minutes before them is no break')
+  assert.deepEqual(idle([...quiet, item('doors', '17:00', null, null, 'doors')]), [['15:20', '17:00'], ['17:00', '18:00']], 'doors are a moment that is never hidden')
+  assert.deepEqual(idle([item('a', '14:00', '15:00', 'Main'), item('b', '15:59', '17:00', 'Main')]), [], '59 minutes')
+  assert.deepEqual(idle([item('a', '14:00', '15:00', 'Main'), item('b', '16:00', '17:00', 'Main')]), [['15:00', '16:00']], '60 minutes')
+  assert.deepEqual(idle([item('a', '14:00', null, 'Main'), item('b', '18:00', '19:00', 'Main')]), [], 'a set with no published end runs to the next on its stage')
+  assert.deepEqual(idle([]), [])
+})
+
+test('a break is drawn short on both grids; sets keep their proportions, and the clock keeps its place', () => {
+  const idle = grid.idleTimes(quiet)
+  for (const [name, layout, scale, side, length] of [['wide', grid.layoutGrid, grid.PX_PER_MINUTE, 'left', 'width'], ['tall', grid.layoutTallGrid, grid.TALL_PX_PER_MINUTE, 'top', 'height']]) {
+    const whole = layout(quiet, ['Main', 'Tent'])
+    const short = layout(quiet, ['Main', 'Tent'], undefined, idle)
+    assert.deepEqual(whole.gaps, [], `${name}: nothing is shortened unasked`)
+    assert.equal(short.gaps.length, 1)
+    assert.ok(short[length] < whole[length] - 100, `${name}: the day is shorter`)
+    const cells = (g) => g.lanes.flatMap((lane) => lane.cells)
+    assert.deepEqual(cells(short).map((cell) => Math.round(cell[length] * 1000)), cells(whole).map((cell) => Math.round(cell[length] * 1000)), `${name}: every set keeps its length`)
+    const [gap] = short.gaps
+    for (const cell of cells(short)) assert.ok(cell[side] + cell[length] <= gap.at + 0.001 || cell[side] >= gap.at + gap.size - 0.001, `${name}: ${cell.item.id} is never under the band`)
+    assert.ok(Math.abs(short.at(instant('19:00')) - short.at(instant('18:00')) - 60 * scale) < 0.001, `${name}: an hour after it is an hour`)
+    assert.equal(short.at(instant('15:00')), whole.at(instant('15:00')), `${name}: nothing before it moves`)
+    // The clock line passes through the band without a jump, and never runs backwards.
+    let before = -1
+    for (let time = instant('14:00'); time <= instant('20:00'); time += 60_000) { const now = short.at(time); assert.ok(now > before && now - before < 8, `${name} ${new Date(time).toISOString()}`); before = now }
+    // No hour is named where it does not stand.
+    assert.deepEqual(short.hours.map((hour) => new Date(hour).toISOString().slice(11, 13)), ['14', '15', '18', '19'])
+  }
+})
+
+test('a short set before a break is drawn larger than it lasts, and the band leaves it that room', () => {
+  const items = [item('brief', '14:50', '15:00', 'Main'), item('late', '18:00', '19:00', 'Main')]
+  const g = grid.layoutTallGrid(items, ['Main'], undefined, grid.idleTimes(items))
+  const [brief, late] = g.lanes[0].cells
+  assert.equal(brief.height, grid.MIN_CELL_HEIGHT)
+  assert.ok(brief.top + brief.height <= g.gaps[0].at + 0.001)
+  assert.ok(late.top >= g.gaps[0].at + g.gaps[0].size - 0.001)
+  assert.equal(g.lanes[0].columns, 1)
+})
+
+test('one stage on its own does not turn the time others play into a break', () => {
+  const items = [item('a', '14:00', '15:00', 'Main'), item('b', '15:00', '18:00', 'Tent'), item('c', '18:00', '19:00', 'Main')]
+  assert.deepEqual(grid.layoutGrid(items, ['Main'], undefined, grid.idleTimes(items)).gaps, [])
+})

@@ -12,13 +12,13 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { DUPLICATE_REASON_LABELS, type DuplicateReason } from '@/lib/admin-directories'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import {
-  DIAGNOSTIC_CLASSES, DIAGNOSTIC_CLASS_LABELS, DIAGNOSTIC_CLASS_TONES, OVERVIEW_COUNT_LABELS, OVERVIEW_COUNT_LINKS, diagnosticClassCount, diagnosticSummary, orderedDiagnostics,
+  ATTENTION_CLASSES, DIAGNOSTIC_CLASS_LABELS, DIAGNOSTIC_CLASS_TONES, OVERVIEW_COUNT_LABELS, OVERVIEW_COUNT_LINKS, diagnosticClassCount, diagnosticSummary, findingsByNeed, orderedDiagnostics,
   type DataOverview, type DiagnosticCheck, type DiagnosticDefinition, type DiagnosticId,
 } from '@/lib/data-diagnostics'
 import { artistPath, venuePath } from '@/lib/entities'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { seriesPath, showPath } from '@/lib/show-share'
-import { formatBostonDate } from '@/lib/time'
+import { formatBostonDate, formatShowClock, formatUserTime, showClockOf } from '@/lib/time'
 import './admin-directories.css'
 
 // MAINT-22 (22D): Data Management. Read-only diagnostics computed when the page is opened or "Check again" is pressed
@@ -64,9 +64,8 @@ function Overview() {
   if (load.phase === 'error') return <ErrorState title="Could not check the data" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); check() }} />
 
   const { overview } = load
-  const findings = orderedDiagnostics(overview)
-  const found = findings.filter((finding) => finding.check.count > 0)
-  const clear = findings.filter((finding) => finding.check.count === 0)
+  const { attention, information } = findingsByNeed(overview)
+  const clear = orderedDiagnostics(overview).filter((finding) => finding.check.count === 0)
   const summary = diagnosticSummary(overview)
   return (
     <div className="admin-directory-page">
@@ -97,24 +96,33 @@ function Overview() {
       </p>
       </Disclosure>
 
-      <h2 className="admin-section-title">Findings</h2>
+      <h2 className="admin-section-title">Needs attention</h2>
       <p className="admin-card-lede">
-        {DIAGNOSTIC_CLASSES.map((kind) => diagnosticClassCount(kind, summary[kind])).join(' · ')}.
-        {' '}Open a finding to see what to do. Nothing is repaired automatically.
+        {attention.length === 0
+          ? 'Nothing in the catalog needs attention.'
+          : `${ATTENTION_CLASSES.map((kind) => diagnosticClassCount(kind, summary[kind])).join(' · ')}. Open a finding to see what to do. Nothing is repaired automatically.`}
       </p>
-      {found.length === 0
-        ? <p className="admin-card-lede">No findings.</p>
-        : (
+      {attention.length > 0 && (
+        <ul className="admin-cards">
+          {attention.map(({ id, check: result, definition }) => <Finding key={id} id={id} check={result} definition={definition} />)}
+        </ul>
+      )}
+
+      {information.length > 0 && (
+        <>
+          <h2 className="admin-section-title">For information</h2>
+          <p className="admin-card-lede">Optional details that are not filled in, and counts that are fine as they are. None of these is an error.</p>
           <ul className="admin-cards">
-            {found.map(({ id, check: result, definition }) => <Finding key={id} id={id} check={result} definition={definition} />)}
+            {information.map(({ id, check: result, definition }) => <Finding key={id} id={id} check={result} definition={definition} labelled={false} />)}
           </ul>
-        )}
+        </>
+      )}
 
       {clear.length > 0 && (
-        <Disclosure as="h2" title="Nothing found" summary={`${clear.length} ${clear.length === 1 ? 'check' : 'checks'} came back clear`}>
-          <ul className="admin-samples">
+        <Disclosure as="h2" title="No issues found" summary={`${clear.length} ${clear.length === 1 ? 'check' : 'checks'} came back clear`}>
+          <ul className="admin-clear">
             {clear.map(({ id, definition }) => (
-              <li key={id}><CheckCircle2 aria-hidden="true" className="mr-1 inline size-4 text-success" />{definition.title}</li>
+              <li key={id}><CheckCircle2 aria-hidden="true" />{definition.title}</li>
             ))}
           </ul>
         </Disclosure>
@@ -123,17 +131,19 @@ function Overview() {
   )
 }
 
-function Finding({ id, check, definition }: { id: DiagnosticId; check: DiagnosticCheck; definition: DiagnosticDefinition }) {
+/** `labelled`: with its class beside it. Under "For information" the section says it once for all of them. */
+function Finding({ id, check, definition, labelled = true }: { id: DiagnosticId; check: DiagnosticCheck; definition: DiagnosticDefinition; labelled?: boolean }) {
   const titleId = `finding-${id}`
   const shown = check.samples.length
   return (
     <li>
       <Disclosure as="h3" id={titleId} title={`${definition.title}: ${check.count.toLocaleString('en-US')}`} summary={definition.what}
-        status={<Badge variant={DIAGNOSTIC_CLASS_TONES[definition.kind]}>{DIAGNOSTIC_CLASS_LABELS[definition.kind]}</Badge>}>
+        status={labelled && <Badge variant={DIAGNOSTIC_CLASS_TONES[definition.kind]}>{DIAGNOSTIC_CLASS_LABELS[definition.kind]}</Badge>}>
       <dl className="admin-facts">
         <div className="contents"><dt>Why it matters</dt><dd>{definition.why}</dd></div>
         <div className="contents"><dt>What to do</dt><dd>{definition.action}</dd></div>
       </dl>
+      {definition.related && typeof check.related === 'number' && <p className="admin-card-lede">{definition.related.text(check.related, check.count)}</p>}
       {shown > 0 && (
         <>
           <p className="admin-section-title">{shown < check.count ? `First ${shown} of ${check.count.toLocaleString('en-US')}` : 'Records'}</p>
@@ -145,6 +155,9 @@ function Finding({ id, check, definition }: { id: DiagnosticId; check: Diagnosti
       {definition.where && (
         <div className="admin-card-actions">
           <Button variant="outline" asChild><Link href={definition.where.href}>{definition.where.label}<ArrowRight aria-hidden="true" /></Link></Button>
+          {definition.related?.where && Boolean(check.related) && (
+            <Button variant="outline" asChild><Link href={definition.related.where.href}>{definition.related.where.label}<ArrowRight aria-hidden="true" /></Link></Button>
+          )}
         </div>
       )}
       </Disclosure>
@@ -159,6 +172,19 @@ function renderSample(kind: DiagnosticDefinition['samples'], raw: unknown): Reac
     case 'show': {
       const show = sample as Ref & { title: string; date_time: string; venue: string; city: string }
       return <><Link href={showPath(show)}>{show.title}</Link> <span>· {formatBostonDate(show.date_time)} · {show.venue}, {show.city}</span></>
+    }
+    // Both times are written, because they are what has to be chosen between.
+    case 'show_clock': {
+      const show = sample as Ref & { title: string; date_time: string; time_local: string; time_zone: string | null; venue: string }
+      return <><Link href={showPath(show)}>{show.title}</Link> <span>· {formatUserTime(show.date_time, '', show.time_zone)} · written {formatShowClock(show.date_time, show.time_local, show.time_zone)}, stored {formatShowClock(show.date_time, showClockOf(show.date_time, show.time_zone).time, show.time_zone)} · {show.venue}</span></>
+    }
+    case 'show_venue': {
+      const show = sample as Ref & { title: string; venue: string; city: string; linked: Ref & { name: string; city: string } }
+      return <><Link href={showPath(show)}>{show.title}</Link> <span>· says {show.venue}, {show.city} · linked to <Link href={venuePath(show.linked)}>{show.linked.name}</Link>, {show.linked.city}</span></>
+    }
+    case 'venue_zone': {
+      const venue = sample as Ref & { name: string; city: string; time_zone: string }
+      return <><Link href={venuePath(venue)}>{venue.name}</Link> <span>· {venue.city} · {venue.time_zone}</span></>
     }
     case 'venue': {
       const venue = sample as Ref & { name: string; city: string }

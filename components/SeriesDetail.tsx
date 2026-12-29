@@ -9,11 +9,14 @@ import { useRouter } from 'next/navigation'
 import { ChevronDown, Layers, ListPlus, Palette, Pencil, Plus, Route, Share2, Tent, Trash2 } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { failureText } from '@/lib/failure-text'
+import { addedText, leavingNotes } from '@/lib/group-membership'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRemembered } from '@/lib/page-memory'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { FestivalExpenses } from '@/components/FestivalExpenses'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { FestivalLogo } from '@/components/companion/FestivalArt'
+import type { FestivalBranding } from '@/lib/companion/festival-info-items'
 import { FirstShows } from '@/components/detail/FirstShows'
 import { WhosGoing } from '@/components/detail/WhosGoing'
 import { HistoryFilter, plural, ShowHistory, useMineFilter } from '@/components/detail/ShowHistory'
@@ -56,7 +59,7 @@ import type { FestivalLineupEntry, FestivalYear } from '@/lib/series'
 import type { RSVPSummary, SeriesRef, Show, ShowArtist } from '@/lib/types'
 
 type LoadedShow = Show & { rsvps: RSVPSummary }
-interface GroupAnswer { series: SeriesRef; shows: LoadedShow[]; branding?: { accent: string | null } | null; viewerId?: string }
+interface GroupAnswer { series: SeriesRef; shows: LoadedShow[]; branding?: FestivalBranding | null; viewerId?: string }
 
 const TYPE_ICON = { tour: Route, festival: Tent, other: Layers } as const
 
@@ -304,6 +307,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const festival = series.type === 'festival'
     const years = festival ? festivalYears(orderedShows) : []
     const held = currentFestivalYear(years)
+    const newShow = () => { setAddDateKey(k => k + 1); setAddDate({ key: addDateKey, startFrom: orderedShows.at(-1) ?? null }) }
     const door = festival ? festivalDoor(orderedShows) : null
     // A festival's header and table are about the year the page is on; every other group's are about all of it.
     const about = held?.shows ?? orderedShows
@@ -330,7 +334,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         onEdit={management.editShow}
         onDelete={() => management.requestDelete(show)}
         onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
-        onRemoveFromSeries={() => { setRemoveError(''); setRemoving(show) }}
+        onRemoveFromSeries={profile?.is_admin ? () => { setRemoveError(''); setRemoving(show) } : undefined}
         onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
         onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
         onGuestsUpdate={(guests) => updates.updateGuests(show.id, guests)}
@@ -354,6 +358,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           brand={accent}
           meta={(
             <>
+              {festival && <FestivalLogo url={state.data.branding?.logo_url} size={28} />}
               <span className="detail-kind"><TypeIcon aria-hidden="true" />{typeLabel}</span>
               {metaSpan && <span>{metaSpan}</span>}
             </>
@@ -365,13 +370,16 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
             <EntityActions
               label="Group actions"
               primary={(
-                // FT-0372: a group mostly gathers shows that already exist, so that comes first; creating one stays beside it.
+                // FT-0372: a group mostly gathers shows that already exist, so that comes first; creating one stays beside it. Which
+                // group an existing show is in is an administrator's decision; a member adds new ones.
                 <>
-                  <ActionButton type="button" variant="default" className="group-action" data-order="1" title="Add shows" onClick={() => setAddingExisting(true)}>
-                    <ListPlus aria-hidden="true" /><span>Add shows</span>
-                  </ActionButton>
-                  <ActionButton type="button" className="group-action" data-order="2" title="New show" aria-label="New show"
-                    onClick={() => { setAddDateKey(k => k + 1); setAddDate({ key: addDateKey, startFrom: orderedShows.at(-1) ?? null }) }}>
+                  {profile?.is_admin && (
+                    <ActionButton type="button" variant="default" className="group-action" data-order="1" title="Add shows" onClick={() => setAddingExisting(true)}>
+                      <ListPlus aria-hidden="true" /><span>Add shows</span>
+                    </ActionButton>
+                  )}
+                  <ActionButton type="button" variant={profile?.is_admin ? undefined : 'default'} className="group-action" data-order="2" title="New show" aria-label="New show"
+                    onClick={newShow}>
                     <Plus aria-hidden="true" /><span>New show</span>
                   </ActionButton>
                   <ActionButton type="button" className="group-action" data-order="3" title="Share group" aria-label="Share group"
@@ -404,7 +412,10 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         )}
 
         {orderedShows.length === 0 ? (
-          <FirstShows seriesId={series.id} onAdded={() => {
+          !profile?.is_admin ? (
+            <EmptyState icon={Layers} title="No shows yet" description="Add a new show here. An administrator can add shows that already exist."
+              actionLabel="New show" onAction={newShow} />
+          ) : <FirstShows seriesId={series.id} onAdded={() => {
             showToast({ title: 'Added to group', type: 'success', duration: 4000 })
             // The list goes away with the first show: the page itself takes the focus.
             document.getElementById('main-content')?.focus({ preventScroll: true })
@@ -461,9 +472,9 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           <FestivalColorDialog festivalId={series.id} name={series.name} accent={accent} poster={seriesArtwork(series, orderedShows)}
             onClose={() => setChoosingColor(false)} onSaved={() => { setChoosingColor(false); reload(); showToast({ title: 'Festival color saved', type: 'success', duration: 4000 }) }} />
         )}
-        <SeriesAddShowsDialog open={addingExisting} onOpenChange={setAddingExisting}
-          seriesId={series.id} seriesName={series.name}
-          onAdded={(count) => { reload(); showToast({ title: count === 1 ? '1 show added' : `${count} shows added`, type: 'success', duration: 4000 }) }} />
+        {profile?.is_admin && <SeriesAddShowsDialog open={addingExisting} onOpenChange={setAddingExisting}
+          seriesId={series.id} seriesName={series.name} onCreateShow={() => { setAddingExisting(false); newShow() }}
+          onAdded={(count) => { reload(); showToast({ title: addedText(count), type: 'success', duration: 4000 }) }} />}
         {addDate && (
           <AddShowDialog key={addDate.key} open onOpenChange={(open) => { if (!open) setAddDate(null) }}
             startFrom={addDate.startFrom} seriesId={series.id} asksBeforeClosing
@@ -474,7 +485,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         )}
         <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }}
           title="Remove from group?"
-          description={removing ? `“${removing.title}” stays in Shows. It just stops being part of “${series.name}”. RSVPs, tickets and expenses are not affected.` : ''}
+          description={removing ? `“${removing.title}” stays in Shows. It just stops being part of “${series.name}”. Attendance, tickets, expenses, reviews and Journal cards are not affected. Earned badges stay, with their dates.${leavingNotes({ id: series.id, name: series.name, type: series.type ?? null }, orderedShows, [removing]).map((note) => ` ${note}`).join('')}` : ''}
           confirmLabel="Remove" loadingLabel="Removing…" loading={removeBusy} tone="default" error={removeError} onConfirm={() => void removeFromSeries()}
           onCloseAutoFocus={focusAfter.onCloseAutoFocus} />
         <ConfirmDialog open={deletingSeries} onOpenChange={setDeletingSeries}

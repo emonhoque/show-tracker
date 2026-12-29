@@ -32,11 +32,12 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import {
   DIRECTORY_FILTER_LABELS, DIRECTORY_SORTS, DIRECTORY_SORT_LABELS, GENERAL_FILTERS, PLATFORM_FILTERS,
-  countText, directoryStart, duplicateHints, filterArtists, hasStreamingLink, sortArtists,
+  countText, directoryStart, duplicateHints, filterArtists, hasStreamingLink, isNowhere, sortArtists,
   type DirectoryArtist, type DirectoryFilter, type DirectorySort, type DirectoryView, type PlatformState,
 } from '@/lib/artist-directory'
 import { failureText } from '@/lib/failure-text'
 import { useLoad } from '@/lib/hooks/use-load'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import { readResponse } from '@/lib/read-response'
@@ -63,8 +64,7 @@ export default function ArtistManagement() {
 type DirectoryData = { artists: DirectoryArtist[]; counts: boolean }
 
 /** The tab, its state and the filters come from the address, e.g. ?view=spotify or ?filter=no-streaming&filter=in-lineup (FT-0239). */
-const initialStart = () => directoryStart(new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search))
-const initialSearch = () => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? '').slice(0, 100))
+const initialSearch = (address: URLSearchParams) => (address.get('q') ?? '').slice(0, 100)
 
 async function readDirectory(signal?: AbortSignal): Promise<DirectoryData> {
   const data = await readResponse<{ artists?: DirectoryArtist[]; counts?: boolean } | null>(await fetch('/api/artists/directory', { cache: 'no-store', signal }), 'load')
@@ -77,9 +77,10 @@ function Directory() {
   const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const { load, reload, setData } = useLoad(readDirectory)
   const memory = useReturnMemory('admin:artists')
+  const address = useStartAddress()
   useReturnedScroll(memory, load.phase === 'ready')
-  const [search, setSearch] = useRememberedIn(memory, 'search', initialSearch)
-  const [start] = useState(initialStart)
+  const [search, setSearch] = useRememberedIn(memory, 'search', () => initialSearch(address()))
+  const [start] = useState(() => directoryStart(address()))
   const [view, setView] = useState<DirectoryView>(start.view)
   const [links, setLinks] = useState<PlatformState>(start.links)
   const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(start.filters)
@@ -121,7 +122,7 @@ function Directory() {
   const merge = (updated: ArtistIdentity) => patch(updated.id, {
     artist_name: updated.artist_name, disambiguation: updated.disambiguation, spotify_id: updated.spotify_id,
     spotify_url: updated.spotify_url, apple_music_artist_id: updated.apple_music_artist_id, apple_music_url: updated.apple_music_url,
-    soundcloud_url: updated.soundcloud_url, apple_music_absent: updated.apple_music_absent, soundcloud_absent: updated.soundcloud_absent, image_url: updated.image_url, is_active: updated.is_active,
+    soundcloud_url: updated.soundcloud_url, spotify_absent: updated.spotify_absent, apple_music_absent: updated.apple_music_absent, soundcloud_absent: updated.soundcloud_absent, image_url: updated.image_url, is_active: updated.is_active,
   })
 
   const onLinked = (updated: ArtistIdentity, message: string) => {
@@ -209,6 +210,8 @@ function Directory() {
 
   const platform = view === 'all' ? null : STREAMING_PLATFORMS.find(({ id }) => id === view)!
   const linkedCount = platform ? artists.filter(platform.linked).length : 0
+  // The artists the choice lists: one marked as not being there is decided, not missing (FT-0383).
+  const missingCount = platform ? filterArtists(artists, { search: '', filters: new Set([PLATFORM_FILTERS[platform.id].missing]) }, hints).length : 0
 
   return (
     <div className="admin-directory-page">
@@ -237,7 +240,7 @@ function Directory() {
       {platform && artists.length > 0 && (
         <SegmentedControl className="artist-links-choice" label={`Artists by ${platform.label} link`} value={links} onValueChange={(next) => { setLinks(next); setVisible(PAGE_SIZE) }}
           options={[
-            { value: 'missing', label: `Not linked (${artists.length - linkedCount})` },
+            { value: 'missing', label: `Not linked (${missingCount})` },
             { value: 'linked', label: `Linked (${linkedCount})` },
             { value: 'everyone', label: 'Everyone' },
           ]} />
@@ -248,9 +251,9 @@ function Directory() {
         <NativeSelect aria-label="Sort artists" value={sort} onChange={(event) => setSort(event.target.value as DirectorySort)}>
           {DIRECTORY_SORTS.map((value) => <option key={value} value={value}>{DIRECTORY_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      <AdminFilters active={filters.size}>
+      <AdminFilters active={[...filters].map((filter) => ({ key: filter, label: DIRECTORY_FILTER_LABELS[filter], clear: () => toggleFilter(filter) }))}>
         <ChipGroup label="Filter artists">
-          {GENERAL_FILTERS.filter((filter) => view === 'all' || filter !== 'no-streaming').map((filter) => (
+          {GENERAL_FILTERS.filter((filter) => view === 'all' || (filter !== 'no-streaming' && filter !== 'nowhere')).map((filter) => (
             <FilterChip key={filter} selected={filters.has(filter)} onClick={() => toggleFilter(filter)}>{DIRECTORY_FILTER_LABELS[filter]}</FilterChip>
           ))}
         </ChipGroup>
@@ -339,9 +342,10 @@ function ArtistRow({ artist, platform, others, busy, onLink, onProfiles, onEdit,
           <span className="artist-row-figures">{countText(artist.show_count, 'show')} · {countText(artist.release_count, 'release')}</span>
           <span className="artist-row-flags">
             {!platform && <PlatformLinks artist={artist} status className="admin-menu-only artist-row-platforms" />}
-            {!platform && !hasStreamingLink(artist) && <Badge variant="outline">No streaming link</Badge>}
+            {!platform && !hasStreamingLink(artist) && !isNowhere(artist) && <Badge variant="outline">No streaming link</Badge>}
             {(!platform || platform.id === 'spotify') && linked && !tracking && <Badge variant="outline">Tracking off</Badge>}
             {!platform && !artist.image_url && <Badge variant="outline">No artwork</Badge>}
+            {(!platform || platform.id === 'spotify') && artist.spotify_absent && !linked && <Badge variant="outline">Not on Spotify</Badge>}
             {(!platform || platform.id === 'apple') && artist.apple_music_absent && <Badge variant="outline">Not on Apple Music</Badge>}
             {(!platform || platform.id === 'soundcloud') && artist.soundcloud_absent && <Badge variant="outline">Not on SoundCloud</Badge>}
             {others.length > 0 && <Badge variant="warning">Possible duplicate</Badge>}

@@ -30,6 +30,21 @@ test('the accent is one six-digit hex colour or nothing', () => {
   for (const bad of ['red', '#fff', '#12345g', 'rgb(1,2,3)', '#2f9e6f; background:url(x)']) assert.equal(info.brandingInput.safeParse({ accent: bad }).success, false, bad)
 })
 
+test('logo, banner and stage colours (MIG-145): pictures only from the trusted store, stage colours hex, every part optional but not all absent', () => {
+  const trusted = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/logo.png'
+  assert.equal(info.brandingInput.safeParse({ logo_url: trusted, banner_url: null, stage_colors: { Main: '#E03E52' } }).success, true)
+  assert.equal(info.brandingInput.safeParse({ stage_colors: {} }).success, true, 'clearing every stage colour')
+  assert.equal(info.brandingInput.safeParse({}).success, false, 'nothing to change')
+  for (const bad of ['https://example.com/logo.png', 'http://dorosdstv5ifoevu.public.blob.vercel-storage.com/a.png', 'javascript:alert(1)']) {
+    assert.equal(info.brandingInput.safeParse({ logo_url: bad }).success, false, bad)
+    assert.equal(info.brandingInput.safeParse({ banner_url: bad }).success, false, bad)
+  }
+  for (const bad of [{ Main: 'red' }, { '': '#123456' }, { ['x'.repeat(81)]: '#123456' }, Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`S${i}`, '#123456']))]) {
+    assert.equal(info.brandingInput.safeParse({ stage_colors: bad }).success, false, JSON.stringify(bad).slice(0, 40))
+  }
+  assert.equal(info.brandingInput.safeParse({ accent: '#123456', extra: 1 }).success, false)
+})
+
 test('announcements list newest first, the rest in the administrator\'s order; kinds stay apart', () => {
   const items = [
     { id: 'a', kind: 'announcement', title: 'Old', body: null, url: null, sort_order: 0, created_at: '2027-06-01T10:00:00Z' },
@@ -59,6 +74,6 @@ test('the offline copy of a festival carries the reference information and the a
   }
   const saved = allowlist.pickFestivalCompanion(entry)
   assert.deepEqual(saved.info, [{ id: 'i', kind: 'map', title: 'Map', body: null, url: 'https://example.com/m', sort_order: 0, created_at: '2027-06-01T00:00:00Z' }])
-  assert.deepEqual(saved.branding, { accent: '#2f9e6f' })
+  assert.deepEqual(saved.branding, { accent: '#2f9e6f', logo_url: null, banner_url: null, stage_colors: {} }, 'parts it does not have read as none (MIG-145)')
   assert.deepEqual(allowlist.pickFestivalCompanion({ ...entry, info: undefined, branding: undefined }).info, [], 'a festival without them saves an empty list')
 })

@@ -1,0 +1,5 @@
+/* The present and the new value, one under the other, each with its name in front (ValueChange.tsx). Theme tokens only. */
+.transfer-change { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 2px 10px; margin-top: 2px; }
+.transfer-side { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
+.transfer-new { color: var(--foreground); }
+.transfer-change .transfer-new { font-weight: 600; }

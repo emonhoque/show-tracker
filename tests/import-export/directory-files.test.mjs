@@ -266,6 +266,13 @@ test('Shows: the check of venue names lists only shows with another name than th
   assert.deepEqual([result.changes.map((change) => change.to), startApprovals(result).size], [['Harbor Pavilion, Boston'], 0])
 })
 
+test('Shows: every change and everything left out carries the date the show has now, also when the date is what changes; other lists have none', () => {
+  const [show] = [placed()], day = show.values.date
+  const result = planTransfer(indexRecords('shows', [show]), { ...venueNameFile({ kind: 'shows', records: [show], venues: VENUES }), rows: [{ line: 1, id: show.id, values: { date: '2027-06-13', title: 'Another Title', group: 'No Such Group' }, check: new Map() }] }, { venues: VENUES, now: NOW })
+  assert.deepEqual([result.changes.map((change) => [change.field, change.day]).sort(), result.left.map((entry) => entry.day)], [[['start', day], ['title', day]], [day]])
+  assert.equal(plan([{ id: id(71), slug: 'hall', name: 'Hall', detail: 'Boston', values: { name: 'Hall', city: 'Boston', shows: '0' } }], JSON.stringify({ venues: [{ venue_id: id(71), city: 'Salem' }] }), {}, 'venues').changes[0].day, undefined)
+})
+
 test('Shows: a lineup changed after the export makes every lineup change a conflict; a past lineup is corrected with approval, and no entry gets another artist', () => {
   const file = showFile((show) => { show.lineup[1].billing = 'local' })
   const later = [{ ...SHOWS[0], lineup: { revision: 4, entries: [...SHOWS[0].lineup.entries, { entry_id: id(43), artist: 'New', artist_id: null, billing: 'support', set_label: null, b2b: null, sets: [] }] } }]

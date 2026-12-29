@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react'
 import Link from '@/components/PressLink'
 import { GuestQuestion } from '@/components/GuestQuestion'
+import { ShowGuests } from '@/components/ShowGuests'
 import { ShowRsvp } from '@/components/ShowRsvp'
+import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -57,7 +59,7 @@ export function PlanRsvpDialog({ plan, onClose, onAnswer }: { plan: ProfilePlan;
 
 function Answer({ show, onShow, onAnswer }: { show: Show; onShow: (show: Show) => void; onAnswer: (mine: ProfilePlan['mine']) => void }) {
   const isPast = hasShowStarted(show.date_time)
-  const { loading, userStatus, showQuestion, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef, handleRSVP, answerTicketQuestion } = useShowInteractions({
+  const { loading, userStatus, showQuestion, priceQuestion, closePriceQuestion, guests, guestOffer, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef, handleRSVP, answerTicketQuestion } = useShowInteractions({
     show, isPast,
     onRSVPUpdate: (status) => { onShow(afterRsvp(show, status)); onAnswer(status) },
     onTicketUpdate: (myTicket) => onShow({ ...show, myTicket }),
@@ -66,12 +68,14 @@ function Answer({ show, onShow, onAnswer }: { show: Show; onShow: (show: Show) =
   return (
     <div ref={communityRef} className="show-plan">
       <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} onChange={(status) => void handleRSVP(status)}>
-        {(showQuestion || showGuestQuestion) && (
+        {(showQuestion || priceQuestion || showGuestQuestion) && (
           <div className="show-ticket" aria-live="polite">
             {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
+            {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
             {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
           </div>
         )}
+        {guestOffer && guests && userStatus === 'going' && <ShowGuests title={show.title} {...guests} />}
       </ShowRsvp>
     </div>
   )

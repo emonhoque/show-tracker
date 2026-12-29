@@ -262,13 +262,20 @@ test('the sets sheet and the post-show review', async (t) => {
     await t.test('after a finished review, one optional question what the ticket cost: asked once, private, and never when a ticket is recorded', async () => {
       const club = [{ shows: [{ id: 'c', title: 'Club night', date_time: '2026-12-10T02:00:00Z' }], festival: false, dedupeKey: 'k' }]
       const food = { id: 'f', category: 'food_drink', updated_at: 'then' }
-      /** Reviews the one show left and answers with what the member's expenses are. */
+      /** Reviews the one show left. The server decides whether to ask, by the same rule as when a ticket is secured (its route is tested in
+       *  attendance-finance.test.mjs); here it answers from what the member's expenses are. */
       const review = async (prompts, costs, { answer = 'Confirm', put = () => ({ status: 200, body: [] }) } = {}) => {
         const { request: routes } = router()
         const asked = []
         const request = async (url, init = {}) => {
-          if (!url.endsWith('/costs')) return routes(url, init)
+          if (!/\/(costs|ticket\/price)$/.test(url)) return routes(url, init)
           asked.push([init.method ?? 'GET', url, init.body && JSON.parse(init.body)])
+          if (url.endsWith('/ticket/price')) {
+            const found = costs(url)
+            const at = prompts[0].festival ? { endpoint: '/api/series/edition/costs', name: 'Fest', festival: true } : { endpoint: '/api/shows/c/costs', name: 'Club night', festival: false }
+            const question = found?.some((cost) => cost.category === 'ticket') ? null : { ...at, costs: found }
+            return { ok: found !== null, status: found ? 200 : 500, json: async () => ({ question }) }
+          }
           const { status = 200, body } = init.method === 'PUT' ? put() : { body: costs(url) }
           return { ok: status < 400 && body !== null, status, json: async () => body }
         }
@@ -293,7 +300,7 @@ test('the sets sheet and the post-show review', async (t) => {
       assert.match(text(), /Club night\. Optional, and only you can see it\./)
       await type('nothing')
       await click(button('Save'))
-      assert.match(text(), /greater than zero/)
+      assert.match(text(), /or 0 if it was free/)
       assert.equal(first.saves().length, 0)
       await type('45.50')
       await click(button('Save'))
@@ -319,18 +326,16 @@ test('the sets sheet and the post-show review', async (t) => {
         await view.unmount()
       }
 
-      // A festival: one pass, kept with the edition, whichever level it was recorded on.
+      // A festival: one pass, kept with the festival; asked with the last day that is reviewed.
       const edition = [{ shows: [{ id: 'd2', title: 'Fest Day 2', date_time: '2026-12-05T19:00:00Z', festivalId: 'edition' }], festival: true, dedupeKey: 'e' }]
       const pass = await review(edition, () => [])
       assert.match(text(), /What did you pay for your pass\?/)
       await type('300')
       await click(button('Save'))
       await settle()
+      assert.equal(pass.asked[0][1], '/api/shows/d2/ticket/price', 'one question to the server, not one for every day')
       assert.equal(pass.saves()[0][1], '/api/series/edition/costs')
       await pass.view.unmount()
-      const onDay = await review(edition, (url) => (url.includes('/shows/d2/') ? [{ id: 't', category: 'ticket', updated_at: 'then' }] : []))
-      assert.doesNotMatch(text(), /for your pass/)
-      await onDay.view.unmount()
 
       // Entered on another device while the question was open: that is the answer.
       let elsewhere = false
@@ -356,7 +361,7 @@ test('the sets sheet and the post-show review', async (t) => {
       await click(button('Confirm'))
       await settle()
       assert.ok(sent.length > 0)
-      assert.ok(!seen.some((url) => url.endsWith('/costs')))
+      assert.ok(!seen.some((url) => /\/(costs|ticket\/price)$/.test(url)))
       assert.doesNotMatch(text(), /What did you pay/)
       await view.unmount()
     })

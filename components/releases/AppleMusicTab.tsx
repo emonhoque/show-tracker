@@ -43,7 +43,10 @@ const STATUS_TONE: Record<ReleaseDirectoryRow['status'], 'success' | 'info' | 'o
   automatic: 'success', manual: 'success', disabled: 'neutral', failed: 'warning', unmatched: 'outline', not_searched: 'outline',
 }
 
-export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
+/** The state an address asks for (?tab=apple-music&status=linked). */
+export const initialAppleStatus = (params: URLSearchParams): ReleaseStatusFilter => RELEASE_STATUS_FILTERS.find((status) => status === params.get('status')) ?? 'all'
+
+export function AppleMusicDirectory({ initialStatus = 'all', onChanged }: { initialStatus?: ReleaseStatusFilter; onChanged: () => void }) {
   const { showToast } = useToast()
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -51,7 +54,7 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
   useReturnedScroll(memory, load.phase === 'ready')
   const [query, setQuery] = useRememberedIn(memory, 'query', '')
   const [search, setSearch] = useState(query)
-  const [status, setStatus] = useRememberedIn<ReleaseStatusFilter>(memory, 'status', 'all')
+  const [status, setStatus] = useRememberedIn<ReleaseStatusFilter>(memory, 'status', initialStatus)
   const [sort, setSort] = useRememberedIn<ReleaseSort>(memory, 'sort', 'newest')
   const [more, setMore] = useState(false)
   const [editing, setEditing] = useState<ReleaseDirectoryRow | null>(null)
@@ -60,6 +63,13 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
   const [actionError, setActionError] = useState('')
   const [unlinkError, setUnlinkError] = useState('')
   const [matchingKey, setMatchingKey] = useState(0)
+
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (status === 'all') url.searchParams.delete('status')
+    else url.searchParams.set('status', status)
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
+  }, [status])
 
   // The search waits for a pause in typing, then asks the server (filtering, sorting and paging happen in the database).
   useEffect(() => {
@@ -171,7 +181,7 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
         <NativeSelect aria-label="Sort releases" value={sort} onChange={(event) => setSort(event.target.value as ReleaseSort)}>
           {RELEASE_SORTS.map((value) => <option key={value} value={value}>{SORT_LABEL[value]}</option>)}
         </NativeSelect>
-        <AdminFilters active={status === 'all' ? 0 : 1}>
+        <AdminFilters active={status === 'all' ? [] : [{ key: status, label: FILTER_LABEL[status], clear: () => changeStatus('all') }]}>
           <ChipGroup label="Filter releases by Apple Music status">
             {RELEASE_STATUS_FILTERS.map((filter) => (
               <FilterChip key={filter} selected={status === filter} onClick={() => changeStatus(filter)}

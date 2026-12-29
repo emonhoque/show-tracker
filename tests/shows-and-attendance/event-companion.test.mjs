@@ -181,7 +181,7 @@ test('the request schemas keep to their shape', () => {
     { ends_at: START }, { ends_at: '2027-06-12T23:00:00.000Z' }, { kind: 'doors' }, { kind: 'headliner' }, { label: '   ' },
     { label: 'x'.repeat(201) }, { stage: 'x'.repeat(81) }, { starts_at: '2027-06-12 20:00' }, { entry_id: 'nope' }, { show_id: SHOW },
   ]) assert.equal(scheduleInputs.scheduleItemInput.safeParse({ ...valid, ...bad }).success, false, JSON.stringify(bad))
-  assert.deepEqual(scheduleInputs.scheduleSaveInput.parse({ items: [] }), { items: [], known_ids: [] })
+  assert.deepEqual(scheduleInputs.scheduleSaveInput.parse({ items: [] }), { items: [], known_ids: [], renames: [] })
   assert.equal(scheduleInputs.scheduleSaveInput.safeParse({ items: Array.from({ length: 301 }, () => valid) }).success, false)
   assert.deepEqual(scheduleInputs.dayOfDetailsInput.parse({ details: '   ', auto_tab: true }), { details: null, auto_tab: true })
   assert.equal(scheduleInputs.dayOfDetailsInput.parse({ details: ' Gate B ', auto_tab: false }).details, 'Gate B')
@@ -345,6 +345,24 @@ test('saving a timetable sends validated entries and the loaded ids to the datab
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { ok: true, count: 1 })
   assert.deepEqual(calls(), [{ rpc: 'save_show_schedule', args: { p_show_id: SHOW, p_items: [{ ...entry, stage: null, entry_id: null, ends_at: null }], p_known_ids: [ITEM] } }])
+
+  // MIG-148: what the editor had loaded goes along, and only then the save that compares it; a conflict is told as the database words it.
+  const opened = { items: [{ id: ITEM, stage: 'Harbor' }], stages: ['Harbor', 'Pier Tent'] }
+  reset({ answer: () => ({ data: 1, error: null }) })
+  assert.equal((await scheduleRoute.PUT(request('PUT', { items: [entry], known_ids: [ITEM], opened }), showContext())).status, 200)
+  assert.deepEqual([calls()[0].rpc, calls()[0].args.p_renames, calls()[0].args.p_opened], ['save_show_schedule_opened', [], opened])
+  for (const wrong of [{ items: [] }, { ...opened, stages: [''] }, { ...opened, items: [{ id: 'x', stage: null }] }, { ...opened, more: 1 }]) {
+    assert.equal((await scheduleRoute.PUT(request('PUT', { items: [entry], opened: wrong }), showContext())).status, 400)
+  }
+  // MIG-146, MIG-147: a renamed stage is said, so every day of the edition and its colour follow; that function is asked only then.
+  reset({ answer: () => ({ data: 1, error: null }) })
+  assert.equal((await scheduleRoute.PUT(request('PUT', { items: [{ ...entry, stage: 'Harbor' }], known_ids: [], renames: [{ from: ' Harbor Stage ', to: 'Harbor' }] }), showContext())).status, 200)
+  assert.deepEqual([calls()[0].rpc, calls()[0].args.p_renames], ['save_show_schedule_renamed', [{ from: 'Harbor Stage', to: 'Harbor' }]])
+  for (const renames of [[{ from: '', to: 'A' }], [{ from: 'A' }], [{ from: 'A', to: 'B', color: '#fff' }], [{ from: 'A', to: 'B', join: 'yes' }], 'A']) {
+    reset()
+    assert.equal((await scheduleRoute.PUT(request('PUT', { items: [entry], renames }), showContext())).status, 400)
+    assert.deepEqual(calls(), [])
+  }
 
   reset()
   assert.equal((await scheduleRoute.PUT(request('PUT', { items: [entry] }), showContext('not-a-uuid'))).status, 400)

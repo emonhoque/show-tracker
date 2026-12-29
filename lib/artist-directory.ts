@@ -15,7 +15,8 @@ export interface DirectoryArtist {
   apple_music_url: string | null
   /** FT-0124: the optional SoundCloud profile link. */
   soundcloud_url: string | null
-  /** FT-0383: an administrator has said there is no profile there, so the artist is not listed as missing one. */
+  /** FT-0383 (Spotify: MIG-141): an administrator has said there is no profile there, so the artist is not listed as missing one. */
+  spotify_absent?: boolean
   apple_music_absent?: boolean
   soundcloud_absent?: boolean
   image_url: string | null
@@ -27,12 +28,13 @@ export interface DirectoryArtist {
   release_count: number | null
 }
 
-export const DIRECTORY_FILTERS = ['no-streaming', 'linked', 'unlinked', 'apple-linked', 'apple-unlinked', 'soundcloud-linked', 'soundcloud-unlinked', 'tracking', 'not-tracking', 'no-artwork', 'conflicts', 'in-lineup', 'unused'] as const
+export const DIRECTORY_FILTERS = ['no-streaming', 'nowhere', 'linked', 'unlinked', 'apple-linked', 'apple-unlinked', 'soundcloud-linked', 'soundcloud-unlinked', 'tracking', 'not-tracking', 'no-artwork', 'conflicts', 'in-lineup', 'unused'] as const
 export type DirectoryFilter = (typeof DIRECTORY_FILTERS)[number]
 
 export const DIRECTORY_FILTER_LABELS: Record<DirectoryFilter, string> = {
   // FT-0358: none of the three platforms. The one streaming state worth looking for; the pairs below narrow by platform.
   'no-streaming': 'No streaming link',
+  nowhere: 'Marked as not on streaming',
   linked: 'Linked to Spotify',
   unlinked: 'Not linked to Spotify',
   'apple-linked': 'Linked to Apple Music',
@@ -128,11 +130,19 @@ export function sortArtists(artists: readonly DirectoryArtist[], sort: Directory
 export const hasStreamingLink = (artist: Pick<DirectoryArtist, 'spotify_id' | 'apple_music_artist_id' | 'soundcloud_url'>): boolean =>
   Boolean(artist.spotify_id || artist.apple_music_artist_id || artist.soundcloud_url)
 
+/**
+ * An artist with no profile who was marked as not being on any of the three platforms (FT-0383): decided, not missing.
+ * public.admin_data_overview (MIG-142) uses the same rule.
+ */
+export const isNowhere = (artist: Pick<DirectoryArtist, 'spotify_id' | 'apple_music_artist_id' | 'soundcloud_url' | 'spotify_absent' | 'apple_music_absent' | 'soundcloud_absent'>): boolean =>
+  !hasStreamingLink(artist) && Boolean(artist.spotify_absent && artist.apple_music_absent && artist.soundcloud_absent)
+
 const matchesFilter = (artist: DirectoryArtist, filter: DirectoryFilter, hints: Map<string, DirectoryArtist[]>) => {
   switch (filter) {
-    case 'no-streaming': return !hasStreamingLink(artist)
+    case 'no-streaming': return !hasStreamingLink(artist) && !isNowhere(artist)
+    case 'nowhere': return isNowhere(artist)
     case 'linked': return Boolean(artist.spotify_id)
-    case 'unlinked': return !artist.spotify_id
+    case 'unlinked': return !artist.spotify_id && !artist.spotify_absent
     case 'apple-linked': return Boolean(artist.apple_music_artist_id)
     case 'apple-unlinked': return !artist.apple_music_artist_id && !artist.apple_music_absent
     case 'soundcloud-linked': return Boolean(artist.soundcloud_url)

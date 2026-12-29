@@ -4,6 +4,41 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.2] - 2026-12-29
+
+Smoother everyday use on a phone, ticket prices noted when you buy, and festivals with their own look and a timetable that is quicker to enter. No member data is removed or changed by the update.
+
+### Added
+- **What did the ticket cost?** — When you say that you have your ticket, or secure it later, you can note its price right there: an amount, free, or skip. It is saved as an ordinary private expense and never twice. You are asked only if you show Spending. A ticket may now be free, on a show and on a festival.
+- **Festivals with their own look** — A festival can have a logo, a banner and a color for each stage. The colors fit your theme and give each stage's sets, label and filter a quiet surface of their own, in My day too; the stage's name always stays beside them, and a set you planned still stands out. A stage that is renamed gets its new name on every day of that festival edition and keeps its color; two stages are combined only after a question that names the sets that would overlap. A schedule that was already open while a stage was renamed is not saved over the new name; it asks to be reloaded.
+- **Short breaks in a timetable** — An hour or more in which nothing is on, on any stage, is drawn as a short band that says how long it really is. "Full timeline" draws every hour again.
+
+### Improved
+- **My Shows** — A back-to-back set is one item, "A b2b B", with a link for each artist.
+- **Artists Seen** — When an artist was added to a lineup later, the page names them and says whether they count for you. An artist you had left out stays left out when they are added again, and the page says so.
+- **Recap** — Members with the same name can be told apart in the trend chart.
+- **Tracked artists on a phone** — The streaming links stand under the name, away from the menu button.
+- **Easier to hit and to see** — Switches, small buttons and filters take a tap over a larger area, and a switch that is on stands out in every theme.
+- **Screen readers and keyboards** — Messages are read out also while a dialog is open, the keyboard keeps its place after one is closed, and shows stand under their month in the outline of the Shows list.
+
+### Fixed
+- **Scrolling a form** no longer opens a menu under your finger.
+- **Holding a notification** opens its menu without selecting the text.
+- **Edit artist** opens without raising the keyboard.
+
+### For administrators and maintenance
+- **Timetables** — Import a published timetable into the days of a festival: paste or open it, see how each set matches the day, lineup, stage and times that are there, and save only what you approve. Nothing is removed, and no artist is created. The schedule editor offers stages from a list, adds lineup acts one press at a time, renames a stage for all its sets and suggests end times.
+- **Groups** — Add existing shows to a group from the group's page or right after creating it, with filters by date and group. Moving a show out of another group asks first and says what stays behind. Only administrators can change the group of an existing show; every member can still add new shows to a group.
+- **Badges keep their date** — A correction of old shows no longer changes the date of a badge that was earned.
+- **Not on Spotify** — Mark an artist as not being on Spotify, as you can for Apple Music and SoundCloud. The artist then leaves the lists of missing profiles.
+- **Data Management** — The checks separate what needs attention from what is only for information, and open the shows, venues or artists they mean. New: start times and venue names that do not fit, and venues without a time zone, location or address.
+- **Links that count what they show** — Every link of Data Management opens its list with the filter on, and the list names the filters that are on, each with a button to remove it. A show in the recycling bin no longer counts as use of a venue, group or artist.
+- **Region of a venue** — A state or province written out, like "Montréal, Québec", now suggests the region too.
+- **Import reviews** — The old and the new value stand under each other as Before and After, and every show carries its date. Dates and times are written as everywhere in the app, a consequence carries a warning sign, and one step approves the changes that have none. The page says how an added artist is credited. The first step of the AI Importer is now called Matches. For a past show it says that the lineup was not compared, and where to correct it.
+- **Audit Log** — An opened entry has one clear block for each record, with its date, and shows what an import counted at a glance.
+
+---
+
 ## [2.3.1] - 2026-12-28
 
 Corrections by file: what Edit Show can change for one show, an administrator can now change for many, after seeing what it means for members. No member data is removed or changed by the update.

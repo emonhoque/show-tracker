@@ -31,10 +31,15 @@ export function MemberEffect({ badges, keptDates, years, goals, before = [], not
   )
 }
 
+/** Names in a sentence; a long list says how many more there are. */
+const namesOf = (names: readonly string[]) => (names.length > 5 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : names.join(', ').replace(/, ([^,]*)$/, ' and $1'))
+
 /** The effect of corrected shows, of a file or of Edit Show. */
-export function CorrectionEffect({ effect: { shows, members, badges, keptDates, years, goals, figures, told } }: { effect: ImportEffect }) {
+export function CorrectionEffect({ effect: { shows, members, badges, keptDates, years, goals, figures, told }, added = [] }: { effect: ImportEffect; /** Artists added to lineups of past shows. */ added?: readonly string[] }) {
   const lines = [
     ...(shows > 0 ? [`${countLabel(shows, 'past show')} with ${countLabel(members, 'member')} Going ${shows === 1 ? 'is' : 'are'} corrected. Attendance, expenses, reviews and Journal cards stay as they are.`] : []),
+    // What everybody can know about the rule, never who chose what.
+    ...(added.length > 0 && members > 0 ? [`${namesOf(added)} ${added.length === 1 ? 'counts' : 'count'} as seen for members who were Going, except where a member had left the artist out. ${figures.artists > 0 ? 'A member’s number of artists rises only if they had not seen the artist at another show.' : 'Nobody’s number of artists changes.'} Everyone can correct their own artists on the show page.`] : []),
     ...(told.shows > 0 ? [`${countLabel(told.members, 'member')} ${told.members === 1 ? 'is' : 'are'} told about ${countLabel(told.shows, 'upcoming show')} with another start or venue.`] : []),
     ...([['artists', 'artists'], ['venues', 'venues'], ['cities', 'cities']] as const).flatMap(([key, word]) => (figures[key] > 0 ? [`The number of ${word} changes for ${countLabel(figures[key], 'member')}.`] : [])),
   ]

@@ -3,7 +3,9 @@
 import { startTransition, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { GuestQuestion } from '@/components/GuestQuestion'
+import { ShowGuests } from '@/components/ShowGuests'
 import { ShowRsvp } from '@/components/ShowRsvp'
+import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { hasShowStarted } from '@/lib/attendance'
 import type { PlanDay } from '@/lib/dashboard/types'
@@ -25,14 +27,14 @@ export function HomeRsvp({ day, now }: { day: PlanDay; now: Date }) {
   }))
   const unread = useRef(false)
   const isPast = hasShowStarted(show.date_time, now)
-  const { loading, userStatus, showQuestion, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef, handleRSVP, answerTicketQuestion } = useShowInteractions({
+  const { loading, userStatus, showQuestion, priceQuestion, closePriceQuestion, guests, guestOffer, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef, handleRSVP, answerTicketQuestion } = useShowInteractions({
     show, isPast,
     onRSVPUpdate: (status) => { setShow((current) => afterRsvp(current, status)); unread.current = true },
     onTicketUpdate: (myTicket) => setShow((current) => ({ ...current, myTicket })),
     onGuestsUpdate: (myGuests) => setShow((current) => ({ ...current, myGuests })),
   })
   useFocusReturn(communityRef)
-  const settled = !loading && !showQuestion && !showGuestQuestion
+  const settled = !loading && !showQuestion && !priceQuestion && !showGuestQuestion
 
   useEffect(() => {
     if (!settled || !unread.current) return
@@ -43,12 +45,14 @@ export function HomeRsvp({ day, now }: { day: PlanDay; now: Date }) {
   return (
     <div ref={communityRef} className="show-plan home-rsvp">
       <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} onChange={(status) => void handleRSVP(status)}>
-        {(showQuestion || showGuestQuestion) && (
+        {(showQuestion || priceQuestion || showGuestQuestion) && (
           <div className="show-ticket" aria-live="polite">
             {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
+            {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
             {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
           </div>
         )}
+        {guestOffer && guests && userStatus === 'going' && <ShowGuests title={show.title} {...guests} />}
       </ShowRsvp>
     </div>
   )

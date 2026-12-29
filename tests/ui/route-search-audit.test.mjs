@@ -85,6 +85,28 @@ test('Audit log: a filter replaces the list at once, a late answer for the old f
   }, {}, 1440)
 })
 
+test('Audit log: a file import opens to its figures and one block per show, with its date, one row of column names and one row of links', async (t) => {
+  const show = (n) => `0b000000-0000-4000-8000-00000000000${n}`
+  const record = (n, type, label, day, changes) => ({ entity_type: type, entity_id: show(n), entity_label: label, entity_detail: day, operation: 'updated', replaced: null, entity_present: true, changes })
+  const imported = {
+    id: 9, occurred_at: '2027-03-09T15:00:00+00:00', actor_kind: 'member', actor_id: 'p', actor_name: 'Alex Rivera', actor_username: 'alex', actor_is_admin: true, summary: null,
+    changes: [
+      { entity_type: 'data_import', entity_id: show(9), entity_label: 'Shows', entity_detail: null, operation: 'created', replaced: null, changes: { rows: { to: 14 }, changed: { to: 2 }, created: { to: 0 } } },
+      record(1, 'show', 'Harbor Night', '2019-06-12', { title: { from: 'Harbour Night', to: 'Harbor Night' } }),
+      record(1, 'lineup', 'Harbor Night', '2019-06-12', { from: [], to: [{ id: 'a', name: 'Glass Harbor', billing: 'Support', artist: null, artist_id: null }] }),
+      record(2, 'show', 'Harbor Night', '2020-06-12', { title: { from: 'Harbor Nite', to: 'Harbor Night' } }),
+    ],
+  }
+  await mount(t, adminPage('components/audit/AuditLog.tsx'), { '/api/profile': json(adminProfile), '/api/audit/admin': json({ events: [imported], more: false }) }, async (view) => {
+    await act(async () => view.container.querySelector('.audit-summary').click())
+    const texts = (selector) => [...view.container.querySelectorAll(selector)].map((node) => node.textContent)
+    assert.deepEqual(texts('.audit-figures > div'), ['Rows in the file14', 'Records changed2'], 'what the import did not do is not listed')
+    assert.deepEqual(texts('.audit-record h4'), ['Harbor Night Show · Jun 12, 2019', 'Harbor Night Show · Jun 12, 2020'], 'two shows of one title are told apart')
+    assert.deepEqual([texts('.audit-field-head').length, texts('.audit-record h5')], [1, ['Lineup']])
+    assert.deepEqual(texts('.audit-record-links'), Array(2).fill('Open showAll changes to this show'))
+  }, {}, 1440)
+})
+
 // --- Phase 8A.1: global search -------------------------------------------------------------------------------
 
 const searchShell = async () => {

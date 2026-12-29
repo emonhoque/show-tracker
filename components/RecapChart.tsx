@@ -14,6 +14,8 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 interface ChartSeries {
   name: string
   displayName: string
+  /** What tells this member apart from another one here with the same name (`sameNameDetails`): their username. */
+  detail?: string
   monthlyCounts: number[]
   color: string
 }
@@ -21,6 +23,7 @@ interface ChartSeries {
 interface YearChartSeries {
   name: string
   displayName: string
+  detail?: string
   counts: number[]
   color: string
 }
@@ -90,7 +93,7 @@ function TrendChart({ series, columns, gridLabel, caption, emptyMessage, initial
           {series.map((entry) => (
             <FilterChip key={entry.name} selected={selected.has(entry.name)} onClick={() => toggle(entry.name)}
               icon={<span className="recap-trend-swatch" style={{ background: entry.color }} aria-hidden="true" />}>
-              {entry.displayName}
+              {entry.displayName}{entry.detail && <span className="font-normal opacity-80">{entry.detail}</span>}
             </FilterChip>
           ))}
           <FilterChip selected={allShown} onClick={() => setSelected(allShown
@@ -128,7 +131,7 @@ function TrendChart({ series, columns, gridLabel, caption, emptyMessage, initial
                 itemSorter={(item) => -(Number(item.value) || 0)}
               />
               {shown.map((entry) => (
-                <Line key={entry.name} type="linear" dataKey={`member:${entry.name}`} name={entry.displayName} stroke={entry.color}
+                <Line key={entry.name} type="linear" dataKey={`member:${entry.name}`} name={entry.detail ? `${entry.displayName} ${entry.detail}` : entry.displayName} stroke={entry.color}
                   strokeWidth={2.25} dot={{ r: 2.5, fill: entry.color, strokeWidth: 0 }} activeDot={{ r: 4.5 }} connectNulls={false} isAnimationActive={false} />
               ))}
             </LineChart>
@@ -155,7 +158,7 @@ function TrendChart({ series, columns, gridLabel, caption, emptyMessage, initial
                   <tr key={entry.name}>
                     <th scope="row">
                       <span className="recap-trend-swatch" style={{ background: entry.color }} aria-hidden="true" />
-                      {entry.displayName}
+                      {entry.displayName}{entry.detail && <span className="font-normal"> {entry.detail}</span>}
                     </th>
                     {entry.counts.map((count, index) => (
                       <td key={columns[index].label} data-state={columns[index].future ? 'future' : count === 0 ? 'zero' : count === peak ? 'peak' : 'value'}>
@@ -181,7 +184,7 @@ export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: 
     [monthsCovered],
   )
   const series = useMemo(
-    () => data.map((entry) => ({ name: entry.name, displayName: entry.displayName, counts: entry.monthlyCounts, color: entry.color })),
+    () => data.map((entry) => ({ name: entry.name, displayName: entry.displayName, detail: entry.detail, counts: entry.monthlyCounts, color: entry.color })),
     [data],
   )
   return (

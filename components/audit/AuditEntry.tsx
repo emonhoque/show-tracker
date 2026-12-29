@@ -6,7 +6,7 @@ import Link from '@/components/PressLink'
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
-  auditActorName, auditFieldRows, auditHeadline, auditImportRows, auditLineupLines, auditTimetableLines, formatAuditClock, recordKey,
+  auditActorName, auditFieldRows, auditFigures, auditHeadline, auditImportRows, auditLineupLines, auditTimetableLines, formatAuditClock, formatAuditShowDate, recordKey,
   type AuditChange, type AuditEvent, type AuditValue,
 } from '@/lib/audit'
 import { auditEntityGone, auditEntityLink } from '@/lib/audit-links'
@@ -35,17 +35,20 @@ function Value({ value }: { value: AuditValue }) {
   return 'image' in value ? <LoggedImage src={value.image} /> : <>{value.text}</>
 }
 
-function Fields({ change }: { change: AuditChange }) {
+/** `head`: the column names stand once per entry, over its first comparison; every value names its side for a screen reader. */
+function Fields({ change, head }: { change: AuditChange; head: boolean }) {
   const rows = auditFieldRows(change)
   const sides = change.operation === 'created' ? (['after'] as const)
     : change.operation === 'deleted' ? (['before'] as const) : (['before', 'after'] as const)
   const heading = { before: 'Before', after: 'After' }
   return (
     <dl className="audit-fields" data-sides={sides.length}>
-      <div className="audit-field audit-field-head" aria-hidden="true">
-        <dt>Field</dt>
-        {sides.map((side) => <dd key={side}>{sides.length === 1 ? 'Value' : heading[side]}</dd>)}
-      </div>
+      {head && sides.length > 1 && (
+        <div className="audit-field audit-field-head" aria-hidden="true">
+          <dt>Field</dt>
+          {sides.map((side) => <dd key={side}>{heading[side]}</dd>)}
+        </div>
+      )}
       {rows.map((row) => (
         <div key={row.field} className="audit-field" data-long={row.long || undefined}>
           <dt>{row.label}</dt>
@@ -85,6 +88,9 @@ function Lineup({ change }: { change: AuditChange }) {
   )
 }
 
+/** A lineup and a timetable read as a list of what changed; everything else as fields. */
+const isList = (change: AuditChange) => change.entity_type === 'lineup' || change.entity_type === 'timetable'
+
 function Detail({ event, onShowRecord }: { event: AuditEvent; onShowRecord?: (record: AuditRecordRef) => void }) {
   if (event.actor_kind === 'migration' && event.summary) {
     return (
@@ -98,45 +104,54 @@ function Detail({ event, onShowRecord }: { event: AuditEvent; onShowRecord?: (re
       </table>
     )
   }
-  // One block per record, its lineup under it.
+  // One block per record, its lineup under it. What a run counted is a line of figures above the records it changed, not one of them.
   const records = new Map<string, AuditChange[]>()
+  const figures = event.changes.map((change) => ({ id: change.entity_id, rows: auditFigures(change) })).filter(({ rows }) => rows !== null)
   for (const change of event.changes) {
+    if (auditFigures(change)) continue
     const key = recordKey(change)
     records.set(key, [...(records.get(key) ?? []), change])
   }
+  const several = records.size > 1
+  const compared = event.changes.find((change) => !auditFigures(change) && !isList(change))
   return (
     <>
+      {figures.map(({ id, rows }) => (
+        <dl key={id} className="audit-figures">
+          {rows!.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+      ))}
       {[...records.entries()].map(([key, changes]) => {
         const first = changes[0]
         const noun = RECORD_NOUN[first.entity_type]
         // The record's current page, or a plain note when it is gone. Any change of the record may say so: the read marks them all alike.
         const link = changes.map(auditEntityLink).find(Boolean) ?? null
         const gone = !link && changes.some(auditEntityGone)
+        const noted = [`${noun[0].toUpperCase()}${noun.slice(1)}`, formatAuditShowDate(/^\d{4}-\d{2}-\d{2}$/.test(first.entity_detail ?? '') ? first.entity_detail : null)].filter(Boolean).join(' · ')
         return (
-          <section key={key} className="audit-record">
+          <section key={key} className="audit-record" aria-label={several ? first.entity_label : undefined}>
+            {several && <h4>{first.entity_label} <span>{noted}</span></h4>}
             {changes.map((change) => (
               <Fragment key={change.entity_type}>
-                <h4>
-                  {change.entity_type === 'lineup' ? 'Lineup' : change.entity_type === 'timetable' ? 'Times' : `${noun[0].toUpperCase()}${noun.slice(1)} details`}
-                  {records.size > 1 && ` · ${change.entity_label}`}
-                </h4>
-                {change.entity_type === 'lineup' || change.entity_type === 'timetable' ? <Lineup change={change} /> : <Fields change={change} />}
+                {/* The entry's own title names a single record already, so only its lineup and its times are named again. */}
+                {isList(change) ? <h5>{change.entity_type === 'lineup' ? 'Lineup' : 'Times'}</h5> : null}
+                {isList(change) ? <Lineup change={change} /> : <Fields change={change} head={change === compared} />}
               </Fragment>
             ))}
-            {(link || gone) && (
+            {gone && <p className="audit-gone">This {noun} is no longer available. What changed stays in this log.</p>}
+            {(link || onShowRecord) && (
               <div className="audit-record-links">
                 {link && (
-                  <Button asChild variant="link" className="audit-history justify-self-start px-0">
+                  <Button asChild variant="link" size="sm" className="audit-history px-0">
                     <Link href={link.href}>{link.label}<ArrowUpRight aria-hidden="true" /></Link>
                   </Button>
                 )}
-                {gone && <p className="audit-gone">This {noun} is no longer available. What changed stays in this log.</p>}
+                {onShowRecord && (
+                  <Button variant="link" size="sm" className="audit-history px-0" onClick={() => onShowRecord({ id: first.entity_id, label: first.entity_label })}>
+                    All changes to this {noun}
+                  </Button>
+                )}
               </div>
-            )}
-            {onShowRecord && first.entity_type !== 'badge_backfill' && !['show_import', 'data_import', 'data_export'].includes(first.entity_type) && (
-              <Button variant="link" className="audit-history justify-self-start px-0" onClick={() => onShowRecord({ id: first.entity_id, label: first.entity_label })}>
-                All changes to this {noun}
-              </Button>
             )}
           </section>
         )

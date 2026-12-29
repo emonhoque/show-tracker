@@ -37,8 +37,11 @@ test('the event pages: the clock line runs across a set and behind its words, an
   for (const set of ['slot-body', 'cell', 'tall-cell']) assert.doesNotMatch(css, new RegExp(`\\.companion-${set} \\{[^}]*z-index`), set)
   assert.match(css, /\.companion-slot-text > p, [^{]*\{ position: relative; z-index: 2;/)
   assert.match(css, /\.companion-tile > :not\(\.sr-only, \.companion-tile-mark\) \{ position: relative; z-index: 2;[^}]*background: inherit;/)
-  assert.match(css, /calc\(60px \* var\(--px-min, 2\.4\)\)/)
-  assert.match(read('components/companion/FestivalSchedule.tsx'), /'--px-min' as string\]: fitted/)
+  // The hour lines stand where the axis puts each hour, never at a repeated distance: a shortened break makes the hours unequal.
+  assert.doesNotMatch(css, /background-size: calc\(60px/)
+  const timetable = read('components/companion/FestivalSchedule.tsx')
+  assert.match(timetable, /companion-grid-lines[^\n]*left: grid\.at\(hour\)/)
+  assert.match(timetable, /companion-tall-grid-lines[^\n]*top: tall\.at\(hour\)/)
 })
 
 test("a name on a community profile is sized by its longest word, so it is never cut inside one", () => {

@@ -8,7 +8,7 @@ const { ACTIVE_DEFINITIONS } = await import('../../lib/achievements/catalogue.ts
 const { qualifications, LEGACY_PREFIX } = await import('../../lib/achievements/rules.ts')
 const { currentQualifyingRecords } = await import('../../lib/achievements/qualifying.ts')
 const { goingPeople } = await import('../../lib/achievements/going.ts')
-const { dateCorrections, datedRecordsOnly, datingReport, ruleOf, CORRECTION_BATCH } = await import('../../lib/achievements/corrections.ts')
+const { dateCorrections, dateDifferences, datedRecordsOnly, datingReport, ruleOf, CORRECTION_BATCH } = await import('../../lib/achievements/corrections.ts')
 const { toAwards } = await import('../../lib/achievements/present.ts')
 
 const ME = '00000000-0000-4000-8000-0000000000aa'
@@ -31,6 +31,8 @@ const contextOf = ({ shows = [], merch = [], groups = new Map() }, secrets = [])
   ({ datedOnly: qualifications(datedRecordsOnly({ userId: ME, shows, groups, merch })), secrets: new Set(secrets) })
 /** dateCorrections exactly as the evaluator calls it. */
 const correct = (input, held, secrets) => dateCorrections(run(input), held, contextOf(input, secrets))
+/** What the records say besides, as a preview reads it. Never written. */
+const differ = (input, held, secrets) => dateDifferences(run(input), held, contextOf(input, secrets))
 const editions = (qs, key) => qs.filter((q) => q.key === key).map((q) => `${q.scopeYear ?? 'life'}@${q.achievedOn}`).sort()
 const normal = (qs) => JSON.stringify([...qs].sort((a, b) => `${a.key}|${a.scopeYear}`.localeCompare(`${b.key}|${b.scopeYear}`)))
 
@@ -205,16 +207,44 @@ test('the award detail names members and only counts people who have no account 
 
 // ---- Corrections -------------------------------------------------------------------------------------------
 const v1 = (achievedOn, extra = {}) => ({ v: 1, achievedOn, evidence: { shows: ['x'] }, rule: 'r', origin: 'badges', ...extra })
-test('a back-dated record moves a held date earlier, changing only the date, evidence and rule', () => {
-  const later = daily(5, '2026-01-10')
+test('an earned date stays as it was first recorded, whatever the records say later', () => {
+  const nights = daily(5, '2026-01-10')
   const held = [{ badge_key: 'shows_5', scope_year: null, unlocked_at: '2026-01-14T20:00:00Z', metadata: v1('2026-01-14') }]
-  assert.deepEqual(correct({ shows: later }, held), [], 'nothing to correct when the records agree')
-  const backDated = [show('2025-06-01'), ...later]
-  const corrections = correct({ shows: backDated }, held)
-  assert.deepEqual(corrections.map(({ badge_key, scope_year, achievedOn, rule }) => ({ badge_key, scope_year, achievedOn, rule })),
-    [{ badge_key: 'shows_5', scope_year: null, achievedOn: '2026-01-13', rule: ruleOf('shows_5') }])
-  assert.deepEqual(Object.keys(corrections[0]).sort(), ['achievedOn', 'badge_key', 'evidence', 'rule', 'scope_year'], 'never a recorded date, owner or origin')
-  assert.deepEqual(corrections[0].evidence, { shows: [backDated[4].id] })
+  // An older show entered, a night moved to another day, a night removed or no longer attended, everything gone.
+  const corrected = { 'back-dated': [show('2025-06-01'), ...nights], moved: [...nights.slice(0, 4), show('2026-03-01')], removed: nights.slice(0, 4), gone: [] }
+  for (const [why, shows] of Object.entries(corrected)) assert.deepEqual(correct({ shows }, held), [], why)
+  assert.deepEqual(Object.entries(corrected).map(([why, shows]) => [why, differ({ shows }, held).map((c) => c.achievedOn)]),
+    [['back-dated', ['2026-01-13']], ['moved', ['2026-03-01']], ['removed', [null]], ['gone', [null]]], 'a preview can still tell the difference')
+})
+
+test('moving a show between groups leaves the dates of the badges its old group earned', () => {
+  const days = ['2024-07-01', '2024-07-02']
+  const fest = days.map((date) => show(date, { groupId: 'g', groupType: 'festival' }))
+  const groups = (dates) => new Map([['g', { dates, hasFuture: false }]])
+  const awards = (input, keys) => run(input).filter((q) => keys.includes(q.key)).map((q) => ({ badge_key: q.key, scope_year: q.scopeYear, unlocked_at: '2024-07-03T12:00:00Z', metadata: v1(q.achievedOn) }))
+  const festival = awards({ shows: fest, groups: groups(days) }, ['festival_debut', 'festival_finisher'])
+  assert.deepEqual(festival.map((row) => row.metadata.achievedOn).sort(), ['2024-07-01', '2024-07-02'])
+  const alone = (day) => ({ ...day, groupId: null, groupType: null })
+  // A day leaves, both days leave, and another day that was held joins.
+  assert.deepEqual(correct({ shows: [alone(fest[0]), fest[1]], groups: groups([days[1]]) }, festival), [])
+  assert.deepEqual(correct({ shows: fest.map(alone) }, festival), [])
+  assert.deepEqual(correct({ shows: fest, groups: groups([...days, '2024-07-03']) }, festival), [])
+  const nights = ['2024-08-01', '2024-08-09'].map((date) => show(date, { groupId: 't', groupType: 'tour' }))
+  const tour = awards({ shows: nights }, ['on_the_road'])
+  assert.equal(tour.length, 1)
+  assert.deepEqual(correct({ shows: [nights[0], alone(nights[1])] }, tour), [])
+  // Early Bird counts outside a festival only: an afternoon show that becomes a festival day keeps the badge's date.
+  const afternoon = show('2024-09-04', { time: '15:00' })
+  const early = awards({ shows: [afternoon] }, ['early_bird_v2'])
+  assert.equal(early.length, 1)
+  assert.deepEqual(correct({ shows: [{ ...afternoon, groupId: 'g', groupType: 'festival' }] }, early), [])
+})
+
+test('an award without a date gains its first one, with only the date, evidence and rule', () => {
+  const nights = daily(5, '2026-01-10')
+  const [first, ...rest] = correct({ shows: nights }, [{ badge_key: 'shows_5', scope_year: null, unlocked_at: '2026-01-14T20:00:00Z', metadata: v1(null) }])
+  assert.deepEqual(rest, [])
+  assert.deepEqual(first, { badge_key: 'shows_5', scope_year: null, achievedOn: '2026-01-14', evidence: { shows: [nights[4].id] }, rule: ruleOf('shows_5') }, 'never a recorded date, owner or origin')
 })
 
 test('what is never corrected, and the order corrections are sent in', () => {
@@ -227,54 +257,55 @@ test('what is never corrected, and the order corrections are sent in', () => {
     // Superseded and retired keys are never matched to a successor's qualification.
     { badge_key: 'early_bird', scope_year: 2026, unlocked_at: '2026-02-01T00:00:00Z', metadata: v1('2026-03-01') },
     { badge_key: 'big_spender', scope_year: null, unlocked_at: '2026-02-01T00:00:00Z', metadata: v1('2026-03-01') },
-    // An edition that no longer qualifies keeps the award but not its date; another year's edition is a different
-    // edition (2026's date is never given to the 2025 award).
+    // An edition that no longer qualifies keeps the award and its date; another year's edition is a different edition.
     { badge_key: 'shows_250', scope_year: null, unlocked_at: '2026-02-01T00:00:00Z', metadata: v1('2026-03-01') },
-    { badge_key: 'yearly_warrior', scope_year: 2025, unlocked_at: '2025-12-01T00:00:00Z', metadata: v1('2025-12-01') },
+    { badge_key: 'yearly_warrior', scope_year: 2025, unlocked_at: '2025-12-01T00:00:00Z', metadata: null },
   ]
   const context = contextOf({ shows })
-  assert.deepEqual(dateCorrections(all, held, context).map((c) => `${c.badge_key}|${c.scope_year}|${c.achievedOn}${c.withdraw ? ' withdrawn' : ''}`), [
-    'first_show|null|2026-01-01', 'shows_250|null|null withdrawn', 'yearly_warrior|2025|null withdrawn', 'yearly_warrior|2026|2026-01-12',
-  ])
+  assert.deepEqual(dateCorrections(all, held, context).map((c) => `${c.badge_key}|${c.scope_year}|${c.achievedOn}`), ['first_show|null|2026-01-01', 'yearly_warrior|2026|2026-01-12'],
+    'the 2026 date is never given to the 2025 award')
   assert.deepEqual(dateCorrections(all, [...held].reverse(), context), dateCorrections(all, held, context), 'the same list whatever order awards were read in')
   assert.equal(CORRECTION_BATCH, 1000, 'the database function accepts at most 1000 per call')
 })
 
-// ---- Date policy: temporary lack of evidence versus a date shown to be unsupported -------
-test('date policy: a stored date awaiting evidence is kept; one its dated records no longer give is withdrawn', () => {
+// ---- What a preview tells: temporary lack of evidence versus a date shown to be unsupported -------
+test('a difference is told only where the dated records contradict the stored date, and none of it is written', () => {
+  const unwritten = []
+  const told = (input, held, secrets) => { unwritten.push(...correct(input, held, secrets)); return differ(input, held, secrets) }
   const merchHeld = (achievedOn, key = 'first_merch') => [{ badge_key: key, scope_year: null, unlocked_at: '2025-06-01T00:00:00Z', metadata: v1(achievedOn, { origin: 'merch' }) }]
 
   // Temporary: the dated items still give 2025-01-10 for the tenth item; an eleventh item awaits its purchase date.
   const ten = Array.from({ length: 10 }, (_, i) => item(plus('2025-01-01', i)))
   const pending = { merch: [...ten, item(null)] }
   assert.deepEqual(editions(run(pending), 'merch_10'), ['life@null'], 'the rules alone give no date')
-  assert.deepEqual(correct(pending, merchHeld('2025-01-10', 'merch_10')), [], 'kept: nothing contradicts it')
-  // Once dated, the rules confirm it or move it to a known earlier date (the usual correction).
-  assert.deepEqual(correct({ merch: [...ten, item('2025-01-10')] }, merchHeld('2025-01-10', 'merch_10')), [], 'confirmed')
-  assert.deepEqual(correct({ merch: [...ten, item('2025-01-03')] }, merchHeld('2025-01-10', 'merch_10')).map((c) => c.achievedOn), ['2025-01-09'])
+  assert.deepEqual(told(pending, merchHeld('2025-01-10', 'merch_10')), [], 'kept: nothing contradicts it')
+  // Once dated, the rules confirm it or give a known earlier date.
+  assert.deepEqual(told({ merch: [...ten, item('2025-01-10')] }, merchHeld('2025-01-10', 'merch_10')), [], 'confirmed')
+  assert.deepEqual(told({ merch: [...ten, item('2025-01-03')] }, merchHeld('2025-01-10', 'merch_10')).map((c) => c.achievedOn), ['2025-01-09'])
 
   // Demonstrated: the only dated evidence had its purchase date cleared (a mistyped date the member removed).
   const cleared = { merch: [item(null)] }
-  const [withdrawn] = correct(cleared, merchHeld('2015-01-01'))
+  const [withdrawn] = told(cleared, merchHeld('2015-01-01'))
   assert.deepEqual({ ...withdrawn, evidence: Object.keys(withdrawn.evidence) },
     { badge_key: 'first_merch', scope_year: null, achievedOn: null, evidence: ['merch'], rule: ruleOf('first_merch'), withdraw: true },
-    'the date goes; the award keeps its representative evidence and its recorded date')
+    'told with its representative evidence')
   // Demonstrated: the dated records now give a different date, and an undated item could be earlier still.
-  assert.equal(correct({ merch: [item(null), item('2025-03-01')] }, merchHeld('2025-01-01'))[0]?.withdraw, true)
+  assert.equal(told({ merch: [item(null), item('2025-03-01')] }, merchHeld('2025-01-01'))[0]?.withdraw, true)
 
-  // Shows: an edition that no longer qualifies (an RSVP withdrawn) loses its date; restored records restore it.
+  // Shows: an edition that no longer qualifies (an RSVP withdrawn) supports no date. An award without one gains it from restored records.
   const nights = daily(5, '2026-01-10')
   const showsHeld = [{ badge_key: 'shows_5', scope_year: null, unlocked_at: '2026-01-15T00:00:00Z', metadata: v1('2026-01-14') }]
-  assert.deepEqual(correct({ shows: nights.slice(0, 4) }, showsHeld).map((c) => [c.achievedOn, c.withdraw, c.evidence]), [[null, true, {}]])
-  const afterWithdrawal = [{ ...showsHeld[0], metadata: { ...showsHeld[0].metadata, achievedOn: null, evidence: {} } }]
-  assert.deepEqual(correct({ shows: nights }, afterWithdrawal).map((c) => [c.achievedOn, c.withdraw]), [['2026-01-14', undefined]])
-  assert.deepEqual(correct({ shows: nights.slice(0, 4) }, afterWithdrawal), [], 'an already undated award is not withdrawn again')
+  assert.deepEqual(told({ shows: nights.slice(0, 4) }, showsHeld).map((c) => [c.achievedOn, c.withdraw, c.evidence]), [[null, true, {}]])
+  const undated = [{ ...showsHeld[0], metadata: { ...showsHeld[0].metadata, achievedOn: null, evidence: {} } }]
+  assert.deepEqual(correct({ shows: nights }, undated).map((c) => c.achievedOn), ['2026-01-14'])
+  assert.deepEqual(correct({ shows: nights.slice(0, 4) }, undated), [])
 
-  // Never withdrawn: an award with no stored date, a legacy row, a secret this evaluation did not cover.
-  assert.deepEqual(correct({}, [{ ...showsHeld[0], metadata: null }, { ...showsHeld[0], metadata: { legacy: true } }]), [])
+  // No difference: an award with no stored date, a legacy row, a secret this evaluation did not cover.
+  assert.deepEqual(told({}, [{ ...showsHeld[0], metadata: null }, { ...showsHeld[0], metadata: { legacy: true } }]), [])
   const secret = [{ badge_key: 'secret_fixture', scope_year: null, unlocked_at: '2026-01-01T00:00:00Z', metadata: v1('2025-12-01') }]
-  assert.deepEqual(correct({}, secret), [], 'an archived or unevaluated secret keeps its date')
-  assert.equal(correct({}, secret, ['secret_fixture'])[0]?.withdraw, true, 'an evaluated secret with no supporting records does not')
+  assert.deepEqual(told({}, secret), [], 'an archived or unevaluated secret keeps its date')
+  assert.equal(told({}, secret, ['secret_fixture'])[0]?.withdraw, true, 'an evaluated secret with no supporting records differs')
+  assert.deepEqual(unwritten, [])
 })
 
 test('dry run: dated and undated counts per definition, and every date later than the recorded date', () => {
@@ -288,10 +319,10 @@ test('dry run: dated and undated counts per definition, and every date later tha
     { badge_key: 'big_spender', scope_year: null, unlocked_at: '2026-02-01T12:00:00Z', metadata: null },
   ], contextOf(input))
   assert.deepEqual(report, [
-    { key: 'first_merch', dated: 0, undated: 1, withdrawn: 0, laterThanRecorded: [] },
-    { key: 'first_show', dated: 1, undated: 0, withdrawn: 0, laterThanRecorded: [] },
-    { key: 'merch_10', dated: 0, undated: 1, withdrawn: 1, laterThanRecorded: [] },
-    { key: 'shows_5', dated: 1, undated: 0, withdrawn: 0, laterThanRecorded: [[null, '2026-01-14', '2026-01-01']] },
-  ], 'a stored date the records no longer support is counted as withdrawn, for review')
+    { key: 'first_merch', dated: 0, undated: 1, unsupported: 0, laterThanRecorded: [] },
+    { key: 'first_show', dated: 1, undated: 0, unsupported: 0, laterThanRecorded: [] },
+    { key: 'merch_10', dated: 1, undated: 0, unsupported: 1, laterThanRecorded: [] },
+    { key: 'shows_5', dated: 1, undated: 0, unsupported: 0, laterThanRecorded: [[null, '2026-01-14', '2026-01-01']] },
+  ], 'a stored date the records no longer support is counted for review, and stays')
   assert.ok(!JSON.stringify(report).includes('evidence'), 'counts and dates only')
 })

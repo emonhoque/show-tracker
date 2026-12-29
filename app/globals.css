@@ -446,6 +446,25 @@ html[data-ios-app] { touch-action: manipulation; }
   }
 }
 
+/* Forced colours (Windows contrast themes) take every background and border colour away, and with them the difference between what is selected
+   and what is not, the position of a switch and the length of a progress bar. The system's own selection colours say it instead. */
+@media (forced-colors: active) {
+  [data-slot='filter-chip'][aria-pressed='true'],
+  [data-slot$='button'][aria-pressed='true'],
+  [data-slot='segment-mark'],
+  [data-slot='switch'][data-state='checked'],
+  [data-slot='progress-fill'] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  :is([data-slot='segmented-control'], [data-slot='tabs-list']) > [data-state='active'] { forced-color-adjust: none; color: HighlightText; }
+  [data-slot='filter-chip'][aria-pressed='true'] > span { color: inherit; }
+  [data-slot='switch'] > span { forced-color-adjust: none; background-color: ButtonText; }
+  [data-slot='switch'][data-state='checked'] > span { background-color: HighlightText; }
+}
+
 /* WS-M: a list that has just finished loading eases in from slightly faint to full over the fast token. It is opacity only (no
    movement, no layout shift), the whole list at once (never one row after another), and the content is on screen from the first
    frame, so nothing waits for it. Reduced motion makes it instant through the tokens. */

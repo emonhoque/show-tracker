@@ -7,12 +7,14 @@
 // existing routes.
 
 import { useEffect, useRef, useState } from 'react'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
 import { useCopy } from '@/lib/hooks/use-copy'
 import { announceCompanionChange } from '@/lib/companion/navigation'
 import { saveMyGuests } from '@/lib/show-client'
 import { browserStorage, canEditGuests, guestQuestionSettled, settleGuestQuestion } from '@/lib/show-guests'
 import { formatLineupAsText, formatShowAsText, showUrl } from '@/lib/show-share'
+import { readTicketPriceQuestion, type TicketPriceQuestion } from '@/lib/ticket-price'
 import { noTicket, type MyTicket } from '@/lib/tickets'
 import type { Show } from '@/lib/types'
 import type { TicketAnswer } from '@/components/TicketQuestion'
@@ -40,6 +42,13 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   // browser has not already had it answered or dismissed for the show. It waits for the ticket question; the member's own
   // answer to either never changes the RSVP.
   const [guestAsk, setGuestAsk] = useState(false)
+  // "What did your ticket cost?" (FT-0062): opened by securing the ticket in this session, by the question or in the editor, for a member who
+  // shows Spending. After the ticket question it takes the place of the guest question; the guest control is then offered beside it instead.
+  const spending = useFeature('spending')
+  const [priceQuestion, setPriceQuestion] = useState<TicketPriceQuestion | null>(null)
+  const [guestOffer, setGuestOffer] = useState(false)
+  /** Whether there is a price to ask for is still being found out: no question is shown until that is known, so none appears only to be replaced. */
+  const [pricePending, setPricePending] = useState(false)
   const [ticketEditorOpen, setTicketEditorOpen] = useState(false)
   // Duplicate adds a second show for everyone, so it asks first (FT-0370). A failure stays in the question, to try again.
   const [duplicateOpen, setDuplicateOpen] = useState(false)
@@ -59,7 +68,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   const [lastStatus, setLastStatus] = useState(userStatus)
   if (lastStatus !== userStatus) {
     setLastStatus(userStatus)
-    if (lastStatus === 'going') { setQuestionOpen(false); setGuestAsk(false) }
+    if (lastStatus === 'going') { setQuestionOpen(false); setGuestAsk(false); setPriceQuestion(null); setGuestOffer(false) }
   }
   const ticket = show.myTicket ?? noTicket
   const showQuestion = questionOpen && !ticket.questionResolved && userStatus === 'going' && !isPast
@@ -68,7 +77,8 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
     count: show.myGuests ?? 0,
     onChange: async (count) => { await onGuestsUpdate(await saveMyGuests(show.id, count)) },
   } : undefined
-  const showGuestQuestion = guestAsk && !showQuestion && !!guests && (show.myGuests ?? 0) === 0 && userStatus === 'going' && !isPast
+  const showPriceQuestion = priceQuestion !== null && spending && !showQuestion && !isPast
+  const showGuestQuestion = guestAsk && !showQuestion && !showPriceQuestion && !pricePending && !!guests && (show.myGuests ?? 0) === 0 && userStatus === 'going' && !isPast
 
   const handleCopyShowInfo = () => { void copy(formatShowAsText(show, window.location.origin), 'Show info') }
   const handleCopyLineup = () => {
@@ -157,6 +167,8 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
 
   // Stores the answer. Throws on failure so the question stays open and offers a retry; the RSVP is unaffected.
   const answerTicketQuestion = async (answer: TicketAnswer) => {
+    // Read beside the save, so the price question follows without a wait. It never throws: without an answer the price is not asked.
+    const reading = answer === 'yes' && spending ? readTicketPriceQuestion(show.id) : null
     const response = await fetch(`/api/shows/${show.id}/ticket`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -164,9 +176,40 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
     })
     if (!response.ok) throw new Error('ticket answer failed')
     const data = await response.json() as { ticket: MyTicket }
-    await onTicketUpdate?.(data.ticket)
+    const price = await reading
+    // Which question comes next is decided before the ticket is handed on: the screen may draw the answered ticket at once, and the guest
+    // question would stand there for a moment before the price took its place. Until then the ticket question covers both.
     refocus.current = true
     setQuestionOpen(false)
+    if (price) {
+      setPriceQuestion(price)
+      setGuestAsk(false)
+      setGuestOffer(true)
+    }
+    await onTicketUpdate?.(data.ticket)
+  }
+
+  // The editor saved the ticket: secured only now means that there is a price to ask for (a ticket bought after the RSVP).
+  const ticketEdited = async (saved: MyTicket) => {
+    const asks = saved.status === 'secured' && ticket.status !== 'secured' && spending
+    if (saved.status !== 'secured') setPriceQuestion(null)
+    if (asks) {
+      setPricePending(true)
+      void readTicketPriceQuestion(show.id).then((price) => {
+        setPricePending(false)
+        if (!price) return
+        setPriceQuestion(price)
+        // Opened over the questions of a Going just chosen: the price takes the place of the guest question there too.
+        if (guestAsk) { setGuestAsk(false); setGuestOffer(true) }
+      })
+    }
+    await onTicketUpdate?.(saved)
+  }
+
+  // Answered or skipped. Nothing remembers a skip: the review after the show asks once more when no ticket was entered by then.
+  const closePriceQuestion = () => {
+    refocus.current = true
+    setPriceQuestion(null)
   }
 
   // No or Dismiss: the question is settled for this show in this browser; nothing about guests is saved.
@@ -185,14 +228,15 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   }
 
   // The pressed button is gone with its question. Once the screen without it is drawn, focus goes to the guest question when that opened
-  // next, otherwise back to the Going control.
+  // next, to the price when that did, otherwise back to the Going control.
   useEffect(() => {
     if (!refocus.current || showQuestion) return
     refocus.current = false
     const scope = communityRef.current
-    const next = showGuestQuestion ? scope?.querySelector<HTMLElement>('[data-slot="guest-question"] button') : null
+    const next = showPriceQuestion ? scope?.querySelector<HTMLElement>('[data-slot="ticket-price"] input')
+      : showGuestQuestion ? scope?.querySelector<HTMLElement>('[data-slot="guest-question"] button') : null
     ;(next ?? scope?.querySelector<HTMLElement>('[data-status="going"]'))?.focus()
-  }, [showQuestion, showGuestQuestion])
+  }, [showQuestion, showPriceQuestion, showGuestQuestion])
 
   const openTicketEditor = (opener: 'line' | 'menu') => {
     ticketOpener.current = opener
@@ -211,7 +255,8 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
 
   return {
     loading, userStatus, ticket, showQuestion,
-    guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion,
+    priceQuestion: showPriceQuestion ? priceQuestion : null, closePriceQuestion, ticketEdited,
+    guests, guestOffer, showGuestQuestion, answerGuestQuestion, saveGuestQuestion,
     communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink,
     duplicate: { open: duplicateOpen, onOpenChange: setDuplicateOpen, request: requestDuplicate, onConfirm: handleDuplicate, error: duplicateError },

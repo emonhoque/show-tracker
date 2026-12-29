@@ -46,7 +46,7 @@ type Phase =
   | { name: 'unknown'; error: string; checking: boolean; note: string }
   | { name: 'done'; result: ImportResult; previous: boolean; missing: ReadonlyMap<string, string> }
 
-const STEPS = ['Artists', 'Shows', 'Summary'] as const
+const STEPS = ['Matches', 'Shows', 'Summary'] as const
 const store = () => { try { return window.localStorage } catch { return null } }
 
 export function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'review' | 'import') => void }) {
@@ -377,8 +377,8 @@ export function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'rev
       )}
       <div className="transfer-bar" data-sticky="">
         {step === 2 && <p className="transfer-muted">Saved together, or not at all</p>}
-        {step === 0 && <Button onClick={() => setStep(1)}>{undecided ? `Continue with ${undecided} open` : 'Continue to the shows'}</Button>}
-        {step === 1 && <Button onClick={() => setStep(2)}>{open ? `Continue with ${open} open` : 'Continue to the summary'}</Button>}
+        {step === 0 && <Button onClick={() => setStep(1)}>{undecided ? `Continue, ${undecided} still to decide` : 'Continue to the shows'}</Button>}
+        {step === 1 && <Button onClick={() => setStep(2)}>{open ? `Continue without ${plural(open, 'unfinished show')}` : 'Continue to the summary'}</Button>}
         {step === 2 && <Button disabled={total === 0} onClick={() => void execute()}>{total ? `Import ${plural(total, 'show')}` : 'No show is ready'}</Button>}
       </div>
 

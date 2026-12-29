@@ -3,6 +3,7 @@
 // Edit Show on the one show form (V2.2.5). Everything changed here is one request; what another member changed meanwhile is never overwritten.
 import { useCallback, useEffect, useState } from 'react'
 import { CorrectionEffect } from '@/components/admin/MemberEffect'
+import { MoveShowsDialog } from '@/components/groups/MoveShowsDialog'
 import { SeriesField } from '@/components/SeriesField'
 import { ShowEditor } from '@/components/show-editor/ShowEditor'
 import { useAppLookups } from '@/components/show-editor/use-app-lookups'
@@ -15,6 +16,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import type { ImportEffect } from '@/lib/data-transfer/effects.server'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { failureText } from '@/lib/failure-text'
+import type { MoveQuestion } from '@/lib/group-membership'
 import { emptyPresaleDraft, presaleDraftEntered, presaleRequest } from '@/lib/presale-draft'
 import { changedSets, toEditorArtist, toShowArtists, withStoredSets, type EditorArtist, type ShowDraft, type TimetableEntry } from '@/lib/show-editor/draft'
 import { clockLabel, withoutSeconds } from '@/lib/show-start-times'
@@ -52,13 +54,21 @@ async function readJson<T>(url: string): Promise<T> {
 }
 const readTimetable = async (showId: string) => (await readJson<{ items?: TimetableEntry[] }>(`/api/shows/${showId}/schedule`)).items ?? []
 
-export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast = false }: {
+/**
+ * What this save was already told, asked one after the other: whether the show may leave its group, and what an added artist changes for
+ * members. The request that finally saves carries both answers, and the poster that was stored for the first one.
+ */
+interface Agreed { poster: string; group?: MoveQuestion; effect?: string }
+
+export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast = false, isAdmin = false }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Null while the show is read: the dialog is open and says so. */
   show: Show | null
   onShowUpdated: () => void
   isPast?: boolean
+  /** Only an administrator changes the group of a show that exists. */
+  isAdmin?: boolean
 }) {
   const form = useShowForm(() => null)
   const { lookups, dialog } = useAppLookups()
@@ -70,7 +80,9 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
   /** The answer where the stored start and the stored clock of an older import disagree (DR-519). */
   const [rightStart, setRightStart] = useState<'' | 'start' | 'clock'>('')
   /** What an artist added to a past show changes for members: an administrator sees it before it is saved. */
-  const [effect, setEffect] = useState<{ value: ImportEffect; again?: string } | null>(null)
+  const [effect, setEffect] = useState<{ value: ImportEffect; again?: string; agreed: Agreed } | null>(null)
+  /** What the server asks before the show leaves its group. */
+  const [leaving, setLeaving] = useState<{ question: MoveQuestion; agreed: Agreed; last: boolean } | null>(null)
   const { change, setInitial } = form
 
   // Another show, or the same one read again: the form starts over. Done while rendering, as React describes for a changed prop.
@@ -84,6 +96,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
     setDiscardOpen(false)
     setRightStart('')
     setEffect(null)
+    setLeaving(null)
   }
 
   /** Puts the stored set times beside the artists, in the form and in what it is compared with. */
@@ -106,13 +119,15 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
   const moved = Boolean(draft && initial && (draft.date !== initial.date || draft.time !== initial.time || (draft.venue.time_zone ?? null) !== (initial.venue.time_zone ?? null)))
   const others = timetable.items.some((item) => item.kind !== 'set' || item.entry_id === null) || Boolean(draft?.lineup.some((entry) => entry.timetable))
 
-  const save = async (seen?: string) => {
+  const closeQuestions = () => { setEffect(null); setLeaving(null) }
+
+  const save = async (agreed?: Agreed) => {
     if (!show || !draft || !initial) return
     form.setError('')
     form.setWork('saving')
     setConflict(null)
     try {
-      const poster_url = await form.storePoster(draft.poster_url)
+      const poster_url = agreed ? agreed.poster : await form.storePoster(draft.poster_url)
       form.setWork('saving')
       const tickets = draft.ticket_url !== initial.ticket_url || draft.ticket_provider !== initial.ticket_provider
       const poster = poster_url !== initial.poster_url
@@ -124,7 +139,9 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: draft.title, date_local: draft.date, time_local: draft.time, venue: draft.venue.name, city: draft.venue.city, venue_id: draft.venue.id,
-          series_id: draft.series_id, notes: draft.notes, google_photos_url: draft.google_photos_url,
+          // Only when it was changed here: a group somebody else changed meanwhile is never put back.
+          ...(draft.series_id !== initial.series_id ? { series_id: draft.series_id, ...(agreed?.group ? { series_from: agreed.group.moving[0].group.id } : {}) } : {}),
+          notes: draft.notes, google_photos_url: draft.google_photos_url,
           ...(rightStart === 'clock' ? { correct_start: true } : {}),
           ...(tickets ? { ticket_url: draft.ticket_url, ticket_provider: draft.ticket_provider } : {}),
           ...(poster ? { poster_url } : {}),
@@ -134,22 +151,26 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
           },
           ...(lineupChanged ? { show_artists: lineup, lineup_revision: revision } : {}),
           ...(sets.length > 0 ? { set_times: sets } : {}),
-          ...(seen ? { effect_print: seen } : {}),
+          ...(agreed?.effect ? { effect_print: agreed.effect } : {}),
           ...(check.presale && presaleDraftEntered(draft.presale) ? { presale: presaleRequest(draft.presale) } : {}),
         }),
       })
       if (!response.ok) {
-        const answer = await response.json().catch(() => ({})) as { error?: string; reason?: string; effect?: ImportEffect }
-        if (response.status === 409 && answer.effect) return setEffect({ value: answer.effect, again: seen && answer.error })
-        setEffect(null)
+        const answer = await response.json().catch(() => ({})) as { error?: string; reason?: string; effect?: ImportEffect } & Partial<MoveQuestion>
+        closeQuestions()
+        const told: Agreed = { ...agreed, poster: poster_url }
+        if (response.status === 409 && answer.reason === 'group' && answer.moving?.length) {
+          return setLeaving({ question: { moving: answer.moving, to: answer.to ?? null, notes: answer.notes ?? [] }, agreed: told, last: !(isPast && lineupChanged) })
+        }
+        if (response.status === 409 && answer.effect) return setEffect({ value: answer.effect, again: agreed?.effect && answer.error, agreed: told })
         if (response.status === 409 && answer.reason && answer.reason in CONFLICTS) setConflict(answer.reason as Conflict)
         throw new Error(answer.error || 'Could not update show')
       }
-      setEffect(null)
+      closeQuestions()
       onOpenChange(false)
       onShowUpdated()
     } catch (error) {
-      setEffect(null)
+      closeQuestions()
       console.error('Error updating show:', error)
       form.failure(failureText(error, 'Could not update show'))
     } finally {
@@ -186,8 +207,8 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
   }
 
   const leave = () => {
-    // The effect dialog above the form takes the focus from it: that is no wish to leave.
-    if (effect) return
+    // A question above the form takes the focus from it: that is no wish to leave.
+    if (effect || leaving) return
     if (form.changed) setDiscardOpen(true)
     else onOpenChange(false)
   }
@@ -213,7 +234,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
     <>
       <ShowEditor open={open} title="Edit show" draft={show && draft} onChange={change} lookups={lookups} check={check} poster={form.poster} onSubmit={() => void save()}
         submitLabel="Save changes" busyLabel={form.busyLabel} onClose={leave} hasPresales
-        group={<SeriesField value={draft?.series_id ?? ''} onChange={form.setSeries} onCreated={form.setCreatedSeries} disabled={form.work !== null} current={show?.series ?? null} />}
+        group={<SeriesField value={draft?.series_id ?? ''} onChange={form.setSeries} onCreated={form.setCreatedSeries} disabled={form.work !== null} current={show?.series ?? null} locked={!isAdmin} />}
         groupType={form.groupType(show?.series)} savedTitle={initial?.title}
         whenNotice={notice}
         lineupNotice={timetable.failed ? <Alert tone="warning">The set times could not be loaded. You can still save everything else.</Alert> : undefined}
@@ -234,7 +255,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
         <DialogContent size="confirm" busy={form.work !== null}>
           <DialogHeader>
             <DialogTitle>What changes for members</DialogTitle>
-            <DialogDescription>An added artist counts as seen for everyone who was Going. Whoever did not see it can deselect it in Artists Seen.</DialogDescription>
+            <DialogDescription>An added artist counts as seen for everyone who was Going. Whoever did not see it can deselect it in Artists Seen. Whoever had left that artist out before is not counted.</DialogDescription>
           </DialogHeader>
           <DialogBody>
             <div className="show-editor-stack">
@@ -244,10 +265,13 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setEffect(null)} disabled={form.work !== null}>Back to the show</Button>
-            <Button type="button" onClick={() => void save(effect?.value.print)} loading={form.work !== null}>{form.busyLabel ?? 'Save changes'}</Button>
+            <Button type="button" onClick={() => { if (effect) void save({ ...effect.agreed, effect: effect.value.print }) }} loading={form.work !== null}>{form.busyLabel ?? 'Save changes'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Only the last question says that it saves: an artist added to a past show is asked about after it. */}
+      {leaving && <MoveShowsDialog question={leaving.question} saves={leaving.last} busy={form.work !== null} onCancel={() => setLeaving(null)}
+        onConfirm={() => void save({ ...leaving.agreed, group: leaving.question })} />}
       {dialog}
     </>
   )

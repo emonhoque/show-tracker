@@ -64,6 +64,8 @@ export interface AttendancePerformance {
   note: string | null
   selected: boolean
   isNew: boolean
+  /** New and not selected, because the member had left this artist out: an earlier set of theirs, or before they were taken off the lineup. */
+  leftOut?: boolean
   /** The member planned this set in the Event Companion. A plan only: never read as attendance. */
   planned: boolean
   startsAt: string | null
@@ -130,7 +132,7 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
 
   const [rsvp, selection, selected, lineup] = await Promise.all([
     supabase.from('rsvps').select('status').eq('show_id', showId).eq('user_id', userId).maybeSingle(),
-    supabase.from('show_attendance_selections').select('reviewed_revision').eq('show_id', showId).eq('user_id', userId).maybeSingle(),
+    supabase.from('show_attendance_selections').select('reviewed_revision, left_out').eq('show_id', showId).eq('user_id', userId).maybeSingle(),
     readAll<{ entry_id: string }>((from, to) => supabase.from('show_attendance_entries')
       .select('entry_id', { count: 'exact' }).eq('show_id', showId).eq('user_id', userId).order('entry_id').range(from, to), (row) => row.entry_id),
     readAll<LineupRow>((from, to) => supabase.from('show_lineup')
@@ -150,6 +152,14 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
   const isAdded = (row: LineupRow) => custom && row.added_revision > selection.data!.reviewed_revision
   /** Nothing of this artist was billed when the member last looked. */
   const newArtist = (row: LineupRow) => (entries.get(artistKey(row) ?? '') ?? []).every(isAdded)
+  /** What the database kept from the member's own choice when it did not select an added artist (private.carry_attendance_choices). */
+  const remembered: readonly string[] = selection.data?.left_out ?? []
+  const leftOut = (row: LineupRow) => {
+    const own = (other: LineupRow) => artistKey(other) === artistKey(row) || (normalizedArtistName(other.billed_name) === normalizedArtistName(row.billed_name) && (!other.artist_id || !row.artist_id))
+    const before = lineup.filter((other) => !isAdded(other) && own(other))
+    if (before.length) return !before.some((other) => stored.has(other.id))
+    return remembered.includes(artistKey(row) ?? '') || remembered.includes(`${row.artist_id ? 'name' : 'billed'}:${normalizedArtistName(row.billed_name)}`)
+  }
   const names = new Map<string, number>()
   for (const artist of artists) names.set(normalizedArtistName(artist.name), (names.get(normalizedArtistName(artist.name)) ?? 0) + 1)
   const shared = artists.filter((artist) => names.get(normalizedArtistName(artist.name))! > 1)
@@ -176,6 +186,7 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
     performances: performancesOf(lineup).map((performance) => {
       const rows = lineup.filter((row) => performance.entryIds.includes(row.id))
       const isSelected = !custom || rows.some((row) => stored.has(row.id))
+      const isNew = rows.every(isAdded) || rows.some((row) => isAdded(row) && newArtist(row))
       const slot = rows.map((row) => times.get(row.id)).find(Boolean)
       return {
         key: performance.id,
@@ -186,7 +197,8 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
         billing: performance.billing,
         note: rows.map((row) => noteOf.get(artistKey(row) ?? ''))?.find(Boolean) ?? null,
         selected: isSelected,
-        isNew: rows.every(isAdded) || rows.some((row) => isAdded(row) && newArtist(row)),
+        isNew,
+        leftOut: isNew && !isSelected && rows.some((row) => isAdded(row) && leftOut(row)),
         planned: rows.some((row) => planned.has(row.id)),
         startsAt: slot?.starts_at ?? null,
         zone,

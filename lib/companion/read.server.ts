@@ -8,6 +8,7 @@ import type { MemberIdentity, SeriesRef } from '@/lib/types'
 import type { ChecklistRow } from '@/lib/companion/checklist'
 import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, isWindowOpen, launchWindow, showWindow, type CompanionWindow } from '@/lib/show-lifecycle'
 import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
+import { readFestivalBranding } from '@/lib/companion/branding.server'
 import { INFO_ITEMS_MAX, isFestivalInfoKind, type FestivalBranding, type FestivalInfoItem } from '@/lib/companion/festival-info'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 import { VENUE_GUIDE_COLUMNS, type VenueGuide } from '@/lib/venue-guide'
@@ -98,7 +99,7 @@ async function readDays(supabase: SupabaseClient, viewerId: string, showIds: rea
   const guides = readGuideAccess(supabase)
   const rows = (await readChunks([...new Set(showIds)], async (ids) => {
     const { data, error } = await supabase.from('shows')
-      .select(`id, companion:show_companion(details, hidden), schedule:show_schedule_items(${ITEM_COLUMNS}, picks:companion_set_picks(user_id, item_id, created_at)), checklist:companion_checklist_items(id, builtin, label, done, created_at), lineup:show_lineup(id, slot, billed_name, billing), place:venues(name, address, city, region, country, ${VENUE_GUIDE_COLUMNS})`)
+      .select(`id, companion:show_companion(details, hidden), schedule:show_schedule_items(${ITEM_COLUMNS}, picks:companion_set_picks(user_id, item_id, created_at)), checklist:companion_checklist_items(id, builtin, label, done, created_at), lineup:show_lineup(id, slot, billed_name, billing, set_tag, b2b_group), place:venues(name, address, city, region, country, ${VENUE_GUIDE_COLUMNS})`)
       .in('id', ids).eq('checklist.user_id', viewerId).overrideTypes<DayRow[], { merge: false }>()
     if (error) throw new Error('Could not read the event companion', { cause: error })
     return data
@@ -311,7 +312,7 @@ export interface FestivalCompanion {
   window: CompanionWindow | null
   /** Administrator-written reference entries (D-06). Absent in a copy saved before they existed. */
   info?: FestivalInfoItem[]
-  /** The festival's accent colour, used only inside this mode. */
+  /** The festival's look: accent, logo, banner and stage colours (absent parts: none). */
   branding?: FestivalBranding | null
 }
 
@@ -334,7 +335,7 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
       readBeside(supabase, viewerId, dayIds),
       // Reference information and branding are optional: a failure to read them leaves the rest of the festival working.
       supabase.from('festival_info_items').select('id, kind, title, body, url, sort_order, created_at').eq('series_id', seriesId).order('sort_order').order('created_at').limit(INFO_ITEMS_MAX),
-      supabase.from('festival_branding').select('accent').eq('series_id', seriesId).maybeSingle(),
+      readFestivalBranding(supabase, seriesId),
     ])
     const { planners, mine } = await readPicks(supabase, picks, viewerId)
     // The festival checklist belongs to this edition: it is kept on the edition's first day, so next year starts fresh.
@@ -355,7 +356,7 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
       status: 'ok',
       data: { viewerId, festival: group as SeriesRef, days, planners, myPicks: mine, checklist, window: combinedWindow(days.map((day) => day.window)),
         info: info.error ? [] : ((info.data ?? []) as FestivalInfoItem[]).filter((item) => isFestivalInfoKind(item.kind)),
-        branding: branding.error ? null : (branding.data as FestivalBranding | null) ?? null,
+        branding: branding.error ? null : branding.data,
       },
     }
   } catch (error) {

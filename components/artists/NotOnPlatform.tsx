@@ -4,11 +4,11 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { ArtistIdentity } from '@/lib/entities'
 
-// FT-0383: the mark "this artist has no profile there", inside the dialog that links one. Administrators only, like the dialog; the
+// FT-0383: the mark "this artist has no profile there" (Spotify since MIG-141), inside the dialog that links one. Administrators only, like the dialog; the
 // route and the database check again. A marked artist leaves that service's list of missing links and its bulk matching. It can be
 // taken back here, and linking a profile removes it.
 
-const NAMES = { apple: 'Apple Music', soundcloud: 'SoundCloud' }
+const NAMES = { spotify: 'Spotify', apple: 'Apple Music', soundcloud: 'SoundCloud' }
 
 export function NotOnPlatform({ artist, platform, disabled, onDone }: {
   artist: ArtistIdentity
@@ -16,7 +16,7 @@ export function NotOnPlatform({ artist, platform, disabled, onDone }: {
   disabled?: boolean
   onDone: (artist: ArtistIdentity, message: string) => void
 }) {
-  const marked = Boolean(platform === 'apple' ? artist.apple_music_absent : artist.soundcloud_absent)
+  const marked = Boolean(platform === 'spotify' ? artist.spotify_absent : platform === 'apple' ? artist.apple_music_absent : artist.soundcloud_absent)
   const name = NAMES[platform]
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

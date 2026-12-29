@@ -41,7 +41,7 @@ test('A page that starts from its address draws the same thing on the server, wh
     assert.match(source(path), /useStartAddress\(\)/, path)
     assert.doesNotMatch(source(path), /typeof window === 'undefined'/, path)
   }
-  assert.match(source('lib/hooks/use-start-address.ts'), /typeof window === 'undefined' \? requested\.toString\(\) : window\.location\.search/)
+  assert.match(source('lib/hooks/use-start-address.ts'), /typeof window === 'undefined' \|\| window\.location\.pathname !== path \? requested\.toString\(\) : window\.location\.search/)
 })
 
 test('Import messages say what is wrong in words, not in the validator\'s terms', async () => {

@@ -28,6 +28,9 @@
    (WS-R, owner acceptance 2). Touch only: a mouse and keyboard keep selecting text, and so does every other page. */
 @media (pointer: coarse) { .swipe-surface, .swipe-surface * { -webkit-user-select: none; user-select: none; } }
 .swipe-surface a { -webkit-touch-callout: none; }
+/* A held link would otherwise lift for the system's drag and drop instead of opening the row's menu. Only where a touch screen is there:
+   with a mouse alone a link can still be dragged, for example to another tab. */
+@media (any-pointer: coarse) { .swipe-surface a { -webkit-user-drag: none; } }
 .swipe-layer {
   position: absolute;
   inset: 0;

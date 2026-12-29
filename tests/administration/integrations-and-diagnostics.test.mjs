@@ -229,6 +229,11 @@ test('diagnostics: every database check is explained, classified and linked to a
   assert.deepEqual(latest.filter((id) => !ids.includes(id)), ['artists_without_streaming'])
   assert.deepEqual(ids.filter((id) => !latest.includes(id)), ['artists_without_spotify'])
   ids.splice(ids.indexOf('artists_without_spotify'), 1, 'artists_without_streaming')
+  // MIG-142: the checks of venues, start times and marked artists; nothing was taken away.
+  const quality = source(migrationRel('20270113000100_data_quality_checks.sql'))
+  const current = [...new Set([...quality.slice(quality.indexOf('function public.admin_data_overview()'), quality.indexOf('function public.admin_show_directory')).matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
+  assert.deepEqual(ids.filter((id) => !current.includes(id)), [])
+  ids.push(...current.filter((id) => !ids.includes(id)))
   assert.equal(ids.length, diagnostics.DIAGNOSTIC_IDS.length)
   assert.deepEqual([...ids].sort(), [...diagnostics.DIAGNOSTIC_IDS].sort(), 'the database checks and the explanations are the same set')
   const pages = new Set(sections.administrationSections.map((s) => s.href))
@@ -251,6 +256,44 @@ test('diagnostics: every database check is explained, classified and linked to a
   const overview = { generated_at: '2026-12-09T12:00:00Z', counts: {}, checks: { shows_without_poster: { count: 3, samples: [] }, lineup_mirror_mismatch: { count: 1, samples: [] }, legacy_unclaimed: { count: 0, samples: [] }, venue_duplicates: { count: 2, samples: [] } } }
   assert.deepEqual(diagnostics.orderedDiagnostics(overview).map((f) => f.id), ['lineup_mirror_mismatch', 'venue_duplicates', 'shows_without_poster', 'legacy_unclaimed'])
   assert.deepEqual(diagnostics.diagnosticSummary(overview), { issue: 1, review: 1, optional: 1, info: 0 })
+  const { attention, information } = diagnostics.findingsByNeed(overview)
+  assert.deepEqual([attention, information].map((list) => list.map((f) => f.id)), [['lineup_mirror_mismatch', 'venue_duplicates'], ['shows_without_poster']], 'optional details are not among what needs attention, and a clear check is in neither')
+  for (const id of ['show_clock_mismatch', 'venues_unknown_time_zone', 'show_time_irregular']) assert.equal(diagnostics.DIAGNOSTICS[id].kind, 'issue', id)
+  for (const id of ['artists_marked_unavailable', 'venues_without_address', 'artists_without_streaming', 'shows_without_headliner', 'shows_placeholder_venue']) assert.ok(!diagnostics.ATTENTION_CLASSES.includes(diagnostics.DIAGNOSTICS[id].kind), id)
+  assert.equal(diagnostics.DIAGNOSTICS.lineup_unlinked.related.text(2, 5), '5 names on 2 shows; the list has the shows.')
+  assert.match(diagnostics.DIAGNOSTICS.shows_without_venue.related.text(1, 4), /^1 of them names a venue that already has a record and only needs linking/)
+})
+
+test('each finding opens a list that exists and marks what it lists in the same way', async () => {
+  const { DIRECTORY_FILTERS } = await import('../../lib/artist-directory.ts')
+  const { MISSING_FILTERS } = await import('../../lib/venue-details.ts')
+  for (const { where, related } of Object.values(diagnostics.DIAGNOSTICS)) {
+    for (const { href } of [where, related?.where].filter(Boolean)) {
+      const [path, query = ''] = href.split('?')
+      const params = new URLSearchParams(query)
+      if (path.endsWith('/shows') && params.has('flag')) assert.ok(directories.SHOW_FLAGS.includes(params.get('flag')), href)
+      if (path.endsWith('/artists')) for (const filter of params.getAll('filter')) assert.ok(DIRECTORY_FILTERS.includes(filter), href)
+      if (params.has('missing')) assert.ok(MISSING_FILTERS.includes(params.get('missing')), href)
+    }
+  }
+  const row = { poster_url: 'x', lineup_count: 1, unlinked_count: 0, venue_id: null, venue: 'Hall', time_irregular: false }
+  assert.deepEqual(directories.showGaps(row), ['no_venue'])
+  assert.deepEqual(directories.showGaps({ ...row, venue: ' tba ' }), ['placeholder'], 'a placeholder is not a venue whose record is missing')
+  assert.deepEqual(directories.showGaps({ ...row, venue_id: 'v', clock_differs: true }), ['clock'])
+  const optional = directories.showGaps({ ...row, venue: 'TBA', poster_url: null, unlinked_count: 2 })
+  assert.deepEqual(optional.map((gap) => directories.SHOW_GAP_TONES[gap]), ['outline', 'outline', 'outline'], 'what is optional is not marked as a warning')
+  for (const gap of ['time', 'clock']) assert.equal(directories.SHOW_GAP_TONES[gap], 'danger')
+})
+
+test('an artist marked as not being on the platforms is decided, not missing a link; all three marks are needed', async () => {
+  const { filterArtists, isNowhere } = await import('../../lib/artist-directory.ts')
+  const artist = (id, extra = {}) => ({ id, artist_name: id, disambiguation: null, spotify_id: null, apple_music_artist_id: null, soundcloud_url: null, apple_music_absent: false, soundcloud_absent: false, show_count: 1, release_count: 0, ...extra })
+  const marked = { apple_music_absent: true, soundcloud_absent: true }
+  const list = [artist('open'), artist('half', { apple_music_absent: true }), artist('marked', marked), artist('linked', { ...marked, spotify_id: 'x' }), artist('spotify-open', { ...marked, spotify_absent: false }), artist('spotify-marked', { ...marked, spotify_absent: true })]
+  const ids = (filter) => filterArtists(list, { search: '', filters: new Set([filter, 'in-lineup']) }, new Map()).map((one) => one.id)
+  assert.deepEqual(ids('no-streaming'), ['open', 'half', 'marked', 'spotify-open'])
+  assert.deepEqual(ids('nowhere'), ['spotify-marked'])
+  assert.equal(isNowhere(list[3]), false)
 })
 
 test('route and privacy: administrators only, one bounded read-only function, no member, email or expense data', async () => {

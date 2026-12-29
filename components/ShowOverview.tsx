@@ -25,6 +25,7 @@ import { useFeature } from '@/components/features/FeatureVisibility'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
+import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
 import { CompanionEntry, CompanionLine } from '@/components/companion/CompanionEntry'
@@ -71,7 +72,7 @@ export function ShowOverview({
   show, rsvps, isPast, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, festivalDays, children,
 }: ShowOverviewProps) {
   const {
-    loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
+    loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
@@ -154,6 +155,7 @@ export function ShowOverview({
               {!isPast && (
                 <div className="show-ticket" aria-live="polite">
                   {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
+                  {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
                   {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
                   {!showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
                 </div>
@@ -186,7 +188,7 @@ export function ShowOverview({
       {!isPast && (
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
           restoreFocus={restoreTicketFocus}
-          onSaved={async (saved) => { await onTicketUpdate?.(saved) }} />
+          onSaved={ticketEdited} />
       )}
       {onDuplicate && !isPast && (
         <DuplicateShowDialog open={duplicate.open} onOpenChange={duplicate.onOpenChange} show={show}

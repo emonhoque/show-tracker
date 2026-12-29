@@ -107,7 +107,8 @@ function CheckboxField({
 /**
  * On/off setting that applies immediately (use a checkbox for values that are
  * submitted with a form). A real `role="switch"` button, so Space/Enter toggle
- * it and the checked state is exposed as `aria-checked`.
+ * it and the checked state is exposed as `aria-checked`. It is drawn 24px high and can be pressed over 44px. On, its edge is the accent for
+ * borders (--primary), which stands apart from the page in every theme where the fill alone does not (2.2:1 in Crimson dark).
  */
 function Switch({
   checked,
@@ -127,7 +128,7 @@ function Switch({
       data-state={checked ? "checked" : "unchecked"}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-input bg-muted transition-colors disabled:cursor-not-allowed disabled:border-border disabled:opacity-50 data-[state=checked]:border-primary-fill data-[state=checked]:bg-primary-fill",
+        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-input bg-muted transition-colors disabled:cursor-not-allowed disabled:border-border disabled:opacity-50 after:absolute after:inset-x-0 after:-inset-y-[11px] after:content-[''] data-[state=checked]:border-primary data-[state=checked]:bg-primary-fill",
         className,
       )}
       {...props}

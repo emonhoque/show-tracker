@@ -166,13 +166,13 @@ test('only attended shows count: not Going, not started and removed shows do not
   }
 })
 
-test('like every other track, an earned tier stays when attendance is removed; its date is withdrawn and the count falls', async () => {
+test('like every other track, an earned tier and its date stay when attendance is removed, and the count falls', async () => {
   const before = await evaluate(world(['boston', 'toronto']))
   assert.deepEqual(before.tiers, ['countries_2'])
   const after = await evaluate(world(['boston', 'toronto'], { 1: { status: 'not_going' } }), before.db.held)
   assert.deepEqual(after.tiers, [])
   assert.ok(after.db.held.some((row) => row.badge_key === 'countries_2'), 'awards are permanent (DEC-118)')
-  assert.deepEqual(after.db.corrections.filter((c) => c.badge_key === 'countries_2').map((c) => [c.achievedOn, c.withdraw]), [[null, true]])
+  assert.deepEqual(after.db.corrections.filter((c) => c.badge_key === 'countries_2'), [])
   assert.deepEqual([after.count, after.passport], [1, 1])
 })
 

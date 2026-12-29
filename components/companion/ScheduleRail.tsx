@@ -5,7 +5,7 @@ import { DoorOpen } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { ArtistArt } from '@/components/companion/ArtistArt'
 import { artworkOf, showsTimelineNow } from '@/lib/companion/live'
-import { clockOf, nowAndNext, sortSchedule, type ScheduleItem } from '@/lib/companion/schedule'
+import { clockOf, lengthText, nowAndNext, sortSchedule, type ScheduleItem } from '@/lib/companion/schedule'
 import type { ShowArtist } from '@/lib/types'
 
 /*
@@ -137,7 +137,7 @@ export function ScheduleRail({ items, now, live, showStart, zone, lineup, labell
                 </p>
                 {!doors && (end !== null || item.stage) && (
                   <p className="companion-slot-meta">
-                    {end !== null ? `${Math.round((end - start) / MINUTE)} min` : ''}{end !== null && item.stage ? ' · ' : ''}{item.stage ?? ''}
+                    {end !== null ? `${lengthText(Math.round((end - start) / MINUTE))}` : ''}{end !== null && item.stage ? ' · ' : ''}{item.stage ?? ''}
                   </p>
                 )}
               </div>

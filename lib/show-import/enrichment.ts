@@ -82,7 +82,7 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     const existing = own[0]
     const sameNames = target.artists.filter((a) => nameKey(a.name) === nameKey(name))
     let message = ''
-    if (!resolved || !name || name.trim().length > 200) message = 'Resolve this artist in Artists first.'
+    if (!resolved || !name || name.trim().length > 200) message = 'Resolve this artist in Matches first.'
     else if (existing) message = existing.billing && existing.billing !== BILLING_POSITION[entry.billing]
       ? `Already billed as ${existing.billing}. Existing billing is kept.` : 'Already on this lineup.'
     else if (sameNames.some((a) => !a.artist_id || !id) || seen.has(key)) message = 'A billed name or identity already matches. Review the identity before adding it.'

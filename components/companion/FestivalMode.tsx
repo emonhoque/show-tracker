@@ -4,7 +4,7 @@ import { festivalTicketLine } from '@/lib/companion/festival-ticket-line'
 import { useEffect, useState, type ComponentProps } from 'react'
 import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, CalendarX, ChevronRight, Palette, Pencil, Plus } from 'lucide-react'
+import { CalendarClock, CalendarX, ChevronRight, FileUp, Image as ImageIcon, Palette, Pencil, Plus } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -28,10 +28,14 @@ import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
 import { AlsoOn } from '@/components/companion/AlsoOn'
 import { ScheduleEditorDialog } from '@/components/companion/ScheduleEditorDialog'
 import { FestivalSchedule } from '@/components/companion/FestivalSchedule'
+import { FestivalBanner, FestivalLogo } from '@/components/companion/FestivalArt'
+import { FestivalLookDialog } from '@/components/companion/FestivalLookDialog'
 import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
 import { FestivalAnnouncements, FestivalGuide, FestivalInfoDialog, FestivalSavedNote, hasFestivalGuide } from '@/components/companion/FestivalInfo'
+import { TimetableImportDialog } from '@/components/companion/TimetableImportDialog'
 import { TicketStrip } from '@/components/companion/TicketStrip'
-import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
+import { useCompanionAccent, useStageColors } from '@/components/companion/useCompanionAccent'
+import { stageVariables } from '@/lib/companion/stage-colors'
 import { useNow } from '@/components/companion/useCompanionNav'
 import { hasShowStarted } from '@/lib/attendance'
 import { companionPhase, isWindowOpen } from '@/lib/show-lifecycle'
@@ -76,7 +80,8 @@ const dayLabel = (show: DayShow) => dayIn(show, 'EEE d')
  * The offline page (FT-0275) draws this mode from the device's saved copy, read-only, with the festival's reference information
  * and a line that says when the copy was saved (and that it may be out of date once the festival is on). Maps, transport,
  * facilities, policies and announcements (components/companion/FestivalInfo.tsx) and the festival's accent colour are
- * administrator-written (D-06); stage-change reminders are a notification producer; the festival importer is not part of this mode.
+ * administrator-written (D-06); stage-change reminders are a notification producer; administrators import a published timetable
+ * into its days (TimetableImportDialog.tsx).
  */
 export function FestivalMode(props: ComponentProps<typeof FestivalPage>) {
   return <ReturningPage pageKey={`festival:${props.seriesId}`}><FestivalPage {...props} /></ReturningPage>
@@ -102,7 +107,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
   const [chosenDay, setChosenDay] = useRememberedIn<string | null>(memory, 'day', initialDay)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   // The day an editor was opened for, fixed while it is open.
-  const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | { kind: 'info' } | { kind: 'color' } | null>(null)
+  const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | { kind: 'import'; day: string } | { kind: 'info' } | { kind: 'color' } | { kind: 'look' } | null>(null)
   const [openingEditor, setOpeningEditor] = useState(false)
   // What the live board follows: every stage, one stage or the member's own plan (V2.1.3). Chosen per visit; Back is the same visit.
   const [scope, setScope] = useRememberedIn(memory, 'scope', 'all')
@@ -130,6 +135,8 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
   const dayArea = useArriveOnChange<HTMLDivElement>(currentDay?.show.id ?? null)
   // The festival's own color, when an administrator chose one, replaces the poster's and colors more of the page (data-branded).
   const accent = useCompanionAccent(currentDay?.show.poster_url ?? data?.festival.artwork_url, currentDay?.show.id ?? null, data?.branding?.accent ?? null)
+  // Each stage's own colour, when an administrator chose one, fitted to the member's theme like the accent (FT-0174 extension).
+  const stageColors = useStageColors(data?.branding?.stage_colors)
 
   const patchDay = (showId: string, change: (day: FestivalDay) => FestivalDay) =>
     patch((current) => ({ ...current, days: current.days.map((day) => (day.show.id === showId ? change(day) : day)) }))
@@ -247,6 +254,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     const live = going && windowOpen && arrival.live
     const today = dayWord(show.date_time, now, isPast && windowOpen, zone)
     const arrivedIds = new Set(day.arrivals ?? [])
+    const manages = isAdmin && !readOnly
     const editTimes = readOnly ? null : (
       <Button type="button" variant="outline" size="sm" loading={openingEditor} onClick={() => void openScheduleEditor(day)}>
         {day.schedule.length ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{day.schedule.length ? 'Edit times' : 'Add times'}
@@ -273,7 +281,9 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     const scopeControl = (stages.length > 1 || plannedToday.length > 0) ? (
       <ChipGroup label="Follow" scroll>
         <FilterChip selected={scopeId === 'all'} onClick={() => setScope('all')}>All stages</FilterChip>
-        {stages.map((stage) => <FilterChip key={stage} selected={scopeId === `stage:${stage}`} onClick={() => setScope(`stage:${stage}`)}>{stage}</FilterChip>)}
+        {stages.map((stage) => <FilterChip key={stage} selected={scopeId === `stage:${stage}`} onClick={() => setScope(`stage:${stage}`)}
+          style={stageVariables(stageColors, stage) as React.CSSProperties | undefined} data-stage-colour={stageColors.has(stage) ? '' : undefined}>
+          {stageColors.has(stage) && <span className="companion-stage-dot" aria-hidden="true" />}{stage}</FilterChip>)}
         {plannedToday.length > 0 && <FilterChip selected={scopeId === 'mine'} count={plannedToday.length} onClick={() => setScope('mine')}>My plan</FilterChip>}
       </ChipGroup>
     ) : null
@@ -302,11 +312,12 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
               ]} />
             )}
             {!live && editTimes}
+            {!live && manages && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'import', day: show.id })}><FileUp aria-hidden="true" />Import times</Button>}
           </div>
         </div>
         {day.schedule.length > 0 ? (
           <>
-            <FestivalSchedule key={show.id} items={day.schedule} now={now} live={windowOpen} showStart={show.date_time} zone={zone} lineup={show.show_artists} labelledBy="festival-schedule-title"
+            <FestivalSchedule key={show.id} items={day.schedule} now={now} live={windowOpen} showStart={show.date_time} zone={zone} lineup={show.show_artists} labelledBy="festival-schedule-title" stageColors={stageColors}
               planning={{ viewerId: data.viewerId, mine, planners: data.planners, busy, readOnly, onToggle: (item, planned) => void togglePlan(item, planned) }} />
             {day.scheduleEdit && <p className="companion-edited">{editedText(day.scheduleEdit, now)}</p>}
             {live && editTimes && <div className="mt-3">{editTimes}</div>}
@@ -323,7 +334,6 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     )
     const stale = offline ? festivalStaleness(offline.savedAt, isWindowOpen(data.window ?? day.window, now), now) : null
     const info = data.info ?? []
-    const manages = isAdmin && !readOnly
     const editInfo = manages ? (
       <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'info' })}><Pencil aria-hidden="true" />Edit<span className="sr-only"> festival information</span></Button>
     ) : null
@@ -343,9 +353,10 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     content = (
       <>
         <AlsoOn />
+        <FestivalBanner url={data.branding?.banner_url} name={data.festival.name} />
         <CompanionHero
           poster={show.poster_url ?? data.festival.artwork_url} posterKind={show.poster_url ? 'show' : 'group'}
-          title={data.festival.name} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
+          title={data.festival.name} mark={data.branding?.logo_url ? <FestivalLogo url={data.branding.logo_url} size={live ? 32 : 44} /> : undefined} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
           when={[span, `${data.days.length} ${data.days.length === 1 ? 'day' : 'days'}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
@@ -356,6 +367,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
                 <Link href={seriesPath(data.festival)}>Festival details<ChevronRight aria-hidden="true" /></Link>
               </Button>
               {manages && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'color' })}><Palette aria-hidden="true" />Color<span className="sr-only"> of this festival</span></Button>}
+              {manages && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'look' })}><ImageIcon aria-hidden="true" />Branding<span className="sr-only"> of this festival</span></Button>}
             </>
           )}
           days={data.days.length > 1 ? (
@@ -432,9 +444,18 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
           <FestivalColorDialog festivalId={data.festival.id} name={data.festival.name} accent={data.branding?.accent ?? null}
             poster={show.poster_url ?? data.festival.artwork_url} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />
         )}
+        {manages && editing?.kind === 'look' && (
+          <FestivalLookDialog festivalId={data.festival.id} name={data.festival.name} branding={data.branding ?? null} days={data.days}
+            onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />
+        )}
+        {manages && editing?.kind === 'import' && (
+          <TimetableImportDialog festival={data.festival.name} openDay={editing.day} onClose={() => setEditing(null)} onSaved={reload}
+            days={data.days.map((festivalDay) => ({ showId: festivalDay.show.id, start: festivalDay.show.date_time, zone: festivalDay.show.venue_time_zone, lineup: festivalDay.show.show_artists ?? [], schedule: festivalDay.schedule }))} />
+        )}
         {!readOnly && editing?.kind === 'schedule' && (
           <ScheduleEditorDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}
-            showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} zone={editing.day.show.venue_time_zone} lineup={editing.lineup} items={editing.day.schedule} festival onSaved={reload} />
+            showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} zone={editing.day.show.venue_time_zone} lineup={editing.lineup} items={editing.day.schedule} festival
+            otherDays={data.days.filter((day) => day.show.id !== editing.day.show.id).map((day) => ({ label: dayLabel(day.show), schedule: day.schedule }))} onSaved={reload} />
         )}
         {isAdmin && !readOnly && editing?.kind === 'details' && (
           <DayOfDetailsDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}

@@ -67,7 +67,7 @@ export async function festivalExpensesChecks(db, ok) {
     !after.some((r) => r.id === before[2].id) && after[2].category === 'food_drink', JSON.stringify(after))
 
   const snapshot = JSON.stringify(await listed(BEN))
-  const invalid = await failure(() => save(BEN, FESTIVAL, expect(after), { inserts: [{ category: 'ticket', amount_minor: 100 }, { category: 'ticket', amount_minor: 0 }] }))
+  const invalid = await failure(() => save(BEN, FESTIVAL, expect(after), { inserts: [{ category: 'ticket', amount_minor: 100 }, { category: 'travel', amount_minor: 0 }] }))
   const badCategory = await failure(() => save(BEN, FESTIVAL, expect(after), { inserts: [{ category: 'yacht', amount_minor: 100 }] }))
   const fraction = await failure(() => save(BEN, FESTIVAL, expect(after), { inserts: [{ category: 'other', amount_minor: 10.5 }] }))
   ok('festival expenses: one invalid item, an unknown category or a fractional amount refuses the whole save and nothing is written',
@@ -78,6 +78,13 @@ export async function festivalExpensesChecks(db, ok) {
   ok('festival expenses: an expense cannot be both edited and removed in one save', twice?.code === '22023')
   const missing = await failure(() => save(BEN, id(0x999), [], { inserts: [{ category: 'other', amount_minor: 100 }] }))
   ok('festival expenses: an unknown group is P0002', missing?.code === 'P0002')
+
+  // -- A free pass (MIG-144) ----------------------------------------------------------------------------------------------------
+  const pass = await save(CAL, OTHER_FESTIVAL, [], { inserts: [{ category: 'ticket', amount_minor: 0, note: 'guest list' }] })
+  const freeStay = await failure(() => member(CAL, () => q(`insert into public.festival_costs (series_id, user_id, category, amount_minor) values ($1, $2, 'lodging', 0)`, [OTHER_FESTIVAL, CAL])))
+  const tooMuch = await failure(() => member(CAL, () => q(`insert into public.festival_costs (series_id, user_id, category, amount_minor) values ($1, $2, 'ticket', 1000000001)`, [OTHER_FESTIVAL, CAL])))
+  ok('MIG-144: a pass may be free, nothing else may, and the upper limit stays', pass.length === 1 && pass[0].amount_minor === 0 && freeStay?.code === '23514' && tooMuch?.code === '23514', JSON.stringify([pass, freeStay?.code, tooMuch?.code]))
+  await save(CAL, OTHER_FESTIVAL, expect(await listed(CAL, OTHER_FESTIVAL)), { deletes: [pass[0].id] })
 
   // -- Festival only -----------------------------------------------------------------------------------------------------------
   const onTour = await failure(() => save(BEN, TOUR, [], { inserts: [{ category: 'travel', amount_minor: 5000 }] }))

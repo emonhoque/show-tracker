@@ -7,7 +7,9 @@
 .group-removal-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 0.875rem; overflow-wrap: anywhere; }
 .group-removal-list li > span:first-child { min-width: 0; }
 .group-removal-list li > span:last-child { flex-shrink: 0; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-/* A reason is a sentence: it stands under the name instead of beside it. */
-.group-removal-list li[data-ok='false'] { flex-direction: column; gap: 2px; }
+/* A reason is a sentence, and a group's name can be as long as a show's: it stands under the name instead of beside it. */
+.group-removal-list li[data-ok='false'], .group-removal-list[data-stacked] li { flex-direction: column; gap: 2px; }
 .group-removal-result[data-ok='false'] > span:first-child { font-weight: 600; }
 .group-removal-result[data-ok='false'] > span:last-child { color: var(--color-danger); }
+/* What does not go with a show that leaves a festival. */
+.group-move-notes { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 18px; list-style: disc; font-size: 0.875rem; overflow-wrap: anywhere; }

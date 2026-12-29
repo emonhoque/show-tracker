@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties 
 import { colorwayFor } from '@/lib/artwork/billing'
 import { pixelsOf } from '@/lib/artwork/canvas'
 import { accentFrom, accentVariables, huesFromPixels, parseColor, type PosterHues, type RGB } from '@/lib/companion/accent'
+import { fitStageColors, type FittedStageColors } from '@/lib/companion/stage-colors'
 
 /*
  * The poster accent of a companion page (see lib/companion/accent.ts): reads the poster in the browser, once per image, and
@@ -69,20 +70,27 @@ const themeKey = () => {
   return `${root.dataset.colorTheme ?? ''}|${root.dataset.appearance ?? ''}|${window.matchMedia('(prefers-color-scheme: dark)').matches}`
 }
 
-let card: { theme: string; colour: RGB } | null = null
+let card: { theme: string; colour: RGB; inks: readonly RGB[] } | null = null
 
 /** The colour cards are drawn in under this theme, read from the page itself: once, because reading it makes the browser style the page. */
-function cardColour(theme: string): RGB {
-  if (card?.theme !== theme) card = { theme, colour: readCardColour() }
-  return card.colour
+function themeColours(theme: string): { colour: RGB; inks: readonly RGB[] } {
+  if (card?.theme !== theme) card = { theme, colour: readCardColour(), inks: ['--foreground'].map(readColour).filter((ink): ink is RGB => ink !== null) }
+  return card
 }
+const cardColour = (theme: string) => themeColours(theme).colour
 
-function readCardColour(): RGB {
+/** A colour of the theme as the browser draws it; null when it cannot be read. */
+function readColour(name: string): RGB | null {
   const probe = document.createElement('span')
-  probe.style.cssText = 'position:absolute;visibility:hidden;background-color:var(--card)'
+  probe.style.cssText = `position:absolute;visibility:hidden;background-color:var(${name})`
   document.body.appendChild(probe)
   const parsed = parseColor(getComputedStyle(probe).backgroundColor)
   probe.remove()
+  return parsed ?? null
+}
+
+function readCardColour(): RGB {
+  const parsed = readColour('--card')
   if (parsed) return parsed
   return window.getComputedStyle(document.documentElement).colorScheme.includes('dark') ? [30, 30, 30] : [246, 246, 246]
 }
@@ -121,4 +129,18 @@ export function useCompanionAccent(posterUrl: string | null | undefined, seed: s
     const hues = found ?? seededHues(seed)
     return accentVariables(accentFrom(hues, cardColour(theme))) as CSSProperties
   }, [theme, url, read, seed, brand])
+}
+
+/**
+ * A festival's stage colours fitted to the member's current theme (lib/companion/stage-colors.ts), refitted when the theme changes.
+ * Empty until the theme is known and for a festival with none, so every stage is drawn in the page's own look until then.
+ */
+export function useStageColors(colours: Record<string, string> | null | undefined): FittedStageColors {
+  const theme = useSyncExternalStore(subscribeTheme, themeKey, () => '')
+  const key = JSON.stringify(colours ?? {})
+  return useMemo(() => {
+    if (!theme) return new Map()
+    const { colour, inks } = themeColours(theme)
+    return fitStageColors(JSON.parse(key) as Record<string, string>, colour, inks)
+  }, [theme, key])
 }

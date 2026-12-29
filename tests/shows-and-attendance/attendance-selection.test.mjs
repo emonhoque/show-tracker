@@ -325,7 +325,7 @@ test('the Artists Seen sheet', async (t) => {
 
       view = await mount({ sheet: () => sheetOf({ custom: true, artists: names.map((name, i) => artist(name, i, { selected: i !== 5, isNew: i === 11, note: i === 0 ? 'Rock, Boston' : null })) }) })
       await view.open()
-      assert.match(text(), /1 artist was added to this lineup after you made your selection\. It is selected and already counts\./)
+      assert.match(text(), /Dummy Rotation was added to this lineup and already counts for you\. Deselect it if you did not see it\. ?Save to confirm your selection\./)
       assert.match(row('Dummy Rotation').textContent, /New/)
       assert.match(row('Aurora Vale').textContent, /Rock, Boston/)
       assert.deepEqual([...document.querySelectorAll('[role="dialog"] legend')].map((el) => el.textContent), ['Headliner', 'Support', 'Local support'])
@@ -346,6 +346,17 @@ test('the Artists Seen sheet', async (t) => {
     for (const key of Object.keys(extra)) delete globalThis[key]
     restore()
   }
+})
+
+test('what was added says why it counts or not, and one the member had left out is told apart', async () => {
+  const { addedLines } = await import('../../components/ArtistsSeen.tsx')
+  const row = (name, selected, leftOut = false) => ({ artists: [name], tag: null, selected, leftOut, isNew: true })
+  assert.deepEqual(addedLines([row('Echo', false, true)], false), ['Echo was added to this lineup again. You had left it out, so it is not selected and does not count.', 'Save to confirm your selection.'])
+  assert.deepEqual(addedLines([row('Echo', true), row('Nova', true), row('Mira', false, true), row('Tide', false)], true), [
+    '2 sets were added to this lineup and already count for you. Deselect what you did not see.',
+    'Mira was added to this lineup again. You had left it out, so it is not selected and does not count.',
+    'Tide was added to this lineup and is not selected. Select it if you saw it.', 'Save to confirm your selection.'])
+  assert.deepEqual(addedLines([{ ...row('Echo', true), artists: ['Echo', 'Nova'], b2b: true, tag: 'Classics' }], true)[0], 'Echo b2b Nova (Classics) was added to this lineup and already counts for you. Deselect it if you did not see it.')
 })
 
 // After the sheet tests: Radix decides at load time whether a document exists, so it must first be imported with one.

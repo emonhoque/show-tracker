@@ -121,7 +121,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
     // FT-0124: the SoundCloud profile, an administrator-only link.
     soundcloud_url: 'SoundCloud link',
     // FT-0383: the artist is marked as having no profile there.
-    apple_music_absent: 'Not on Apple Music', soundcloud_absent: 'Not on SoundCloud',
+    spotify_absent: 'Not on Spotify', apple_music_absent: 'Not on Apple Music', soundcloud_absent: 'Not on SoundCloud',
     image_url: 'Image', is_active: 'Release tracking',
     // FT-0138: the summary an artist merge records on the artist that stays.
     merged_artist: 'Merged artist', merged_entries: 'Lineup entries moved', merged_shows: 'Shows affected', merged_releases: 'Releases moved', merge_dropped: 'Not carried over',
@@ -411,6 +411,16 @@ function importCounts(summary: NonNullable<AuditEvent['summary']>): string {
     const counts = summary.counts[table]
     return counts ? [plural(Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0), one, many)] : []
   }).join(', ')
+}
+
+const COUNTED = new Set<AuditEntityType>(['badge_backfill', 'show_import', 'data_import', 'data_export'])
+/** What a run counted, in words and figures; null for a change of a record. What it did not do is not listed. */
+export function auditFigures(change: AuditChange): { label: string; value: string }[] | null {
+  if (!COUNTED.has(change.entity_type)) return null
+  return orderedFields(change).flatMap(([field, label]) => {
+    const to = Number((change.changes[field] as { to?: unknown } | undefined)?.to ?? 0)
+    return to > 0 || field === 'rows' ? [{ label, value: to.toLocaleString('en-US') }] : []
+  })
 }
 
 /** Rows of an import's counts table. */

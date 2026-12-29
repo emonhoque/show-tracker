@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useId, useState, type ReactNode } from 'react'
+import { Fragment, memo, useId, useState, type ReactNode } from 'react'
 import { ArrowRight, ChevronDown, ChevronRight, Image as Picture, ShoppingBag, TicketCheck } from 'lucide-react'
 import { ProfilePoster } from '@/components/member/ProfilePoster'
 import { ArtistChip, AttendeeChip } from '@/components/my-shows/ShowPeople'
@@ -11,6 +11,7 @@ import { useFeature } from '@/components/features/FeatureVisibility'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
+import { displayPerformances, performanceText, tagLabel } from '@/lib/lineup-display'
 import type { MyShow } from '@/lib/my-shows'
 import { useRemembered } from '@/lib/page-memory'
 import { showPlace } from '@/lib/place-label'
@@ -126,11 +127,26 @@ function NightDetails({ show, isPast, beside = false, onAddMerch }: { show: MySh
   const [posterOpen, setPosterOpen] = useState(false)
   const posterMounted = useOnceOpen(posterOpen)
   const clock = formatShowClock(show.date_time, show.time_local)
-  const lineup = [...show.show_artists.filter((artist) => artist.position === 'Headliner'), ...show.show_artists.filter((artist) => artist.position !== 'Headliner')]
+  // One item per performance, headliners first (FT-0066): a back-to-back set is one item, each of its artists keeping their own chip.
+  const sets = displayPerformances(show.show_artists)
+  const lineup = [...sets.filter((set) => set.position === 'Headliner'), ...sets.filter((set) => set.position !== 'Headliner')]
   return (
     <>
       {!beside && <p className="night-when">{fullDay(show)}{clock && ` · ${clock}`}</p>}
-      {lineup.length > 0 && <Part title="Lineup"><div className="night-chips">{lineup.map((artist) => <ArtistChip key={artist.artist} artist={artist} headliner={artist.position === 'Headliner'} />)}</div></Part>}
+      {lineup.length > 0 && <Part title="Lineup"><div className="night-chips">{lineup.map((set) => {
+        const headliner = set.position === 'Headliner'
+        if (set.entries.length === 1) return <ArtistChip key={set.key} artist={set.entries[0]} headliner={headliner} tag={set.tag} />
+        return (
+          <span key={set.key} role="group" aria-label={performanceText(set)} data-b2b="true" className="inline-flex min-w-0 flex-wrap items-center gap-1">
+            {set.entries.map((artist, index) => (
+              <Fragment key={`${artist.entry_id ?? artist.artist}-${index}`}>
+                {index > 0 && <span aria-hidden="true" className="text-xs font-label uppercase text-muted-foreground">b2b</span>}
+                <ArtistChip artist={artist} headliner={headliner} tag={tagLabel(artist.set_tag) || null} />
+              </Fragment>
+            ))}
+          </span>
+        )
+      })}</div></Part>}
       {show.going.length > 0 && <Part title={isPast ? 'Who went' : 'Who’s going'}><div className="night-chips">{show.going.map((member, index) => <AttendeeChip key={(member.userId ?? member.displayName) + index} member={member} />)}</div></Part>}
       {spending && <ExpensesSection showId={show.id} festival={show.festival} headingLevel="h4" />}
       <div className="night-actions">

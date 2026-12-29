@@ -7,10 +7,31 @@ import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { rememberMenuTrigger } from "@/lib/menu-trigger"
 
+/**
+ * The menu's open state, shared with its trigger so a tap can open it on `click` (see DropdownMenuTrigger). The menu stays controlled or
+ * uncontrolled exactly as its caller chose.
+ */
+const MenuOpenContext = React.createContext<{ open: boolean; setOpen: (open: boolean) => void } | null>(null)
+
 function DropdownMenu({
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
+  const controlled = openProp !== undefined
+  const open = controlled ? openProp : uncontrolledOpen
+  const setOpen = React.useCallback((next: boolean) => {
+    if (!controlled) setUncontrolledOpen(next)
+    onOpenChange?.(next)
+  }, [controlled, onOpenChange])
+  const value = React.useMemo(() => ({ open, setOpen }), [open, setOpen])
+  return (
+    <MenuOpenContext.Provider value={value}>
+      <DropdownMenuPrimitive.Root data-slot="dropdown-menu" open={open} onOpenChange={setOpen} {...props} />
+    </MenuOpenContext.Provider>
+  )
 }
 
 function DropdownMenuPortal({
@@ -21,11 +42,19 @@ function DropdownMenuPortal({
   )
 }
 
+/**
+ * Radix opens a menu on `pointerdown`. That suits a mouse, but a finger that lands on a trigger to scroll the page would open the menu before
+ * the browser knows it is a scroll. A touch or pen press therefore opens the menu on `click`, which the browser sends only for a tap and
+ * cancels when the gesture becomes a scroll. A mouse press and the keyboard (Enter, Space, ArrowDown) work as before.
+ */
 function DropdownMenuTrigger({
   onPointerDown,
   onKeyDown,
+  onClick,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
+  const menu = React.useContext(MenuOpenContext)
+  const tapped = React.useRef(false)
   return (
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
@@ -34,8 +63,25 @@ function DropdownMenuTrigger({
       onPointerDown={(event) => {
         rememberMenuTrigger(event.currentTarget)
         onPointerDown?.(event)
+        tapped.current = false
+        if (!menu || event.defaultPrevented || event.pointerType === "mouse" || event.button !== 0) return
+        // Keeps Radix from opening the menu now; the click that follows a tap opens it.
+        tapped.current = true
+        event.preventDefault()
+      }}
+      onPointerCancel={(event) => {
+        tapped.current = false
+        props.onPointerCancel?.(event)
+      }}
+      onClick={(event) => {
+        onClick?.(event)
+        const wasTap = tapped.current
+        tapped.current = false
+        if (!wasTap || !menu || event.defaultPrevented || props.disabled) return
+        menu.setOpen(!menu.open)
       }}
       onKeyDown={(event) => {
+        tapped.current = false
         rememberMenuTrigger(event.currentTarget)
         onKeyDown?.(event)
       }}
@@ -225,7 +271,7 @@ function DropdownMenuSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground flex cursor-default items-center rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-[inset]:pl-8",
+        "focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground flex min-h-11 cursor-default items-center rounded-chip px-3 py-2 text-sm outline-hidden select-none data-[inset]:pl-8",
         className
       )}
       {...props}

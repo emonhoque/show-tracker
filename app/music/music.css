@@ -274,10 +274,13 @@
 @media (max-width: 759.98px) {
   .music-toolbar { grid-template-columns: auto minmax(0, 1fr); }
   .music-range { white-space: normal; }
-  /* Several platform links go under the name instead of squeezing it into a column of letters. */
-  .music-artist-grid > .identity-row { flex-wrap: wrap; }
-  .music-artist-grid > .identity-row > .identity-row-text { flex: 1 1 5.5rem; }
-  .music-artist-grid > .identity-row > .identity-row-actions { margin-inline-start: auto; }
+  /* The platform logos go under the name instead of squeezing it into a column of letters, and the row keeps its one trailing
+     control, the overflow menu, away from them (DEC-726, FT-0120). Every logo keeps its 44px target. */
+  .music-artist-grid > .identity-row > .identity-row-actions > .music-artist-links-beside { display: none; }
+  .music-artist-grid .music-artist-links-under { display: flex; inline-size: fit-content; margin: 2px 0 -8px -12px; }
+}
+@media (min-width: 760px) {
+  .music-artist-grid .music-artist-links-under { display: none; }
 }
 
 @media (min-width: 760px) {

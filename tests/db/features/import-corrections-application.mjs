@@ -195,6 +195,23 @@ export async function importCorrectionsChecks(db, ok) {
     await evaluate(); await evaluate(PICKY); await evaluate(ADMIN)
     assert.deepEqual([(await badges()).filter((badge) => held.includes(badge)), await badges(ADMIN)], [held, dana], 'earned badges keep their dates, and a new one waits for an answer')
 
+    // -- One save with two questions: the show leaves its group and gets an artist -------------------------------------------------------
+    const [tourA, tourB] = (await q("insert into show_series(name, type) values ('Two Questions A', 'tour'), ('Two Questions B', 'tour') returning id")).map((row) => row.id)
+    const groupOf = async () => (await one('select series_id from shows where id = $1', [show(1)])).series_id
+    assert.equal((await edit([], { series_id: tourA, series_from: FEST }))[0], 200, 'an agreed move without an added artist saves at once')
+    signIn(CASEY)
+    assert.equal((await edit([], { series_id: tourB, series_from: tourA }))[0], 403, 'a member changes no group')
+    signIn(ADMIN)
+    const [asksGroup, group] = await edit(['Third Act'], { series_id: tourB })
+    assert.deepEqual([asksGroup, group.reason, group.moving.map((one) => one.group.id), group.to.id, Object.hasOwn(group, 'effect')], [409, 'group', [tourA], tourB, false])
+    const [asksEffect, both] = await edit(['Third Act'], { series_id: tourB, series_from: tourA })
+    assert.deepEqual([asksEffect, both.reason, await groupOf(), (await names()).includes('Third Act')], [409, 'effect', tourA, false], 'nothing is saved after the first answer')
+    assert.equal((await edit(['Third Act'], { series_id: tourB, effect_print: both.effect.print }))[1].reason, 'group', 'the second answer alone is not enough')
+    assert.equal((await edit(['Third Act'], { series_id: tourB, series_from: tourA, effect_print: both.effect.print }))[0], 200)
+    assert.deepEqual([await groupOf(), (await names()).includes('Third Act')], [tourB, true])
+    await evaluate(); await evaluate(ADMIN)
+    assert.deepEqual((await badges()).filter((badge) => held.includes(badge)), held, 'earned badges keep their dates')
+
     // -- A refusal names the row and the record -------------------------------------------------------------------------------------------
     const bad = await review('shows', [{ show_id: show(1), lineup: [{ artist: 'Ghost', artist_id: id(3, 99) }] }])
     const [refused, { error }] = await send(bad.request)

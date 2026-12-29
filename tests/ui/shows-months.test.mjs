@@ -50,3 +50,28 @@ test('Shows: a Past month counts the shows that are not loaded yet, and says not
     assert.deepEqual(headings(view), ['January 2020'], 'a count of the loaded part would be wrong, so there is none')
   })
 })
+
+test('Shows: the month headings sit above the shows in the heading outline, without changing what is shown (FT-0356)', async (t) => {
+  const routes = { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none), '/api/rsvps/*': json({ going: [], maybe: [], not_going: [] }) }
+  await mount(t, page('app/shows/ShowsPage.tsx'), routes, async (view) => {
+    const outline = () => [...view.container.querySelectorAll('h1, h2, h3, h4, h5, h6')]
+      .filter((heading) => heading.closest('.show-list') || heading.tagName === 'H1')
+      .map((heading) => `${heading.tagName} ${heading.textContent.replace(/ · .*/, '').trim()}`)
+    const toggle = view.container.querySelector('.series-card-header button[aria-expanded]')
+    assert.ok(toggle, 'the tour is grouped in a card')
+    if (toggle.getAttribute('aria-expanded') !== 'true') {
+      const { act } = await import('react')
+      await act(async () => { toggle.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+      await view.settle()
+    }
+    const headingsNow = outline()
+    assert.equal(headingsNow[0].split(' ')[0], 'H1', 'the page title comes first')
+    assert.deepEqual(headingsNow.slice(1).map((line) => line.split(' ')[0]), ['H2', 'H3', 'H3', 'H3', 'H4', 'H4', 'H2', 'H3'])
+    assert.deepEqual(headingsNow.slice(1).map((line) => line.slice(3)), ['January 2099', 'First', 'Second', SERIES_A.name, 'Tour One', 'Tour Two', 'March 2100', 'Spring'])
+    // The classes that carry the look are unchanged.
+    assert.equal(view.container.querySelectorAll('h2.show-month').length, 2)
+    assert.equal(view.container.querySelectorAll('h3.show-title').length, 3)
+    assert.equal(view.container.querySelectorAll('h3.series-card-title').length, 1)
+    assert.equal(view.container.querySelectorAll('.series-card h4.show-title').length, 2)
+  })
+})

@@ -422,6 +422,9 @@
 .show-ticket-question-label { font-size: 0.8125rem; font-weight: 650; color: var(--foreground); }
 .show-ticket-question-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .show-ticket-question-error { font-size: 0.75rem; font-weight: 500; color: var(--danger); }
+.show-price-note { font-size: 0.75rem; color: var(--muted-foreground); }
+/* The amount shares the line with its buttons where they fit and takes one of its own where they do not. */
+.show-price-amount { display: flex; flex: 1 1 8rem; align-items: center; gap: 6px; min-width: 7rem; max-width: 12rem; color: var(--muted-foreground); }
 
 .show-ticket-status {
   max-width: 100%;

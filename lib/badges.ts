@@ -45,7 +45,7 @@ import {
 } from '@/lib/achievements/going'
 import { doubleCountedAwards, editionId, retrospectiveEditions } from '@/lib/achievements/history'
 import {
-  CORRECTION_BATCH, dateCorrections, datedRecordsOnly, ruleOf, type DateCorrection, type HeldAward,
+  CORRECTION_BATCH, dateCorrections, dateDifferences, datedRecordsOnly, ruleOf, type DateCorrection, type HeldAward,
 } from '@/lib/achievements/corrections'
 import { toAwards, type Award, type AwardRow, type SecretInfo } from '@/lib/achievements/present'
 import { currentQualifyingRecords, type QualifyingRecords } from '@/lib/achievements/qualifying'
@@ -401,7 +401,7 @@ async function persist(userId: string, epoch: string, awards: ReadonlyArray<{ ba
 }
 
 /**
- * Corrects the achieved dates of held awards (MAINT-15 D4, MIG-042) under the same epoch. Each write moves the epoch,
+ * Writes a first achieved date to held awards without one (MAINT-15 D4, MIG-042) under the same epoch. Each write moves the epoch,
  * so this returns the epoch to award with next; null when an input changed and nothing was written (evaluate again).
  * Before MIG-042 is applied the function does not exist: dates are then left as they are and awarding goes on.
  */
@@ -494,11 +494,8 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
       qualifications({ ...input, shows: attendance.shows(selections, { nativeOnly: true }), merch: merch.filter((item) => !item.legacy) }))
     : new Set<string>()
   // Dates first (they never create a row or a notification), then new awards under the epoch the corrections left.
-  // Every read above succeeded, so a stored date without a reconstructed one is judged on complete records.
-  const context = {
-    datedOnly: qualifications(datedRecordsOnly(input)),
-    secrets: new Set(active.flatMap((secret) => [secret.key, secretTwinKey(secret.key)])),
-  }
+  // An award that has a date keeps it (lib/achievements/corrections.ts); only one without gets its first.
+  const context = { secrets: new Set(active.flatMap((secret) => [secret.key, secretTwinKey(secret.key)])) }
   const corrections = dateCorrections(all, datesToCheck(held, holds), context)
   let awardEpoch = await correctDates(userId, epoch, corrections)
   if (awardEpoch === null) return null
@@ -528,7 +525,7 @@ export interface BadgeEffect {
   moved: string[]
   /** Badges that become possible only by it. */
   possible: Array<{ key: string; scopeYear: number | null; achievedOn: string | null }>
-  /** Held badges whose stored date the records would change or no longer support. */
+  /** Held badges whose records would give another date than the stored one, or none. The stored date stays (lib/achievements/corrections.ts). */
   dates: Array<{ key: string; scopeYear: number | null; from: string | null; to: string | null }>
 }
 
@@ -541,7 +538,7 @@ export async function badgeEffect(userId: string, now: Date, before: DateReading
     const input: RuleInput = { userId, shows: attendance.shows(attendance.selections), groups: attendance.groups, merch, secrets: ruleSecrets(active) }
     const all = qualifications(input)
     const context = { datedOnly: qualifications(datedRecordsOnly(input)), secrets: new Set(active.flatMap((secret) => [secret.key, secretTwinKey(secret.key)])) }
-    return { days: new Map(input.shows.map((show) => [show.id, show.date])), awards: newAwards(all, held, undefined), dates: dateCorrections(all, held, context) }
+    return { days: new Map(input.shows.map((show) => [show.id, show.date])), awards: newAwards(all, held, undefined), dates: dateDifferences(all, held, context) }
   }
   const [old, next] = [under(before), under(after)]
   const known = new Set(old.awards.map((q) => editionOf(q.key, q.scopeYear)))

@@ -17,6 +17,7 @@ import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { GuestQuestion } from '@/components/GuestQuestion'
+import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
 import { ShowGuests } from '@/components/ShowGuests'
@@ -66,7 +67,7 @@ interface ShowCardProps {
 
 export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate, menuPlace }: ShowCardProps) {
   const {
-    loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
+    loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, guestOffer, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
@@ -209,12 +210,13 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             {!isPast && (
               <div className="show-ticket" aria-live="polite">
                 {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
+                {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
                 {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
                 {!collapsed && !showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
               </div>
             )}
-            {/* A saved count is shown (and editable) on every card; the quiet "Bringing guests?" offer only on the show's own page, which has no link to itself. */}
-            {guests && userStatus === 'going' && !showGuestQuestion && (guests.count > 0 || (!collapsed && !detailHref)) && <ShowGuests title={show.title} {...guests} />}
+            {/* A saved count is shown (and editable) on every card; the quiet "Bringing guests?" offer only on the show's own page, which has no link to itself, and where the price was asked in place of the guest question. */}
+            {guests && userStatus === 'going' && !showGuestQuestion && (guests.count > 0 || guestOffer || (!collapsed && !detailHref)) && <ShowGuests title={show.title} {...guests} />}
             {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={onArtistsSeenSaved} />}
           </ShowRsvp>
         </div>
@@ -222,7 +224,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
       {!isPast && ticketEditorMounted && (
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
           restoreFocus={restoreTicketFocus}
-          onSaved={async (saved) => { await onTicketUpdate?.(saved) }} />
+          onSaved={ticketEdited} />
       )}
       {onDuplicate && !isPast && duplicateMounted && (
         <DuplicateShowDialog open={duplicate.open} onOpenChange={duplicate.onOpenChange} show={show}

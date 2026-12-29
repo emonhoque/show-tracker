@@ -278,7 +278,7 @@ test('diagnostics: every total with a queue is a link; only attendance, which ha
 })
 
 test('queues: the artist and venue pages start from the address; the unused and in-lineup artist rules match the diagnostic', () => {
-  assert.match(source('components/artists/ArtistManagement.tsx'), /useState\(initialStart\)/)
+  assert.match(source('components/artists/ArtistManagement.tsx'), /useStartAddress\(\)/)
   assert.match(source('components/admin/VenueManagement.tsx'), /\.get\('filter'\)/)
   const base = { id: 'a', slug: null, artist_name: 'A', disambiguation: null, spotify_id: null, spotify_url: null, apple_music_artist_id: null, apple_music_url: null, soundcloud_url: null, image_url: null, is_active: false, created_at: null, show_count: 0, release_count: 0 }
   const run = (artist, filter) => artistDirectory.filterArtists([artist], { search: '', filters: new Set([filter]) }, new Map()).length
@@ -296,7 +296,7 @@ test('queues: the artist and venue pages start from the address; the unused and 
     assert.equal(run(artist, 'soundcloud-linked'), bits & 4 ? 1 : 0)
     assert.equal(run(artist, 'soundcloud-unlinked'), bits & 4 ? 0 : 1)
   }
-  assert.deepEqual([...directories.SHOW_FLAGS].slice(-2), ['mirror', 'placeholder'])
+  for (const flag of ['mirror', 'placeholder', 'venue_known', 'venue_differs']) assert.ok(directories.SHOW_FLAGS.includes(flag), flag)
   assert.deepEqual(Object.keys(directories.SHOW_FLAG_LABELS), [...directories.SHOW_FLAGS])
   assert.ok(!directories.showDirectoryQuery.safeParse({ flag: 'mirror' }).error)
   // FT-0362: shows nobody answered are a filter of their own, not a gap in a show's details.

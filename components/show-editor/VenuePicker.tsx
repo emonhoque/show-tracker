@@ -15,7 +15,7 @@ import type { VenueChoice } from '@/lib/show-editor/draft'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { zoneName } from '@/lib/time'
 import { validateCity, validateVenue } from '@/lib/validation'
-import { COUNTRIES, suggestRegion } from '@/lib/venue-region'
+import { COUNTRIES, suggestVenueRegion } from '@/lib/venue-region'
 import { knownTimeZones, suggestTimeZone } from '@/lib/venue-time-zone'
 import { ZoneSuggestionNote, askTimeZone, type ZoneSuggestion } from '@/components/venue/ZoneSuggestion'
 
@@ -167,7 +167,7 @@ export function NewVenueFields({ id, venue, onChange, onAdd, onCancel, named }: 
   useEffect(() => { latest.current = { venue, onChange } })
   const suggest = async (patch: Partial<NewVenue> = {}) => {
     const place = { ...venue, ...patch }
-    const region = suggestRegion(place.city)
+    const region = suggestVenueRegion(place.city)
     if (region && !place.region && !place.country) Object.assign(place, region)
     if (JSON.stringify(place) !== JSON.stringify(venue)) onChange(place)
     if (!place.city.trim() || (place.time_zone && place.time_zone !== suggested.current)) return

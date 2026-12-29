@@ -19,11 +19,13 @@ const STORE_URL = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/serie
 let handleRequest
 const client = createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => handleRequest(new URL(url), init) } })
 globalThis.seriesTestSession = { supabase: client, user: { id: me } }
+// Whether the person is an administrator, which only the secret-key client can read; it is asked nothing else here.
+globalThis.seriesTestAdmin = true
 const stubs = {
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.seriesTestSession',
-  '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { throw Error("Unexpected admin client") }',
+  '@/lib/supabase/admin': "export const createSupabaseAdminClient = () => ({ from(table) { if (table !== 'app_admins') throw Error('Unexpected admin read'); const one = { select: () => one, eq: () => one, maybeSingle: async () => ({ data: globalThis.seriesTestAdmin ? { user_id: 'x' } : null, error: null }) }; return one } })",
   'server-only': '',
 }
 registerHooks({
@@ -51,6 +53,8 @@ const candidates = await import('../../app/api/series/[id]/candidates/route.ts')
 
 const json = (method, body) => new Request('http://localhost/x', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 const ctx = (params) => ({ params: Promise.resolve(params) })
+/** Runs as a member who is not an administrator. */
+const asMember = async (fn) => { globalThis.seriesTestAdmin = false; try { return await fn() } finally { globalThis.seriesTestAdmin = true } }
 const signedOut = async (fn) => {
   const saved = globalThis.seriesTestSession
   globalThis.seriesTestSession = { supabase: client, user: null }
@@ -423,7 +427,7 @@ test('Add Show and Edit Show: series_id is validated, optional on edit, cleared 
   const writes = []
   const stored = (url) => /\/rest\/v1\/shows\?select=date_time/.test(String(url)) // an edit first reads the stored start and venue
   handleRequest = (url, init) => {
-    if (stored(url)) return Response.json({ date_time: '2027-06-02T00:00:00Z', time_local: '20:00:00', venue_id: null, place: null })
+    if (stored(url)) return Response.json({ date_time: '2027-06-02T00:00:00Z', time_local: '20:00:00', venue_id: null, place: null, id: SHOW, title: 'Tour Night', series_id: null, group: null })
     assert.match(String(url), /\/rpc\/save_show(_checked)?$/, 'show writes go through save_show (or its checked edit form) only')
     const sent = init.body ? JSON.parse(init.body) : null
     writes.push({ method: init.method, body: sent?.p_show, showId: sent?.p_show_id })
@@ -441,18 +445,69 @@ test('Add Show and Edit Show: series_id is validated, optional on edit, cleared 
   assert.equal((await showRoute.PUT(json('PUT', { ...body, series_id: SERIES }), ctx({ id: SHOW }))).status, 200)
   assert.equal(writes.at(-1).body.series_id, SERIES)
   assert.equal((await showRoute.PUT(json('PUT', { ...body, series_id: '' }), ctx({ id: SHOW }))).status, 200)
-  assert.equal(writes.at(-1).body.series_id, null, 'an empty series_id detaches')
+  assert.equal(writes.at(-1).body.series_id, null, 'an empty series_id means no group')
   assert.equal((await showsRoute.POST(json('POST', { ...body, series_id: SERIES }))).status, 200)
   assert.equal(writes.at(-1).body.series_id, SERIES)
   assert.equal(writes.at(-1).showId, null, 'a new show has no id yet')
   assert.equal((await showsRoute.POST(json('POST', body))).status, 200)
   assert.equal(writes.at(-1).body.series_id, null)
 
-  handleRequest = (url) => stored(url) ? Response.json({ date_time: '2027-06-02T00:00:00Z', time_local: '20:00:00', venue_id: null, place: null }) : Response.json({ code: '23503', message: 'violates foreign key constraint "shows_series_id_fkey"' }, { status: 409 })
+  handleRequest = (url) => stored(url) ? Response.json({ date_time: '2027-06-02T00:00:00Z', time_local: '20:00:00', venue_id: null, place: null, series_id: null }) : Response.json({ code: '23503', message: 'violates foreign key constraint "shows_series_id_fkey"' }, { status: 409 })
   const missing = await showRoute.PUT(json('PUT', { ...body, series_id: SERIES }), ctx({ id: SHOW }))
   assert.equal(missing.status, 400)
   assert.deepEqual(await missing.json(), { error: 'That group no longer exists' })
   assert.equal((await showsRoute.POST(json('POST', { ...body, series_id: SERIES }))).status, 400)
+})
+
+test('Edit Show changes a show’s group only for an administrator, and leaving a group is asked about first, naming what stays', async () => {
+  const FEST = { id: '30000000-0000-4000-8000-0000000000bb', name: 'Old Festival', type: 'festival' }, TOUR = { id: SERIES, name: 'Winter Tour', type: 'tour' }
+  // Next year, within the two years a form accepts.
+  const next = new Date().getUTCFullYear() + 1
+  const body = { title: 'Day One', date_local: `${next}-06-01`, time_local: '20:00', city: 'Boston', venue: 'Venue Hall', ticket_provider: '' }
+  const day = (id, title, at) => ({ id, title, date_time: at, series_id: FEST.id })
+  const days = [day(SHOW, 'Day One', `${next}-06-02T00:00:00Z`), day(OTHER, 'Day Two', `${next}-06-03T00:00:00Z`)]
+  let current = { ...days[0], group: FEST }, listed = days, saved, asked
+  handleRequest = (url, init) => {
+    if (/shows\?select=date_time/.test(String(url))) return Response.json({ ...current, time_local: '20:00:00', venue_id: null, place: null })
+    if (url.pathname.endsWith('/show_series')) return Response.json([TOUR, FEST].filter((group) => url.searchParams.get('id') === `eq.${group.id}`))
+    if (url.pathname.endsWith('/shows')) { asked = read(url).get('series_id'); return Response.json(listed) }
+    saved = JSON.parse(init.body).p_show
+    return Response.json({ id: SHOW, title: 'T', date_time: `${next}-06-02T00:00:00Z`, venue: 'V', city: 'Boston' })
+  }
+  const put = async (more) => { saved = undefined; const response = await showRoute.PUT(json('PUT', { ...body, ...more }), ctx({ id: SHOW })); return [response.status, await response.json()] }
+
+  for (const series_id of [SERIES, '']) {
+    const [status, answer] = await asMember(() => put({ series_id, series_from: FEST.id }))
+    assert.deepEqual([status, answer, saved], [403, { error: 'Only administrators can change the group of an existing show.' }, undefined], 'also with the confirmation')
+  }
+  assert.equal((await asMember(() => put({ series_id: FEST.id })))[0], 200, 'a member still saves a show in a group: naming the group it has changes nothing')
+  assert.equal((await asMember(() => put({})))[0], 200)
+
+  let [status, answer] = await put({ series_id: SERIES })
+  assert.deepEqual([status, answer.reason, answer.moving, answer.to, saved], [409, 'group', [{ id: SHOW, title: 'Day One', group: FEST }], TOUR, undefined])
+  assert.deepEqual(answer.notes, ['Whole-festival expenses, the festival guide and the festival color stay with “Old Festival”.',
+    'Members’ checklists for “Old Festival” are kept on its first day and go with it. The next day starts a new one.'])
+  assert.equal(asked, `in.(${FEST.id})`)
+  assert.equal((await put({ series_id: SERIES, series_from: SERIES }))[0], 409, 'confirmed for another group than the one it is in')
+  assert.equal((await put({ series_id: SERIES, series_from: FEST.id }))[0], 200)
+  assert.equal(saved.series_id, SERIES)
+
+  listed = days.slice(0, 1)
+  ;[status, answer] = await put({ series_id: '' })
+  assert.deepEqual([status, answer.to], [409, null])
+  assert.match(answer.notes[1], /“Old Festival” has no days left. Its whole-festival expenses are kept/)
+  assert.equal((await put({ series_id: '', series_from: FEST.id }))[0], 200)
+  assert.equal(saved.series_id, null)
+  ;[status, answer] = await put({ series_id: OTHER })
+  assert.deepEqual([status, answer], [400, { error: 'That group no longer exists' }])
+
+  current = { ...current, series_id: SERIES, group: TOUR }
+  listed = [day(OTHER, 'Day Two', `${next}-06-03T00:00:00Z`)]
+  ;[status, answer] = await put({ series_id: FEST.id })
+  assert.deepEqual([status, answer.notes.length], [409, 1])
+  assert.match(answer.notes[0], /“Day One” becomes the first day of “Old Festival”.*members start a new one/, 'a tour keeps nothing back; the festival’s first day changes')
+  current = { ...current, series_id: null, group: null }
+  assert.equal((await put({ series_id: SERIES }))[0], 200, 'joining a group from none needs no question')
 })
 
 test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one save_show call and map every refusal', async () => {
@@ -560,6 +615,34 @@ test('series routes: signed-out callers get 401 and nothing is read or written',
     () => candidates.GET(new Request('http://x'), ctx({ id: SERIES })),
   ]
   for (const call of calls) assert.equal((await signedOut(call)).status, 401)
+})
+
+test('the question before a move says nothing about badges: an earned one stays with its date, whatever the group and the day', async () => {
+  const { leavingNotes, arrivingNotes } = await import('../../lib/group-membership.ts')
+  const now = new Date('2026-08-01T00:00:00Z')
+  const fest = { id: 'f', name: 'Fest', type: 'festival' }, tour = { id: 't', name: 'Tour', type: 'tour' }, other = { id: 'o', name: 'Series', type: 'other' }
+  const day = (id, date) => ({ id, title: id, date_time: `${date}T20:00:00Z` })
+  const held = [day('a', '2026-07-10'), day('b', '2026-07-11')], ahead = [day('c', '2026-09-10'), day('d', '2026-09-11')]
+  const stays = ['Whole-festival expenses, the festival guide and the festival color stay with “Fest”.']
+  assert.deepEqual([leavingNotes(fest, held, [held[1]], now), leavingNotes(fest, ahead, [ahead[1]], now)], [stays, stays])
+  assert.deepEqual([leavingNotes(tour, [], [held[0]], now), leavingNotes(other, [], [held[0]], now)], [[], []])
+  assert.deepEqual([arrivingNotes(fest, held, [day('e', '2026-07-12')], now), arrivingNotes(fest, ahead, [day('e', '2026-09-12')], now)], [[], []])
+})
+
+test('series membership routes are for administrators: a member is told so and nothing is read or written', async () => {
+  handleRequest = () => assert.fail('a member’s request reached the database')
+  for (const call of [
+    () => seriesShows.POST(json('POST', { show_ids: [SHOW] }), ctx({ id: SERIES })),
+    () => seriesShow.DELETE(new Request('http://x', { method: 'DELETE' }), ctx({ id: SERIES, showId: SHOW })),
+    () => candidates.GET(new Request('http://x'), ctx({ id: SERIES })),
+  ]) {
+    const response = await asMember(call)
+    assert.deepEqual([response.status, await response.json()], [403, { error: 'Only administrators can change the group of an existing show.' }])
+  }
+  // Where the database refuses all the same, the answer says why instead of failing.
+  handleRequest = (url, init) => init.method === 'PATCH' ? Response.json({ code: '42501', message: 'x' }, { status: 403 }) : Response.json([{ id: SHOW, title: 'One', date_time: '2027-01-01T00:00:00Z', series_id: null, group: null }])
+  assert.equal((await seriesShows.POST(json('POST', { show_ids: [SHOW] }), ctx({ id: SERIES }))).status, 403)
+  assert.equal((await seriesShow.DELETE(new Request('http://x', { method: 'DELETE' }), ctx({ id: SERIES, showId: SHOW }))).status, 403)
 })
 
 test('series routes: malformed ids and invalid bodies are refused before the database is touched', async () => {
@@ -673,19 +756,56 @@ test('series delete is decided by the database: a withheld delete is 403 for an 
   assert.doesNotMatch(source, /admin/i.test(source.replace(/Admin-only|administrators?|Only admins/gi, '')) ? /^$/ : /createSupabaseAdminClient|app_admins/, 'the route never uses the service role or its own admin check')
 })
 
-test('series membership routes: add reports partial results, detach is scoped to the series, candidates are sanitized and limited', async () => {
-  let update
-  handleRequest = (url, init) => { update = { url, body: JSON.parse(init.body) }; return Response.json([{ id: SHOW }, { id: OTHER }]) }
-  const added = await seriesShows.POST(json('POST', { show_ids: [SHOW, OTHER, SHOW] }), ctx({ id: SERIES }))
+test('series membership routes: shows without a group are added, one in another group moves only when that was agreed to, detach is scoped to the series', async () => {
+  const MOVED = '10000000-0000-4000-8000-0000000000aa', ELSE = '30000000-0000-4000-8000-0000000000bb', THIRD = '30000000-0000-4000-8000-0000000000cc'
+  const group = { id: ELSE, name: 'Old Festival', type: 'festival' }
+  let stored, writes, updated
+  handleRequest = (url, init) => {
+    if (url.pathname.endsWith('/show_series')) return Response.json([{ id: SERIES, name: 'Here', type: 'tour' }])
+    if (url.searchParams.has('series_id')) return Response.json([{ ...elsewhere, group: undefined }])
+    if (init.method !== 'PATCH') return Response.json(stored.filter((show) => read(url).get('id').includes(show.id)))
+    writes.push({ url, body: JSON.parse(init.body) })
+    return updated()
+  }
+  const at = (shows, write = () => Response.json(writes.at(-1).url.searchParams.get('id').slice(4, -1).split(',').map((id) => ({ id })))) => { stored = shows; writes = []; updated = write }
+  const post = (body) => seriesShows.POST(json('POST', body), ctx({ id: SERIES }))
+  const loose = (id) => ({ id, title: id === SHOW ? 'One' : 'Two', series_id: null, group: null })
+  const elsewhere = { id: MOVED, title: 'Day two', date_time: '2099-06-02T00:00:00Z', series_id: ELSE, group }
+
+  at([loose(SHOW), loose(OTHER)])
+  const added = await post({ show_ids: [SHOW, OTHER, SHOW] })
   assert.equal(added.status, 200)
-  assert.deepEqual(update.body, { series_id: SERIES }, 'only series_id is written')
-  assert.equal(read(update.url).get('id'), `in.(${SHOW},${OTHER})`, 'duplicates are collapsed')
-  handleRequest = () => Response.json([{ id: SHOW }])
-  const partial = await seriesShows.POST(json('POST', { show_ids: [SHOW, OTHER] }), ctx({ id: SERIES }))
-  assert.equal(partial.status, 409, 'a show that could not be added is reported, not hidden')
-  assert.equal((await partial.json()).added, 1)
-  handleRequest = () => Response.json({ code: '23503' }, { status: 409 })
-  assert.equal((await seriesShows.POST(json('POST', { show_ids: [SHOW] }), ctx({ id: SERIES }))).status, 404)
+  assert.deepEqual(writes[0].body, { series_id: SERIES }, 'only series_id is written, so nothing recorded on a show changes')
+  assert.equal(read(writes[0].url).get('id'), `in.(${SHOW},${OTHER})`, 'duplicates are collapsed')
+  assert.equal(read(writes[0].url).get('or'), '(series_id.is.null)', 'and only where they still have no group')
+
+  at([loose(SHOW), elsewhere])
+  const asked = await post({ show_ids: [SHOW, MOVED] })
+  assert.equal(asked.status, 409)
+  const question = await asked.json()
+  assert.deepEqual([question.moving, question.to], [[{ id: MOVED, title: 'Day two', group }], { id: SERIES, name: 'Here', type: 'tour' }], 'what would move, from where and to where')
+  assert.match(question.notes.join(' '), /Whole-festival expenses, the festival guide and the festival color stay with “Old Festival”.*has no days left/, 'and what stays behind')
+  assert.equal(writes.length, 0, 'nothing at all is written before the answer')
+  assert.equal((await post({ show_ids: [SHOW, MOVED], moves: [{ show_id: MOVED, from: THIRD }] })).status, 409, 'it was moved meanwhile: asked again')
+  assert.equal(writes.length, 0)
+  const agreed = await post({ show_ids: [SHOW, MOVED], moves: [{ show_id: MOVED, from: ELSE }] })
+  assert.deepEqual([agreed.status, (await agreed.json()).added], [200, 2])
+  assert.equal(read(writes[0].url).get('or'), `(series_id.is.null,and(series_id.eq.${ELSE},id.in.(${MOVED})))`, 'only from the group it was agreed for')
+
+  at([{ ...loose(SHOW), series_id: SERIES, group: { id: SERIES, name: 'Here', type: 'tour' } }, loose(OTHER)])
+  assert.equal((await (await post({ show_ids: [SHOW, OTHER] })).json()).added, 1, 'a show that is here already is not added again')
+  assert.equal(read(writes[0].url).get('id'), `in.(${OTHER})`)
+  at([{ ...loose(SHOW), series_id: SERIES, group: null }])
+  assert.deepEqual([(await (await post({ show_ids: [SHOW] })).json()).added, writes.length], [0, 0])
+  at([loose(SHOW)])
+  assert.equal((await post({ show_ids: [SHOW, OTHER] })).status, 409, 'a show that is gone is reported, not hidden')
+  assert.equal(writes.length, 0)
+  at([loose(SHOW), loose(OTHER)], () => Response.json([{ id: SHOW }]))
+  const partial = await post({ show_ids: [SHOW, OTHER] })
+  assert.deepEqual([partial.status, (await partial.json()).added], [409, 1])
+  at([loose(SHOW)], () => Response.json({ code: '23503' }, { status: 409 }))
+  assert.equal((await post({ show_ids: [SHOW] })).status, 404)
+  assert.equal((await post({ show_ids: [SHOW], moves: [{ show_id: SHOW, from: 'nope' }] })).status, 400)
 
   let detach
   handleRequest = (url, init) => { detach = { url, body: JSON.parse(init.body) }; return Response.json([{ id: SHOW }]) }
@@ -695,15 +815,40 @@ test('series membership routes: add reports partial results, detach is scoped to
   handleRequest = () => Response.json([])
   assert.equal((await seriesShow.DELETE(new Request('http://x'), ctx({ id: SERIES, showId: SHOW }))).status, 404)
 
-  let search
-  handleRequest = (url) => { search = url; return Response.json([{ id: OTHER, title: 'Loose' }]) }
-  const found = await candidates.GET(new Request('http://x/c?q=' + encodeURIComponent('a),series_id.eq.x,(b%')), ctx({ id: SERIES }))
-  assert.equal(found.status, 200)
+})
+
+test('series candidates: ungrouped by default, other groups on request, by date, act and group name; the text is sanitized and the list limited', async () => {
+  const PLAYED = '10000000-0000-4000-8000-0000000000dd', NAMED = '30000000-0000-4000-8000-0000000000ee'
+  let search, asked, rows = [{ id: OTHER, title: 'Loose' }]
+  handleRequest = (url) => {
+    asked.push(url.pathname.split('/').at(-1))
+    if (url.pathname.endsWith('/show_lineup')) return Response.json([{ show_id: PLAYED }, { show_id: PLAYED }])
+    if (url.pathname.endsWith('/show_series')) return Response.json([{ id: NAMED }])
+    search = url
+    return Response.json(rows)
+  }
+  const get = async (query) => { asked = []; const response = await candidates.GET(new Request('http://x/c?' + query), ctx({ id: SERIES })); assert.equal(response.status, 200); return response.json() }
+  await get('q=' + encodeURIComponent('a),series_id.eq.x,(b%'))
   assert.equal(read(search).get('series_id'), 'is.null')
-  assert.equal(read(search).get('limit'), '30')
+  assert.equal(read(search).get('limit'), '31', 'one more than is listed')
+  assert.deepEqual(asked, ['show_lineup', 'shows'], 'group names are not searched for shows that have none')
   const conditions = read(search).get('or').replace(/^\(|\)$/g, '').split(',')
-  assert.equal(conditions.length, 3, 'user text cannot add a filter condition')
-  assert.ok(conditions.every((condition) => /^(title|venue|city)\.ilike\.%[^(),%]*%$/.test(condition)), conditions.join('|'))
+  assert.equal(conditions.length, 4, 'user text cannot add a filter condition')
+  assert.ok(conditions.slice(0, 3).every((condition) => /^(title|venue|city)\.ilike\.%[^(),%]*%$/.test(condition)), conditions.join('|'))
+  assert.equal(conditions[3], `id.in.(${PLAYED})`, 'an act of the lineup finds its shows')
+
+  await get('q=winter&in=other&when=upcoming')
+  assert.deepEqual(read(search).getAll('series_id'), ['not.is.null', `neq.${SERIES}`], 'never the shows that are in this group')
+  assert.match(read(search).get('or'), new RegExp(`series_id\\.in\\.\\(${NAMED}\\)`))
+  assert.match(read(search).get('date_time'), /^gte\./)
+  assert.match(read(search).get('order'), /^date_time\.asc/, 'the next one first')
+  await get('when=past')
+  assert.match(read(search).get('date_time'), /^lt\./)
+  assert.deepEqual(asked, ['shows'], 'without text nothing else is read')
+  assert.equal((await get('')).more, false)
+  rows = Array.from({ length: 31 }, (_, i) => ({ id: String(i) }))
+  const full = await get('')
+  assert.deepEqual([full.shows.length, full.more], [30, true])
 })
 
 test('past shows route: the grouped view adds series dates apart from the page, in one capped query, and the page itself never changes', async () => {

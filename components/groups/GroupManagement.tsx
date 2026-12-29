@@ -1,10 +1,11 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
-import { Layers, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Layers, ListPlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminPageActions, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
+import { SeriesAddShowsDialog } from '@/components/SeriesAddShowsDialog'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -20,9 +21,11 @@ import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import {
   GROUP_SIZE_FILTERS, GROUP_SIZE_LABELS, GROUP_SORTS, GROUP_SORT_LABELS, GROUP_TYPE_FILTERS, GROUP_TYPE_LABELS,
-  filterGroups, removalSummary, removeGroups, showCountText, sortGroups,
+  filterGroups, groupsStart, removalSummary, removeGroups, showCountText, sortGroups,
   type DirectoryGroup, type GroupSizeFilter, type GroupSort, type GroupTypeFilter, type RemovalOutcome,
 } from '@/lib/group-directory'
+import { addedText } from '@/lib/group-membership'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import { seriesPath } from '@/lib/show-share'
@@ -63,15 +66,18 @@ function Directory() {
   const { showToast } = useToast()
   const { load, reload, setData } = useLoad(readGroups)
   const memory = useReturnMemory('admin:groups')
+  const address = useStartAddress()
   useReturnedScroll(memory, load.phase === 'ready')
   const [search, setSearch] = useRememberedIn(memory, 'search', '')
-  const [types, setTypes] = useRememberedIn<ReadonlySet<GroupTypeFilter>>(memory, 'types', new Set())
-  const [sizes, setSizes] = useRememberedIn<ReadonlySet<GroupSizeFilter>>(memory, 'sizes', new Set())
+  const [types, setTypes] = useRememberedIn<ReadonlySet<GroupTypeFilter>>(memory, 'types', () => groupsStart(address()).types)
+  const [sizes, setSizes] = useRememberedIn<ReadonlySet<GroupSizeFilter>>(memory, 'sizes', () => groupsStart(address()).sizes)
   const [sort, setSort] = useRememberedIn<GroupSort>(memory, 'sort', 'name')
   const [visible, setVisible] = useRememberedIn(memory, 'visible', PAGE_SIZE)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<DirectoryGroup | null>(null)
+  /** The group existing shows are being added to: chosen in its row, or the one just created. */
+  const [adding, setAdding] = useState<{ id: string; name: string } | null>(null)
   const [removing, setRemoving] = useState<DirectoryGroup[] | null>(null)
   const searchField = useRef<HTMLInputElement>(null)
 
@@ -82,6 +88,15 @@ function Directory() {
   const clear = () => { setSearch(''); setTypes(new Set()); setSizes(new Set()); setVisible(PAGE_SIZE) }
   const toggleSelected = (id: string) => setSelected((current) => flip(current, id))
 
+  // The filters stay in the address, so a reload or a shared link opens the same list.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('type'); url.searchParams.delete('size')
+    for (const type of types) url.searchParams.append('type', type)
+    for (const size of sizes) url.searchParams.append('size', size)
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
+  }, [types, sizes])
+
   const chosen = groups.filter((group) => selected.has(group.id))
 
   if (load.phase === 'loading') return <AdminRecordsLoading label="Loading groups" toolbar />
@@ -90,6 +105,8 @@ function Directory() {
   }
 
   const filtered = Boolean(search.trim()) || types.size > 0 || sizes.size > 0
+  const toggleType = (type: GroupTypeFilter) => { setTypes(flip(types, type)); setVisible(PAGE_SIZE) }
+  const toggleSize = (size: GroupSizeFilter) => { setSizes(flip(sizes, size)); setVisible(PAGE_SIZE) }
   const page = shown.slice(0, visible)
 
   return (
@@ -103,16 +120,19 @@ function Directory() {
         <NativeSelect aria-label="Sort groups" value={sort} onChange={(event) => setSort(event.target.value as GroupSort)}>
           {GROUP_SORTS.map((value) => <option key={value} value={value}>{GROUP_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      <AdminFilters active={types.size + sizes.size}>
+      <AdminFilters active={[
+        ...[...types].map((type) => ({ key: type, label: GROUP_TYPE_LABELS[type], clear: () => toggleType(type) })),
+        ...[...sizes].map((size) => ({ key: size, label: GROUP_SIZE_LABELS[size], clear: () => toggleSize(size) })),
+      ]}>
       <div className="admin-filter-toolbar">
         <ChipGroup label="Filter groups by type">
           {GROUP_TYPE_FILTERS.map((type) => (
-            <FilterChip key={type} selected={types.has(type)} onClick={() => { setTypes(flip(types, type)); setVisible(PAGE_SIZE) }}>{GROUP_TYPE_LABELS[type]}</FilterChip>
+            <FilterChip key={type} selected={types.has(type)} onClick={() => toggleType(type)}>{GROUP_TYPE_LABELS[type]}</FilterChip>
           ))}
         </ChipGroup>
         <ChipGroup label="Filter groups by size">
           {GROUP_SIZE_FILTERS.map((size) => (
-            <FilterChip key={size} selected={sizes.has(size)} onClick={() => { setSizes(flip(sizes, size)); setVisible(PAGE_SIZE) }}>{GROUP_SIZE_LABELS[size]}</FilterChip>
+            <FilterChip key={size} selected={sizes.has(size)} onClick={() => toggleSize(size)}>{GROUP_SIZE_LABELS[size]}</FilterChip>
           ))}
         </ChipGroup>
       </div>
@@ -131,7 +151,7 @@ function Directory() {
           <IdentityList className="admin-directory">
             {page.map((group) => (
               <GroupRow key={group.id} group={group} checked={selected.has(group.id)} onToggle={() => toggleSelected(group.id)}
-                onEdit={() => setEditing(group)} onRemove={() => setRemoving([group])} />
+                onEdit={() => setEditing(group)} onAddShows={() => setAdding(group)} onRemove={() => setRemoving([group])} />
             ))}
           </IdentityList>
           {shown.length > page.length && (
@@ -155,7 +175,13 @@ function Directory() {
           onSaved={(saved: SeriesRef) => {
             reload()
             showToast({ title: 'Group created', description: `“${saved.name}” was created.`, type: 'success', duration: 3000 })
+            // A new group is empty, and its shows usually exist already.
+            setAdding({ id: saved.id, name: saved.name })
           }} />
+      )}
+      {adding && (
+        <SeriesAddShowsDialog open onOpenChange={(open) => { if (!open) setAdding(null) }} seriesId={adding.id} seriesName={adding.name}
+          onAdded={(count) => { reload(); showToast({ title: addedText(count), description: `To “${adding.name}”.`, type: 'success', duration: 3000 }) }} />
       )}
       {editing && (
         <SeriesDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} series={editing}
@@ -176,11 +202,12 @@ function Directory() {
   )
 }
 
-function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
+function GroupRow({ group, checked, onToggle, onEdit, onAddShows, onRemove }: {
   group: DirectoryGroup
   checked: boolean
   onToggle: () => void
   onEdit: () => void
+  onAddShows: () => void
   onRemove: () => void
 }) {
   const art = group.artwork_url && isTrustedBlobUrl(group.artwork_url) ? group.artwork_url : null
@@ -205,6 +232,7 @@ function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
       )}
       actions={(
         <>
+          <Button variant="outline" className="admin-quick" onClick={onAddShows} aria-label={`Add shows to ${group.name}`}><ListPlus aria-hidden="true" />Add shows</Button>
           <Button variant="outline" className="admin-quick" onClick={onEdit} aria-label={`Edit ${group.name}`}><Pencil aria-hidden="true" />Edit</Button>
           <Button variant="outline" className="admin-quick" onClick={onRemove} aria-label={`Remove ${group.name}`}><Trash2 aria-hidden="true" />Remove</Button>
           <DropdownMenu>
@@ -212,6 +240,7 @@ function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
               <IconButton type="button" label={`More actions for ${group.name}`} variant="outline" className="admin-menu-only"><MoreHorizontal aria-hidden="true" /></IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onAddShows}><ListPlus aria-hidden="true" />Add shows</DropdownMenuItem>
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit group</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={onRemove}><Trash2 aria-hidden="true" />Remove group…</DropdownMenuItem>
             </DropdownMenuContent>

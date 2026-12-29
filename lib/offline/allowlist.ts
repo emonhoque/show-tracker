@@ -1,3 +1,4 @@
+import { stageColorsOf } from '@/lib/companion/stage-colors'
 import type { FestivalCompanion, FestivalDay, ShowCompanion } from '@/lib/companion/read.server'
 import type { ShowWithMemberData } from '@/lib/show-read'
 import type { MemberIdentity, RSVPSummary } from '@/lib/types'
@@ -110,9 +111,15 @@ export function pickFestivalCompanion(entry: FestivalCompanion): FestivalCompani
     myPicks: entry.myPicks,
     checklist: entry.checklist.map(({ id, builtin, label, done, created_at }) => ({ id, builtin, label, done, created_at })),
     window: entry.window,
-    // The festival's reference information and accent are saved with it, so a map link or a policy is there without signal.
+    // The festival's reference information and look are saved with it, so a map link or a policy is there without signal. Its logo and
+    // banner are addresses only: offline the picture may not load, and the page then shows the festival as it would without one.
     info: (entry.info ?? []).map(({ id, kind, title, body, url, sort_order, created_at }) => ({ id, kind, title, body, url, sort_order, created_at })),
-    branding: entry.branding ? { accent: entry.branding.accent ?? null } : null,
+    branding: entry.branding ? {
+      accent: entry.branding.accent ?? null,
+      logo_url: entry.branding.logo_url ?? null,
+      banner_url: entry.branding.banner_url ?? null,
+      stage_colors: stageColorsOf(entry.branding.stage_colors),
+    } : null,
   }
 }
 

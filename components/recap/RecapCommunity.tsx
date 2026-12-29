@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react'
 import { CalendarDays, History, Mic } from 'lucide-react'
 import { isLifetime, type AnyRecap, type LeaderboardEntry } from '@/lib/recap-stats'
+import { memberIdentityKey, sameNameDetails } from '@/lib/rsvp-attendance'
 import { RecapChart, RecapYearTrend } from '@/components/RecapChart'
 import { ordinal } from '@/lib/ordinal'
 import { Avatar } from '@/components/ui/avatar'
@@ -183,6 +184,23 @@ function GroupHighlights({ data }: { data: AnyRecap }) {
   )
 }
 
+/**
+ * The trend chart's member choices, told apart where two of them share a name (FT-0027): by username, as on the Shows list's People filter
+ * (FT-0029). Names that are already distinct get nothing added. Keyed by the chart's series key.
+ */
+export function trendDetails(keys: readonly string[], board: readonly LeaderboardEntry[]): Map<string, string> {
+  const byKey = new Map(board.map((entry) => [entry.key, entry]))
+  const members = keys.flatMap((key) => {
+    const entry = byKey.get(key)
+    return entry ? [{ key, identity: { userId: entry.userId, displayName: entry.displayName, username: entry.username, avatarUrl: null } }] : []
+  })
+  const details = sameNameDetails(members.map(({ identity }) => identity))
+  return new Map(members.flatMap(({ key, identity }): Array<[string, string]> => {
+    const detail = details.get(memberIdentityKey(identity))
+    return detail ? [[key, detail]] : []
+  }))
+}
+
 export function CommunityTab({ data, viewerId, onPickYear }: { data: AnyRecap; viewerId: string; onPickYear?: (year: number) => void }) {
   const group = data.community
   const lifetime = isLifetime(data)
@@ -199,6 +217,7 @@ export function CommunityTab({ data, viewerId, onPickYear }: { data: AnyRecap; v
   }
   const trendSeries = lifetime ? data.community.yearlyData : data.community.monthlyData
   const viewerInChart = trendSeries.some((series) => series.key === viewerId)
+  const details = trendDetails(trendSeries.map((series) => series.key), data.community.leaderboard)
   const initial = [...trendSeries.slice(0, 4).map((series) => series.key), ...(viewerInChart ? [viewerId] : [])]
   const eyebrow = lifetime
     ? (data.community.years[0]?.year ? `The group, all time so far · since ${data.community.years[0].year}` : 'The group, all time so far')
@@ -232,7 +251,7 @@ export function CommunityTab({ data, viewerId, onPickYear }: { data: AnyRecap; v
             </div>
             <RecapYearTrend
               key="all"
-              data={data.community.yearlyData.map((series) => ({ name: series.key, displayName: series.displayName, counts: series.counts, color: series.color }))}
+              data={data.community.yearlyData.map((series) => ({ name: series.key, displayName: series.displayName, detail: details.get(series.key), counts: series.counts, color: series.color }))}
               years={data.community.years.map((entry) => entry.year)}
               initialSelected={initial}
               onPickYear={onPickYear ?? (() => {})}
@@ -250,7 +269,7 @@ export function CommunityTab({ data, viewerId, onPickYear }: { data: AnyRecap; v
             </div>
             <RecapChart
               key={data.year}
-              data={data.community.monthlyData.map((series) => ({ name: series.key, displayName: series.displayName, monthlyCounts: series.monthlyCounts, color: series.color }))}
+              data={data.community.monthlyData.map((series) => ({ name: series.key, displayName: series.displayName, detail: details.get(series.key), monthlyCounts: series.monthlyCounts, color: series.color }))}
               year={data.year}
               monthsCovered={data.monthsCovered}
               initialSelected={initial}

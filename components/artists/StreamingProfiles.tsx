@@ -37,7 +37,7 @@ export function StreamingProfiles({ artist, isAdmin, disabled, spotifyName, titl
   // Spotify is open to every member; the other two are for administrators.
   const rows = STREAMING_PLATFORMS.filter((platform) => platform.id === 'spotify' || isAdmin).map(({ id, label, icon, linked: isLinked, href }) => {
     const linked = isLinked(artist)
-    const absent = !linked && Boolean(id === 'apple' ? artist.apple_music_absent : id === 'soundcloud' && artist.soundcloud_absent)
+    const absent = !linked && Boolean(id === 'spotify' ? artist.spotify_absent : id === 'apple' ? artist.apple_music_absent : id === 'soundcloud' && artist.soundcloud_absent)
     return {
       id, label, icon, linked, href: href(artist),
       status: linked ? (id === 'spotify' && spotifyName) || 'Linked' : absent ? `Not on ${label}` : 'Not linked',

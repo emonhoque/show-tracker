@@ -225,6 +225,33 @@ test('Edit Show: an artist added to a past show is saved only after its effect o
   }, { isPast: true })
 })
 
+test('Edit Show: a show that leaves its group and gets an artist is asked about both, and the one request that saves carries both answers', async (t) => {
+  const OLD = { id: '60000000-0000-4000-8000-0000000000a1', name: 'Old Tour', type: 'tour' }
+  const effect = { shows: 1, members: 3, badges: [], keptDates: 0, years: [], goals: { changed: 0, reached: 0, noLongerReached: 0 }, figures: { artists: 2, venues: 0, cities: 0 }, told: { shows: 0, members: 0 }, print: 'c'.repeat(64) }
+  const group = () => json({ error: 'This show is in another group. Nothing was saved.', reason: 'group', moving: [{ id: SHOW, title: 'Saved', group: OLD }], to: null, notes: [] }, 409)
+  const { sent, handler } = taking([group(), json({ error: 'Check first.', reason: 'effect', effect }, 409)])
+  await edit(t, stored({ date_time: '2025-03-13T02:00:00.000Z', series_id: OLD.id, series: OLD }), { [`/api/shows/${SHOW}`]: handler }, async ({ press, type, wait, dialog, submit, doc, closed, field }) => {
+    const top = () => [...doc.querySelectorAll('[role="dialog"]')].at(-1)
+    const answer = (text) => press([...top().querySelectorAll('button')].find((node) => node.textContent.trim() === text))
+    await press('Add artist')
+    await type('Search artists', 'nova')
+    await wait(320)
+    await press([...dialog().querySelectorAll('.show-editor-results button')][0])
+    await press('Done')
+    await act(async () => { field('Tour or festival').dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await press([...doc.querySelectorAll('[role="menuitemradio"]')][0])
+    await submit()
+    assert.match(top().textContent, /Remove this show from “Old Tour”\?/)
+    await answer('Remove show')
+    assert.match(top().textContent, /What changes for members/)
+    assert.doesNotMatch(doc.body.textContent, /Remove this show from/, 'one question at a time')
+    assert.deepEqual(closed, [])
+    await answer('Save changes')
+    assert.deepEqual(sent.map((body) => [body.series_id, body.series_from, body.effect_print]), [['', undefined, undefined], ['', OLD.id, undefined], ['', OLD.id, 'c'.repeat(64)]])
+    assert.deepEqual(closed, [false])
+  }, { isPast: true, isAdmin: true })
+})
+
 test('a festival lineup can be filtered, and reordering waits until the filter is cleared', async (t) => {
   const show_artists = Array.from({ length: 24 }, (_, index) => ({ artist: `Act ${index + 1}`, position: 'Support', artist_id: ARTIST.id, spotify_id: '', spotify_url: '', entry_id: `20000000-0000-4000-8000-0000000001${String(index).padStart(2, '0')}` }))
   await edit(t, stored({ show_artists }), {}, async ({ type, rows, press, button, dialog }) => {

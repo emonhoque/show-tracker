@@ -11,7 +11,7 @@ import { ExpenseList } from '@/components/ExpenseEditor'
 import { Button } from '@/components/ui/button'
 import { FestivalExpensesOnDay, type FestivalRef } from '@/components/FestivalExpenses'
 import { formatMinorUnits, type ShowCost } from '@/lib/costs'
-import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
+import { answerKeeper, onChange, useFirstAnswer } from '@/lib/page-answers'
 
 /**
  * `festival` is the festival this show is a day of, if any (FT-0097): the section then says it holds this day's expenses, and the
@@ -60,6 +60,8 @@ export function ExpensesSection({ showId, festival, headingLevel: Heading = 'h2'
     queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
     return () => request.abort()
   }, [load, attempt, given])
+  // The ticket price question on the same page saves here too: read again after any change.
+  useEffect(() => onChange((pathname) => { if (pathname === url) setAttempt((count) => count + 1) }), [url])
 
   const total = (costs ?? []).reduce((sum, cost) => sum + cost.amount_minor, 0)
 

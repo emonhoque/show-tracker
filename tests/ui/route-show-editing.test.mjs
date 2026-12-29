@@ -53,15 +53,22 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
     assert.match(view.text(), /This group doesn.t exist/)
   })
   const noneLeft = { [`${seriesUrl}/candidates`]: json({ shows: [] }) }
-  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [] }), ...noneLeft }, async (view) => {
+  const adminProfile = json({ ...profile, is_admin: true })
+  const actions = (view) => [...view.container.querySelectorAll('[aria-label="Group actions"] button')].map((button) => button.textContent.trim()).filter(Boolean)
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [] }) }, async (view) => {
+    assert.deepEqual(actions(view), ['New show', 'Share'], 'a member adds new shows; which group an existing one is in is an administrator’s decision')
+    assert.match(view.text(), /No shows yet.*An administrator can add shows that already exist/s)
+    assert.ok(!view.has('.group-picker'))
+  })
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [] }), ...noneLeft, '/api/profile': adminProfile }, async (view) => {
     assert.equal(view.container.querySelector('h1').textContent, 'Winter Tour')
     assert.match(view.text(), /No shows yet/)
     // FT-0372: adding existing shows is the first visible action and creating one stands beside it. FT-0378: Share is visible too.
-    assert.deepEqual([...view.container.querySelectorAll('[aria-label="Group actions"] button')].map((button) => button.textContent.trim()).filter(Boolean), ['Add shows', 'New show', 'Share'])
+    assert.deepEqual(actions(view), ['Add shows', 'New show', 'Share'])
     assert.ok(view.container.querySelector('button[aria-label="Share group"]'))
     assert.match(view.text(), /Every show in Show Tracker already belongs to a group/)
     const menuLabels = await openGroupMenu(view)
-    assert.deepEqual(menuLabels, ['Edit group'])
+    assert.deepEqual(menuLabels, ['Edit group', 'Delete group'])
   })
   const dates = [
     listShow('10000000-0000-4000-8000-000000000e01', 'Opening Night', '05', { date_time: '2020-01-05T01:00:00Z', myStatus: 'going' }),
@@ -79,7 +86,6 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
     assert.deepEqual(await openGroupMenu(view), ['Edit group'], 'delete is for administrators only')
     assert.ok(![...view.container.querySelectorAll('a.show-series-link')].length, 'the page itself already names the series')
   })
-  const adminProfile = json({ ...profile, is_admin: true })
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': adminProfile }, async (view) => {
     assert.deepEqual(await openGroupMenu(view), ['Edit group', 'Delete group'])
   })
@@ -92,6 +98,7 @@ test('Series page: an empty group picks its first shows on the page, and the cho
   const button = (view, text) => [...view.container.querySelectorAll('.group-picker button')].find((node) => node.textContent.trim() === text)
   let sent = null, failing = true
   await mount(t, seriesPageComponent, {
+    '/api/profile': json({ ...profile, is_admin: true }),
     [seriesUrl]: () => json({ series: SERIES_A, shows: sent ? [candidates[1]] : [] }),
     [`${seriesUrl}/candidates`]: json({ shows: candidates }),
     [`${seriesUrl}/shows`]: (init) => { if (failing) return json({ error: 'Someone added it first' }, 409); sent = JSON.parse(init.body); return json({ ok: true }) },
@@ -186,10 +193,20 @@ test('Series page: Remove from group lives in the card overflow menu (past and u
     }
   })
 
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }) }, async (view) => {
+    for (const title of ['Opening Night', 'Closing Night']) assert.ok(!removeItem(await openMenu(view, title)), `${title}: a member is not offered it`)
+  })
+  // A festival says what does not go with the day.
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: { ...SERIES_A, type: 'festival' }, shows: [dates[1]] }), '/api/profile': admin }, async (view) => {
+    await press(view, removeItem(await openMenu(view, 'Closing Night')))
+    assert.match(doc().querySelector('[role="dialog"]').textContent, /Earned badges stay, with their dates\. Whole-festival expenses, the festival guide and the festival color stay with “Winter Tour”\..*has no days left/)
+  })
+
   // Confirmation: Cancel sends nothing; confirming detaches exactly that show and reloads the series.
   let removed = false
   const requests = []
   const routes = {
+    '/api/profile': admin,
     [seriesUrl]: () => json({ series: SERIES_A, shows: removed ? dates.filter((show) => show.id !== pastId) : dates }),
     [detach(pastId)]: (init) => { requests.push(init?.method); removed = true; return json({ ok: true }) },
   }
@@ -209,7 +226,7 @@ test('Series page: Remove from group lives in the card overflow menu (past and u
   })
 
   // A failed request keeps the dialog open with the error, keeps the show, and does not reload.
-  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), [detach(upcomingId)]: json({ error: 'Not allowed' }, 403) }, async (view) => {
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), [detach(upcomingId)]: json({ error: 'Not allowed' }, 403), '/api/profile': admin }, async (view) => {
     const before = view.requests.filter((path) => path === seriesUrl).length
     await press(view, removeItem(await openMenu(view, 'Closing Night')))
     await press(view, dialogButton('Remove'))
@@ -513,13 +530,13 @@ const persistedShow = {
   notes: 'Saved notes', series_id: null, series: null, lineup_revision: 3, show_artists: savedLineup,
 }
 
-async function showEditor(t, extraRoutes, run, listCopy = { ...persistedShow, title: 'Older list copy' }) {
+async function showEditor(t, extraRoutes, run, listCopy = { ...persistedShow, title: 'Older list copy' }, isAdmin = true) {
   // As on the real pages, every click hands over the list's same object, which can be older than what is saved.
   const server = { show: persistedShow, writes: [] }
   const load = async () => {
     const { useShowManagement } = await import(new URL('components/ShowManagement.tsx', root).href)
     const Host = () => {
-      const management = useShowManagement({ onChanged() {} })
+      const management = useShowManagement({ onChanged() {}, isAdmin })
       return createElement('div', null,
         createElement('button', { type: 'button', onClick: () => management.editShow(listCopy) }, 'Open editor'),
         management.dialogs)
@@ -634,6 +651,62 @@ test('Edit Show: unchanged closes at once; Cancel, Escape and Close prompt befor
     await open()
     assert.deepEqual([values()['Show title'], values().lineup], ['Changed by another member', ['Linked Headliner']])
   })
+})
+
+test('Edit Show: an administrator is asked before the show leaves its group; a member sees the group and cannot change it', async (t) => {
+  const FEST = { id: '60000000-0000-4000-8000-00000000000f', name: 'Old Festival', type: 'festival' }
+  const grouped = { ...persistedShow, date_time: `${new Date().getUTCFullYear() + 1}-06-10T00:00:00Z`, series_id: FEST.id, series: FEST }
+  const sent = []
+  let uploads = 0
+  const stored = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/2026/12/1733900000000-abc123.png'
+  const poster = new File([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])], 'p.png', { type: 'image/png' })
+  const routes = {
+    [`/api/shows/${editId}`]: (init) => {
+      if (!init?.method || init.method === 'GET') return json(grouped)
+      sent.push(JSON.parse(init.body))
+      if (!Object.hasOwn(sent.at(-1), 'series_id') || sent.at(-1).series_from === FEST.id) return json(grouped)
+      return json({ error: 'This show is in another group. Nothing was saved.', reason: 'group', moving: [{ id: editId, title: 'Saved Title', group: FEST }], to: { ...editSeries, type: 'tour' }, notes: ['Whole-festival expenses stay with “Old Festival”.'] }, 409)
+    },
+    '/api/upload-poster': () => { uploads++; return json({ url: stored, filename: 'posters/2026/12/1733900000000-abc123.png' }) },
+  }
+  t.mock.method(URL, 'createObjectURL', () => 'blob:replacement')
+  t.mock.method(URL, 'revokeObjectURL', () => {})
+  await showEditor(t, routes, async ({ view, send, press, dialog, button, field, type, values, open }) => {
+    const doc = view.window.document
+    await open()
+    await type('Notes', 'New notes')
+    const drop = new view.window.MouseEvent('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [poster] } })
+    await send(dialog().querySelector('img[src*="blob"]'), drop)
+    await send(field('Tour or festival'), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await press([...doc.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent.startsWith('Fixture Tour')))
+    const front = () => [...doc.querySelectorAll('[role="dialog"]')].at(-1)
+    const answer = (text) => [...front().querySelectorAll('button')].find((node) => node.textContent.trim() === text)
+
+    await press(button('Save changes'))
+    assert.match(front().textContent, /Move this show to “Fixture Tour”\?.*stay as they are\. Earned badges stay, with their dates.*Saved TitleFrom Old Festival.*Whole-festival expenses stay with “Old Festival”/)
+    assert.equal(doc.activeElement.textContent, 'Cancel')
+    await press(answer('Cancel'))
+    assert.doesNotMatch(doc.body.textContent, /Discard changes\?/)
+    assert.deepEqual([values().Notes, /Fixture Tour/.test(values().series)], ['New notes', true], 'back in the form with everything typed')
+    await press(button('Save changes'))
+    const before = uploads
+    await press(answer('Move and save'))
+    assert.equal(uploads, before, 'the poster is not sent again for the answer')
+    assert.deepEqual([sent.at(-1).series_id, sent.at(-1).series_from, sent.at(-1).notes, sent.at(-1).poster_url], [editSeries.id, FEST.id, 'New notes', stored])
+    assert.ok(!dialog(), 'saved and closed')
+  }, grouped)
+
+  sent.length = 0
+  await showEditor(t, routes, async ({ press, dialog, button, field, type, open }) => {
+    await open()
+    assert.deepEqual([field('Tour or festival').value, field('Tour or festival').readOnly], ['Old Festival', true])
+    assert.match(dialog().textContent, /Only administrators can change this once the show exists/)
+    await type('Notes', 'From a member')
+    await press(button('Save changes'))
+    assert.deepEqual([Object.hasOwn(sent[0], 'series_id'), sent[0].notes], [false, 'From a member'], 'everything else is saved as before')
+    assert.ok(!dialog())
+  }, grouped, false)
 })
 
 test('Edit Show: when the saved show cannot be read, no editor opens and the member is told', async (t) => {

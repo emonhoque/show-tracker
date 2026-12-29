@@ -9,7 +9,8 @@ import { festivalDayNames } from '@/lib/attendance-review/day-names'
 import type { ReviewPrompt } from '@/lib/attendance-review/trigger'
 import { formatFullDate, formatWeekday } from '@/lib/dashboard/format'
 import { showDay } from '@/lib/show-calendar'
-import { TicketPriceDialog, ticketQuestion, type TicketQuestion } from '@/components/home/TicketPrice'
+import { TicketPriceDialog } from '@/components/home/TicketPrice'
+import { readTicketPriceQuestion, type TicketPriceQuestion } from '@/lib/ticket-price'
 import './review-card.css'
 
 const overNetwork: AttendanceRequest = (url, init) => fetch(url, init)
@@ -19,17 +20,17 @@ const overNetwork: AttendanceRequest = (url, init) => fetch(url, init)
  * which opens "Which sets did you see?". It is never required and says nothing about badges or counts. "Not now" and a
  * finished review both stop the prompt for good (attendance_reviews); closing the dialog does not. A festival edition lists
  * its days, with its name once, in the heading. Only the oldest prompt shows at once. A finished review leads, once, to the question what the
- * ticket cost (TicketPrice.tsx), for a member who shows Spending and has no ticket recorded.
+ * ticket cost (TicketPrice.tsx), for a member who shows Spending and has no ticket recorded: the fallback of the question asked when a ticket is secured.
  */
 export function ReviewCard({ prompts, request = overNetwork }: { prompts: ReviewPrompt[]; request?: AttendanceRequest }) {
   const [done, setDone] = useState<ReadonlySet<string>>(new Set())
   // With the show, what the question about its ticket will be: found out while the review is open, so that it follows without a wait.
-  const [reviewing, setReviewing] = useState<{ id: string; ticket: Promise<TicketQuestion | null> | null } | null>(null)
+  const [reviewing, setReviewing] = useState<{ id: string; ticket: Promise<TicketPriceQuestion | null> | null } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const refocus = useRef(false)
   const spending = useFeature('spending')
-  const [ticket, setTicket] = useState<TicketQuestion | null>(null)
+  const [ticket, setTicket] = useState<TicketPriceQuestion | null>(null)
 
   // After a review finished in the dialog, focus goes back to the page once the dialog has closed: while it is open it traps focus,
   // and the button that opened it is gone with the show.
@@ -81,10 +82,7 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
   const title = prompt.festival ? `How was ${names?.festival ?? 'the festival'}?` : `How was ${first.title || 'the show'}?`
   const open = (id: string) => {
     // A festival is one ticket: asked after its last day is reviewed, for the whole edition.
-    const question = spending && !several ? ticketQuestion(request, {
-      name: names?.festival ?? (first.title || 'Your show'), showIds: (prompt.festival ? days : [first]).map((show) => show.id), festivalId: prompt.festival ? first.festivalId : null,
-    }) : null
-    setReviewing({ id, ticket: question })
+    setReviewing({ id, ticket: spending && !several ? readTicketPriceQuestion(id, request) : null })
   }
   const finished = (outcome: ReviewOutcome) => {
     if (!reviewing) return

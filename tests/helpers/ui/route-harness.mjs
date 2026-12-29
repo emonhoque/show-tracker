@@ -25,7 +25,7 @@ const stubs = {
     const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() {}, back() {}, prefetch(path, options) { (globalThis.routeStatesPrefetched ??= []).push([path, options?.kind]) } } // stable, like Next's: pages list it as an effect dependency
     export const useRouter = () => router
     export const unstable_rethrow = (error) => { if (String(error?.digest).startsWith('NEXT_REDIRECT')) throw error }
-    export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname, () => globalThis.window?.location.pathname ?? '/')
+    export const usePathname = () => useSyncExternalStore(subscribe, () => globalThis.routeStatesPath ?? window.location.pathname, () => globalThis.window?.location.pathname ?? '/')
     // Like Next's app router (next/dist/client/components/app-router.js): every history entry it owns carries __NA; a
     // pushState or replaceState whose data carries __NA or _N is taken for the router's own write and does NOT update
     // the query string it hands out; any other write, and Back or Forward, does.

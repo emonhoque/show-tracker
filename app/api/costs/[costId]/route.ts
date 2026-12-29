@@ -1,7 +1,7 @@
 import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { COST_CATEGORIES } from '@/lib/costs'
+import { COST_CATEGORIES, leastAmount } from '@/lib/costs'
 import { readJsonObject } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
@@ -51,10 +51,14 @@ export async function PATCH(
     }
 
     if (amount_minor !== undefined) {
-      if (typeof amount_minor !== 'number' || amount_minor <= 0 || !Number.isInteger(amount_minor)) {
+      if (typeof amount_minor !== 'number' || !Number.isInteger(amount_minor)) {
         return NextResponse.json({ error: 'Invalid amount' }, { status: 400 })
       }
       updates.amount_minor = amount_minor
+    }
+    // By the category it ends up with: a free ticket cannot become a free anything else.
+    if (((updates.amount_minor ?? existingCost.amount_minor) as number) < leastAmount((updates.category ?? existingCost.category) as string)) {
+      return NextResponse.json({ error: 'Invalid amount' }, { status: 400 })
     }
 
     if (note !== undefined) {

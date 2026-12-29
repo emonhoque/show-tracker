@@ -29,8 +29,8 @@ export interface ScheduleItem {
   ends_at: string | null
 }
 
-/** A lineup entry as the timetable editor offers it (public.show_lineup). */
-export interface LineupEntry { id: string; slot: number; billed_name: string; billing: string | null }
+/** A lineup entry as the timetable editor offers it (public.show_lineup); the offline copy leaves out the set label and the group. */
+export interface LineupEntry { id: string; slot: number; billed_name: string; billing: string | null; set_tag?: string | null; b2b_group?: number | null }
 
 const time = (value: string) => new Date(value).getTime()
 
@@ -167,4 +167,11 @@ export function endAfter(startIso: string, day: string, clock: string, zone: str
   // The same clock on the next calendar day, not 24 hours later: a night when the clocks change is 23 or 25 hours long.
   const [year, month, date] = day.split('-').map(Number)
   return fromEditorTime(new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10), clock, zone)
+}
+
+/** "46 min", "1 h 15 min", "2 h": a length or a wait in words. Always exact. */
+export function lengthText(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`
+  const rest = minutes % 60
+  return rest ? `${Math.floor(minutes / 60)} h ${rest} min` : `${minutes / 60} h`
 }

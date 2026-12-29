@@ -13,7 +13,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  * lineup uses; an entry with none stays the plain chip it was. The chip keeps its colours and artwork either way, and sits
  * inside the expanded panel, outside the row's click layer, so it never expands, collapses or edits anything.
  */
-export function ArtistChip({ artist, headliner }: { artist: ShowCardArtist; headliner: boolean }) {
+export function ArtistChip({ artist, headliner, tag = null }: { artist: ShowCardArtist; headliner: boolean; tag?: string | null }) {
   const tone = headliner ? 'bg-primary/10 border border-primary/20' : 'bg-muted/50 border border-border'
   const chip = cn('flex items-center gap-1.5 px-2 py-1 rounded-chip', tone)
   const content = (
@@ -26,6 +26,8 @@ export function ArtistChip({ artist, headliner }: { artist: ShowCardArtist; head
         </div>
       )}
       <span className={headliner ? 'text-sm font-medium' : 'text-sm text-muted-foreground'}>{artist.artist}</span>
+      {/* A set label keeps a second set by the same artist apart from the first (FT-0068). */}
+      {tag && <span className="text-xs text-muted-foreground">{tag}</span>}
     </>
   )
   return typeof artist.artist_id === 'string' && UUID.test(artist.artist_id)

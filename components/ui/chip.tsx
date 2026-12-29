@@ -10,7 +10,8 @@ import { revealTabbed } from "@/lib/reveal-tabbed"
  * (category, status, person, year). 36px tall (`--chip-height`), 13px/600,
  * a bordered `--card` surface; selected adds the primary border and the
  * `--accent` fill. The state is `aria-pressed`, so it is announced as a
- * toggle button. Chips are a deliberately denser family than 44px buttons.
+ * toggle button. Chips are a deliberately denser family than 44px buttons; a press counts
+ * 3px above and below one (half the gap between two rows), so the target is 42px.
  */
 function FilterChip({
   selected,
@@ -31,7 +32,7 @@ function FilterChip({
       data-slot="filter-chip"
       aria-pressed={selected}
       className={cn(
-        "inline-flex h-[var(--chip-height)] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-selected-foreground aria-pressed:hover:text-selected-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
+        "relative inline-flex h-[var(--chip-height)] shrink-0 after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-[''] cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-selected-foreground aria-pressed:hover:text-selected-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
         className,
       )}
       {...props}
