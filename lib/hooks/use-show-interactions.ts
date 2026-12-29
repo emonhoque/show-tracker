@@ -47,6 +47,8 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   const spending = useFeature('spending')
   const [priceQuestion, setPriceQuestion] = useState<TicketPriceQuestion | null>(null)
   const [guestOffer, setGuestOffer] = useState(false)
+  /** Whether there is a price to ask for is still being found out: no question is shown until that is known, so none appears only to be replaced. */
+  const [pricePending, setPricePending] = useState(false)
   const [ticketEditorOpen, setTicketEditorOpen] = useState(false)
   // Duplicate adds a second show for everyone, so it asks first (FT-0370). A failure stays in the question, to try again.
   const [duplicateOpen, setDuplicateOpen] = useState(false)
@@ -76,7 +78,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
     onChange: async (count) => { await onGuestsUpdate(await saveMyGuests(show.id, count)) },
   } : undefined
   const showPriceQuestion = priceQuestion !== null && spending && !showQuestion && !isPast
-  const showGuestQuestion = guestAsk && !showQuestion && !showPriceQuestion && !!guests && (show.myGuests ?? 0) === 0 && userStatus === 'going' && !isPast
+  const showGuestQuestion = guestAsk && !showQuestion && !showPriceQuestion && !pricePending && !!guests && (show.myGuests ?? 0) === 0 && userStatus === 'going' && !isPast
 
   const handleCopyShowInfo = () => { void copy(formatShowAsText(show, window.location.origin), 'Show info') }
   const handleCopyLineup = () => {
@@ -175,7 +177,8 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
     if (!response.ok) throw new Error('ticket answer failed')
     const data = await response.json() as { ticket: MyTicket }
     const price = await reading
-    await onTicketUpdate?.(data.ticket)
+    // Which question comes next is decided before the ticket is handed on: the screen may draw the answered ticket at once, and the guest
+    // question would stand there for a moment before the price took its place. Until then the ticket question covers both.
     refocus.current = true
     setQuestionOpen(false)
     if (price) {
@@ -183,14 +186,24 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
       setGuestAsk(false)
       setGuestOffer(true)
     }
+    await onTicketUpdate?.(data.ticket)
   }
 
   // The editor saved the ticket: secured only now means that there is a price to ask for (a ticket bought after the RSVP).
   const ticketEdited = async (saved: MyTicket) => {
-    const secured = saved.status === 'secured' && ticket.status !== 'secured'
-    await onTicketUpdate?.(saved)
+    const asks = saved.status === 'secured' && ticket.status !== 'secured' && spending
     if (saved.status !== 'secured') setPriceQuestion(null)
-    else if (secured && spending) void readTicketPriceQuestion(show.id).then((price) => { if (price) setPriceQuestion(price) })
+    if (asks) {
+      setPricePending(true)
+      void readTicketPriceQuestion(show.id).then((price) => {
+        setPricePending(false)
+        if (!price) return
+        setPriceQuestion(price)
+        // Opened over the questions of a Going just chosen: the price takes the place of the guest question there too.
+        if (guestAsk) { setGuestAsk(false); setGuestOffer(true) }
+      })
+    }
+    await onTicketUpdate?.(saved)
   }
 
   // Answered or skipped. Nothing remembers a skip: the review after the show asks once more when no ticket was entered by then.

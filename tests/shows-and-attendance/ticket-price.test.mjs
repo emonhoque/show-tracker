@@ -128,6 +128,73 @@ test('a ticket secured later, in the ticket editor, asks then; editing a ticket 
   }
 })
 
+/** Every question that was ever in the page while `run` went on, also one that stood there for a single frame. */
+async function questionsSeen(view, run) {
+  const seen = []
+  const look = () => {
+    const now = ['ticket-question', 'ticket-price', 'guest-question'].filter((slot) => view.container.querySelector(`[data-slot="${slot}"]`)).join('+') || 'none'
+    if (seen.at(-1) !== now) seen.push(now)
+  }
+  const observer = new view.window.MutationObserver(look)
+  look()
+  observer.observe(view.container, { childList: true, subtree: true })
+  // Outside act, so that React draws between the steps as it does on a phone.
+  await run()
+  await view.settle()
+  look()
+  observer.disconnect()
+  return seen
+}
+
+test('the price follows the ticket question at once: the guest question never stands there in between', async (t) => {
+  for (const [spending, costs, expected] of [
+    [true, [], ['ticket-question', 'ticket-price']],
+    [false, [], ['ticket-question', 'guest-question']],
+    [true, [{ id: 't', category: 'ticket', amount_minor: 0, updated_at: 'then', created_at: 'then' }], ['ticket-question', 'guest-question']],
+  ]) {
+    const state = server({ costs })
+    const slow = (route) => async (...given) => { await new Promise((resolve) => { setTimeout(resolve, 15) }); return route(...given) }
+    // The show page reads who is going again after a saved ticket: a request of its own, during which the guest question used to stand there.
+    const routes = { ...state.routes }
+    for (const path of [`/api/shows/${SHOW_ID}/ticket`, `/api/shows/${SHOW_ID}/ticket/price`, `/api/rsvps/${SHOW_ID}`]) routes[path] = slow(state.routes[path])
+    await mount(t, page(spending), routes, async (view) => {
+      await view.click('Going')
+      const seen = await questionsSeen(view, async () => {
+        globalThis.IS_REACT_ACT_ENVIRONMENT = false
+        button('Yes').click()
+        await new Promise((resolve) => { setTimeout(resolve, 150) })
+        globalThis.IS_REACT_ACT_ENVIRONMENT = true
+      })
+      assert.deepEqual(seen, expected)
+    })
+  }
+})
+
+test('a ticket secured in the editor while the questions of a new Going are open goes straight to its price', async (t) => {
+  const state = server()
+  const price = `/api/shows/${SHOW_ID}/ticket/price`
+  const routes = { ...state.routes, [price]: async () => { await new Promise((resolve) => { setTimeout(resolve, 40) }); return state.routes[price]() } }
+  await mount(t, page(), routes, async (view) => {
+    await view.click('Going')
+    // The menu's editor saves the ticket, so the ticket question is settled without being answered.
+    await act(async () => { view.container.querySelector('button[aria-label^="More options for"]').dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    await act(async () => { [...view.window.document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === 'Your ticket').click() })
+    const dialog = view.window.document.querySelector('[role="dialog"]')
+    await act(async () => { dialog.querySelector('input[type="radio"][value="secured"]').click() })
+    const seen = await questionsSeen(view, async () => {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = false
+      button('Save', dialog).click()
+      await new Promise((resolve) => { setTimeout(resolve, 200) })
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    })
+    assert.equal(seen.some((questions) => questions.includes('guest-question')), false, seen.join(' > '))
+    assert.equal(seen.at(-1), 'ticket-price')
+    await view.click('Skip')
+    assert.equal(guestQuestion(view), null, 'no second question follows')
+    assert.equal(state.asked, 1)
+  })
+})
+
 test('an answer that was saved although it seemed to fail is not recorded twice', async (t) => {
   let calls = 0
   const state = server({ put: (current, body) => {
