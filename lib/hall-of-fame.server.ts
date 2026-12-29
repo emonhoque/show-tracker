@@ -6,23 +6,24 @@ import {
   type HallAttendedShow, type HallDraft, type HallOfFame, type HallPicks, type HallSourceSeries, type HallSourceShow,
 } from '@/lib/hall-of-fame'
 import { showPlace, VENUE_PLACE_EMBED, type VenuePlace } from '@/lib/place-label'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { bySlot, idChunks, LINEUP_COLUMNS, readAll, readGoingShows, readOwnOverrides, type StatisticsLineupRow } from '@/lib/statistics-read'
 
 // The Hall of Fame (FT-0389) read on the caller's own session. Every read names its columns. A member's choices come from the database
 // already checked (public.member_hall_of_fame leaves out anything not attended, seen or live); this file only reads what the page
 // draws: the shows, their lineups and the days of a festival's group, all of which every signed-in member can already read.
 
-const SHOW_COLUMNS = `id, slug, title, date_time, venue, city, poster_url, series_id, ${VENUE_PLACE_EMBED}, zone:venues(time_zone), lineup:show_lineup(${LINEUP_COLUMNS})`
+const SHOW_COLUMNS = `id, slug, title, date_time, lifecycle_status, venue, city, poster_url, series_id, ${VENUE_PLACE_EMBED}, zone:venues(time_zone), lineup:show_lineup(${LINEUP_COLUMNS})`
 
 type ShowRow = {
-  id: string; slug: string | null; title: string; date_time: string; venue: string; city: string | null; poster_url: string | null; series_id: string | null
+  id: string; slug: string | null; title: string; date_time: string; lifecycle_status: LifecycleStatus | null; venue: string; city: string | null; poster_url: string | null; series_id: string | null
   venue_place?: VenuePlace | null; zone: { time_zone: string | null } | null; lineup: StatisticsLineupRow[] | null
 }
 
 const sourceOf = (row: ShowRow): HallSourceShow => ({
   id: row.id, slug: row.slug ?? null, title: row.title, date_time: row.date_time, venue: row.venue, city: showPlace(row), poster_url: row.poster_url ?? null,
   ...(row.zone?.time_zone ? { venue_time_zone: row.zone.time_zone } : {}),
-  series_id: row.series_id ?? null, lineup: [...(row.lineup ?? [])].sort(bySlot),
+  series_id: row.series_id ?? null, lifecycle_status: row.lifecycle_status ?? null, lineup: [...(row.lineup ?? [])].sort(bySlot),
 })
 
 async function readShows(supabase: SupabaseClient, ids: readonly string[]): Promise<Map<string, HallSourceShow>> {
@@ -35,14 +36,14 @@ async function readShows(supabase: SupabaseClient, ids: readonly string[]): Prom
   return shows
 }
 
-/** Festival groups with the date of each of their days: an edition is found from them (festivalEditions). */
+/** Festival groups with the date of each day that took or takes place: an edition is found from them (festivalEditions), a cancelled day is none of it. */
 async function readSeries(supabase: SupabaseClient, ids: readonly string[]): Promise<Map<string, HallSourceSeries>> {
   const unique = [...new Set(ids)]
   if (unique.length === 0) return new Map()
   const [groups, days] = await Promise.all([
     supabase.from('show_series').select('id, slug, name, artwork_url, type').in('id', unique),
     readAll<{ id: string; date_time: string; series_id: string }>((from, to) => supabase.from('shows')
-      .select('id, date_time, series_id', { count: 'exact' }).in('series_id', unique).order('date_time').order('id').range(from, to), (row) => row.id),
+      .select('id, date_time, series_id', { count: 'exact' }).in('series_id', unique).is('lifecycle_status', null).order('date_time').order('id').range(from, to), (row) => row.id),
   ])
   if (groups.error) throw new Error('Could not load the Hall of Fame festivals', { cause: groups.error })
   return new Map((groups.data ?? []).map((group) => [group.id as string, {

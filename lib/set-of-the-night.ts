@@ -11,8 +11,8 @@
  * This module is the shape the show page receives and the small rules it shows; the reads and writes are in set-of-the-night.server.ts.
  */
 
-/** Why a member's own pick is not shown to others. 'current' is shown. */
-export type SetOfTheNightState = 'current' | 'lineup_changed' | 'not_seen' | 'not_attended'
+/** Why a member's own pick is not shown to others. 'current' is shown. 'show_off': the show was postponed or cancelled (FT-0293). */
+export type SetOfTheNightState = 'current' | 'lineup_changed' | 'not_seen' | 'not_attended' | 'show_off'
 
 /** One set as the page names it: billed names in lineup order, and its label when it has one. */
 export interface SetOfTheNightSet {
@@ -52,6 +52,7 @@ export function dormantNote(state: SetOfTheNightState): string | null {
     case 'lineup_changed': return 'The lineup changed, so this set is no longer listed as you chose it. Only you can see it. Choose again or remove it.'
     case 'not_seen': return 'You no longer have this set ticked in Artists Seen. Only you can see it until you tick it again.'
     case 'not_attended': return 'This show is no longer marked as one you went to. Only you can see this pick.'
+    case 'show_off': return 'This show was postponed or cancelled. Only you can see this pick. It is back if the show takes place after all.'
     default: return null
   }
 }

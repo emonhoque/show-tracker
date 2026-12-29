@@ -85,6 +85,7 @@ import { showGuestChecks } from './features/show-guests-database.mjs'
 import { calendarFeedChecks, calendarFeedPrototypeCleanupChecks } from './features/calendar-feed-database.mjs'
 import { showLifecycleChecks, showStatusChecks } from './features/show-lifecycle-database.mjs'
 import { showStatusApplicationChecks } from './features/show-status-application.mjs'
+import { showStatusFavoritesChecks } from './features/show-status-favorites-database.mjs'
 import { performanceChecks } from './features/performances-database.mjs'
 import { performanceApplicationChecks } from './features/performances-application.mjs'
 import { figuresChecks } from './features/figures-application.mjs'
@@ -2997,6 +2998,7 @@ await showLifecycle.exec(STUBS)
 for (const file of files) await showLifecycle.exec(readFileSync(join(dir, file), 'utf8'))
 await showLifecycleChecks(showLifecycle, ok)
 await showStatusChecks(showLifecycle, ok)
+await showStatusFavoritesChecks(showLifecycle, ok)
 await showStatusApplicationChecks(showLifecycle, ok)
 await showLifecycle.close()
 

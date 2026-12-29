@@ -4,7 +4,7 @@ import { normalizeSearchText } from '@/lib/search'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { zoned } from '@/lib/time'
 import { performancesOf, seenPerformances, type PerformanceEntry } from '@/lib/performances'
-import { festivalEditions } from '@/lib/show-lifecycle'
+import { festivalEditions, goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
 
 /*
  * The Hall of Fame (FT-0389): up to three favorite concerts, three favorite sets and three favorite festival editions, each list optional,
@@ -115,11 +115,12 @@ export interface HallFestival {
 export type HallEntry = HallConcert | HallSet | HallFestival
 
 /** Why a stored choice is not shown to others. */
-export type HallHiddenReason = 'gone' | 'not_attended' | 'lineup_changed' | 'not_seen' | 'not_festival'
+export type HallHiddenReason = 'gone' | 'show_off' | 'not_attended' | 'lineup_changed' | 'not_seen' | 'not_festival'
 /** A stored choice that does not hold now, for its member alone. */
 export interface HallHidden { kind: 'hidden'; key: string; pick: ConcertPick | SetPick | FestivalPick; text: string; reason: HallHiddenReason }
 export const HIDDEN_NOTES: Record<HallHiddenReason, string> = {
   gone: 'It was removed.',
+  show_off: 'The show was postponed or cancelled. Your choice is back if it takes place after all.',
   not_attended: 'The show is no longer marked as one you went to.',
   lineup_changed: 'The lineup changed, so this set is no longer listed as you chose it.',
   not_seen: 'You no longer have this set ticked in Artists Seen.',
@@ -158,6 +159,8 @@ export function shownOf(draft: HallDraft): HallOfFame {
 /** A show the entries are drawn from: its card fields, its lineup and its group. */
 export interface HallSourceShow extends HallShow {
   series_id: string | null
+  /** Postponed or cancelled: nobody went to it (FT-0293). */
+  lifecycle_status?: LifecycleStatus | null
   lineup: readonly (PerformanceEntry & { id: string })[]
 }
 
@@ -228,7 +231,7 @@ export function resolveHall(picks: HallPicks, shows: ReadonlyMap<string, HallSou
 }
 
 /** What the editor needs to know about a show a hidden choice names: its title, and its lineup when the member went to it. */
-export interface HallKnownShow { title: string; series_id: string | null; lineup: readonly (PerformanceEntry & { id: string })[] }
+export interface HallKnownShow { title: string; lifecycle_status?: LifecycleStatus | null; series_id: string | null; lineup: readonly (PerformanceEntry & { id: string })[] }
 
 /**
  * The member's own list as they stored it: each choice that holds as it is drawn, and each hidden one in its place, as it read, with the reason.
@@ -241,6 +244,7 @@ export function hallDraft(stored: unknown, current: HallOfFame, known: ReadonlyM
   const reasonOf = (category: HallCategory, pick: ConcertPick | SetPick | FestivalPick): HallHiddenReason => {
     const show = known.get(pick.show)
     if (!show) return 'gone'
+    if (!goesAhead(show)) return 'show_off'
     if (!attended.has(pick.show)) return 'not_attended'
     if (category === 'festivals') return 'not_festival'
     return performancesOf(show.lineup).some((performance) => 'entries' in pick && [...performance.entryIds].sort().join() === pick.entries.join()) ? 'not_seen' : 'lineup_changed'

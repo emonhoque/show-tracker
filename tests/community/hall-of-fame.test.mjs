@@ -88,6 +88,14 @@ test('the member\'s own list keeps hidden choices in their places, as they read,
   assert.deepEqual([shown.concerts.length, shown.sets.length, shown.festivals.length, shown.hidden], [1, 1, 0, 5])
 })
 
+test('a show that was postponed or cancelled says so, whatever the member answered (FT-0293)', () => {
+  const off = new Map([...shows, [id(2), { ...two, lifecycle_status: 'cancelled' }], [id(7), { ...onTour, lifecycle_status: 'postponed' }]])
+  const stored = { concerts: [{ show: id(2) }, { show: id(7) }, { show: id(1) }], sets: [{ show: id(2), entries: [id(21)], label: 'Delta' }], festivals: [] }
+  const draft = hallDraft(stored, resolveHall(hallPicks({ concerts: [{ show: id(1) }] }), shows, series), off, new Set([id(1), id(7)]), series)
+  assert.deepEqual([...draft.concerts, ...draft.sets].map((entry) => entry.reason), ['show_off', 'show_off', undefined, 'show_off'])
+  assert.deepEqual(picksOf(draft), hallPicks(stored), 'the choices stay the member\'s')
+})
+
 test('a choice the reader cannot find (deleted show, changed lineup, no longer a festival) is left out and never guessed', () => {
   const hall = resolveHall(hallPicks({
     concerts: [{ show: id(99) }, { show: id(2) }],
@@ -166,6 +174,7 @@ function fakeClient({ fame, rows, stored = {}, groups = [], rsvps = [], failRpc 
     const chain = {
       select(columns) { asked.push({ table, columns }); return chain },
       in(column, values) { filters.push((row) => values.includes(row[column])); return chain },
+      is(column, value) { filters.push((row) => (row[column] ?? null) === value); return chain },
       eq(column, value) { filters.push((row) => row[column] === value); return chain },
       order() { return chain },
       maybeSingle() { return Promise.resolve({ data: table === 'member_preferences' ? { hall_of_fame: stored } : null, error: null }) },

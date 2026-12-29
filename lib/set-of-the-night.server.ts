@@ -50,7 +50,8 @@ export async function readSetOfTheNight(supabase: SupabaseClient, userId: string
     mine: own && {
       entryIds: [...own.entry_ids].sort(),
       label: own.label,
-      state: own.state,
+      // The database says that nobody went to a show that is off; the member is told that, not that their answer changed.
+      state: own.state === 'not_attended' && !sheet.goesAhead ? 'show_off' : own.state,
       set: byEntries.get(entryKey(own.entry_ids)) ?? null,
     },
     // Lineup order, never by how many chose a set: this is taste, not a ranking.

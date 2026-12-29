@@ -110,6 +110,15 @@ test('A pick the lineup no longer has: its member is told, sees how it read, and
   }, { [url]: (init) => { if (init?.method === 'DELETE') { removed = true; return json(board({ eligible: false, choices: [] })) } return json(dormant) } })
 })
 
+test('A pick at a show that was cancelled after all: its member is told why it is hidden and that it can come back (FT-0293)', async (t) => {
+  const show = past({ lifecycle_status: 'cancelled' })
+  const off = board({ eligible: false, choices: [], mine: { entryIds: [id(1)], label: 'Aurora Vale', state: 'show_off', set: null } })
+  await visit(t, show, async (view) => {
+    assert.match(words(view.container.querySelector('.show-sotn-mine')), /Your pick: Aurora Vale\. This show was postponed or cancelled.*back if the show takes place after all/)
+    assert.ok(!view.has('.show-sotn-head button'), 'nothing to choose')
+  }, { [`/api/shows/${show.id}/set-of-the-night`]: json(off) })
+})
+
 test('Nothing takes room when there is nothing to show; an upcoming show and a show without a lineup ask nothing', async (t) => {
   const show = past({ myStatus: null })
   const url = `/api/shows/${show.id}/set-of-the-night`
