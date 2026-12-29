@@ -80,7 +80,8 @@ test('the five management pages share one heading row, one toolbar and one Filte
   // Possible duplicates is a view, not also a filter; the old filter address opens the view.
   const venues = source('components/admin/VenueManagement.tsx')
   assert.match(venues, /LIST_FILTERS = VENUE_FILTERS\.filter\(\(value\) => value !== 'duplicates'\)/)
-  assert.match(venues, /venueStart\(new URLSearchParams\(/)
+  assert.match(venues, /venueStart\(address\(\)\)/)
+  assert.match(source('lib/hooks/use-start-address.ts'), /new URLSearchParams\(/)
 })
 
 test('Show Management filter controls align horizontally and use consistent spacing', () => {

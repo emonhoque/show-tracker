@@ -137,6 +137,18 @@ export async function festivalBrandingChecks(db, ok) {
     await rename(BEN, one1, [{ from: 'Pier', to: 'Pier Stage' }])
     return (await colours() === same(full) && (await items(one1)).some((item) => item.stage === 'Pier Stage')) || (await items(one1))
   })
+  await step('Stage colours: a day in the recycling bin cannot be renamed, and the stages of one still keep their colour for its return', async () => {
+    await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Moss', 'Pier']]); await colours({ Pier: BLUE })
+    await member(ADA, () => q('select public.recycle_shows($1::uuid[])', [[two]]))
+    const saved = await failure(() => rename(BEN, two, [{ from: 'Pier', to: 'Quay' }]))
+    const direct = (await member(BEN, () => one(`select private.carry_stage_colors($1, array['Pier'], '[{"from":"Pier","to":"Quay"}]') as moved`, [two]))).moved
+    const untouched = await colours()
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Harbor' }])
+    const kept = await colours()
+    await member(ADA, () => q('select public.restore_recycled_shows($1::uuid[])', [[two]]))
+    return (saved?.code === 'P0002' && direct === false && untouched === same({ Pier: BLUE }) && kept === same({ Harbor: BLUE, Pier: BLUE })
+      && (await items(two))[0].stage === 'Pier') || { saved: saved?.code, direct, untouched, kept }
+  })
   await step('Stage colours: a show outside a festival, and a stranger, are answered as before', async () => {
     const alone = (await one(`insert into public.shows (title, date_time, time_local, venue, city) values ('Alone', '2027-07-05T19:00:00Z', '15:00', 'Hall', 'Boston') returning id`)).id
     await fill(alone, 5, [['Kestrel', 'Room 1']])

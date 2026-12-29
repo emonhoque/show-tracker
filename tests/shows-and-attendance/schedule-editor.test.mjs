@@ -60,10 +60,10 @@ test('lengths are exact to the minute: 1:45 to 2:31 is 46 minutes, 9:00 to 10:15
   assert.equal(editor.rowMinutes(row('b', '21:00', '22:15')), 75)
   assert.equal(editor.rowMinutes(row('c', '23:30', '00:45')), 75, 'across midnight')
   assert.equal(editor.rowMinutes(row('d', '21:00', '')), null)
-  assert.equal(editor.lengthText(46), '46 min')
-  assert.equal(editor.lengthText(75), '75 min')
-  assert.equal(editor.lengthText(130), '2 h 10 min')
-  assert.equal(editor.lengthText(120), '2 h')
+  assert.equal(schedule.lengthText(46), '46 min')
+  assert.equal(schedule.lengthText(75), '1 h 15 min')
+  assert.equal(schedule.lengthText(130), '2 h 10 min')
+  assert.equal(schedule.lengthText(120), '2 h')
 })
 
 test('the instants saved are the exact minutes typed, in the show time zone', () => {

@@ -31,7 +31,8 @@ begin
   if not (select private.is_member()) then
     raise exception using errcode = '42501', message = 'Only members can change a schedule.';
   end if;
-  select s.series_id into v_series from public.shows s where s.id = p_show_id;
+  -- A day in the recycling bin is not found, as for every reader. Another day there still counts below: it may be restored with its stages.
+  select s.series_id into v_series from public.shows s where s.id = p_show_id and s.recycled_at is null;
   if v_series is null then return false; end if;
   select b.stage_colors into v_old from public.festival_branding b where b.series_id = v_series for update;
   if not found or v_old = '{}'::jsonb then return false; end if;
