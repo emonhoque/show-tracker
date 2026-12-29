@@ -278,7 +278,7 @@ export const FAVORITE_SETS = [
 // Top Picks (FT-0389): up to three favorites of each kind. [concerts], [show and artist of a set], [festival and one of its days], [artists],
 // [song, artist and the release whose cover it has], [artist and name of a release]
 export const HALL_OF_FAME = {
-  jordan: { concerts: ['p01', 'p03', 'p20'], sets: [['p09', 'aurora'], ['x10', 'kestrel']], festivals: [['desert', 'x10'], ['solstice', 'p09']],
+  jordan: { concerts: ['p01', 'p03', 'p20'], sets: [['p03', 'kestrel'], ['p09', 'aurora']], festivals: [['desert', 'x10'], ['solstice', 'p09']],
     artists: ['kestrel', 'aurora', 'night'], songs: [['Taxiing at Dusk', 'glass', 'Runway Lights'], ['Paper Constellations', 'aurora', 'Northern Lights'], ['After the Last Train', 'night', 'Bureau Hours']],
     albums: [['aurora', 'Northern Lights'], ['mira', 'Gilded Hours']] },
   avery: { concerts: ['x05', 'x12'], sets: [['p09', 'mira'], ['x09', 'aurora'], ['x10', 'halogen']], festivals: [['desert', 'x09']] },

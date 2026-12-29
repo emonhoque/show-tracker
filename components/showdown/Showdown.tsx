@@ -7,13 +7,16 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Plus, RotateCcw, Undo2 } from 'lucide-react'
+import { PickArt } from '@/components/member/PickArt'
 import { ProfilePoster } from '@/components/member/ProfilePoster'
-import { Button, IconButton } from '@/components/ui/button'
-import { NativeSelect } from '@/components/ui/select'
-import type { LiveEntry } from '@/lib/hall-of-fame'
+import { Button } from '@/components/ui/button'
+import { ProgressBar } from '@/components/ui/progress'
+import { YearSelector } from '@/components/ui/year-selector'
+import { HALL_OF_FAME_LIMIT, type LiveEntry } from '@/lib/hall-of-fame'
 import { nextPair, roundOf, suggestions, type Outcome } from '@/lib/showdown/engine'
 import { poolOf, showdownItem, yearsOf, type ShowdownItem } from '@/lib/showdown/items'
 import { freshCategory, nextRound, restarted, withAnswer, withoutLast, type CategoryState, type ShowdownCategory } from '@/lib/showdown/state'
+import '@/components/member/hall-of-fame.css'
 import './showdown.css'
 
 const WORDS: Record<ShowdownCategory, { many: string; question: string }> = {
@@ -47,9 +50,11 @@ export function Showdown({ category, entries, state = freshCategory(), onState, 
   const pool = useMemo(() => poolOf(all, state.pool).map((item) => item.key), [all, state.pool])
   const byKey = useMemo(() => new Map(all.map((item) => [item.key, item])), [all])
   const round = roundOf(state.answers.length, state.roundStart, state.roundLength)
-  const pair = view === 'compare' ? nextPair(pool, state.answers, state.seed) : null
+  /** The two that are asked next; the start shows them as what is waiting. */
+  const pair = view === 'results' ? null : nextPair(pool, state.answers, state.seed)
   const suggested = useMemo(() => suggestions(pool, state.answers), [pool, state.answers])
-  const years = yearsOf(all)
+  // A year with one experience has nothing to compare, so it is not offered.
+  const years = yearsOf(all).filter((year) => poolOf(all, year).length > 1)
   const { many, question } = WORDS[category]
 
   // Each step replaces the last one whole, so the focus goes to its heading instead of being lost with the button that was pressed.
@@ -69,16 +74,12 @@ export function Showdown({ category, entries, state = freshCategory(), onState, 
 
       {view === 'start' && (
         <section className="showdown-start">
+          {pair && <Duel items={pair.map((key) => byKey.get(key)!)} />}
           <h3 ref={heading} tabIndex={-1}>{question}</h3>
-          <p>Pick one of two, or say it’s too close to call. After {state.roundLength} answers you get a few suggestions. Nothing is added to your list by itself, and only you see your answers.</p>
-          {years.length > 1 && (
-            <label className="showdown-pool">
-              <span>From</span>
-              <NativeSelect value={String(state.pool)} onChange={({ target: { value } }) => onState({ ...state, pool: value === 'all' ? 'all' : Number(value), roundStart: state.answers.length })}>
-                <option value="all">All years</option>
-                {years.map((year) => <option key={year} value={year}>{year}</option>)}
-              </NativeSelect>
-            </label>
+          <p>{state.roundLength} quick choices between two. Then you get a few suggestions, and you decide what goes on your list. Only you see your answers.</p>
+          {years.length > 0 && yearsOf(all).length > 1 && (
+            <YearSelector years={years} value={state.pool} allTime="All years" label="Years to choose from" className="showdown-years"
+              onValueChange={(value) => { if (value !== state.pool) onState({ ...state, pool: value, roundStart: state.answers.length }) }} />
           )}
           {pool.length < 2 ? <p className="showdown-note">Choose a year with at least two {many}.</p> : (
             <div className="showdown-actions">
@@ -92,17 +93,19 @@ export function Showdown({ category, entries, state = freshCategory(), onState, 
       )}
 
       {view === 'compare' && pair && (
-        <section>
+        <section className="showdown-compare">
           <div className="showdown-head">
             <h3 ref={heading} tabIndex={-1}>{question}</h3>
             <span className="showdown-count" aria-live="polite">{Math.min(round.answered + 1, round.length)} of {round.length}</span>
+            <ProgressBar decorative size="sm" value={round.answered} max={round.length} />
           </div>
           {/* Keyed by side: the focus stays where the member answered. */}
-          <div className="showdown-pair">
+          <div className="showdown-pair" data-round={category === 'sets' ? '' : undefined}>
             {pair.map((key, side) => <Choice key={side} item={byKey.get(key)!} onPick={() => answer(side === 0 ? 'first' : 'second')} />)}
+            <span className="showdown-or" aria-hidden="true">or</span>
           </div>
+          <Button type="button" variant="outline" onClick={() => answer('tie')}>Too close to call</Button>
           <div className="showdown-tools">
-            <Button type="button" variant="outline" onClick={() => answer('tie')}>Too close to call</Button>
             <Button type="button" variant="ghost" disabled={round.answered === 0} onClick={() => onState(withoutLast(state))}><Undo2 aria-hidden="true" />Undo</Button>
             <Button type="button" variant="ghost" onClick={() => go('start')}>Stop for now</Button>
           </div>
@@ -111,7 +114,10 @@ export function Showdown({ category, entries, state = freshCategory(), onState, 
 
       {view === 'results' && (
         <section className="showdown-results">
-          <h3 ref={heading} tabIndex={-1}>Suggested favorites</h3>
+          <div className="showdown-head">
+            <h3 ref={heading} tabIndex={-1}>Suggested favorites</h3>
+            <span className="showdown-count">{chosen.size} of {HALL_OF_FAME_LIMIT} on your list</span>
+          </div>
           <p className="showdown-note">From your answers so far, not a ranking. Add what you like to your list, or nothing.</p>
           {suggested.length === 0 ? <p className="showdown-note">Answer a few more to get suggestions.</p> : (
             <ul className="showdown-suggestions">
@@ -121,7 +127,7 @@ export function Showdown({ category, entries, state = freshCategory(), onState, 
                   <li key={key}>
                     <Row item={item} />
                     {chosen.has(item.entry.key) ? <span className="showdown-chosen"><Check aria-hidden="true" />On your list</span>
-                      : <IconButton label={`Add ${item.title}`} variant="outline" disabled={full} onClick={() => onAdd(item.entry)}><Plus aria-hidden="true" /></IconButton>}
+                      : <Button type="button" variant="outline" aria-label={`Add ${item.title}`} disabled={full} onClick={() => onAdd(item.entry)}><Plus aria-hidden="true" />Add</Button>}
                   </li>
                 )
               })}
@@ -138,27 +144,41 @@ export function Showdown({ category, entries, state = freshCategory(), onState, 
   )
 }
 
+/** Its picture: a set by the artists who played it, like everywhere in Top Picks; a concert or festival by its poster. */
+function Picture({ item, sizes, eager }: { item: ShowdownItem; sizes: string; eager?: boolean }) {
+  return item.entry.kind === 'set' ? <span className="showdown-face" data-round="round"><PickArt entry={item.entry} sizes={sizes} /></span>
+    : <ProfilePoster show={{ ...item.show, poster_url: item.art }} sizes={sizes} eager={eager} />
+}
+
+/** What is waiting: the first two, side by side. Decorative; the round names them. */
+function Duel({ items }: { items: readonly ShowdownItem[] }) {
+  return (
+    <div className="showdown-duel" aria-hidden="true">
+      {items.map((item) => <span key={item.key}><Picture item={item} sizes="120px" eager /></span>)}
+      <span className="showdown-or">or</span>
+    </div>
+  )
+}
+
+function Words({ item }: { item: ShowdownItem }) {
+  return (
+    <span className="showdown-words">
+      <span className="showdown-title">{item.title}</span>
+      <span className="showdown-detail">{item.detail}</span>
+    </span>
+  )
+}
+
 /** One side of the comparison: the picture, what it was, and the button that picks it. */
 function Choice({ item, onPick }: { item: ShowdownItem; onPick: () => void }) {
   return (
     <button type="button" className="showdown-choice" onClick={onPick} aria-label={`${item.title}, ${item.detail}`}>
-      <ProfilePoster show={{ ...item.show, poster_url: item.art }} sizes="(min-width: 640px) 260px, 45vw" eager />
-      <span className="showdown-choice-text">
-        <span className="showdown-title">{item.title}</span>
-        <span className="showdown-detail">{item.detail}</span>
-      </span>
+      <Picture item={item} sizes="(min-width: 640px) 220px, 40vw" eager />
+      <Words item={item} />
     </button>
   )
 }
 
 function Row({ item }: { item: ShowdownItem }) {
-  return (
-    <span className="showdown-row">
-      <ProfilePoster show={{ ...item.show, poster_url: item.art }} sizes="48px" />
-      <span className="showdown-choice-text">
-        <span className="showdown-title">{item.title}</span>
-        <span className="showdown-detail">{item.detail}</span>
-      </span>
-    </span>
-  )
+  return <span className="showdown-row"><Picture item={item} sizes="56px" /><Words item={item} /></span>
 }

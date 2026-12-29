@@ -71,9 +71,7 @@ test('progress saved earlier resumes where it stopped, a year narrows the round,
   let last = null
   await showdown(t, { initial, save: (state) => { last = state } }, async ({ view, press }) => {
     assert.match(view.text(), /Resume \(3 of 10\)/)
-    const select = view.container.querySelector('select')
-    await act(async () => { select.value = '2026'; select.dispatchEvent(new view.window.Event('change', { bubbles: true })) })
-    await view.settle()
+    await press('2026')
     assert.equal(last.pool, 2026)
     // A new year is a new round; the earlier answers stay.
     assert.equal(last.answers.length, 3)

@@ -1,35 +1,60 @@
-/* Showdown (FT-0394), inside the Hall of Fame editor. Theme tokens only, so every theme, light and dark, draws it. */
-.showdown { display: grid; gap: 18px; }
+/* Showdown (FT-0394), inside the Top Picks editor. Theme tokens only, so every theme, light and dark, draws it. */
+.showdown { --edge: var(--popover); display: grid; gap: 16px; }
+.showdown h3 { font-size: 1.125rem; font-weight: 750; line-height: 1.3; outline: none; text-wrap: balance; }
 .showdown-note { color: var(--muted-foreground); font-size: 0.875rem; line-height: 1.45; }
-.showdown-start { display: grid; gap: 14px; }
-.showdown-start > p { font-size: 0.9375rem; line-height: 1.5; }
-.showdown-pool { display: flex; align-items: center; gap: 10px; font-size: 0.875rem; }
-.showdown-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.showdown-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.showdown h3 { font-size: 1.0625rem; font-weight: 750; line-height: 1.3; outline: none; }
-.showdown-count { flex: none; color: var(--muted-foreground); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
-.showdown-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
-.showdown-choice {
-  display: grid; align-content: start; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--card-foreground);
-  cursor: pointer; text-align: start; transition: border-color var(--motion-fast, 120ms), transform var(--motion-fast, 120ms);
-}
-.showdown-choice .member-poster { border-radius: 6px; }
-@media (hover: hover) { .showdown-choice:hover { border-color: var(--primary); } }
-.showdown-choice:active { transform: scale(0.985); }
-.showdown-choice-text { display: grid; gap: 3px; min-width: 0; }
 .showdown-title { font-size: 0.9375rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .showdown-detail { color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.35; overflow-wrap: anywhere; }
-.showdown-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
-.showdown-tools > :first-child { flex: 1 1 100%; }
+.showdown-words { display: grid; align-content: start; gap: 3px; min-width: 0; }
+.showdown .member-poster { border-radius: 8px; }
+.showdown-face { display: block; width: 100%; }
+.showdown-face .member-poster { border-radius: 999px; }
+.showdown-or {
+  position: absolute; z-index: 4; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; background: var(--foreground); color: var(--background);
+  box-shadow: 0 0 0 3px var(--popover); font-size: 0.8125rem; font-weight: 800; line-height: 1; translate: -50% -50%; pointer-events: none;
+}
+
+/* ---- the start: the first two, the question, the years, one clear button ---- */
+.showdown-start { display: grid; justify-items: center; gap: 12px; padding-block: 8px; text-align: center; }
+.showdown-start > p { max-width: 25rem; color: var(--muted-foreground); font-size: 0.9375rem; line-height: 1.5; text-wrap: pretty; }
+.showdown-duel { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; margin-block-end: 6px; }
+.showdown-duel > span:not(.showdown-or) { width: 116px; }
+.showdown-duel > :nth-child(1) { rotate: -4deg; }
+.showdown-duel > :nth-child(2) { rotate: 4deg; }
+.showdown-duel > .showdown-or { top: 50%; left: 50%; }
+.showdown-years { justify-content: safe center; width: calc(100% + 2rem); max-width: none; margin-block: 4px; }
+.showdown-start > .showdown-actions { width: 100%; max-width: 20rem; }
+.showdown-start > .showdown-actions > * { flex: 1 1 100%; }
+.showdown-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* ---- two at a time ---- */
+.showdown-compare { display: grid; gap: 14px; }
+.showdown-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 10px 12px; }
+.showdown-head > [data-slot='progress'] { grid-column: 1 / -1; }
+.showdown-count { color: var(--muted-foreground); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.showdown-pair { --between: 10px; --in: 10px; --tall: 0.6667; position: relative; container-type: inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--between); }
+.showdown-pair[data-round] { --in: 14px; --tall: 0.5; }
+/* In the middle between the two pictures, whatever stands below them. */
+.showdown-pair > .showdown-or { inset-inline-start: 50%; top: calc(var(--in) + 1px + ((100cqi - var(--between)) / 2 - 2 * var(--in) - 2px) * var(--tall)); box-shadow: 0 0 0 4px var(--popover); }
+.showdown-choice {
+  --edge: var(--card); display: grid; align-content: start; gap: 10px; padding: var(--in); padding-block-end: 14px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); color: var(--card-foreground);
+  cursor: pointer; text-align: center; transition: border-color var(--motion-fast, 120ms), transform var(--motion-fast, 120ms);
+}
+@media (hover: hover) { .showdown-choice:hover { border-color: var(--primary); } }
+.showdown-choice:active { transform: scale(0.985); }
+.showdown-tools { display: flex; justify-content: space-between; gap: 8px; margin-block-start: -4px; }
+
+/* ---- the suggestions ---- */
 .showdown-results { display: grid; gap: 12px; }
 .showdown-suggestions { border-top: 1px solid var(--border); }
-.showdown-suggestions > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; border-bottom: 1px solid var(--border); }
+.showdown-suggestions > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; border-bottom: 1px solid var(--border); }
 .showdown-chosen { display: inline-flex; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; }
 .showdown-chosen > svg { width: 16px; height: 16px; }
-.showdown-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; }
-.showdown-row .member-poster { border-radius: 6px; }
+.showdown-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; }
+.showdown-results > .showdown-actions { justify-content: space-between; }
+
 @media (min-width: 640px) {
-  .showdown-pair { gap: 16px; }
-  .showdown-choice { padding: 12px; }
-  .showdown-tools > :first-child { flex: none; }
+  .showdown-pair { --between: 18px; --in: 16px; }
+  .showdown-pair[data-round] { --in: 28px; }
+  .showdown-duel > span:not(.showdown-or) { width: 132px; }
 }
+@media (prefers-reduced-motion: reduce) { .showdown-choice { transition: none; } }
