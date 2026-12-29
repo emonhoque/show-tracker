@@ -41,8 +41,8 @@ export async function secretBadgeRevocationChecks(db, ok) {
     (await one("select count(*)::int n from user_badges where badge_key in ('secret_revocable_fx', 'secret_merch_revocable_fx')")).n === 5)
   const notAdmin = await failure(() => revoke(BEN, 5, 3))
   const noActor = await failure(() => revoke(null, 5, 3))
-  const memberCall = await failure(() => member(ADA, () => q('select public.revoke_secret_badge($1, $2, 5, 3)', [target.id, 'Created by mistake'])))
-  ok('MIG-048: only an administrator, through the secret-key route, can revoke (member actor, no actor, a member session refused)',
+  const memberCall = await failure(() => member(BEN, () => q('select public.revoke_secret_badge($1, $2, 5, 3)', [target.id, 'Created by mistake'])))
+  ok('MIG-048: only an administrator can revoke (member actor, no actor, a session without the permission refused; MIG-157 asks the session itself)',
     notAdmin?.code === '42501' && noActor?.code === '42501' && memberCall?.code === '42501', [notAdmin, noActor, memberCall].map((e) => e?.message).join(' | '))
   ok('MIG-048: a reason is required', (await failure(() => revoke(ADA, 5, 3, '  ')))?.code === '22023')
   const changed = await failure(() => revoke(ADA, 4, 3))
@@ -108,9 +108,9 @@ export async function secretBadgeRevocationChecks(db, ok) {
   const missing = await failure(() => revoke(ADA, 0, 0, 'Created by mistake', MISSING_BADGE))
   ok('MIG-048: an unknown badge is reported as not found', missing?.code === 'P0002')
   const revokeAcl = await one("select proacl::text acl, prosecdef, proconfig::text config from pg_proc where proname = 'revoke_secret_badge'")
-  ok('MIG-048: SECURITY DEFINER with a fixed search_path, executable by service_role only',
+  ok('MIG-048: SECURITY DEFINER with a fixed search_path, never executable by a visitor or by everybody',
     revokeAcl.prosecdef === true && /search_path=\\?"\\?"/.test(revokeAcl.config) && /service_role=X/.test(revokeAcl.acl) &&
-    !/(anon|authenticated)=X/.test(revokeAcl.acl) && !/(^|,|\{)=X/.test(revokeAcl.acl), `${revokeAcl.acl} ${revokeAcl.config}`)
+    !/anon=X/.test(revokeAcl.acl) && !/(^|,|\{)=X/.test(revokeAcl.acl), `${revokeAcl.acl} ${revokeAcl.config}`)
 
   // -- MIG-049: explicit reactivation of a revoked secret badge -------------------------------------------------------
   // `target` is revoked here (MIG-048 checks above); BEN and CAL held its awards before.
@@ -124,8 +124,8 @@ export async function secretBadgeRevocationChecks(db, ok) {
 
   const reNotAdmin = await failure(() => reactivate(BEN))
   const reNoActor = await failure(() => reactivate(null))
-  const reMember = await failure(() => member(ADA, () => q('select public.reactivate_secret_badge($1, $2)', [target.id, 'Revoked for the wrong artist'])))
-  ok('MIG-049: only an administrator, through the secret-key route, can reactivate (member actor, no actor, a member session refused)',
+  const reMember = await failure(() => member(BEN, () => q('select public.reactivate_secret_badge($1, $2)', [target.id, 'Revoked for the wrong artist'])))
+  ok('MIG-049: only an administrator can reactivate (member actor, no actor, a session without the permission refused; MIG-157 asks the session itself)',
     reNotAdmin?.code === '42501' && reNoActor?.code === '42501' && reMember?.code === '42501', [reNotAdmin, reNoActor, reMember].map((e) => e?.message).join(' | '))
   ok('MIG-049: a reason is required', (await failure(() => reactivate(ADA, ' x ')))?.code === '22023')
   ok('MIG-049: an unknown badge is reported as not found', (await failure(() => reactivate(ADA, 'Revoked for the wrong artist', MISSING_BADGE)))?.code === 'P0002')
@@ -204,9 +204,9 @@ export async function secretBadgeRevocationChecks(db, ok) {
   ok('MIG-049: reactivating a badge that is not revoked changes nothing', unrevokedNoop.reactivated === false &&
     (await one('select archived_at, revoked_at from secret_badge_definitions where id = $1', [keep.id])).revoked_at === null)
   const reactivateAcl = await one("select proacl::text acl, prosecdef, proconfig::text config from pg_proc where proname = 'reactivate_secret_badge'")
-  ok('MIG-049: SECURITY DEFINER with a fixed search_path, executable by service_role only',
+  ok('MIG-049: SECURITY DEFINER with a fixed search_path, never executable by a visitor or by everybody',
     reactivateAcl.prosecdef === true && /search_path=\\?"\\?"/.test(reactivateAcl.config) && /service_role=X/.test(reactivateAcl.acl) &&
-    !/(anon|authenticated)=X/.test(reactivateAcl.acl) && !/(^|,|\{)=X/.test(reactivateAcl.acl), `${reactivateAcl.acl} ${reactivateAcl.config}`)
+    !/anon=X/.test(reactivateAcl.acl) && !/(^|,|\{)=X/.test(reactivateAcl.acl), `${reactivateAcl.acl} ${reactivateAcl.config}`)
 }
 
 /**

@@ -105,12 +105,14 @@ function BadgeFields({
   )
 }
 
-export function CreateBadgeDialog({ open, onClose, onCreated, returnFocus, definitions, onReactivate }: {
+export function CreateBadgeDialog({ open, onClose, onCreated, returnFocus, definitions, mayRevoke, onReactivate }: {
   open: boolean
   onClose: () => void
   onCreated: () => void
   returnFocus: () => void
   definitions: readonly BadgeDefinition[]
+  /** Without badges.revoke a revoked badge is named, and somebody who holds it has to reactivate it. */
+  mayRevoke: boolean
   /** The artist's badge was revoked: reactivating it replaces creating another. */
   onReactivate: (definition: BadgeDefinition) => void
 }) {
@@ -262,8 +264,8 @@ export function CreateBadgeDialog({ open, onClose, onCreated, returnFocus, defin
                   <Alert tone={existing.revoked ? 'warning' : 'info'}>
                     {existing.revoked ? (
                       <>
-                        A badge for this artist, <strong className="[overflow-wrap:anywhere]">{existing.name}</strong>, was revoked. Reactivate it to let
-                        members earn it again; a second badge for the same artist cannot be created.
+                        A badge for this artist, <strong className="[overflow-wrap:anywhere]">{existing.name}</strong>, was revoked. {mayRevoke ? 'Reactivate it to let members earn it again; a' : 'Somebody who may revoke badges can reactivate it; a'} second badge
+                        for the same artist cannot be created.
                       </>
                     ) : (
                       <>
@@ -279,7 +281,7 @@ export function CreateBadgeDialog({ open, onClose, onCreated, returnFocus, defin
               </DialogBody>
               <DialogFooter error={error}>
                 <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>Cancel</Button>
-                {existing?.revoked ? (
+                {existing?.revoked && mayRevoke ? (
                   <Button type="button" onClick={() => {
                     const target = definitions.find((definition) => definition.id === existing.id)
                     if (target) { reset(); onReactivate(target) }

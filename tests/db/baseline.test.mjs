@@ -48,6 +48,7 @@ import { setOfTheNightChecks } from './features/set-of-the-night-database.mjs'
 import { chosenSetIdentityChecks } from './features/chosen-set-identity-database.mjs'
 import { setOfTheNightApplicationChecks } from './features/set-of-the-night-application.mjs'
 import { studioChecks } from './features/studio-database.mjs'
+import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks } from './features/admin-permissions-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -3172,6 +3173,15 @@ await festivalBranding.exec(STUBS)
 for (const file of files) await festivalBranding.exec(readFileSync(join(dir, file), 'utf8'))
 await festivalBrandingChecks(festivalBranding, ok)
 await festivalBranding.close()
+
+console.log('Permissions for single areas: the inventory, who may do what, and their life with an account (V2.3.6, FT-0408)')
+const administration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await administration.exec(STUBS)
+for (const file of files) await administration.exec(readFileSync(join(dir, file), 'utf8'))
+await administrationChecks(administration, ok)
+await secretBadgePermissionsChecks(administration, ok)
+await adminPermissionsChecks(administration, ok) // removes and joins accounts: last
+await administration.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

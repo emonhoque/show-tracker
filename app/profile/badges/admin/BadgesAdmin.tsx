@@ -36,15 +36,18 @@ const statusOf = (definition: BadgeDefinition): BadgeStatus =>
   definition.revoked_at ? 'revoked' : definition.archived_at ? 'archived' : 'active'
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
-export default function BadgesAdminPage() {
+export default function BadgesAdminPage({ mayRevoke = false }: {
+  /** badges.revoke: taking a badge away from everybody and giving it back (V2.3.6). The server asks again. */
+  mayRevoke?: boolean
+}) {
   return (
     <AdminWorkspaceLayout section="secret-badges" title="Secret Badges" description="Badges members unlock by seeing selected artists or owning their merch.">
-      <BadgeWorkspace />
+      <BadgeWorkspace mayRevoke={mayRevoke} />
     </AdminWorkspaceLayout>
   )
 }
 
-function BadgeWorkspace() {
+function BadgeWorkspace({ mayRevoke }: { mayRevoke: boolean }) {
   const { showToast } = useToast()
   const [definitions, setDefinitions] = useState<BadgeDefinition[]>([])
   const [countsAvailable, setCountsAvailable] = useState(true)
@@ -228,7 +231,7 @@ function BadgeWorkspace() {
         {records.length > 0 && (
           <IdentityList className="admin-directory badge-catalog-list">
             {records.map((definition) => (
-              <BadgeRow key={definition.id} definition={definition} busy={archiving === definition.id}
+              <BadgeRow key={definition.id} definition={definition} busy={archiving === definition.id} mayRevoke={mayRevoke}
                 onEdit={opener(definition, setEditTarget)}
                 onArchive={() => void setArchived(definition, !definition.archived_at)}
                 onDelete={opener(definition, (target) => { setDeleteError(''); setDeleteTarget(target) })}
@@ -240,7 +243,7 @@ function BadgeWorkspace() {
       </div>
 
       <CreateBadgeDialog open={creating} onClose={() => setCreating(false)} returnFocus={() => createButton.current?.focus()}
-        definitions={definitions}
+        definitions={definitions} mayRevoke={mayRevoke}
         onReactivate={(definition) => { setCreating(false); setReactivateTarget(definition) }}
         onCreated={() => { showToast({ title: 'Badge created', type: 'success' }); void fetchDefinitions() }} />
       {editTarget && (
@@ -283,9 +286,10 @@ function BadgeWorkspace() {
   )
 }
 
-function BadgeRow({ definition, busy, onEdit, onArchive, onDelete, onRevoke, onReactivate }: {
+function BadgeRow({ definition, busy, mayRevoke, onEdit, onArchive, onDelete, onRevoke, onReactivate }: {
   definition: BadgeDefinition
   busy: boolean
+  mayRevoke: boolean
   onEdit: () => void
   onArchive: () => void
   onDelete: () => void
@@ -339,13 +343,13 @@ function BadgeRow({ definition, busy, onEdit, onArchive, onDelete, onRevoke, onR
               {status === 'active' && <DropdownMenuItem onSelect={onArchive}><Archive aria-hidden="true" />Archive (stop new unlocks)</DropdownMenuItem>}
               {status === 'archived' && <DropdownMenuItem onSelect={onArchive}><ArchiveRestore aria-hidden="true" />Restore (allow unlocks again)</DropdownMenuItem>}
               {/* Reactivate is not Restore: it ends a revocation and lets members earn the badge afresh. */}
-              {status === 'revoked' && <DropdownMenuItem onSelect={onReactivate}><RotateCcw aria-hidden="true" />Reactivate badge…</DropdownMenuItem>}
-              {(!definition.locked || status !== 'revoked') && <DropdownMenuSeparator />}
+              {status === 'revoked' && mayRevoke && <DropdownMenuItem onSelect={onReactivate}><RotateCcw aria-hidden="true" />Reactivate badge…</DropdownMenuItem>}
+              {(!definition.locked || (status !== 'revoked' && mayRevoke)) && <DropdownMenuSeparator />}
               {/* A badge members have earned is archived or revoked instead (MIG-040 refuses its deletion). */}
               {!definition.locked && (
                 <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 aria-hidden="true" />Delete badge…</DropdownMenuItem>
               )}
-              {definition.locked && status !== 'revoked' && (
+              {definition.locked && status !== 'revoked' && mayRevoke && (
                 <DropdownMenuItem variant="destructive" onSelect={onRevoke}><Ban aria-hidden="true" />Revoke from all members…</DropdownMenuItem>
               )}
             </DropdownMenuContent>

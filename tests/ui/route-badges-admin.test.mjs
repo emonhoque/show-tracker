@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act } from 'react'
-import { json, mount, adminPage, adminProfile, type } from '../helpers/ui/route-harness.mjs'
+import { json, mount, adminPage, adminProfile, delegateProfile, type } from '../helpers/ui/route-harness.mjs'
 
 const PAGE = 'app/profile/badges/admin/BadgesAdmin.tsx'
+const badgesPage = (props = { mayRevoke: true }) => adminPage(PAGE, undefined, props)
 const definition = (id, name, extra = {}) => ({
   id, key: `key-${id}`, spotify_id: `spotify-${id}`, name, description: `Saw ${name} live`, image_url: null, scope: 'lifetime',
   created_at: '2027-01-01T00:00:00Z', archived_at: null, revoked_at: null, revoked_reason: null, locked: false, awards: 0, members: 0, ...extra,
@@ -56,7 +57,7 @@ test('Create badge dialog: finds the artist on Spotify, names the badge from it 
       return json({ artists: url.searchParams.get('q') === 'nobody' ? [] : [{ id: 'sp-new', name: 'Quiet Harbour', images: [{ url: 'https://i.example/big.jpg', height: 640, width: 640 }, { url: 'https://i.example/small.jpg', height: 64, width: 64 }] }] })
     },
   }
-  await mount(t, adminPage(PAGE), routes, async (view) => {
+  await mount(t, badgesPage(), routes, async (view) => {
     await press(view, button(view.container, 'Create badge'))
     let root = dialog(view)
     assert.match(root.textContent, /Create a secret badge/)
@@ -98,7 +99,7 @@ test('Create badge dialog: a failed search, a badge that already exists, a revok
     '/api/artists/search': () => (mode === 'fail' ? json({ error: 'down' }, 500)
       : json({ artists: [{ id: mode === 'revoked' ? revoked.spotify_id : 'sp-new', name: 'Quiet Harbour', images: [] }] })),
   }
-  await mount(t, adminPage(PAGE), routes, async (view) => {
+  await mount(t, badgesPage(), routes, async (view) => {
     await press(view, button(view.container, 'Create badge'))
     let root = dialog(view)
     await fillIn(view, root, 'Search artists on Spotify', 'quiet')
@@ -153,7 +154,7 @@ test('Edit badge dialog: saves the changes, keeps a locked unlock type out of th
       return json({ definitions: [open, earned] })
     },
   }
-  await mount(t, adminPage(PAGE), routes, async (view) => {
+  await mount(t, badgesPage(), routes, async (view) => {
     await press(view, button(view.container, 'Edit Lantern Award'))
     let root = dialog(view)
     assert.match(root.textContent, /Badge key key-d1 \(never changes\)/)
@@ -201,7 +202,7 @@ test('Revoke badge dialog: shows the current counts, needs a reason and the type
       return json(counts)
     },
   }
-  await mount(t, adminPage(PAGE), routes, async (view) => {
+  await mount(t, badgesPage(), routes, async (view) => {
     await press(view, await menuItem(view, 'Harbour Award', 'Revoke from all members…'))
     let root = dialog(view)
     assert.match(root.textContent, /Revoke “Harbour Award” from every member\?/)
@@ -240,7 +241,7 @@ test('Reactivate badge dialog: needs a reason, posts it, and reports a refusal o
     '/api/badges/admin': json({ definitions: [revoked] }),
     '/api/badges/admin/reactivation': (init) => { posted.push(JSON.parse(init.body)); return answer.clone() },
   }
-  await mount(t, adminPage(PAGE), routes, async (view) => {
+  await mount(t, badgesPage(), routes, async (view) => {
     await press(view, await menuItem(view, 'Meadow Award', 'Reactivate badge…'))
     const root = dialog(view)
     assert.match(root.textContent, /Reactivate “Meadow Award”\?/)
@@ -270,7 +271,7 @@ test('Revoke badge dialog: a stale answer without new numbers reads the counts a
       return json({ awards: 4 + reads, members: 3 })
     },
   }
-  await mount(t, adminPage(PAGE), routes, async (view) => {
+  await mount(t, badgesPage(), routes, async (view) => {
     await press(view, await menuItem(view, 'Harbour Award', 'Revoke from all members…'))
     const root = dialog(view)
     assert.match(root.textContent, /Award records removed5/)
@@ -280,5 +281,27 @@ test('Revoke badge dialog: a stale answer without new numbers reads the counts a
     assert.equal(reads, 2, 'the counts were read again')
     assert.match(root.textContent, /The number of awards changed since you opened this/)
     assert.match(root.textContent, /Award records removed6/)
+  }, {}, 1440)
+})
+
+test('A person who may manage secret badges but not revoke them is offered neither revoking nor reactivating (V2.3.6)', async (t) => {
+  const routes = { '/api/profile': json(delegateProfile('badges.manage')), '/api/badges/admin': json({ definitions: [open, earned, revoked] }) }
+  const labels = async (view, name) => {
+    const trigger = view.container.querySelector(`[aria-label="More actions for ${name}"]`)
+    if (!trigger) return []
+    await act(async () => { trigger.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await view.settle()
+    const found = [...doc(view).querySelectorAll('[role="menuitem"]')].map((node) => node.textContent.trim())
+    await act(async () => { doc(view).activeElement.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+    await view.settle()
+    return found
+  }
+  await mount(t, badgesPage({}), routes, async (view) => {
+    for (const name of ['Lantern Award', 'Harbour Award', 'Meadow Award']) {
+      assert.match(view.text(), new RegExp(name))
+      assert.doesNotMatch((await labels(view, name)).join(' '), /Revoke|Reactivate/, name)
+    }
+    assert.ok((await labels(view, 'Harbour Award')).length > 0, 'what they may do is there')
+    assert.deepEqual([...view.container.querySelectorAll('button')].filter((node) => /Revoke|Reactivate/.test(node.textContent)), [])
   }, {}, 1440)
 })
