@@ -129,6 +129,22 @@ export interface FestivalCandidate {
   venue_time_zone?: string | null
 }
 
+/** The most rows `notification_festival_candidates` answers: a full answer may be missing some, so its silence proves nothing. */
+export const FESTIVAL_CANDIDATE_LIMIT = 5000
+
+/** A reminder that was created for a time still to come, as the consumer that keeps it true reads it back. */
+export interface ScheduledReminder {
+  id: string
+  user_id: string
+  dedup_key: string
+  title: string
+  body: string | null
+  visible_at: string
+  /** Set once its push was decided: from then on it is history and never changes. */
+  planned_at: string | null
+  cancelled_at: string | null
+}
+
 export interface NotificationStore {
   /** Choices and settings of each member (defaults filled in). Members not active are absent. */
   members(userIds: readonly string[]): Promise<Map<string, MemberChoices>>
@@ -136,6 +152,12 @@ export interface NotificationStore {
   insertNotifications(rows: readonly NewNotification[]): Promise<number>
   /** Withdraws not-yet-visible notifications of a topic and kinds. Returns how many. */
   withdrawScheduled(topic: string, kinds: readonly string[], now: Date): Promise<number>
+  /** The reminders of a kind that are still to be delivered, whatever their age, plus every one created since `since`. */
+  scheduledReminders(kind: string, since: Date): Promise<ScheduledReminder[]>
+  /** Withdraws reminders that were not delivered yet, visible or not. Returns how many. */
+  withdrawReminders(ids: readonly string[], now: Date): Promise<number>
+  /** Gives a reminder that was not delivered yet its new time and text; a withdrawn one stands again. False when it was delivered. */
+  rescheduleReminder(id: string, to: { visible_at: string; title: string; body: string | null }): Promise<boolean>
   /** Visible, uncancelled notifications whose push has not been planned yet. */
   unplanned(now: Date, limit: number): Promise<StoredNotification[]>
   /** The registered push devices (ids) of each member. */

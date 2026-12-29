@@ -55,7 +55,7 @@ export function memoryStore(seed = {}) {
       let created = 0
       for (const row of rows) {
         if (state.notifications.some((n) => n.user_id === row.user_id && n.dedup_key === row.dedup_key)) continue
-        state.notifications.push({ id: id('n'), read_at: null, dismissed_at: null, cancelled_at: null, planned_at: row.planned_at ?? null, ...row })
+        state.notifications.push({ id: id('n'), created_at: new Date(state.clock ?? row.visible_at).toISOString(), read_at: null, dismissed_at: null, cancelled_at: null, planned_at: row.planned_at ?? null, ...row })
         created += 1
       }
       return created
@@ -66,6 +66,19 @@ export function memoryStore(seed = {}) {
         if (n.topic === topic && kinds.includes(n.kind) && !n.cancelled_at && new Date(n.visible_at) > now) { n.cancelled_at = now.toISOString(); count += 1 }
       }
       return count
+    },
+    async scheduledReminders(kind, since) {
+      return state.notifications.filter((n) => n.kind === kind && ((!n.planned_at && !n.cancelled_at) || new Date(n.created_at) >= since)).map((n) => ({ ...n }))
+    },
+    async withdrawReminders(ids, now) {
+      const rows = state.notifications.filter((n) => ids.includes(n.id) && !n.planned_at && !n.cancelled_at)
+      for (const n of rows) n.cancelled_at = now.toISOString()
+      return rows.length
+    },
+    async rescheduleReminder(reminderId, to) {
+      const row = state.notifications.find((n) => n.id === reminderId && !n.planned_at)
+      if (row) Object.assign(row, to, { cancelled_at: null })
+      return Boolean(row)
     },
     async unplanned(now, limit) {
       return state.notifications.filter((n) => !n.planned_at && !n.cancelled_at && new Date(n.visible_at) <= now).slice(0, limit)
@@ -114,7 +127,8 @@ export function memoryStore(seed = {}) {
     async showAudience(showId) { return state.audience[showId] ?? [] },
     async reminderCandidates() { return state.candidates },
     async reviewCandidates() { state.calls.push(['reviewCandidates']); return state.reviewCandidates },
-    async festivalCandidates() { state.calls.push(['festivalCandidates']); return state.festivalCandidates },
+    // A list as it is, or a function of the window for a test whose timetable changes between runs.
+    async festivalCandidates(from, to) { state.calls.push(['festivalCandidates']); return typeof state.festivalCandidates === 'function' ? state.festivalCandidates(from, to) : state.festivalCandidates },
     async bucketListCandidates() { state.calls.push(['bucketListCandidates']); return state.bucketListCandidates },
     async newShows() { state.calls.push(['newShows']); return state.newShows },
     async reviewShows() { state.calls.push(['reviewShows']); return state.reviewShows },

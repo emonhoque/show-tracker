@@ -131,9 +131,16 @@ the registry entry flipped to `active`.
 **Festival stage-change reminders (FT-0174, V2.2 WS-F, built).** `consumers/festival-stage-changes.ts` is one consumer and the `festival` step in `job.ts`, with no outbox trigger and no new schedule:
 
 * **Who and when.** The service-role read `notification_festival_candidates(from, to)` (MIG-091) returns planned sets (`companion_set_picks`, never attendance) that start in the next 90 minutes on a **different stage** than the member's previous planned set the same day; sets without a stage, and consecutive sets on one stage, give nothing. Recycled shows and inactive accounts are excluded. The member is reminded `notification_settings.festival_lead_minutes` before the set (5 to 60, default 15, set in Settings, Notifications).
-* **What.** Category `festival_schedule`, kind `festival.stage_change`, `url` `/shows/<id>/day`, `topic` `show:<id>`, `urgent`, `dedupKey` `festival-set:<item>:<start ms>:<stage>` (a moved set gets a new reminder; one created before the move may still arrive, because it is created at most 90 minutes ahead). A reminder whose due time is more than six minutes past is not created (the member planned the set late). Text names the set, stage and start only.
+* **What.** Category `festival_schedule`, kind `festival.stage_change`, `url` `/shows/<id>/day`, `topic` `show:<id>`, `urgent`, `dedupKey` `festival-set:<item>:<start ms>:<stage>` (a moved set gets a new reminder, see the next point). A reminder whose due time is more than six minutes past is not created (the member planned the set late), unless a reminder for the same set already stood or was sent and the set has moved since. Text names the set, stage and start only.
+* **Changes after it was created (DR-449).** Every run compares the reminders whose push was not decided yet (`planned_at` null) with
+  the timetable, the plans and the settings as they are now. A set that moved, changed stage or was removed, a set no longer
+  planned, a previous set that changed so that there is no walk any more, a category switched off and a set that already began
+  withdraw the reminder (`cancelled_at`). A changed lead time or text updates it in place while it is not visible yet, and a set
+  that returns to its earlier time gives the withdrawn reminder back, because its key is the same. New ones are written before old
+  ones are withdrawn, so a run that dies in between is repaired by the next. A delivered reminder is history and never changes. A
+  change made between two runs is followed at the next run. If the candidate read is full (5,000 rows) nothing is withdrawn.
 * **Defaults.** In-app on, push on; the member can switch either off, which also stops the reminder.
-* **Footprint.** One indexed read per run, plus the usual member and insert calls only when a candidate exists. Nothing here needs a Vercel plan beyond Hobby.
+* **Footprint.** Two indexed reads per run (the candidates and the standing reminders), plus the usual member and insert calls only when a candidate exists. Nothing here needs a Vercel plan beyond Hobby.
 
 **Post-show attendance review (FT-0074, V2.1 Task 6, built).** `consumers/attendance-review.ts` is one consumer and the `reviews`
 step in `job.ts`, not a second subsystem. What it does:

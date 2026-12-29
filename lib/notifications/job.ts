@@ -15,7 +15,8 @@ import type { NotificationStore } from '@/lib/notifications/store'
  *   1. show changes      outbox events from show edits become notifications;
  *   2. show reminders    reminders due in the next 36 hours are created, scheduled;
  *   3. attendance review the post-show review prompt is created for members it is due for (FT-0074);
- *   4. festival          stage-change reminders for planned sets starting within 90 minutes are created (FT-0174);
+ *   4. festival          stage-change reminders for planned sets starting within 90 minutes are created, and those not sent yet
+ *                        follow the timetable, the plans and the lead time as they are now (FT-0174, DR-449);
  *   5. bucket list       members whose listed artist is on an upcoming show are told, once (FT-0140);
  *   6. new shows         shows added since the last run are announced together, once (FT-0403);
  *   7. plan              visible notifications become push deliveries, held for quiet hours;
@@ -57,7 +58,7 @@ export async function runNotificationJob(store: NotificationStore, sender: PushS
   await step('changes', async () => { const r = await processShowChanges(store, now); return { events: r.events, shows: r.shows, notified: r.notified, stale: r.stale } })
   await step('reminders', async () => { const r = await generateShowReminders(store, now); return { candidates: r.candidates, created: r.created } })
   await step('reviews', async () => { const r = await generateAttendanceReviews(store, now); return { candidates: r.candidates, prompts: r.prompts, created: r.created } })
-  await step('festival', async () => { const r = await generateFestivalStageReminders(store, now); return { candidates: r.candidates, created: r.created } })
+  await step('festival', async () => { const r = await generateFestivalStageReminders(store, now); return { ...r } })
   await step('bucket', async () => { const r = await generateBucketListAlerts(store, now); return { candidates: r.candidates, created: r.created } })
   // After the bucket list, so that a member who was just told about a show for that reason is not told again.
   await step('new_shows', async () => { const r = await announceNewShows(store, now); return { shows: r.shows, created: r.created } })
