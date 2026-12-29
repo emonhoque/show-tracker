@@ -1,130 +1,135 @@
 'use client'
 
-// The Hall of Fame on a community profile (FT-0389): up to three favorite concerts, sets and festival editions, each in the order the member
-// chose, drawn with the profile's own posters. A category with nothing chosen takes no space; a member with nothing chosen shows no section,
-// except to themselves, where it offers the editor and says when some of their choices are hidden from others now.
+// Top Picks on a community profile (FT-0389): up to three favorite concerts, sets, festivals, artists, songs and albums, in the order the member chose.
+// One bar, closed until it is pressed, with a small picture of the choices; opened, each category with its first choice the largest. A category with
+// nothing chosen takes no space, and a member with nothing chosen shows no section, except to themselves, where the bar opens the editor. The
+// opened part is drawn when it is first opened, so its pictures are not loaded for someone who only passes by.
 
-import { useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import Link from '@/components/PressLink'
-import Image from 'next/image'
+import { ChevronDown, Plus } from 'lucide-react'
 import { HallOfFameEditor } from '@/components/member/HallOfFameEditor'
-import { ProfilePoster } from '@/components/member/ProfilePoster'
+import { PickArt, shapeOf } from '@/components/member/PickArt'
+import { Both } from '@/components/member/PosterWall'
+import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { Button } from '@/components/ui/button'
-import { editionDates, HALL_CATEGORY_LABELS, hallIsEmpty, hallSetName, type HallFestival, type HallOfFame as Hall, type HallSet } from '@/lib/hall-of-fame'
+import {
+  editionDates, HALL_CATEGORIES, HALL_CATEGORY_LABELS, hallIsEmpty, hallTitle, LIVE_CATEGORIES, MUSIC_CATEGORIES,
+  type HallCategory, type HallEntry, type HallOfFame as Hall,
+} from '@/lib/hall-of-fame'
+import type { MemberProfileData } from '@/lib/member-profile-read'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatUserTime } from '@/lib/time'
 import './hall-of-fame.css'
 
 interface Props {
   hall: Hall
-  name: string
+  member: MemberProfileData['profile']
+  viewer: MemberProfileData['viewer']
   isOwner: boolean
   onSaved: (hall: Hall) => void
 }
 
-export function HallOfFame({ hall, name, isOwner, onSaved }: Props) {
-  const [editing, setEditing] = useState(false)
-  const empty = hallIsEmpty(hall)
+/** With this few choices a phone has room for all of them in the closed bar; with more it shows the first of each category. */
+const FEW = 5
+
+export function HallOfFame({ hall, member, viewer, isOwner, onSaved }: Props) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const [opened, setOpened] = useState(false)
+  const [editing, setEditing] = useState<HallCategory | null>(null)
   const hidden = isOwner ? hall.hidden ?? 0 : 0
-  if (empty && !isOwner) return null
-  return (
-    <section className="member-section fame" aria-labelledby="member-fame">
-      <div className="member-section-head">
-        <h2 id="member-fame">Hall of Fame</h2>
-        {isOwner && (!empty || hidden > 0) && <Button type="button" variant="link" onClick={() => setEditing(true)} aria-haspopup="dialog">Edit</Button>}
+  const nothing = hallIsEmpty(hall) && hidden === 0
+  if (hallIsEmpty(hall) && !isOwner) return null
+  const chosen = HALL_CATEGORIES.filter((category) => hall[category].length > 0)
+  const missing = isOwner ? HALL_CATEGORIES.filter((category) => hall[category].length === 0) : []
+  const edit = (category: HallCategory) => setEditing(category)
+  const band = (categories: readonly HallCategory[]) => {
+    const shown = categories.filter((category) => hall[category].length > 0)
+    return shown.length > 0 && (
+      <div className="tp-band">
+        {shown.map((category) => (
+          <div key={category} className="tp-group" data-round={shapeOf(category)}>
+            <h3>{HALL_CATEGORY_LABELS[category].title}</h3>
+            <ol aria-label={`${member.displayName}’s favorite ${category}`}>
+              {hall[category].map((entry, index) => <Pick key={entry.key} entry={entry} rank={index + 1} category={category} both={viewer && 'together' in entry && entry.together ? <Both member={member} viewer={viewer} size={24} /> : null} />)}
+            </ol>
+          </div>
+        ))}
       </div>
-      {empty && hidden === 0 ? (
-        <div className="fame-invite">
-          <p className="member-quiet">Pick up to three favorite concerts, sets and festivals from your own history. Other members see them here.</p>
-          <Button type="button" variant="outline" onClick={() => setEditing(true)} aria-haspopup="dialog">Choose favorites</Button>
+    )
+  }
+  return (
+    <section className="member-section tp" aria-labelledby={`${id}-name`}>
+      {nothing ? (
+        <div className="tp-bar tp-start">
+          <h2 id={`${id}-name`}><button type="button" className="tp-toggle" aria-haspopup="dialog" onClick={() => edit('concerts')}>Choose your Top Picks</button></h2>
+          <span className="tp-preview tp-ghosts" aria-hidden="true">{HALL_CATEGORIES.map((category) => <span key={category} className="tp-pile" data-round={shapeOf(category)}><i /></span>)}</span>
+          <span className="tp-chev" aria-hidden="true"><Plus /></span>
         </div>
       ) : (
-        <div className="fame-groups">
-          {hall.concerts.length > 0 && (
-            <div className="fame-group">
-              <h3>{HALL_CATEGORY_LABELS.concerts.title}</h3>
-              <ol className="fame-concerts" aria-label={`${name}’s favorite concerts`}>
-                {hall.concerts.map((entry, index) => (
-                  <li key={entry.key}>
-                    <Link href={showPath(entry.show)} prefetch={false} className="fame-concert">
-                      <span className="fame-art">
-                        <ProfilePoster show={entry.show} sizes="(min-width: 640px) 180px, 30vw" />
-                        <span className="fame-rank" aria-hidden="true">{index + 1}</span>
-                      </span>
-                      <span className="fame-text">
-                        <span className="fame-title">{entry.show.title}</span>
-                        <time dateTime={entry.show.date_time}>{formatUserTime(entry.show.date_time, '', entry.show.venue_time_zone)}</time>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
+        <>
+          <div className="tp-bar" data-open={open ? '' : undefined}>
+            <h2 id={`${id}-name`}>
+              <button type="button" className="tp-toggle" aria-expanded={open} aria-controls={`${id}-picks`} onClick={() => { setOpened(true); setOpen(!open) }}>Top Picks</button>
+            </h2>
+            <span className="tp-preview" aria-hidden="true" data-few={chosen.reduce((sum, category) => sum + hall[category].length, 0) <= FEW ? '' : undefined}>
+              {chosen.map((category) => (
+                <span key={category} className="tp-pile" data-round={shapeOf(category)}>
+                  {hall[category].map((entry) => <span key={entry.key}><PickArt entry={entry} small sizes="40px" /></span>)}
+                </span>
+              ))}
+            </span>
+            {isOwner && <span className="tp-actions"><Button type="button" variant="link" aria-haspopup="dialog" onClick={() => edit(chosen[0] ?? 'concerts')}>Edit</Button></span>}
+            <span className="tp-chev" aria-hidden="true"><ChevronDown /></span>
+          </div>
+          <div className="tp-body" id={`${id}-picks`} data-open={open ? '' : undefined} inert={!open}>
+            <div>
+              {opened && (
+                <div className="tp-inner">
+                  {band(LIVE_CATEGORIES)}
+                  {band(MUSIC_CATEGORIES)}
+                  {missing.length > 0 && (
+                    <p className="tp-missing"><span>Nothing yet:</span>{missing.map((category) => (
+                      <Button key={category} type="button" variant="link" aria-haspopup="dialog" onClick={() => edit(category)}>{HALL_CATEGORY_LABELS[category].title}</Button>
+                    ))}</p>
+                  )}
+                  {hidden > 0 && <p className="member-quiet">{hidden === 1 ? 'One of your choices is' : `${hidden} of your choices are`} hidden for now. Edit shows why; only you see this.</p>}
+                </div>
+              )}
             </div>
-          )}
-          {hall.sets.length > 0 && (
-            <div className="fame-group">
-              <h3>{HALL_CATEGORY_LABELS.sets.title}</h3>
-              <ol className="fame-rows" aria-label={`${name}’s favorite sets`}>
-                {hall.sets.map((entry, index) => <li key={entry.key}><SetRow entry={entry} rank={index + 1} /></li>)}
-              </ol>
-            </div>
-          )}
-          {hall.festivals.length > 0 && (
-            <div className="fame-group">
-              <h3>{HALL_CATEGORY_LABELS.festivals.title}</h3>
-              <ol className="fame-rows" aria-label={`${name}’s favorite festivals`}>
-                {hall.festivals.map((entry, index) => <li key={entry.key}><FestivalRow entry={entry} rank={index + 1} /></li>)}
-              </ol>
-            </div>
-          )}
-        </div>
+          </div>
+        </>
       )}
-      {hidden > 0 && <p className="member-quiet fame-note">{hidden === 1 ? 'One of your choices is' : `${hidden} of your choices are`} hidden for now. Edit shows why; only you see this.</p>}
-      {editing && <HallOfFameEditor onClose={() => setEditing(false)} onSaved={(next) => { onSaved(next); setEditing(false) }} />}
+      {editing && <HallOfFameEditor start={editing} onClose={() => setEditing(null)} onSaved={(next) => { onSaved(next); setEditing(null) }} />}
     </section>
   )
 }
 
-/** One set: who played it (a b2b set names every artist), its label, and the show it was part of. */
-export function SetRow({ entry, rank }: { entry: HallSet; rank?: number }) {
-  return (
-    <span className="fame-row">
-      {rank !== undefined && <span className="fame-row-rank" aria-hidden="true">{rank}</span>}
-      <ProfilePoster show={entry.show} sizes="48px" />
-      <span className="fame-text">
-        <Link href={showPath(entry.show)} prefetch={false} className="fame-title fame-cover">{hallSetName(entry)}</Link>
-        <span className="fame-meta">{entry.show.title} · <time dateTime={entry.show.date_time}>{formatUserTime(entry.show.date_time, '', entry.show.venue_time_zone)}</time></span>
-      </span>
-    </span>
-  )
+/** The line under a favorite's name: when it was, whose show it was, or who made it. */
+export function pickLine(entry: HallEntry): string | null {
+  if (entry.kind === 'concert') return formatUserTime(entry.show.date_time, '', entry.show.venue_time_zone)
+  if (entry.kind === 'set') return entry.show.title
+  return entry.kind === 'festival' ? editionDates(entry).text : entry.by
 }
 
-/** One festival edition: its group's artwork (or the poster of an attended day), name and dates, and how many days were attended. */
-export function FestivalRow({ entry, rank }: { entry: HallFestival; rank?: number }) {
-  const { text, year } = editionDates(entry)
-  return (
-    <span className="fame-row">
-      {rank !== undefined && <span className="fame-row-rank" aria-hidden="true">{rank}</span>}
-      <FestivalArt entry={entry} />
-      <span className="fame-text">
-        <Link href={seriesPath(entry.series)} prefetch={false} className="fame-title fame-cover">{entry.series.name} {year}</Link>
-        <span className="fame-meta">
-          {text}
-          {entry.attended !== null && entry.days > 1 && ` · ${entry.attended === entry.days ? 'Every day' : `${entry.attended} of ${entry.days} days`}`}
-        </span>
+function Pick({ entry, rank, category, both }: { entry: HallEntry; rank: number; category: HallCategory; both: ReactNode }) {
+  const name = hallTitle(entry)
+  const line = pickLine(entry)
+  const href = entry.kind === 'festival' ? seriesPath(entry.series) : 'show' in entry ? showPath(entry.show) : entry.href
+  const onSpotify = Boolean(href?.startsWith('https://open.spotify.com/'))
+  const inside = (
+    <>
+      <span className="tp-art" data-round={shapeOf(category)}>
+        <span><PickArt entry={entry} sizes={rank === 1 ? '(min-width: 1000px) 160px, 130px' : '(min-width: 1000px) 100px, 86px'} />{both}</span>
       </span>
-    </span>
+      <span className="tp-text">
+        <span className="member-title"><span className="tp-rank">{rank}</span> {name}</span>
+        {(line || onSpotify) && <span>{onSpotify && <SpotifyIcon />}{line ?? 'Spotify'}</span>}
+        {both && <span className="sr-only">You were there too</span>}
+        {onSpotify && <span className="sr-only">Opens Spotify in a new tab</span>}
+      </span>
+    </>
   )
-}
-
-function FestivalArt({ entry }: { entry: HallFestival }) {
-  const [failed, setFailed] = useState(false)
-  if (entry.series.artwork_url && !failed) {
-    return (
-      <span className="member-poster fame-square" aria-hidden="true">
-        <Image src={entry.series.artwork_url} alt="" fill sizes="48px" className="object-cover" onError={() => setFailed(true)} />
-      </span>
-    )
-  }
-  return <ProfilePoster show={{ id: entry.pick.show, title: entry.series.name, venue: '', city: '', poster_url: entry.poster_url }} sizes="48px" />
+  return <li>{!href ? inside : onSpotify ? <a href={href} target="_blank" rel="noopener noreferrer" title={name}>{inside}</a> : <Link href={href} prefetch={false} title={name}>{inside}</Link>}</li>
 }

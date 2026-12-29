@@ -44,7 +44,6 @@ export function MemberIntro({ data, isOwner, note }: { data: MemberProfileData; 
       </div>
       {isOwner && (
         <div className="member-edit">
-          <ProfileCardButton />
           <Button asChild variant="outline" size="icon">
             <Link href={settingsHref('account')} title="Edit profile in Settings">
               <Pencil aria-hidden="true" /><span className="sr-only">Edit profile in Settings</span>
@@ -63,6 +62,7 @@ export function MemberIntro({ data, isOwner, note }: { data: MemberProfileData; 
             </>
           )}
         </p>
+        {isOwner && <ProfileCardButton />}
         {note && <p className="member-quiet">{note}</p>}
       </div>
       {badges.featured.length > 0 && <FeaturedMedals badges={badges.featured} />}

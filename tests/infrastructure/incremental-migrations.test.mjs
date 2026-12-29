@@ -192,8 +192,10 @@ const PINNED_INCREMENTAL = {
   '20270114000000_set_of_the_night.sql': '524f4ccbe58975ba997a57327b7dac9d0f7044115aff84464e2ecd19b824303e',
   '20270114000100_hall_of_fame.sql': 'f3adaee437e7e0d24c3cdc3c51292f11cbf1ef988f049bcc3fefb02175d2a8de',
   '20270114000200_showdown.sql': '7e5da91aef455925132073f86b8e2e3b916fd65437f20fa4aae42229aebb92eb',
+  // MIG-165 (V2.3.3, FT-0389, FT-0158): favorite artists, songs and albums in Top Picks. MIG-152 to MIG-164 belong to V2.3.4 to V2.3.6.
+  '20270114000300_top_picks_music.sql': '95da20fbee1fed94bc79be2bbc55397ac8c8bbe0c51f6a4ab9033c442b095665',
   // MIG-152 and MIG-153 (V2.3.4; FT-0293, FT-0239): final and tested locally.
-  '20270120000000_show_lifecycle.sql': '6f3675073233b8055fec0beeef5e7d7c6f9056cf1653914a58b94e6eeebf6c71',
+  '20270120000000_show_lifecycle.sql': '124e6ecaf8afe13c8fe5d067cb30dbe73711ae7f766e17c298d189237e33f619',
   '20270120000100_ticket_link_directory.sql': 'af63c7ed00af456562672d04de027bff4c19006e29f495309a814f2905032fea',
   // MIG-154 and MIG-155 (V2.3.5; FT-0390, FT-0395): final and tested locally.
   '20270121000000_studio.sql': '9073e855ab22466a7377c877a3f6b49ffb094c95a88dce1157c997e9a20a6484',
@@ -202,8 +204,8 @@ const PINNED_INCREMENTAL = {
   '20270122000000_admin_permissions.sql': 'e76f9e68201207d0e9fe1d5bbb9fca86bd9f9ae131e574bbd264af8b7a422d41',
   '20270122000100_secret_badge_permissions.sql': '2387928a7dacc99fffd1c35fc7c196f81e04d440e5b163ec7bd82feebf479063',
   '20270122000200_feature_audience.sql': '26c5fa6a281b5ba3dc06a1435ff9b2d5f403bb89dea93b37b66e8c7db2522dda',
-  '20270122000300_corrections.sql': '411203ecfb3dca12df7c900c390b4e525724a0da23ea3248c4f197cc79f7720c',
-  '20270122000400_artist_permissions.sql': 'e0f272f1b4dbd686ab9d98a7991079740517e4319d76681c1fbf6d053b9cc30a',
+  '20270122000300_corrections.sql': '8edb5f3c75fdbcbf528c75673f4101689d128643fcafd8a18cdcb38bef3bcc09',
+  '20270122000400_artist_permissions.sql': '4b7f3aeeccc91a0c6548c55d006fc4574c98f0931227d60b2aaabe605c3d0b3b',
   '20270122000500_release_permissions.sql': '496316056c201bf1264b479181aa1bd0b70de418fdf49950feb63722bf5d5e9a',
   '20270122000600_venue_permissions.sql': '70f406d7db0723c1e3eef5d57ac4542a42eb47925c02a35ea4b35b2ee12dc86f',
   '20270122000700_group_permissions.sql': '81f3be081fb731a601ce1b9054c9541ee05fd70c10e6fd6030fe12db1e34a70b',

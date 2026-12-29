@@ -82,6 +82,7 @@ export async function setOfTheNightApplicationChecks(db, ok) {
     ])
     ok('the sets a member may choose are those of Artists Seen: a back-to-back set is one, a Detox set is its own, nothing chosen yet', true)
 
+    assert.equal(first.body.lineupRevision, (await q('select lineup_revision r from shows where id = $1', [NIGHT]))[0].r)
     const pair = first.body.choices.find((set) => set.b2b)
     const chosen = await put({ entryIds: pair.entryIds })
     assert.equal(chosen.status, 200, JSON.stringify(chosen.body))
@@ -139,11 +140,19 @@ export async function setOfTheNightApplicationChecks(db, ok) {
     const split = (await get()).body
     assert.deepEqual([split.mine.state, split.mine.set, split.mine.label], ['lineup_changed', null, 'Pair One b2b Pair Two'])
     assert.deepEqual(names(split), ['Ex Cision(Detox):Cy'])
+    assert.equal(split.lineupRevision, first.body.lineupRevision + 1, 'the board says which lineup it is for: grouping alone is a new one')
     assert.equal(split.choices.length, 5, 'each artist of the former pair is now a set of its own')
     ok('a back-to-back set split by a lineup edit: the pick keeps how it read, is shown to nobody else, and is moved nowhere', true)
 
     const changed = await put({ entryIds: [pairTwo.id] })
     assert.deepEqual([changed.status, changed.body.mine.state, names(changed.body)], [200, 'current', ['Ex Cision(Detox):Cy', 'Pair Two:Alex*']])
+    // The chosen set leaves the lineup: gone, not changed.
+    const whole = await q('select id, billed_name, billing, artist_id, set_tag from show_lineup where show_id = $1 order by slot', [NIGHT])
+    const acts = (list) => list.map((row) => ({ entry_id: row.id, name: row.billed_name, position: row.billing, artist_id: row.artist_id, set_tag: row.set_tag, b2b_group: null }))
+    await lineup(NIGHT, acts(whole.filter((row) => row.id !== pairTwo.id)))
+    const gone = (await get()).body
+    assert.deepEqual([gone.mine.state, gone.mine.set, gone.mine.label, names(gone)], ['removed', null, 'Pair Two', ['Ex Cision(Detox):Cy']])
+    ok('a pick whose set left the lineup is told apart from one whose set changed, and is still shown to nobody else', true)
     const removed = await del()
     assert.deepEqual([removed.status, removed.body.mine, names(removed.body)], [200, null, ['Ex Cision(Detox):Cy']])
     ok('a dormant pick is replaced by choosing again, and removed', true)

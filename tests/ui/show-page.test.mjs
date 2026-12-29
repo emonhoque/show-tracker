@@ -119,7 +119,7 @@ test('A past show the member went to: their own Artists Seen, counted by set, re
     const button = view.container.querySelector('.show-hero-you .artists-seen')
     assert.equal(words(button), 'Artists Seen2 of 3', 'a back-to-back set counts once')
     assert.deepEqual(marks(view), ['Aurora Valeseen|true', 'Glass Pilotsb2bKestrelseen|true', 'Lowtide Kidsnot seen|false'])
-    assert.match(view.text(), /Only you can see which artists you saw/)
+    assert.doesNotMatch(view.text(), /which artists you saw/i, 'no promise about who sees what a member saw: a lineup kept in full is part of their history (DEC-194)')
     assert.ok(!view.has('.show-hero .show-actions .artists-seen'), 'one Artists Seen button')
     await act(async () => { button.click() }); await view.settle()
     const boxes = [...view.window.document.querySelectorAll('[role="dialog"] input[type="checkbox"]')]
@@ -131,7 +131,7 @@ test('A past show the member went to: their own Artists Seen, counted by set, re
   }, { routes })
   await visit(t, show, async (view) => {
     assert.equal(words(view.container.querySelector('.artists-seen')), 'Artists Seen', 'the way in stays when the count cannot be read')
-    assert.ok(!view.has('.lineup-set') && !/Only you can see which/.test(view.text()))
+    assert.ok(!view.has('.lineup-set'))
   }, { routes: { [url]: failure } })
   await visit(t, { ...show, myStatus: null }, async (view) => {
     assert.ok(!view.has('.artists-seen, .lineup-set') && !view.requests.includes(url), 'nothing is asked for a show they did not go to')

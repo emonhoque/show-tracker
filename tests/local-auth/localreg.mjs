@@ -188,6 +188,8 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   journal_cards: 'r', journal_photos: 'r',
   // V2.3.3 (MIG-149): a member's own Set of the Night. Other members' picks come from show_sets_of_the_night, which decides what may be seen.
   sets_of_the_night: 'r',
+  // V2.3.3 (MIG-165): names and pictures of the music members chose in Top Picks. Shared, without a member in it, and written only by the server role.
+  music_references: 'r',
   // V2.3.5: a member's own ticket stubs and dream festivals, the same way.
   studio_creations: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 // FT-0226, FT-0227, FT-0295: the notification job (service role) reads choices, writes the history and the delivery ledger and runs
@@ -406,6 +408,8 @@ const ROUTINES = {
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
     // FT-0396 (MIG-119): the daily artist picture job: which artists are due, and what Spotify answered for one of them.
+    // V2.3.3 (MIG-165): keeps what Spotify said about a pasted link when a member saves it in Top Picks.
+    'public.keep_music_references(jsonb)',
     'public.artist_pictures_due()', 'public.record_artist_picture(uuid, text, text, text)',
     'public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.

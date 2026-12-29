@@ -127,7 +127,8 @@ export function PosterWall({ member, viewer, years, first, together, ref }: Prop
   )
 }
 
-const Both = ({ member, viewer, size = 20 }: { member: Props['member']; viewer: NonNullable<Props['viewer']>; size?: number }) => (
+/** The two of them, on a night both were at. */
+export const Both = ({ member, viewer, size = 20 }: { member: Props['member']; viewer: NonNullable<Props['viewer']>; size?: number }) => (
   <span className="member-both" aria-hidden="true">
     <Avatar name={viewer.displayName} url={viewer.avatarUrl} size={size} className="text-[0.5rem]" />
     <Avatar name={member.displayName} url={member.avatarUrl} size={size} className="text-[0.5rem]" />

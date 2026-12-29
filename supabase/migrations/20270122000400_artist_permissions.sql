@@ -464,6 +464,9 @@ begin
      and t.period_kind = s.period_kind and t.period_start is not distinct from s.period_start and t.period_end is not distinct from s.period_end;
   update public.member_goals g set artist_id = p_target where g.artist_id = p_source;
 
+  -- 3d. Top Picks (FT-0158, MIG-165): a member's pick of the removed artist becomes the kept artist, once.
+  perform private.move_artist_picks(p_source, p_target);
+
   -- 4. Discord follows: a channel that follows both keeps the target's row, the later posted marker and every release type.
   for v_follow in select f.* from public.discord_artist_follows f where f.artist_id = p_source order by f.id loop
     select * into v_target_follow from public.discord_artist_follows t

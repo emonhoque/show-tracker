@@ -570,7 +570,7 @@
 
 /* ---- What ---- */
 .show-hero-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; padding: 14px; align-items: start; }
-.show-hero-main > :is(.show-hero-weather, .show-hero-you, .show-actions, .show-hero-door, .show-hero-bill) { grid-column: 1 / -1; }
+.show-hero-main > :is(.show-hero-weather, .show-hero-side, .show-actions, .show-hero-door, .show-hero-bill) { grid-column: 1 / -1; }
 .show-hero-poster { --show-poster-width: 104px; --show-poster-height: 156px; }
 .show-hero-poster .show-poster {
   border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
@@ -668,31 +668,63 @@
 /* What the member did not see recedes: the name in the quiet text color, its picture faded. */
 .lineup-set[data-seen="false"] :is(a, [class*="min-h-9"]) { color: var(--muted-foreground); font-weight: 500; }
 .lineup-set[data-seen="false"] :is(img, svg) { opacity: 0.55; }
-.show-hero-private { display: flex; align-items: center; gap: 6px; margin-block-start: 6px; font-size: 0.8125rem; color: var(--muted-foreground); }
-.show-hero-private > svg { flex: none; width: 13px; height: 13px; }
 /* The card of this night in the Journal, and its ticket stub (components/journal/NightCard.tsx, components/studio/StubRow.tsx) */
 .show-journal-wait { min-height: 76px; margin-block-start: 10px; }
 .show-hero-notes { margin-block-start: 6px; font-size: 0.875rem; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* ---- Set of the Night (FT-0391): under the lineup of a past show, quiet, in lineup order, never counted ---- */
-.show-sotn { display: grid; gap: 6px; min-width: 0; margin-block-start: 10px; padding-block-start: 10px; border-top: 1px solid var(--show-line, var(--border)); font-size: 0.8125rem; color: var(--muted-foreground); }
-.show-sotn-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-width: 0; }
-.show-sotn-title { display: inline-flex; align-items: center; gap: 6px; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
-.show-sotn-title > svg { flex: none; width: 13px; height: 13px; }
-.show-sotn-set { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; color: var(--foreground); font-weight: 600; overflow-wrap: anywhere; }
-.show-sotn-list { display: grid; gap: 6px; min-width: 0; }
-.show-sotn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; min-width: 0; }
-.show-sotn-members { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; min-width: 0; }
-.show-sotn-members > li { max-width: 100%; min-width: 0; }
-.show-sotn-you { white-space: nowrap; }
-.show-sotn-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
-.show-sotn-mine .show-sotn-set { display: inline; font-weight: 600; }
-.show-sotn-more { justify-self: start; margin-inline-start: -12px; }
-.show-sotn-choices { display: grid; gap: 2px; min-width: 0; }
-.show-sotn-choice { display: flex; align-items: center; gap: 12px; min-height: var(--control-height); padding-inline: 8px; border-radius: var(--radius-control, 8px); cursor: pointer; }
-.show-sotn-choice:hover { background: var(--accent); }
-.show-sotn-choice input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--primary); cursor: inherit; outline: none; }
-.show-sotn-choice .show-sotn-set { font-size: 0.875rem; font-weight: 500; }
+/* ---- Set of the Night (FT-0391): the sets of a past show as portraits, in lineup order, never counted ----
+   Under the lineup, or beneath the member's own card where that is a column (data-side). As many stand in a line as the section has room for. */
+.show-sotn { container: night / inline-size; display: grid; min-width: 0; margin-block-start: 10px; padding-block-start: 10px; border-top: 1px solid var(--show-line, var(--border)); font-size: 0.8125rem; color: var(--muted-foreground); }
+.night-ask { font-size: 1rem; font-weight: 800; color: var(--foreground); outline: none; }
+.night-for { display: flex; align-items: center; gap: 6px; margin-block-start: 2px; }
+.night-for > svg { flex: none; width: 14px; height: 14px; }
+.night-rule { margin-block-start: 6px; }
+.night-gone { display: grid; justify-items: start; margin-block-start: 6px; line-height: 1.45; overflow-wrap: anywhere; }
+.night-gone b { color: var(--foreground); }
+.night-all { justify-self: start; margin-inline-start: -12px; }
+
+.night-faces { --d: 58px; display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 14px 6px; min-width: 0; margin-block-start: 10px; }
+.night-faces > li { display: grid; justify-items: center; align-content: start; min-width: 0; }
+.night-faces > li:not([data-n="1"]) { grid-column: span 2; }
+.night-faces > li[data-long] { grid-column: span 3; }
+.night-one { display: grid; justify-items: center; align-content: start; gap: 8px; width: 100%; min-height: 96px; padding-block-start: 4px; border-radius: var(--radius-control, 8px); font-size: 0.75rem; line-height: 1.25; text-align: center; color: var(--foreground); }
+button.night-one { cursor: pointer; }
+.night-one > b { max-width: 100%; font-weight: 700; overflow-wrap: anywhere; text-wrap: balance; }
+.night-one > b > i { color: var(--muted-foreground); font-size: 0.6875rem; font-style: normal; font-weight: 600; }
+.night-one > small { margin-block-start: -6px; color: var(--muted-foreground); font-size: 0.6875rem; }
+.night-face { display: flex; border-radius: 999px; isolation: isolate; transition: transform 200ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+.night-face > span { position: relative; flex: none; width: var(--d); height: var(--d); overflow: hidden; border-radius: 999px; background: var(--muted); }
+.night-face img { width: 100%; height: 100%; object-fit: cover; }
+/* The artists of a back-to-back set overlap, the first in front. */
+.night-face[data-n="3"] { --d: 52px; }
+.night-face > span + span { margin-inline-start: calc(var(--d) * -0.27); }
+.night-face > :nth-child(1) { z-index: 3; }
+.night-face > :nth-child(2) { z-index: 2; }
+.night-face:not([data-n="1"]) > span { box-shadow: 0 0 0 2px var(--card); }
+.night-face > .night-blank { display: grid; place-items: center; color: var(--muted-foreground); background: color-mix(in srgb, var(--muted-foreground) 14%, var(--card)); }
+.night-blank > svg { width: 22px; height: 22px; }
+.night-one[aria-pressed="true"] > .night-face { transform: scale(1.06); outline: 3px solid var(--primary); outline-offset: 2px; }
+/* A set someone else chose and the member did not see recedes, as in the lineup. Someone who only reads sees them all alike. */
+.night-still:not([data-reading]) > .night-face > span > * { opacity: 0.5; }
+.night-who { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-radius: 999px; cursor: pointer; }
+.night-who > * + * { margin-inline-start: -5px; }
+.night-who > [data-slot="avatar"] { box-shadow: 0 0 0 2px var(--card); }
+.night-who > i { margin-inline-start: 4px; font-size: 0.6875rem; font-style: normal; font-weight: 700; }
+.night-list > li { display: flex; align-items: center; gap: 6px; min-height: 48px; min-width: 0; font-weight: 600; }
+.night-list > li > span:last-child:not(:first-child) { flex: none; font-weight: 400; color: var(--muted-foreground); }
+@container night (min-width: 460px) { .night-faces { grid-template-columns: repeat(auto-fill, 78px); gap: 14px 12px; } }
+@media (prefers-reduced-motion: reduce) { .night-face { transition: none; } }
+
+/* Beneath the member's own card, a column of 316px: each set is as wide as its longest word, so five short names stand in one line. */
+.show-sotn[data-side] { margin-block-start: 26px; padding: 0; border: 0; }
+.show-hero-you:not(:has(button, a)) + .show-sotn[data-side] { margin-block-start: 0; }
+.show-sotn[data-side] .night-faces { --d: 52px; display: flex; flex-wrap: wrap; gap: 10px 5px; }
+.show-sotn[data-side] .night-faces > li { flex: 1 1 auto; width: min-content; min-width: 59px; max-width: 78px; align-content: stretch; grid-template-rows: 1fr auto; }
+.show-sotn[data-side] .night-faces > li:not([data-n="1"]) { flex: 2 1 123px; width: auto; max-width: 156px; }
+.show-sotn[data-side] .night-faces > li[data-long] { flex: 3 1 187px; max-width: 235px; }
+.show-sotn[data-side] .night-one { min-height: 88px; }
+.show-sotn[data-side] .night-one > b { overflow-wrap: break-word; }
+.show-sotn[data-side] .night-face[data-n="3"] { --d: 48px; }
 
 /* ---- The names: along the foot of the header, or in a section of their own on a phone ---- */
 .show-overview .show-attendance[data-variant="detailed"] { border: 0; padding: 0; }
@@ -726,7 +758,7 @@
   .show-hero-strip > .show-hero-series { min-width: 9rem; }
   .show-hero-main { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 14px 28px; padding: 22px; }
   .show-hero-poster { --show-poster-width: 180px; --show-poster-height: 270px; grid-row: 1 / 5; }
-  .show-hero-main > :is(.show-hero-info, .show-hero-weather, .show-hero-status, .show-hero-you, .show-actions, .show-hero-bill) { grid-column: 2; }
+  .show-hero-main > :is(.show-hero-info, .show-hero-weather, .show-hero-status, .show-hero-side, .show-actions, .show-hero-bill) { grid-column: 2; }
   /* One row more: the weather, as close to the facts above it as they are to each other, or the notice of a show that is off. */
   .show-hero-main:has(> :is(.show-hero-weather, .show-hero-status)) { grid-template-rows: auto auto auto auto 1fr; }
   .show-hero-main:has(> :is(.show-hero-weather, .show-hero-status)) > .show-hero-poster { grid-row: 1 / 6; }
@@ -747,9 +779,10 @@
   .show-hero-strip { padding-inline: 28px; }
   .show-hero-main { grid-template-columns: auto minmax(0, 1fr) 21.5rem; grid-template-rows: auto auto 1fr; gap: 14px 32px; padding: 24px 28px; }
   .show-hero-poster { --show-poster-width: 208px; --show-poster-height: 312px; grid-row: 1 / 4; }
-  .show-hero-main > .show-hero-you { grid-column: 3; grid-row: 1 / 4; align-self: stretch; max-width: none; padding-inline-start: 28px; border-inline-start: 1px solid var(--show-line); }
+  .show-hero-you { max-width: none; }
+  .show-hero-main > .show-hero-side { grid-column: 3; grid-row: 1 / 4; align-self: stretch; min-width: 0; padding-inline-start: 28px; border-inline-start: 1px solid var(--show-line); }
   .show-hero-main:has(> :is(.show-hero-weather, .show-hero-status)) { grid-template-rows: auto auto auto 1fr; }
-  .show-hero-main:has(> :is(.show-hero-weather, .show-hero-status)) > :is(.show-hero-poster, .show-hero-you) { grid-row: 1 / 5; }
+  .show-hero-main:has(> :is(.show-hero-weather, .show-hero-status)) > :is(.show-hero-poster, .show-hero-side) { grid-row: 1 / 5; }
   .show-hero-you .show-rsvp { gap: 8px; }
   .show-hero-people { padding: 13px 28px; }
   .show-hero .companion-entry[data-flush] { padding-inline: 28px; }

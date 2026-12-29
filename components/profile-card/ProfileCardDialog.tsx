@@ -1,6 +1,6 @@
 'use client'
 
-// The profile card (FT-0213): choose a design, a size and what the card shows, see it as it will be saved, and save or share it. The same dialog as
+// The profile card (FT-0213): choose a design and what the card shows, see it as it will be saved, and save or share it. The same dialog as
 // the Recap artwork (components/recap/artwork-export.css), drawn by the same engine on this device in the palette of the member's theme. The PNG is
 // made for the preview, so Save and Share act on a file that already exists, straight from the tap. Every choice starts again when it closes.
 
@@ -12,17 +12,16 @@ import { useTheme } from '@/components/ThemeProvider'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/form'
-import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState } from '@/components/ui/state-panel'
 import type { loadFlyer } from '@/lib/artwork/create'
 import { RECAP_COLORS } from '@/lib/artwork/recap/colors'
 import { createCardImage, drawCardThumbnail, loadCardPictures } from '@/lib/artwork/profile-card/create'
 import {
-  availableBlocks, CARD_BLOCKS, CARD_FORMATS, cardFileName, cardInput, defaultChoices, withoutHidden,
-  type CardBlock, type CardChoices, type CardFormat, type ProfileCardSource,
+  availableBlocks, CARD_BLOCKS, cardFileName, cardInput, defaultChoices, withoutHidden,
+  type CardChoices, type ProfileCardSource,
 } from '@/lib/artwork/profile-card/input'
-import { CARD_STYLES, cardFormat, type CardPictures, type CardStyle } from '@/lib/artwork/profile-card/render'
+import { CARD_STYLES, type CardPictures, type CardStyle } from '@/lib/artwork/profile-card/render'
 import { canShareImageFile, isPhone, shareOrDownload } from '@/lib/artwork/share'
 import { downloadFile } from '@/lib/download'
 import { defaultThemeId } from '@/lib/theme-registry'
@@ -69,7 +68,6 @@ function CardExport({ source, load }: { source: ProfileCardSource; load?: typeof
   const [phone] = useState(isPhone)
   const [shareable] = useState(canShareImageFile)
   const [style, setStyle] = useState<CardStyle>('pass')
-  const [format, setFormat] = useState<CardFormat>('portrait')
   const [choices, setChoices] = useState<CardChoices>(defaultChoices)
   const offered = useMemo(() => CARD_BLOCKS.filter(({ id }) => availableBlocks(source).includes(id)).map((block) => (
     block.id === 'shows' && !source.shows.favorites ? { ...block, label: 'Recent shows' } : block
@@ -84,20 +82,20 @@ function CardExport({ source, load }: { source: ProfileCardSource; load?: typeof
     return () => { live = false }
   }, [source, load])
 
-  const key = [style, format, themeId, pictures ? 'pictures' : 'waiting', ...offered.filter(({ id }) => choices[id]).map(({ id }) => id)].join('|')
-  const [preview, setPreview] = useState<{ key: string; blob: Blob; url: string; omitted: CardBlock[] } | null>(null)
+  const key = [style, themeId, pictures ? 'pictures' : 'waiting', ...offered.filter(({ id }) => choices[id]).map(({ id }) => id)].join('|')
+  const [preview, setPreview] = useState<{ key: string; blob: Blob; url: string } | null>(null)
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [note, setNote] = useState<{ key: string; text: string } | null>(null)
   useEffect(() => {
     if (!pictures) return
     let live = true
-    createCardImage(style, input, format, pictures, colors).then(
-      ({ blob, report }) => { if (live) { setFailedKey(null); setPreview({ key, blob, url: URL.createObjectURL(blob), omitted: report.omitted }) } },
+    createCardImage(style, input, pictures, colors).then(
+      (blob) => { if (live) { setFailedKey(null); setPreview({ key, blob, url: URL.createObjectURL(blob) }) } },
       (error) => { console.error('Error creating the profile card:', error); if (live) setFailedKey(key) },
     )
     return () => { live = false }
-  }, [key, style, input, format, pictures, colors, attempt])
+  }, [key, style, input, pictures, colors, attempt])
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url) }, [preview])
 
   const thumbnails = useRef(new Map<CardStyle, HTMLCanvasElement>())
@@ -109,19 +107,16 @@ function CardExport({ source, load }: { source: ProfileCardSource; load?: typeof
         await new Promise((resolve) => setTimeout(resolve))
         const target = thumbnails.current.get(id)
         if (!live || !target) continue
-        await drawCardThumbnail(target, id, input, format, pictures, colors).catch(() => {})
+        await drawCardThumbnail(target, id, input, pictures, colors).catch(() => {})
       }
     })()
     return () => { live = false }
-  }, [input, format, pictures, colors])
+  }, [input, pictures, colors])
 
   const failed = failedKey === key
   const ready = !failed && preview?.key === key
-  const fileName = cardFileName(style, format)
-  const size = cardFormat(format)
-  const omitted = ready ? offered.filter(({ id }) => preview!.omitted.includes(id)).map(({ label }) => label) : []
-  const warning = omitted.length > 0 ? `No room on this design for: ${omitted.join(', ')}.` : ''
-  const status = !ready ? '' : note?.key === key ? note.text : warning || 'Check the preview before sharing.'
+  const fileName = cardFileName(style)
+  const status = !ready ? '' : note?.key === key ? note.text : 'Check the preview before sharing.'
   const label = CARD_STYLES.find((option) => option.id === style)!.label
 
   const save = () => { if (!ready) return; downloadFile(preview!.blob, fileName); setNote({ key, text: `Saved ${fileName}` }) }
@@ -140,7 +135,7 @@ function CardExport({ source, load }: { source: ProfileCardSource; load?: typeof
       <div className="recap-export-body">
         <div className="recap-export-stage" aria-busy={!ready && !failed}>
           {ready ? (
-            <div className="recap-export-frame"><Image src={preview!.url} alt={`Preview: ${label}, ${size.label}.`} fill unoptimized /></div>
+            <div className="recap-export-frame"><Image src={preview!.url} alt={`Preview: ${label}.`} fill unoptimized /></div>
           ) : (
             <div className="recap-export-message">
               <p>{failed ? 'The image could not be created.' : 'Creating your image…'}</p>
@@ -163,12 +158,6 @@ function CardExport({ source, load }: { source: ProfileCardSource; load?: typeof
               </div>
             </fieldset>
             <fieldset>
-              <legend>Size</legend>
-              <SegmentedControl label="Size" className="w-full" value={format} onValueChange={setFormat}
-                options={CARD_FORMATS.map((id) => ({ value: id, label: cardFormat(id).label }))} />
-              <p className="recap-export-hint">{size.width} × {size.height}</p>
-            </fieldset>
-            <fieldset>
               <legend>On the card</legend>
               {offered.map(({ id, label: name, private: hidden }) => (
                 <label key={id} className="recap-export-switch">
@@ -181,10 +170,10 @@ function CardExport({ source, load }: { source: ProfileCardSource; load?: typeof
                 </label>
               ))}
             </fieldset>
-            <p className="recap-export-hint">Never spending, tickets, email, secret badges or your Journal.</p>
+            <p className="recap-export-hint">Spending, ticket details, email, secret badges and Journal entries are always excluded.</p>
           </div>
           <div className="recap-export-foot">
-            <p role="status" className="recap-export-status" data-warning={warning && note?.key !== key ? '' : undefined}>{status}</p>
+            <p role="status" className="recap-export-status">{status}</p>
             <div className="recap-export-actions">
               {shareable ? (
                 <Button onClick={() => void share()} disabled={!ready}><Share2 aria-hidden="true" />Share</Button>

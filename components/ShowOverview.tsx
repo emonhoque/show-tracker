@@ -9,7 +9,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from '@/components/PressLink'
-import { Lock, Route, Tent } from 'lucide-react'
+import { Route, Tent } from 'lucide-react'
 import type { MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
@@ -36,6 +36,7 @@ import { useNow } from '@/components/companion/useCompanionNav'
 import { companionDoor, editionOfShow, festivalCompanionPath, showCompanionPath } from '@/lib/companion/navigation'
 import { venuePath } from '@/lib/entities'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
+import { useSetOfTheNight } from '@/lib/hooks/use-set-of-the-night'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { usePageMember } from '@/lib/page-answers'
 import { showPlace } from '@/lib/place-label'
@@ -69,6 +70,8 @@ interface ShowOverviewProps {
   onAddMerch?: (show: Show) => void
   onTicketUpdate?: (ticket: MyTicket) => void | Promise<void>
   onGuestsUpdate?: (guests: number) => void | Promise<void>
+  /** Something on the page is for a newer lineup than `show`: the show should be read again. */
+  onNewerLineup?: () => void
   /** Every show of this festival day's festival: undefined while it is read, null when it could not be (the page then knows this day alone). */
   festivalDays?: readonly FestivalDay[] | null
   /** The sections under the header: presales and the member's expenses. */
@@ -76,7 +79,7 @@ interface ShowOverviewProps {
 }
 
 export function ShowOverview({
-  show, rsvps, isPast: started, isAdmin = false, mayRecycle = isAdmin, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, festivalDays, children,
+  show, rsvps, isPast: started, isAdmin = false, mayRecycle = isAdmin, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, onNewerLineup, festivalDays, children,
 }: ShowOverviewProps) {
   // A postponed show is still to come, whatever its old date. `went`: it is over and took place (FT-0293).
   const isPast = started && show.lifecycle_status !== 'postponed'
@@ -93,6 +96,8 @@ export function ShowOverview({
   const goingId = useId()
   // From here the names stand along the header's foot; on a phone they are a section of their own right under it (shows.css).
   const wide = useMediaQuery('(min-width: 560px)')
+  // From here the member's own card is a column beside the lineup, and Set of the Night stands beneath it instead of under the lineup.
+  const beside = useMediaQuery('(min-width: 960px)')
   const now = useNow()
   const [reporting, setReporting] = useState(false)
 
@@ -103,6 +108,13 @@ export function ShowOverview({
   const canRecordArtists = went && userStatus === 'going' && hasLineup
   const journal = useFeature('journal'), studio = useFeature('studio'), member = usePageMember()
   const { seen, reload: reloadSeen } = useSeenArtists(show.id, canRecordArtists, show.lineup_revision)
+  // After a lineup change the count of the old lineup is not shown while the new one is read.
+  const seenProgress = seen && seen.lineupRevision >= (show.lineup_revision ?? 0) ? seen : null
+
+  // Set of the Night (FT-0391): past shows only; read again when the lineup, or which sets the member saw, changes.
+  const night = useSetOfTheNight({ showId: show.id, enabled: hasLineup && isPast, lineupRevision: show.lineup_revision, onNewerLineup,
+    refresh: `${show.lineup_revision ?? 0}:${show.lifecycle_status ?? ''}:${userStatus ?? ''}:${seen ? [...seen.entries].sort().join() : ''}` })
+  const setOfTheNight = hasLineup && isPast && <SetOfTheNight key={show.id} showId={show.id} lineup={artists} night={night} side={beside} />
 
   const festival = show.series?.type === 'festival' ? show.series : null
   const edition = useMemo(() => (festival && festivalDays ? editionOfShow(festivalDays, show.id) : []), [festival, festivalDays, show.id])
@@ -163,27 +175,30 @@ export function ShowOverview({
             <ShowWeatherLine key={`${show.date_time} ${show.venue_id}`} showId={show.id} now={now} />
           )}
 
-          <section className="show-hero-you show-plan" aria-labelledby={planId} ref={communityRef}>
-            <h2 id={planId} className="sr-only">{went ? 'Your night' : 'Your plan'}</h2>
-            <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} closed={cancelled} onChange={(status) => void handleRSVP(status)}
-              actions={canRecordArtists && (
-                <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} progress={seen} onSaved={reloadSeen} />
-              )}>
-              {!isPast && show.reconfirm && (userStatus === 'going' || userStatus === 'maybe') && <ReconfirmAnswer status={userStatus} loading={loading} onConfirm={() => void confirmAnswer()} />}
-              {!isPast && (
-                <div className="show-ticket" aria-live="polite">
-                  {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
-                  {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
-                  {!showQuestion && (!cancelled || ticket.status) && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
-                </div>
-              )}
-              {guests && userStatus === 'going' && <ShowGuests title={show.title} {...guests} />}
-              {went && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
-            </ShowRsvp>
-            {/* A card is made, and a ticket torn, for a show that took place. What exists stays in reach, whatever became of its show since. */}
-            {journal && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <NightCard key={show.id} member={member} showId={show.id} offered={went} />}
-            {studio && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <StubRow key={`stub-${show.id}`} member={member} showId={show.id} offered={went} />}
-          </section>
+          <div className="show-hero-side">
+            <section className="show-hero-you show-plan" aria-labelledby={planId} ref={communityRef}>
+              <h2 id={planId} className="sr-only">{went ? 'Your night' : 'Your plan'}</h2>
+              <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} closed={cancelled} onChange={(status) => void handleRSVP(status)}
+                actions={canRecordArtists && (
+                  <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} progress={seenProgress} onSaved={reloadSeen} />
+                )}>
+                {!isPast && show.reconfirm && (userStatus === 'going' || userStatus === 'maybe') && <ReconfirmAnswer status={userStatus} loading={loading} onConfirm={() => void confirmAnswer()} />}
+                {!isPast && (
+                  <div className="show-ticket" aria-live="polite">
+                    {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
+                    {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
+                    {!showQuestion && (!cancelled || ticket.status) && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
+                  </div>
+                )}
+                {guests && userStatus === 'going' && <ShowGuests title={show.title} {...guests} />}
+                {went && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
+              </ShowRsvp>
+              {/* A card is made, and a ticket torn, for a show that took place. What exists stays in reach, whatever became of its show since. */}
+              {journal && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <NightCard key={show.id} member={member} showId={show.id} offered={went} />}
+              {studio && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <StubRow key={`stub-${show.id}`} member={member} showId={show.id} offered={went} />}
+            </section>
+            {beside && setOfTheNight}
+          </div>
 
           <ShowActions {...menu} hasLineup={hasLineup} />
 
@@ -194,9 +209,7 @@ export function ShowOverview({
             <section className="show-hero-bill" aria-labelledby={lineupId}>
               <h2 id={lineupId} className="sr-only">{hasLineup ? 'Lineup' : 'Notes'}</h2>
               {hasLineup && <ShowLineup artists={artists} seen={seen?.entries} />}
-              {hasLineup && seen && <p className="show-hero-private"><Lock aria-hidden="true" />Only you can see which artists you saw.</p>}
-              {/* Set of the Night (FT-0391): past shows only; read again when Artists Seen changes which sets the member saw. */}
-              {hasLineup && isPast && <SetOfTheNight showId={show.id} refresh={`${show.lineup_revision ?? 0}:${userStatus ?? ''}:${seen ? [...seen.entries].sort().join() : ''}`} />}
+              {!beside && setOfTheNight}
               {show.notes && <p className="show-hero-notes">{show.notes}</p>}
             </section>
           )}
