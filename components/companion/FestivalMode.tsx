@@ -4,7 +4,7 @@ import { festivalTicketLine } from '@/lib/companion/festival-ticket-line'
 import { useEffect, useState, type ComponentProps } from 'react'
 import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, CalendarX, ChevronRight, Image as ImageIcon, Palette, Pencil, Plus } from 'lucide-react'
+import { CalendarClock, CalendarX, ChevronRight, FileUp, Image as ImageIcon, Palette, Pencil, Plus } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -32,6 +32,7 @@ import { FestivalBanner, FestivalLogo } from '@/components/companion/FestivalArt
 import { FestivalLookDialog } from '@/components/companion/FestivalLookDialog'
 import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
 import { FestivalAnnouncements, FestivalGuide, FestivalInfoDialog, FestivalSavedNote, hasFestivalGuide } from '@/components/companion/FestivalInfo'
+import { TimetableImportDialog } from '@/components/companion/TimetableImportDialog'
 import { TicketStrip } from '@/components/companion/TicketStrip'
 import { useCompanionAccent, useStageColors } from '@/components/companion/useCompanionAccent'
 import { useNow } from '@/components/companion/useCompanionNav'
@@ -78,7 +79,8 @@ const dayLabel = (show: DayShow) => dayIn(show, 'EEE d')
  * The offline page (FT-0275) draws this mode from the device's saved copy, read-only, with the festival's reference information
  * and a line that says when the copy was saved (and that it may be out of date once the festival is on). Maps, transport,
  * facilities, policies and announcements (components/companion/FestivalInfo.tsx) and the festival's accent colour are
- * administrator-written (D-06); stage-change reminders are a notification producer; the festival importer is not part of this mode.
+ * administrator-written (D-06); stage-change reminders are a notification producer; administrators import a published timetable
+ * into its days (TimetableImportDialog.tsx).
  */
 export function FestivalMode(props: ComponentProps<typeof FestivalPage>) {
   return <ReturningPage pageKey={`festival:${props.seriesId}`}><FestivalPage {...props} /></ReturningPage>
@@ -104,7 +106,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
   const [chosenDay, setChosenDay] = useRememberedIn<string | null>(memory, 'day', initialDay)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   // The day an editor was opened for, fixed while it is open.
-  const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | { kind: 'info' } | { kind: 'color' } | { kind: 'look' } | null>(null)
+  const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | { kind: 'import'; day: string } | { kind: 'info' } | { kind: 'color' } | { kind: 'look' } | null>(null)
   const [openingEditor, setOpeningEditor] = useState(false)
   // What the live board follows: every stage, one stage or the member's own plan (V2.1.3). Chosen per visit; Back is the same visit.
   const [scope, setScope] = useRememberedIn(memory, 'scope', 'all')
@@ -251,6 +253,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     const live = going && windowOpen && arrival.live
     const today = dayWord(show.date_time, now, isPast && windowOpen, zone)
     const arrivedIds = new Set(day.arrivals ?? [])
+    const manages = isAdmin && !readOnly
     const editTimes = readOnly ? null : (
       <Button type="button" variant="outline" size="sm" loading={openingEditor} onClick={() => void openScheduleEditor(day)}>
         {day.schedule.length ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{day.schedule.length ? 'Edit times' : 'Add times'}
@@ -306,6 +309,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
               ]} />
             )}
             {!live && editTimes}
+            {!live && manages && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'import', day: show.id })}><FileUp aria-hidden="true" />Import times</Button>}
           </div>
         </div>
         {day.schedule.length > 0 ? (
@@ -327,7 +331,6 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     )
     const stale = offline ? festivalStaleness(offline.savedAt, isWindowOpen(data.window ?? day.window, now), now) : null
     const info = data.info ?? []
-    const manages = isAdmin && !readOnly
     const editInfo = manages ? (
       <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'info' })}><Pencil aria-hidden="true" />Edit<span className="sr-only"> festival information</span></Button>
     ) : null
@@ -441,6 +444,10 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
         {manages && editing?.kind === 'look' && (
           <FestivalLookDialog festivalId={data.festival.id} name={data.festival.name} branding={data.branding ?? null} days={data.days}
             onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />
+        )}
+        {manages && editing?.kind === 'import' && (
+          <TimetableImportDialog festival={data.festival.name} openDay={editing.day} onClose={() => setEditing(null)} onSaved={reload}
+            days={data.days.map((festivalDay) => ({ showId: festivalDay.show.id, start: festivalDay.show.date_time, zone: festivalDay.show.venue_time_zone, lineup: festivalDay.show.show_artists ?? [], schedule: festivalDay.schedule }))} />
         )}
         {!readOnly && editing?.kind === 'schedule' && (
           <ScheduleEditorDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}

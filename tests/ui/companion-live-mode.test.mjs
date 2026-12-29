@@ -201,6 +201,14 @@ test('festival: simultaneous stages are both on, and a check-in belongs to one d
   })
 })
 
+test('festival: only an administrator is offered the timetable import (FT-0174)', async (t) => {
+  await mount(t, festivalPage, festivalRoutes(festival(), []), async (view) => assert.doesNotMatch(view.container.textContent, /Import times/))
+  await mount(t, festivalPage, { ...festivalRoutes(festival(), []), '/api/profile': json({ ...profile, is_admin: true }) }, async (view) => {
+    await view.click('Import times')
+    assert.match(view.window.document.querySelector('[role="dialog"]').textContent, /Fixture Fest/)
+  })
+})
+
 test('festival: a stage that has finished never ends the day, and the day ends only after its last set', async (t) => {
   const data = festival()
   data.days[0].schedule = [
