@@ -4,7 +4,7 @@ import { formatNameForDisplay } from '@/lib/validation'
 import type { MemberIdentity, RSVPSummary } from '@/lib/types'
 import type { TicketStatus } from '@/lib/tickets'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { idChunks } from '@/lib/statistics-read'
+import { readChunks } from '@/lib/statistics-read'
 
 export interface RawRsvpRow {
   name: string | null
@@ -25,8 +25,8 @@ export async function fetchRsvpMemberIdentities(supabase: SupabaseClient, rows: 
   if (userIds.length === 0) return profiles
 
   // Only these columns are ever read: no email, role, or preference fields. The username builds the member link.
-  // In chunks, so a member's whole history of shows (hundreds of people) never makes one oversized query string.
-  for (const ids of idChunks(userIds)) {
+  // In chunks, so a show with hundreds of answers never makes one oversized query string; the chunks run side by side.
+  await readChunks(userIds, async (ids) => {
     const { data } = await supabase
       .from('profiles')
       .select('id, display_name, avatar_url, username')
@@ -34,7 +34,7 @@ export async function fetchRsvpMemberIdentities(supabase: SupabaseClient, rows: 
       .overrideTypes<Array<{ id: string; display_name: string; avatar_url?: string | null; username?: string | null }>, { merge: false }>()
 
     data?.forEach((profile) => profiles.set(profile.id, profile))
-  }
+  })
   return profiles
 }
 
