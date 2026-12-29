@@ -27,10 +27,6 @@ export type CardChoices = Record<CardBlock, boolean>
 
 export const defaultChoices = (): CardChoices => Object.fromEntries(CARD_BLOCKS.map((block) => [block.id, !block.private])) as CardChoices
 
-/** The card's formats: two of the engine's own (lib/artwork/formats.ts). */
-export const CARD_FORMATS = ['portrait', 'square'] as const
-export type CardFormat = (typeof CARD_FORMATS)[number]
-
 export interface CardShow { id: string; title: string; poster_url: string | null }
 
 /** Everything a card may be drawn from, all of it the member's own. A part that could not be read is empty. */
@@ -115,4 +111,4 @@ export function passportLine(passport: NonNullable<ProfileCardSource['passport']
   ].filter(Boolean).join(' · ')
 }
 
-export const cardFileName = (style: string, format: CardFormat) => `profile-card-${style}-${format}.png`
+export const cardFileName = (style: string) => `profile-card-${style}.png`

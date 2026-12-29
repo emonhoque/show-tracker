@@ -29,7 +29,8 @@ export function recorder() {
       texts.push({ text, size: Number(/([\d.]+)px/.exec(this.font)[1]), color: this.fillStyle, left, right: left + m.width, top: y - m.actualBoundingBoxAscent, bottom: y + m.actualBoundingBoxDescent })
       log.push(['text', text, Math.round(x), Math.round(y), this.font, this.fillStyle])
     },
-    drawImage(image, x, y, w, h) { images.push({ image, left: x, top: y, right: x + w, bottom: y + h, w, h }); log.push(['image', x, y, w, h]) },
+    // A cropped picture gives its source box first; where it lands is always the last four.
+    drawImage(image, ...box) { const [x, y, w, h] = box.slice(-4); images.push({ image, left: x, top: y, right: x + w, bottom: y + h, w, h }); log.push(['image', x, y, w, h]) },
     fillRect(x, y, w, h) { if (x === 0 && y > 0) band = y; log.push(['rect', Math.round(x), Math.round(y), Math.round(w), Math.round(h), this.fillStyle]) },
     save() { groups.push([]) },
     restore() {
