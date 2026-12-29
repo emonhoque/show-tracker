@@ -267,6 +267,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated, onClos
       </Dialog>
       <DiscardConfirmDialog
         open={discardOpen}
+        unsaved={open && isDirty}
         onOpenChange={setDiscardOpen}
         subject="item"
         onDiscard={() => onOpenChange(false)}

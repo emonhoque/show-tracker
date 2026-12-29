@@ -13,9 +13,8 @@ import { usePathname } from 'next/navigation'
 import { NAVIGATE_EVENT, type NavigateDetail } from '@/lib/navigation-event'
 import { LeftAsContext, type PageMemory } from '@/lib/page-memory'
 import type { NavigationStart } from '@/lib/page-motion'
-import { LIST_STATE_PREFIX } from '@/lib/this-member'
+import { LIST_STATE_PREFIX, ORIGINS_KEY } from '@/lib/this-member'
 
-const ORIGINS_KEY = 'show-tracker-return-origins'
 const MAX_ORIGINS = 50
 /** Where a history entry's own state keeps the page it was opened from. */
 const ENTRY_ORIGIN = '__showTrackerOrigin'

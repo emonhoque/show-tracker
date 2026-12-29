@@ -169,7 +169,7 @@ function GuideForm({ venue, onClose, onSaved }: { venue: VenueIdentity; onClose:
           </form>
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discard} onOpenChange={setDiscard} subject="guide" onDiscard={onClose} />
+      <DiscardConfirmDialog open={discard} unsaved={changed.length > 0} onOpenChange={setDiscard} subject="guide" onDiscard={onClose} />
     </>
   )
 }

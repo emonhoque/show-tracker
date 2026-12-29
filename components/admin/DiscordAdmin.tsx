@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
+import { useUnsavedWork } from '@/lib/hooks/use-unsaved-work'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import {
   DEFAULT_TIME_ZONE, DELIVERY_STATUSES, attentionCounts, botActivity, presalesHaveNoChannel, DISCORD_BOTS, DISCORD_KINDS, KIND_LABELS, LEDGER_KINDS, STATUS_LABELS,
@@ -111,6 +112,7 @@ function ServerCard({ settings, onSaved }: { settings: DiscordSettings; onSaved:
   const guildError = guildTrim === '' ? 'Enter the server id.' : snowflakeError(guild, 'The server id')
   const zoneError = timeZoneError(zone)
   const dirty = guildTrim !== (server?.guild_id ?? '') || zone.trim() !== (server?.time_zone ?? DEFAULT_TIME_ZONE)
+  useUnsavedWork(dirty)
   const needsConfirm = changesServer(server, guildTrim)
 
   const submit = (event: FormEvent) => {
@@ -226,6 +228,7 @@ function DestinationCard({ kind, settings, onSaved }: { kind: DiscordKind; setti
   const zoneError = kind === 'birthdays' ? timeZoneError(zone) : null
   const fromError = kind === 'releases' && from && from !== record.announce_from && from < today ? 'The boundary can be today or later, or the date already saved.' : null
   const dirty = channelTrim !== (record.channel_id ?? '') || roleTrim !== (record.role_id ?? '') || from !== (record.announce_from ?? '') || zone.trim() !== (record.time_zone ?? '')
+  useUnsavedWork(dirty)
   const needsConfirm = changesChannel(record.channel_id, channelTrim || null)
   const shown = (value: string, saved: string | null, problem: string | null) => ((submitted || value.trim() !== (saved ?? '')) && problem ? problem : undefined)
   const effective = effectiveChannel(kind, settings)

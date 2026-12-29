@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { useUnsavedWork } from "@/lib/hooks/use-unsaved-work"
 
 /**
  * The canonical confirmation dialog: title with a warning icon, a short
@@ -119,14 +120,18 @@ function DiscardConfirmDialog({
   onOpenChange,
   subject,
   extra,
+  unsaved = false,
   onDiscard,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   subject: DiscardSubject
   extra?: string
+  /** Whether the editor this belongs to has something unsaved now, so that a sign-out, in any tab, asks first. */
+  unsaved?: boolean
   onDiscard: () => void
 }) {
+  useUnsavedWork(unsaved)
   const discarding = React.useRef(false)
   return (
     <ConfirmDialog

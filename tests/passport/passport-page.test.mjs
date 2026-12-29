@@ -42,7 +42,7 @@ test('an empty Passport says in one sentence how stamps are earned', () => {
 })
 
 test('signing out forgets which stamps were seen, and the server reads only the member\'s own rows', () => {
-  assert.match(read('lib/sign-out-client.ts'), /clearAllPassportSeen\(\)/)
+  assert.match(read('lib/member-session.ts'), /clearAllPassportSeen\(\)/)
   const server = read('lib/passport.server.ts')
   assert.match(server, /\.eq\('rsvps\.user_id', userId\)\.eq\('rsvps\.status', 'going'\)/)
   assert.match(server, /readGoingShows\(db, userId\)[\s\S]*\.slice\(0, PLANNED_SHOWS\)/, 'the nearest plans, from the member\'s own Going shows')

@@ -339,7 +339,7 @@ test('signing out removes every draft and tells other tabs; a tab that is told k
 })
 
 test('every exit from the session clears the drafts: the account menu, Settings, the username page, a lost session and a demo reset', () => {
-  for (const file of ['lib/sign-out-client.ts', 'lib/hooks/use-own-profile.ts']) {
+  for (const file of ['lib/member-session.ts', 'lib/hooks/use-own-profile.ts']) {
     assert.match(source(file), /discardAllSettingsDrafts\(\)/, file)
   }
   // The account menu, Settings and the setup pages share one sign-out path (FT-0354), which is where the drafts are cleared.
@@ -362,7 +362,7 @@ test('drafts live in tab storage only: the pure module and its browser layer nev
   assert.doesNotMatch(source('lib/settings-drafts.ts'), /localStorage/)
 })
 
-test('signing out without a connection says so and clears nothing; a dropped request says so; the redirect of a real one passes', async (t) => {
+test('signing out without a connection says so and clears nothing; a dropped request says so and keeps drafts; a real one leaves for the sign-in page', async (t) => {
   const seed = { [key(ME, 'bio')]: entry({ bio: 'Mine' }) }
   await mount(t, accountPage(seed), baseRoutes, async (view) => {
     const { signOutThisDevice } = await import('../../lib/sign-out-client.ts')
@@ -381,9 +381,54 @@ test('signing out without a connection says so and clears nothing; a dropped req
 
       const redirect = Object.assign(new Error('NEXT_REDIRECT'), { digest: 'NEXT_REDIRECT;replace;/auth/login;303;' })
       globalThis.routeSignOut = async () => { throw redirect }
-      await assert.rejects(signOutThisDevice(), redirect)
+      view.window.localStorage.setItem('show-tracker.member', ME)
+      assert.ok(stored(view, ME, 'bio'), 'a sign-out that failed discarded nothing')
+      // Signed out: what the browser holds goes, which tells the other tabs, and the page is replaced; the button stays busy until then.
+      assert.equal(await Promise.race([signOutThisDevice(), new Promise((resolve) => setTimeout(resolve, 100, 'on its way'))]), 'on its way')
+      assert.equal(stored(view, ME, 'bio'), null)
+      assert.equal(view.window.localStorage.getItem('show-tracker.member'), null)
+      const { isLeavingForGood } = await import('../../lib/unsaved-work.ts')
+      assert.equal(isLeavingForGood(), true, 'no "Leave site?" question holds the page back')
     } finally {
       delete globalThis.routeSignOut
+    }
+  })
+})
+
+test('unsaved work, here or in another tab, is asked about before signing out; staying signs nobody out and discards nothing', async (t) => {
+  const seed = { [key(ME, 'bio')]: entry({ bio: 'Mine' }) }
+  await mount(t, accountPage(seed), baseRoutes, async (view) => {
+    const { signOutThisDevice } = await import('../../lib/sign-out-client.ts')
+    const { markUnsaved } = await import('../../lib/unsaved-work.ts')
+    let held = [{ name: 'show-tracker-unsaved:another-tab', mode: 'exclusive' }], asked = 0
+    Object.defineProperty(globalThis.navigator, 'onLine', { value: true, configurable: true })
+    Object.defineProperty(globalThis.navigator, 'locks', { value: { query: async () => ({ held, pending: [] }), request: async (_name, work) => work() }, configurable: true })
+    globalThis.routeSignOut = async () => { asked += 1; return 'Could not sign out. Try again.' }
+    const answer = async (label, text) => {
+      const signingOut = signOutThisDevice()
+      await view.settle?.()
+      let dialog = null
+      for (let i = 0; i < 100 && !dialog; i += 1) { await act(() => new Promise((resolve) => setTimeout(resolve, 10))); dialog = view.window.document.querySelector('[role="dialog"], [role="alertdialog"]') }
+      assert.match(dialog.textContent, text)
+      await act(async () => { [...dialog.querySelectorAll('button')].find((button) => button.textContent === label).click() })
+      const result = await signingOut
+      await act(() => new Promise((resolve) => setTimeout(resolve, 450))) // the dialog takes itself off the page
+      return result
+    }
+    try {
+      assert.equal(await answer('Stay', /Another tab has changes that are not saved/), '')
+      assert.equal(asked, 0)
+      assert.ok(stored(view, ME, 'bio'))
+      const saved = markUnsaved()
+      assert.equal(await answer('Sign out anyway', /This tab and another one have changes/), 'Could not sign out. Try again.')
+      assert.equal(asked, 1)
+      assert.ok(stored(view, ME, 'bio'), 'the server refused, so nothing is discarded')
+      saved(); held = []
+      await signOutThisDevice()
+      assert.equal(asked, 2, 'nothing unsaved: no further question')
+    } finally {
+      delete globalThis.routeSignOut
+      delete globalThis.navigator.locks
     }
   })
 })

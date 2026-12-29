@@ -149,6 +149,7 @@ test('what must be right at this minute is kept for ten minutes, a page\'s own l
   await app.signIn(ANN)
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const DAYS = '/api/series/x/festival'
+  app.window.localStorage.clear() // the session that ended in the test before left its time there, for the other tabs
   for (const url of [URL_A, URL_B, DAYS]) app.answerKeeper(url)([1])
   assert.deepEqual([app.window.localStorage.length, app.window.sessionStorage.length], [0, 0])
   t.mock.timers.tick(10 * 60_000 + 1)

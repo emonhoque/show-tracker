@@ -178,7 +178,7 @@ export function TicketEditorDialog({ open, onOpenChange, show, ticket, onSaved, 
           )}
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="ticket" onDiscard={() => onOpenChange(false)} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={isDirty} onOpenChange={setDiscardOpen} subject="ticket" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }

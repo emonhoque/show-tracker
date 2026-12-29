@@ -161,7 +161,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
           </form>
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="group" onDiscard={() => onOpenChange(false)} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && isDirty} onOpenChange={setDiscardOpen} subject="group" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }

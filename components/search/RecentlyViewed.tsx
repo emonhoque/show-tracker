@@ -10,7 +10,7 @@ import { placeLabel, showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 import { formatBostonDate } from '@/lib/time'
 import type { Show } from '@/lib/types'
-import { RECENT_KEY_PREFIX, parseRecent, pushRecent, recentStorageKey, type RecentItem } from '@/lib/recent-search'
+import { parseRecent, pushRecent, recentStorageKey, type RecentItem } from '@/lib/recent-search'
 
 export { RecentlyViewedProvider } from '@/components/search/RecentAccount'
 
@@ -18,15 +18,6 @@ const CHANGED = 'st:recently-viewed-changed'
 
 const storage = (): Storage | null => { try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null } }
 const notify = () => window.dispatchEvent(new Event(CHANGED))
-
-/** Removes every account's list from this browser (sign-out, like the offline copy). */
-export function clearAllRecentlyViewed() {
-  const store = storage()
-  if (!store) return
-  try {
-    for (const key of Object.keys(store)) if (key.startsWith(RECENT_KEY_PREFIX)) store.removeItem(key)
-  } catch { /* storage refused: nothing to clear */ }
-}
 
 /** A page the member has just opened. Does nothing without a signed-in account or storage. */
 export function useRecordRecentlyViewed(item: RecentItem | null) {

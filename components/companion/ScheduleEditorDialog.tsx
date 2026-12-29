@@ -439,7 +439,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
             <Button type="submit" loading={saving}>Save schedule</Button>
           </DialogFooter>
         </form>
-        <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="schedule" onDiscard={() => onOpenChange(false)} />
+        <DiscardConfirmDialog open={discardOpen} unsaved={open && written !== opened} onOpenChange={setDiscardOpen} subject="schedule" onDiscard={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )
