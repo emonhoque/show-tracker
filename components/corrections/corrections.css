@@ -20,7 +20,7 @@
 .correction-head h3 { font-size: 0.9375rem; font-weight: 700; overflow-wrap: anywhere; }
 .correction-head h3 a { text-decoration: underline; text-underline-offset: 2px; }
 .correction-head p { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
-.correction-badges { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.correction-head > .correction-badges { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .correction-values { display: grid; gap: 6px; margin: 0; font-size: 0.875rem; }
 .correction-values div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 8px; }
 .correction-values dt { font-size: 0.8125rem; color: var(--muted-foreground); }

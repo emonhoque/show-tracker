@@ -24,7 +24,7 @@ test('preview: administrators only; members and signed-out callers never reach A
     assert.deepEqual(t().claims, [])
   }
   const text = readFileSync(new URL('../../app/api/artists/[id]/apple-music/preview/route.ts', import.meta.url), 'utf8')
-  assert.ok(text.indexOf('adminSession()') < text.indexOf('safeParse'), 'the administrator is checked before the body is read')
+  assert.ok(text.includes("permissionSession('artists.manage')") && text.indexOf('permissionSession(') < text.indexOf('safeParse'), 'the permission is checked before the body is read')
 })
 
 test('preview: a pasted profile link shows the matched artist and saves nothing; the lookup goes to the pasted country with only the number', async () => {

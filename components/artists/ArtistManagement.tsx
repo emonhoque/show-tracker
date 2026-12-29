@@ -38,6 +38,7 @@ import {
   type DirectoryArtist, type DirectoryFilter, type DirectorySort, type DirectoryView, type PlatformState,
 } from '@/lib/artist-directory'
 import { failureText } from '@/lib/failure-text'
+import { useMay } from '@/lib/hooks/use-admin-status'
 import { useLoad } from '@/lib/hooks/use-load'
 import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
@@ -47,8 +48,8 @@ import { artistPath, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/enti
 import './artist-management.css'
 import '@/components/settings/admin-directory.css'
 
-// MAINT-18 (18D): the administrator's directory of every artist. The route and every action check administrator status
-// on the server; this page only decides what is shown. Linking and refreshing go through the Spotify dialog (its own
+// MAINT-18 (18D): the administrator's directory of every artist. The route and every action ask on the server whether the
+// person may; this page only decides what is shown. Linking and refreshing go through the Spotify dialog (its own
 // route); tracking uses the Music page's existing start and stop. Linking never turns tracking on.
 // MAINT-20: Apple Music is a second, independent profile link (its own dialog and route, its own filters and bulk
 // matching). It is a profile link only: it has no release tracking, artwork or metadata.
@@ -75,6 +76,7 @@ async function readDirectory(signal?: AbortSignal): Promise<DirectoryData> {
 }
 
 function Directory() {
+  const mayMerge = useMay('artists.merge')
   const { showToast } = useToast()
   const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const { load, reload, setData } = useLoad(readDirectory)
@@ -109,7 +111,7 @@ function Directory() {
   const askedArtist = artists.find((artist) => artist.id === asked?.record?.id)
   const openAsked = () => {
     if (!asked || !askedArtist) return
-    if (asked.topic === 'duplicate') setMerging({ artist: askedArtist, other: asked.other ? { id: asked.other.id, name: asked.other.label, disambiguation: asked.other.detail } : undefined })
+    if (asked.topic === 'duplicate') { if (mayMerge) setMerging({ artist: askedArtist, other: asked.other ? { id: asked.other.id, name: asked.other.label, disambiguation: asked.other.detail } : undefined }) }
     else setLinking({ platform: asked.topic === 'apple_music' ? 'apple' : asked.topic === 'soundcloud' ? 'soundcloud' : 'spotify', artist: askedArtist, proposed: asked.proposed?.value })
   }
   const [askedOnce, setAskedOnce] = useState(false)
@@ -251,9 +253,10 @@ function Directory() {
         <AddArtistModal open={addOpen} onOpenChange={setAddOpen} onArtistAdded={reload} />
       </AdminPageActions>
       <CorrectionWorkCard work={work} automatic={Boolean(asked?.proposed)}>
-        {askedArtist && <Button type="button" variant="outline" onClick={openAsked}>Open the window</Button>}
+        {askedArtist && (asked?.topic !== 'duplicate' || mayMerge) && <Button type="button" variant="outline" onClick={openAsked}>Open the window</Button>}
+        {asked?.topic === 'duplicate' && !mayMerge && <p>Merging artists needs a permission you do not have. A full administrator can do it from here.</p>}
       </CorrectionWorkCard>
-      {view === 'all' && <IdentityDecisions />}
+      {view === 'all' && <IdentityDecisions mayMerge={mayMerge} />}
       {!load.data.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}
       {platform && artists.length > 0 && (
         <SegmentedControl className="artist-links-choice" label={`Artists by ${platform.label} link`} value={links} onValueChange={(next) => { setLinks(next); setVisible(PAGE_SIZE) }}
@@ -291,7 +294,7 @@ function Directory() {
           <IdentityList className="admin-directory">
             {page.map((artist) => (
               <ArtistRow key={artist.id} artist={artist} platform={platform} others={hints.get(artist.id) ?? []} busy={busyId === artist.id}
-                onLink={(id) => setLinking({ platform: id, artist })} onProfiles={() => setProfilesId(artist.id)} onEdit={() => setEditing(artist)} onMerge={() => setMerging({ artist })}
+                onLink={(id) => setLinking({ platform: id, artist })} onProfiles={() => setProfilesId(artist.id)} onEdit={() => setEditing(artist)} onMerge={mayMerge ? () => setMerging({ artist }) : undefined}
                 onStart={() => void startTracking(artist)} onStop={() => { setStopError(''); setStopping(artist) }} />
             ))}
           </IdentityList>
@@ -306,7 +309,7 @@ function Directory() {
       {linking && <PlatformDialog open onOpenChange={(open) => { if (!open) setLinking(null) }} artist={linking.artist} proposed={linking.proposed} onDone={onLinked} />}
       {profilesArtist && <StreamingProfilesDialog artist={profilesArtist} onClose={() => setProfilesId(null)} onChanged={onLinked} />}
       {editing && (
-        <ArtistEditDialog isAdmin open onOpenChange={(open) => { if (!open) setEditing(null) }} value={editing}
+        <ArtistEditDialog mayManage open onOpenChange={(open) => { if (!open) setEditing(null) }} value={editing}
           onSaved={(saved) => {
             merge(saved)
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
@@ -344,7 +347,8 @@ function ArtistRow({ artist, platform, others, busy, onLink, onProfiles, onEdit,
   onLink: (platform: Exclude<DirectoryView, 'all'>) => void
   onProfiles: () => void
   onEdit: () => void
-  onMerge: () => void
+  /** Left out for somebody who may not merge. */
+  onMerge?: () => void
   onStart: () => void
   onStop: () => void
 }) {
@@ -376,7 +380,7 @@ function ArtistRow({ artist, platform, others, busy, onLink, onProfiles, onEdit,
               {others.slice(0, 3).map((other, index) => (
                 <span key={other.id}>{index > 0 && ', '}<Link href={artistPath({ id: other.id, slug: other.slug })}>{other.disambiguation ? `${other.artist_name} (${other.disambiguation})` : other.artist_name}</Link></span>
               ))}
-              {others.length > 3 && ` and ${others.length - 3} more`}. Check before linking; nothing is merged unless you choose Merge.
+              {others.length > 3 && ` and ${others.length - 3} more`}. Check before linking; {onMerge ? 'nothing is merged unless you choose Merge.' : 'they may be different.'}
             </span>
           )}
         </>
@@ -406,7 +410,7 @@ function ArtistRow({ artist, platform, others, busy, onLink, onProfiles, onEdit,
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit artist</DropdownMenuItem>
               <DropdownMenuItem onSelect={onProfiles}><Link2 aria-hidden="true" />Streaming profiles</DropdownMenuItem>
               {linked && <DropdownMenuItem onSelect={() => onLink('spotify')}><RefreshCw aria-hidden="true" />Refresh from Spotify</DropdownMenuItem>}
-              <DropdownMenuItem onSelect={onMerge}><GitMerge aria-hidden="true" />Merge with another artist…</DropdownMenuItem>
+              {onMerge && <DropdownMenuItem onSelect={onMerge}><GitMerge aria-hidden="true" />Merge with another artist…</DropdownMenuItem>}
               {tracking
                 ? <DropdownMenuItem variant="destructive" onSelect={onStop}><Square aria-hidden="true" />Stop tracking</DropdownMenuItem>
                 : <DropdownMenuItem disabled={!linked} onSelect={onStart}><Play aria-hidden="true" />{linked ? 'Start tracking' : 'Start tracking (link to Spotify first)'}</DropdownMenuItem>}

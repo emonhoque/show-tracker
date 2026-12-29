@@ -50,7 +50,7 @@ import { setOfTheNightApplicationChecks } from './features/set-of-the-night-appl
 import { studioChecks } from './features/studio-database.mjs'
 import { featureAvailabilityChecks } from './features/feature-availability-database.mjs'
 import { correctionsChecks } from './features/corrections-database.mjs'
-import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks } from './features/admin-permissions-database.mjs'
+import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks, artistPermissionsChecks } from './features/admin-permissions-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -3182,6 +3182,7 @@ await administration.exec(STUBS)
 for (const file of files) await administration.exec(readFileSync(join(dir, file), 'utf8'))
 await administrationChecks(administration, ok)
 await secretBadgePermissionsChecks(administration, ok)
+await artistPermissionsChecks(administration, ok)
 await adminPermissionsChecks(administration, ok) // removes and joins accounts: last
 await administration.close()
 

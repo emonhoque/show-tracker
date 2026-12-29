@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext, type ReactNode } from 'react'
-import { mayWith, type AdminAccess, type Permission } from '@/lib/permissions'
+import type { AdminAccess } from '@/lib/permissions'
 
 /**
  * What the signed-in account may administer, as the root layout read it for this page load (lib/auth/account.ts),
@@ -23,6 +23,3 @@ export const useAdminAccess = () => useContext(AdminAccessContext)
 
 /** Whether the account is a full administrator; null when not known. */
 export const useLayoutAdminStatus = () => useContext(AdminAccessContext)?.administrator ?? null
-
-/** Whether to draw what this permission allows (V2.3.6). Not known counts as no. */
-export const useMay = (permission: Permission) => mayWith(useContext(AdminAccessContext), permission)

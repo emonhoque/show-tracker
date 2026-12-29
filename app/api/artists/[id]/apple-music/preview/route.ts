@@ -1,14 +1,14 @@
 import { NextRequest } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { applePreviewSchema, previewAppleMusicArtist } from '@/lib/artist-link-preview'
 
-// Who a pasted Apple Music link or artist number names, shown before anything is saved. Administrators only, like linking. Nothing
+// Who a pasted Apple Music link or artist number names, shown before anything is saved. Whoever may manage artists, like linking. Nothing
 // is written. Only the number and a two-letter country read out of the pasted text go to Apple's fixed lookup (through the shared
 // request budget): the pasted text itself is never requested.
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('artists.manage')
     if (!session.ok) return session.response
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return adminReply({ error: 'Invalid artist ID' }, 400)

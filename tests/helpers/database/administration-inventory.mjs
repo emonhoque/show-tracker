@@ -32,9 +32,10 @@ export const FUNCTIONS = {
   'public.revoke_secret_badge': 'badges.revoke', 'public.reactivate_secret_badge': 'badges.revoke', 'private.require_badge_revoker': 'internal',
   'public.admin_badge_holds': 'administrator', 'public.decide_badge_hold': 'administrator',
   // Artists
-  'public.set_artist_apple_music': 'administrator', 'public.link_artists_apple_music': 'administrator', 'public.set_artist_soundcloud': 'administrator', 'public.set_artist_platform_absent': 'administrator',
-  'public.list_artist_identity_decisions': 'administrator', 'public.review_artist_identity_decision': 'administrator', 'public.link_artist_spotify': 'administrator', 'public.claim_apple_music_request': 'administrator',
-  'public.admin_artist_merge_preview': 'administrator', 'public.admin_merge_artists': 'administrator', 'public.delete_unused_artist': 'administrator', 'private.guard_artist_spotify_identity': 'internal',
+  'public.set_artist_apple_music': 'artists.manage', 'public.link_artists_apple_music': 'artists.manage', 'public.set_artist_soundcloud': 'artists.manage', 'public.set_artist_platform_absent': 'artists.manage',
+  'public.list_artist_identity_decisions': 'artists.manage', 'public.review_artist_identity_decision': 'artists.manage', 'public.link_artist_spotify': 'administrator', 'public.claim_apple_music_request': 'artists.manage',
+  'public.admin_artist_merge_preview': 'artists.merge', 'public.admin_merge_artists': 'artists.merge', 'public.delete_unused_artist': 'artists.merge', 'private.guard_artist_spotify_identity': 'internal',
+  'public.unlink_artist_spotify': 'artists.manage', 'private.artist_merge_view': 'internal',
   'public.begin_popularity_batch': 'administrator', 'public.end_popularity_batch': 'administrator', 'public.claim_popularity_request': 'administrator', 'public.next_popularity_artists': 'administrator',
   'public.popularity_status': 'administrator', 'public.record_artist_popularity': 'administrator', 'public.start_popularity_refresh': 'administrator',
   // Releases
@@ -58,6 +59,11 @@ export const FUNCTIONS = {
   // Integrations and jobs
   'public.admin_notification_summary': 'administrator', 'public.admin_discord_deliveries': 'administrator', 'public.admin_discord_settings': 'administrator',
   'public.admin_set_discord_destination': 'administrator', 'public.admin_set_discord_server': 'administrator',
+}
+
+/** What a function asks besides its rule, only to leave something out of its answer (never to let somebody in). */
+export const TELLS_LESS_WITHOUT = {
+  'public.unlink_artist_spotify': ['badges.manage'], 'public.admin_merge_artists': ['badges.manage'], 'public.delete_unused_artist': ['badges.manage'],
 }
 
 /** Functions that ask through a shared one: what that one asks for counts as theirs. */

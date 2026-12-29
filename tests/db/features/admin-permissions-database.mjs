@@ -3,7 +3,7 @@
 //   adminPermissionsChecks     giving and taking permissions, the audit log, and what happens to them with an account
 import { dbSession } from '../../helpers/database/db-session.mjs'
 import { ACCESS, holdPermissions, mayPass, seedAccessRoles, setAreaDelegates } from '../../helpers/database/access-roles.mjs'
-import { ALSO_SERVER, FUNCTIONS, PERMISSION_RULE, POLICIES, THROUGH } from '../../helpers/database/administration-inventory.mjs'
+import { ALSO_SERVER, FUNCTIONS, PERMISSION_RULE, POLICIES, TELLS_LESS_WITHOUT, THROUGH } from '../../helpers/database/administration-inventory.mjs'
 
 const ASKS = '(is_admin|private\\.may\\(|require_permission|require_invitation_admin|require_group_administrator|require_badge_revoker)'
 const NAMED = /private\.(?:may|require_permission)\('([a-z.]+)'\)/g
@@ -29,7 +29,8 @@ export async function administrationChecks(db, ok) {
   const wrong = functions.filter((f) => {
     const rule = listed.get(f.name), asked = askedFor(f.prosrc)
     if (rule === 'administrator') return asked.length > 0
-    if (PERMISSION_RULE.test(rule ?? '')) return !same(asked, [rule])
+    // Let in by exactly its own right, asked for first; another one may only be asked to say less.
+    if (PERMISSION_RULE.test(rule ?? '')) return !same([...asked].sort(), [rule, ...(TELLS_LESS_WITHOUT[f.name] ?? [])].sort()) || (!Object.keys(THROUGH).some((name) => f.prosrc.includes(name)) && !new RegExp(`begin\\s+(?:--[^\\n]*\\s+)*perform private\\.require_permission\\('${rule}'\\)`).test(f.prosrc))
     return false
   })
   check('each asks for exactly the right the list gives it', wrong.length === 0, wrong.map((f) => [f.name, listed.get(f.name), askedFor(f.prosrc)]))
@@ -208,5 +209,70 @@ export async function secretBadgePermissionsChecks(db, ok) {
   check('the server’s key can still revoke for an administrator it names, and for no delegate', (await failure(() => server(() => q("select public.revoke_secret_badge($1, 'Old application', 1, 1)", [id]), { 'x-audit-actor': stronger })))?.code === '42501'
     && (await server(async () => (await one("select public.revoke_secret_badge($1, 'Old application', 1, 1) r", [id])).r, { 'x-audit-actor': admin })).awards === 1)
   check('members still cannot read the table itself, delegates neither', (await code(() => member(manager, () => q('select * from public.secret_badge_definitions'))))?.[0] === '42501')
+  for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
+}
+
+/** Artists by a delegate, on their own session (MIG-160). */
+export async function artistPermissionsChecks(db, ok) {
+  const { q, one, member, server, failure } = dbSession(db, { headers: true })
+  const check = (title, cond, detail) => ok(`artists by permission: ${title}`, cond, cond ? '' : JSON.stringify(detail))
+  await seedAccessRoles(db)
+  await setAreaDelegates(db, 'artists.manage')
+  const { admin, member: plain, manager, stronger, other } = ACCESS
+  const spotify = (n) => String(n).padStart(22, 'S')
+  const make = async (n, name, active = false) => (await server(() => one('insert into public.artists (artist_name, is_active, spotify_id, spotify_url) values ($1, $2, $3, $4) returning id',
+    [name, active, spotify(n), `https://open.spotify.com/artist/${spotify(n)}`]))).id
+  const code = async (fn) => { const e = await failure(fn); return e && e.code }
+  const unlink = (who, id, n) => member(who, async () => (await one('select public.unlink_artist_spotify($1, $2) r', [id, spotify(n)])).r)
+  const by = (id) => one("select e.actor_id, e.actor_is_admin, e.permission, c.changes from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = 'artist' and c.entity_id = $1 order by c.id desc limit 1", [id])
+
+  // Removing a Spotify link, without the server's key
+  const tracked = await make(1, 'Tracked By Many', true)
+  check('a member, another area’s delegate and the server’s key cannot remove a link', (await code(() => unlink(plain, tracked, 1))) === '42501' && (await code(() => unlink(other, tracked, 1))) === '42501'
+    && (await code(() => server(() => q('select public.unlink_artist_spotify($1, $2)', [tracked, spotify(1)])))) === '42501')
+  check('a view that is no longer true changes nothing', (await unlink(manager, tracked, 2)).status === 'stale' && (await one('select spotify_id s from public.artists where id = $1', [tracked])).s === spotify(1))
+  check('a delegate removes it, and tracking stops with it', same(await unlink(manager, tracked, 1), { status: 'unlinked', tracking_stopped: true }) && same(await one('select spotify_id, spotify_url, is_active from public.artists where id = $1', [tracked]), { spotify_id: null, spotify_url: null, is_active: false }))
+  const event = await by(tracked)
+  check('the audit log names the delegate, the permission and the three fields', event.actor_id === manager && !event.actor_is_admin && event.permission === 'artists.manage' && same(Object.keys(event.changes).sort(), ['is_active', 'spotify_id', 'spotify_url']), event)
+  check('a second time, and for an artist that is gone, it says so', (await unlink(manager, tracked, 1)).status === 'not_linked' && (await unlink(manager, 'efac0000-0000-4000-8000-0000000000fe', 1)).status === 'not_found')
+  check('the table itself stays as closed as before: no delegate writes the tracking column', (await code(() => member(stronger, () => q('update public.artists set is_active = true where id = $1', [tracked])))) === '42501')
+
+  // What a secret badge holds in place is not named to somebody who does not manage secret badges
+  const held = await make(3, 'Badge Artist')
+  await db.query("insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_quiet', $1, 'Quiet', 'Shh', 'lifetime')", [spotify(3)])
+  const kept = await unlink(manager, held, 3)
+  check('the link a secret badge needs stays, and the delegate only hears that something needs it', same(kept, { status: 'needed' }) && (await unlink(admin, held, 3)).status === 'secret_badge')
+  const deleting = async (who) => (await failure(() => member(who, () => q('select public.delete_unused_artist($1)', [held]))))?.message ?? ''
+  check('the same for deleting', /full administrator/.test(await deleting(stronger)) && !/badge/i.test(await deleting(stronger)) && /badge/i.test(await deleting(admin)))
+
+  // Merging
+  const second = await make(4, 'Badge Artist (live)')
+  const bin = 'efac0000-0000-4000-8000-00000000b001'
+  await db.query("insert into public.shows (id, title, date_time, time_local, venue, city) values ($1, 'Private Rehearsal', now() + interval '20 days', '20:00', 'Hall', 'City')", [bin])
+  await db.query("insert into public.show_lineup (show_id, slot, artist_id, billed_name, billing) values ($1, 0, $2, 'Badge Artist', 'Headliner'), ($1, 1, $3, 'Badge Artist (live)', 'Support')", [bin, held, second])
+  await db.query('update public.shows set recycled_at = now() where id = $1', [bin])
+  const preview = (who, source = held, target = second) => member(who, async () => (await one('select public.admin_artist_merge_preview($1, $2) p', [source, target])).p)
+  const seen = await preview(stronger), all = await preview(admin)
+  check('managing artists is not enough to merge or delete', (await code(() => preview(manager))) === '42501' && (await code(() => member(manager, () => q('select public.delete_unused_artist($1)', [second])))) === '42501')
+  check('the preview of a delegate names no show in the recycling bin and no secret badge', seen.status === 'ready' && seen.shared_shows.length === 1 && seen.shared_shows[0].recycled && !JSON.stringify(seen).includes('Rehearsal')
+    && !JSON.stringify(seen).includes('secret') && JSON.stringify(all).includes('Private Rehearsal') && all.source.counts.secret_achievements === 1, seen)
+  const merge = (who, plan, resolution) => member(who, async () => (await one('select public.admin_merge_artists($1, $2, $3, $4) r', [held, second, plan.digest, resolution])).r)
+  const blocked = await merge(stronger, seen, { spotify: 'target' })
+  check('nor does the answer of a merge that is blocked', blocked.status === 'blocked' && blocked.reason === 'shared_shows' && !JSON.stringify(blocked).includes('Rehearsal'), blocked)
+  await db.query('delete from public.show_lineup where show_id = $1 and artist_id = $2', [bin, second])
+  const again = await preview(stronger), lost = await merge(stronger, again, { spotify: 'target' })
+  check('a profile a secret badge needs cannot be dropped, and the reason is not told', lost.status === 'blocked' && lost.reason === 'profile_needed' && !JSON.stringify(lost).includes('secret'), lost)
+  const done = await merge(stronger, again, { spotify: 'source' })
+  const merged = await one("select e.actor_id, e.permission from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = 'artist' and c.entity_id = $1 and c.changes ? 'merged_artist'", [second])
+  check('a delegate with the stronger permission merges, and the audit log says by which', done.status === 'merged' && merged?.actor_id === stronger && merged.permission === 'artists.merge', [done, merged])
+
+  // The open questions about artists of one name
+  await db.query("insert into public.artist_identity_decisions (artist_id, spotify_id, decided_by, decided_role, decision, status, candidates) values ($1, $2, $3, 'member', 'separate', 'open', $4)",
+    [second, spotify(3), plain, JSON.stringify([{ id: tracked, name: 'Tracked By Many', disambiguation: null, tier: 'name', lineup_count: 0 }])])
+  const questions = (who) => member(who, async () => (await one("select public.list_artist_identity_decisions('open', 100) l")).l)
+  const forDelegate = (await questions(manager)).find((d) => d.artist_id === second), forAdmin = (await questions(admin)).find((d) => d.artist_id === second)
+  check('a delegate sees the question, not who raised it; a full administrator does', forDelegate?.decided_by_name === null && forAdmin?.decided_by_name === 'Access member', [forDelegate, forAdmin])
+  check('and answers it', (await member(manager, async () => (await one("select public.review_artist_identity_decision($1, 'keep_separate', null) r", [forDelegate.id])).r)).status === 'confirmed_separate')
+  check('linking a profile while adding an artist stays with full administrators', (await code(() => member(stronger, () => q("select public.link_artist_spotify($1, $2, null, null, null, '[]')", [second, spotify(9)])))) === '42501')
   for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
 }

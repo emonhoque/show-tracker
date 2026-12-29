@@ -18,7 +18,7 @@ import './spotify-picker.css'
 import './apple-music-picker.css'
 import { artistPath, isSpotifyArtistUrl, isSpotifyImageUrl, type ArtistIdentity } from '@/lib/entities'
 import { parseSpotifyArtistInput } from '@/lib/artist-link-input'
-import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { useMay } from '@/lib/hooks/use-admin-status'
 import type { SpotifyCandidate } from '@/lib/spotify-suggestions'
 
 // MAINT-18 (18C, 18D): link an artist to a Spotify profile, or refresh a linked artist's Spotify details. Any member may
@@ -69,8 +69,7 @@ export function ArtistSpotifyDialog({ open, onOpenChange, artist, proposed, onDo
 export function ArtistSpotifyPanel({ artist, proposed, onDone, onClose, stepped, onBusy }: ServicePanelProps<ArtistIdentity, ArtistIdentity>) {
   const queue = useSuggestionQueue()
   const generated = useId()
-  const { profile } = useAdminStatus()
-  const isAdmin = profile?.is_admin === true
+  const mayManage = useMay('artists.manage')
   const linked = Boolean(artist.spotify_id)
   const [choosing, setChoosing] = useState(!linked || Boolean(proposed))
   const [mode, setMode] = useState<'search' | 'paste'>(proposed ? 'paste' : 'search')
@@ -179,7 +178,7 @@ export function ArtistSpotifyPanel({ artist, proposed, onDone, onClose, stepped,
               <div className="spotify-actions">
                 <Button onClick={() => void submit({ refresh: true }, true)} loading={busy && !choosing}>Refresh Spotify details</Button>
                 {!choosing && <Button variant="outline" onClick={() => setChoosing(true)}>Choose a different profile</Button>}
-                {isAdmin && <Button variant="outline" onClick={() => { setError(''); setConfirmUnlink(true) }} disabled={busy}>Remove Spotify link</Button>}
+                {mayManage && <Button variant="outline" onClick={() => { setError(''); setConfirmUnlink(true) }} disabled={busy}>Remove Spotify link</Button>}
               </div>
             </div>
           )}
@@ -227,8 +226,8 @@ export function ArtistSpotifyPanel({ artist, proposed, onDone, onClose, stepped,
               )}
             </>
           )}
-          {/* FT-0383, MIG-141: administrators may say the artist is not on Spotify; linking a profile takes the mark away. */}
-          {!linked && isAdmin && <NotOnPlatform artist={artist} platform="spotify" disabled={busy} onDone={(updated, message) => { onDone(updated, message); onClose() }} />}
+          {/* FT-0383, MIG-141: whoever manages artists may say that one is not on Spotify; linking a profile takes the mark away. */}
+          {!linked && mayManage && <NotOnPlatform artist={artist} platform="spotify" disabled={busy} onDone={(updated, message) => { onDone(updated, message); onClose() }} />}
         </DialogBody>
         <DialogFooter error={holder
           ? <Alert tone="danger">Another artist already uses that Spotify profile: <Link className="spotify-link" href={artistPath(holder)}>{holder.artist_name}</Link>. Nothing was changed.</Alert>

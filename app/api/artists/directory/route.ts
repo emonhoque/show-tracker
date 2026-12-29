@@ -1,9 +1,9 @@
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import type { DirectoryArtist } from '@/lib/artist-directory'
 import { showsBilledOn } from '@/lib/artist-identity-match'
 
-// MAINT-18 (18D, decision 8): every artist identity with show and release counts, for Artist Management. Administrators
-// only, checked on the server. It reads with the administrator's own session, so row-level security applies as it does
+// MAINT-18 (18D, decision 8): every artist identity with show and release counts, for Artist Management. Whoever
+// may manage artists, checked on the server. It reads with that person's own session, so row-level security applies as it does
 // everywhere else; a count that cannot be read comes back null, never zero. Nothing is written.
 
 const COLUMNS = 'id, slug, artist_name, disambiguation, spotify_id, spotify_url, apple_music_artist_id, apple_music_url, soundcloud_url, spotify_absent, apple_music_absent, soundcloud_absent, image_url, is_active, created_at'
@@ -15,7 +15,7 @@ const countOf = (value: { count: number }[] | null | undefined) => (Array.isArra
 
 export async function GET() {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('artists.manage')
     if (!session.ok) return session.response
     const { supabase } = session
 

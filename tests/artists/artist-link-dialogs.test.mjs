@@ -60,13 +60,13 @@ test('the matched Apple Music artist is shown with its genre, a link to open it 
   assert.match(html, /href="https:\/\/music\.apple\.com\/us\/artist\/phoebe-bridgers\/697833299"/)
 })
 
-test('the Spotify dialog can paste a link or ID, checks it with the server before saving, and offers removal to administrators only', () => {
+test('the Spotify dialog can paste a link or ID, checks it with the server before saving, and offers removal only to whoever manages artists', () => {
   const dialog = source('components/ArtistSpotifyDialog.tsx')
   assert.match(dialog, /label: 'Paste link'/)
   assert.match(dialog, /parseSpotifyArtistInput\(pasted\)/, 'what was understood is shown at once, from the same parser the server uses')
   assert.match(dialog, /\/api\/artists\/\$\{artist\.id\}\/spotify\/preview/)
   assert.match(dialog, /submit\(\{ spotify_id: selected\.id \}, false\)/, 'what is saved is the ID the server returned for the preview')
-  assert.match(dialog, /isAdmin && <Button[\s\S]*?Remove Spotify link<\/Button>/, 'the removal button is for administrators')
+  assert.match(dialog, /mayManage && <Button[\s\S]*?Remove Spotify link<\/Button>/, 'the removal button is for whoever manages artists')
   assert.match(dialog, /ConfirmDialog[\s\S]*Only the Spotify link is removed/, 'removal asks for confirmation and says what stays')
   assert.match(dialog, /\/api\/artists\/\$\{artist\.id\}\/spotify\/unlink/)
   assert.doesNotMatch(dialog, /open\.spotify\.com\/artist\/\$\{|fetch\(pasted|fetch\(`\$\{pasted/, 'the pasted text is never requested by the browser')

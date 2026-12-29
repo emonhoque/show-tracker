@@ -19,7 +19,7 @@ import type { Release } from '@/lib/types'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
 // One artist identity (DEC-137). Members edit identities through their own session (RLS and column grants decide);
-// deleting is administrator-only and only for an identity nothing references, decided by public.delete_unused_artist
+// deleting needs the right to merge artists, and only an identity nothing references goes, decided by public.delete_unused_artist
 // in the database, never by this route.
 
 async function readId(params: Promise<{ id: string }>) {

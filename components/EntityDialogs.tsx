@@ -81,12 +81,12 @@ interface DialogProps<T> {
   onSaved: (value: T) => void
 }
 
-/** `isAdmin` shows the administrator-only Apple Music and SoundCloud rows of the Streaming profiles section (Spotify is open to members). */
-export function ArtistEditDialog(props: DialogProps<ArtistIdentity> & { isAdmin?: boolean }) {
+/** `mayManage` shows the Apple Music and SoundCloud rows for whoever manages artists of the Streaming profiles section (Spotify is open to members). */
+export function ArtistEditDialog(props: DialogProps<ArtistIdentity> & { mayManage?: boolean }) {
   return <ArtistEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }: DialogProps<ArtistIdentity> & { isAdmin?: boolean }) {
+function ArtistEditForm({ open, onOpenChange, value, onSaved, mayManage = false }: DialogProps<ArtistIdentity> & { mayManage?: boolean }) {
   const [name, setName] = useState(value.artist_name)
   const [note, setNote] = useState(value.disambiguation ?? '')
   const artwork = useArtwork(value.image_url)
@@ -173,7 +173,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
           onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
         >
           {step ? (
-            <StreamingServicePanel platform={step} isAdmin={isAdmin} artist={current} stepped onClose={() => setStep(null)} onBusy={setLinking}
+            <StreamingServicePanel platform={step} mayManage={mayManage} artist={current} stepped onClose={() => setStep(null)} onBusy={setLinking}
               onDone={(updated, message) => { setCurrent(updated); setSpotifyNote(message); onSaved(updated) }} />
           ) : (
             <DialogHeader>
@@ -191,7 +191,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
               <Field label="Note to tell artists apart" description="Optional, for example the city or genre.">
                 <Input value={note} maxLength={80} onChange={(event) => setNote(event.target.value)} />
               </Field>
-              <StreamingProfiles artist={current} isAdmin={isAdmin} disabled={saving}
+              <StreamingProfiles artist={current} mayManage={mayManage} disabled={saving}
                 spotifyName={current.spotify_id && profileName?.id === current.spotify_id ? profileName.name : null}
                 returnedFrom={step ? null : lastStep} onOpen={(platform) => { setLastStep(platform); setStep(platform) }} />
                 {spotifyNote && <p role="status" className="streaming-profiles-note">{spotifyNote}</p>}

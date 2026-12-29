@@ -52,6 +52,25 @@ test('nothing a delegated route loads creates the secret-key client, except what
   assert.deepEqual(Object.fromEntries(found), {}, 'review each: does the delegated handler reach it?')
 })
 
+// Which right opens which handler: what the database asks again (tests/helpers/database/administration-inventory.mjs), written out so that a mix-up shows.
+const OPENED_BY = {
+  'admin/corrections': { GET: 'CORRECTION_PERMISSIONS', PATCH: 'CORRECTION_PERMISSIONS' },
+  'badges/admin': { GET: 'badges.manage', POST: 'badges.manage', PATCH: 'badges.manage', DELETE: 'badges.manage' },
+  'badges/admin/revocation': { GET: 'badges.revoke', POST: 'badges.revoke' }, 'badges/admin/reactivation': { POST: 'badges.revoke' },
+  'artists/directory': { GET: 'artists.manage' }, 'artists/identity-decisions': { GET: 'artists.manage' }, 'artists/identity-decisions/[id]': { POST: 'artists.manage' },
+  'artists/[id]/apple-music': { POST: 'artists.manage' }, 'artists/[id]/apple-music/preview': { POST: 'artists.manage' }, 'artists/[id]/not-on': { POST: 'artists.manage' },
+  'artists/[id]/soundcloud': { POST: 'artists.manage' }, 'artists/[id]/spotify/unlink': { POST: 'artists.manage' },
+  'artists/apple-music/apply': { POST: 'artists.manage' }, 'artists/apple-music/search': { GET: 'artists.manage' }, 'artists/merge': { GET: 'artists.merge', POST: 'artists.merge' },
+}
+test('every delegated handler asks for exactly the right it is listed with', () => {
+  const found = {}
+  for (const path of delegatedRoutes) for (const handler of source(path).split(/^(?=export (?:async function|function|const) (?:GET|POST|PUT|PATCH|DELETE)\b)/m).slice(1)) {
+    const asked = [...handler.matchAll(/\b(?:requirePermission|permissionSession)\((?:'([a-z.]+)'|([^)]+))\)/g)].map((m) => m[1] ?? m[2])
+    if (asked.length) (found[slashed(path).slice('app/api/'.length, -'/route.ts'.length)] ??= {})[/(GET|POST|PUT|PATCH|DELETE)/.exec(handler)[1]] = [...new Set(asked)].join(' ')
+  }
+  assert.deepEqual(found, OPENED_BY)
+})
+
 test('a delegated handler asks before it does anything else', () => {
   for (const path of delegatedRoutes) for (const handler of source(path).split(/^(?=export (?:async function|function) )/m).slice(1)) {
     if (!GATE.test(handler)) continue

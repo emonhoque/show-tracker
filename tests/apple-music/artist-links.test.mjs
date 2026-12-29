@@ -276,7 +276,7 @@ test('surfaces: the artist page and the Music page show Apple Music only for a v
   assert.match(page, /Open on Apple Music/)
   assert.match(page, /isSpotifyArtistUrl\(artist\.spotify_url\) && \(/, 'Spotify is independent')
   // V2.2 WS-G (FT-0349): the dialog moved into Edit Artist's one Streaming profiles section, still administrators only.
-  assert.match(source('components/artists/StreamingProfiles.tsx'), /platform === 'apple' && isAdmin && <ArtistAppleMusicPanel/, 'the step is offered to administrators only')
+  assert.match(source('components/artists/StreamingProfiles.tsx'), /platform === 'apple' && mayManage && <ArtistAppleMusicPanel/, 'the step is offered only to whoever manages artists')
   // FT-0363: the Music page and Artist Management draw the linked platforms with one component, which validates each link.
   assert.match(source('components/TrackedArtistsView.tsx'), /<PlatformLinks artist=\{artist\} className="music-artist-links-beside" \/>/)
   const links = source('components/artists/PlatformLinks.tsx')
@@ -313,11 +313,11 @@ test('Artist Management: linked platforms are logos, one button manages all thre
   assert.doesNotMatch(source('components/ArtistAppleMusicDialog.tsx'), /startTracking|\/tracking|is_active/, 'the dialog never touches release tracking')
 })
 
-test('security: every Apple Music route checks the administrator before anything else; the budget and write functions are never granted to anyone else', () => {
+test('security: every Apple Music route asks for the permission before anything else; the budget and write functions are never granted to anyone else', () => {
   for (const path of ['app/api/artists/apple-music/search/route.ts', 'app/api/artists/[id]/apple-music/route.ts', 'app/api/artists/apple-music/apply/route.ts']) {
     const text = source(path)
-    assert.match(text, /await adminSession\(\)/, path)
-    assert.ok(text.indexOf('adminSession()') < text.indexOf('safeParse'), `${path}: the administrator is checked before the input is read`)
+    assert.match(text, /await permissionSession\('artists\.manage'\)/, path)
+    assert.ok(text.indexOf('permissionSession(') < text.indexOf('safeParse'), `${path}: the permission is checked before the input is read`)
   }
   const sql = source(chainRel('20261209150000_artist_apple_music.sql'))
   assert.doesNotMatch(sql, /grant\s+(insert|update)\s*\(/i, 'no column grant: members cannot write the Apple Music columns')

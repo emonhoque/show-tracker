@@ -58,6 +58,12 @@ export interface PermissionArea {
 /** The areas, in the order of Administration. */
 export const PERMISSION_AREAS: readonly PermissionArea[] = [
   {
+    id: 'artists', label: 'Artists',
+    manage: { permission: 'artists.manage', label: 'Manage artists', can: 'link artists to Spotify, Apple Music and SoundCloud, take a link away, say that an artist is not on a service, and answer questions about artists of the same name' },
+    stronger: { permission: 'artists.merge', label: 'Merge artists', can: 'merge two artists into one for good, and delete an artist nothing uses' },
+    not: 'Importing popularity stays with full administrators.',
+  },
+  {
     id: 'badges', label: 'Secret badges',
     manage: { permission: 'badges.manage', label: 'Manage secret badges', can: 'create secret badges, change, archive and restore them, and delete one nobody was awarded', sees: 'all secret badges, also those they have not earned' },
     stronger: { permission: 'badges.revoke', label: 'Revoke secret badges', can: 'take a secret badge away from everybody who has it, and reactivate it' },

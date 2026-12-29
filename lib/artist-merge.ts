@@ -78,11 +78,12 @@ export function mergeMovements(source: ArtistMergeCounts): string[] {
 }
 
 export const MERGE_MESSAGES = {
-  forbidden: 'Only administrators can merge artists.',
+  forbidden: 'You may not merge artists.',
   notFound: 'One of the artists no longer exists. Nothing was changed.',
   stale: 'The artists changed since the preview. Review the merge again. Nothing was changed.',
   sharedShows: 'A show lists both artists. Edit that lineup first. Nothing was changed.',
   secretAchievement: 'A secret achievement is tied to a Spotify profile this merge would drop. Keep that profile or change the achievement first. Nothing was changed.',
+  profileNeeded: 'Something only a full administrator can change needs a Spotify profile this merge would drop. Keep that profile. Nothing was changed.',
   unresolved: 'Choose which profile the kept artist holds. Nothing was changed.',
   failed: 'The artists could not be merged. Nothing was changed.',
 } as const

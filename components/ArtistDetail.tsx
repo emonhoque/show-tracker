@@ -34,6 +34,7 @@ import { failureText } from '@/lib/failure-text'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { useOpensDrawn } from '@/lib/page-answers'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
@@ -60,6 +61,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const { showToast } = useToast()
   const share = useShareLink()
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
+  const access = profileAccess(profile), mayManage = mayWith(access, 'artists.manage'), mayMerge = mayWith(access, 'artists.merge')
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
   const listing = useFeature('bucket_list')
   const withGoals = useFeature('goals')
@@ -169,7 +171,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                 },
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 reportItem(() => setReporting(true)),
-                profile?.is_admin && {
+                mayMerge && {
                   label: 'Delete artist',
                   icon: <Trash2 aria-hidden="true" />,
                   danger: true,
@@ -206,7 +208,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
     )
     dialogs = (
       <>
-        <ArtistEditDialog open={editing} onOpenChange={setEditing} value={artist} isAdmin={profile?.is_admin ?? false}
+        <ArtistEditDialog open={editing} onOpenChange={setEditing} value={artist} mayManage={mayManage}
           onSaved={(saved) => {
             page.setData((data) => ({ ...data, artist: saved }))
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })

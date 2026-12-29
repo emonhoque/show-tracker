@@ -487,7 +487,6 @@ test('the application files that write the artists table are exactly the reviewe
     'app/api/artists/[id]/tracking/route.ts', // is_active only
     'app/api/artists/identities/route.ts', // member session, spotify_id null
     'lib/artist-identity-guard.ts', // the guard
-    'lib/artist-link-removal.ts', // FT-0324: an administrator removes a link (Spotify id and url, is_active; Apple Music columns) and nothing else
     'lib/artist-spotify.ts', // administrator link and refresh
     'lib/release-refresh.ts', // the refresh claim (FT-0151): last_checked only
     'lib/spotify-identity.server.ts', // FT-0201: creates through the guard; its one direct write removes the untracked artist it just made

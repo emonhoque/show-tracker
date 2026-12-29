@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { queryObject } from '@/lib/admin-directories'
 import { MERGE_MESSAGES, artistMergeBody, artistMergePreviewQuery } from '@/lib/artist-merge'
 
-// FT-0138: manual artist consolidation. Administrators only, checked here and again inside both database functions
-// (MIG 20261222110000), which run on the administrator's own session.
+// FT-0138: manual artist consolidation. Whoever may merge artists, checked here and again inside both database functions
+// (MIG 20261222110000), which run on that person's own session.
 //   GET ?source_id&target_id   the dependency preview: what moves, what overlaps, what blocks, and a digest of what was shown
 //   POST { source_id, target_id, digest, resolution }  merge the source INTO the target in one transaction
 // The merge is refused (nothing changes) when the preview is stale, a show lists both artists, a secret achievement is tied to a
@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('artists.merge')
     if (!session.ok) return session.response
     const query = artistMergePreviewQuery.safeParse(queryObject(new URL(request.url).searchParams))
     if (!query.success) return adminReply({ error: 'Choose two artists to merge.' }, 400)
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('artists.merge')
     if (!session.ok) return session.response
     const body = artistMergeBody.safeParse(await request.json().catch(() => null))
     if (!body.success) return adminReply({ error: 'Choose two artists to merge.' }, 400)
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       case 'stale': return adminReply({ error: MERGE_MESSAGES.stale, status: 'stale' }, 409)
       case 'unresolved': return adminReply({ error: MERGE_MESSAGES.unresolved, status: 'unresolved', field: result.field }, 409)
       case 'blocked': return adminReply({
-        error: result.reason === 'secret_achievement' ? MERGE_MESSAGES.secretAchievement : MERGE_MESSAGES.sharedShows, status: 'blocked', reason: result.reason,
+        error: result.reason === 'secret_achievement' ? MERGE_MESSAGES.secretAchievement : result.reason === 'profile_needed' ? MERGE_MESSAGES.profileNeeded : MERGE_MESSAGES.sharedShows, status: 'blocked', reason: result.reason,
       }, 409)
       default: return adminReply({ error: 'Choose two different artists.' }, 400)
     }

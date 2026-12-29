@@ -87,6 +87,9 @@ export function CorrectionsAdmin() {
   )
 }
 
+/** What tells records of one name apart; the day of a show comes as a plain date. */
+const detailText = (detail: string | null | undefined) => (detail && /^\d{4}-\d{2}-\d{2}$/.test(detail) ? formatAdminDate(`${detail}T12:00:00Z`) : detail)
+
 function CorrectionRow({ correction, busy, error, onRight, onDecline }: { correction: AdminCorrection; busy: boolean; error: string; onRight: () => void; onDecline: () => void }) {
   const { kind, topic, record, state, requests } = correction
   const label = record?.label ?? correction.record_label
@@ -97,7 +100,7 @@ function CorrectionRow({ correction, busy, error, onRight, onDecline }: { correc
         <IdentityThumb src={record?.image_url} kind={kind} size={40} />
         <div>
           <h3>{href ? <Link href={href}>{label}</Link> : label}</h3>
-          <p>{[KIND_LABELS[kind].one, record?.detail, topicLabel(kind, topic)].filter(Boolean).join(' · ')}</p>
+          <p>{[KIND_LABELS[kind].one, detailText(record?.detail), topicLabel(kind, topic)].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="correction-badges">
           {correction.gone && <Badge variant="warning">Record is gone</Badge>}

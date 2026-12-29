@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { claimThrough, searchAppleArtists } from '@/lib/apple-music.server'
 import { searchQueryParam } from '@/lib/api-schemas'
 
-// MAINT-20 (20B): Apple Music artist search for administrators (the Apple Music dialog and bulk matching). Administrators
-// only, checked on the server. It spends the shared Apple request budget (public.claim_apple_music_request), so it answers
+// MAINT-20 (20B): Apple Music artist search for administrators (the Apple Music dialog and bulk matching). Whoever may
+// manage artists, checked on the server. It spends the shared Apple request budget (public.claim_apple_music_request), so it answers
 // 429 with `retry_after` when the budget is used up and 503 when the budget cannot be read. The search term is a query
 // parameter of Apple's fixed search endpoint; nothing else reaches Apple. Each result carries the Show Tracker artist that
 // already holds that Apple Music identifier, so the picker can say so. Nothing is written.
@@ -14,7 +14,7 @@ const querySchema = z.object({ q: searchQueryParam, kind: z.enum(['interactive',
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('artists.manage')
     if (!session.ok) return session.response
     const { searchParams } = new URL(request.url)
     const parsed = querySchema.safeParse({ q: searchParams.get('q'), kind: searchParams.get('kind') ?? 'interactive' })

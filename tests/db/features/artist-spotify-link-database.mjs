@@ -66,11 +66,11 @@ export async function artistSpotifyLinkChecks(db, ok) {
   const sessionClear = await failure(() => member(ADMIN, () => q('update artists set spotify_id = null, spotify_url = null where id = $1', [tracked])))
   ok('clearing the profile of a tracked artist is refused by artists_tracking_requires_spotify: tracking has to stop in the same write', sessionClear?.code === '23514', sessionClear?.message)
   const sessionTracking = await failure(() => member(ADMIN, () => q('update artists set is_active = false where id = $1', [tracked])))
-  ok('an administrator session cannot write is_active, so the removal needs the secret-key client for the one write', sessionTracking?.code === '42501', sessionTracking?.message)
+  ok('an administrator session cannot write is_active, so the removal goes through its own function', sessionTracking?.code === '42501', sessionTracking?.message)
 
-  const unlink = (artistId, expected) => server(() => q('update artists set spotify_id = null, spotify_url = null, is_active = false where id = $1 and spotify_id = $2 returning id', [artistId, expected]), ADMIN)
-  ok('a stale unlink (the artist holds a different profile now) updates nothing', (await unlink(tracked, SP2)).length === 0)
-  ok('the unlink writes in one statement: the identity, the Spotify address and tracking', (await unlink(tracked, SP3)).length === 1)
+  const unlink = (artistId, expected) => member(ADMIN, async () => (await one('select public.unlink_artist_spotify($1, $2) r', [artistId, expected])).r)
+  ok('a stale unlink (the artist holds a different profile now) updates nothing', (await unlink(tracked, SP2)).status === 'stale')
+  ok('the unlink writes in one statement: the identity, the Spotify address and tracking', JSON.stringify(await unlink(tracked, SP3)) === JSON.stringify({ status: 'unlinked', tracking_stopped: true }))
   const after = await one('select * from artists where id = $1', [tracked])
   ok('only spotify_id, spotify_url and is_active changed: the name, slug, artwork, genres and the Apple Music profile are as before',
     after.spotify_id === null && after.spotify_url === null && after.is_active === false &&

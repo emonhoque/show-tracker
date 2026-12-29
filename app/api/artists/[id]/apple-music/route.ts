@@ -1,15 +1,15 @@
 import { NextRequest } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { appleLinkSchema, setArtistAppleMusic } from '@/lib/artist-apple-music'
 
-// MAINT-20 (20C): link, change or unlink one artist's Apple Music profile. Administrators only, checked here on the server
+// MAINT-20 (20C): link, change or unlink one artist's Apple Music profile. Whoever may manage artists, checked here on the server
 // and again inside the database function. It never changes the name, Spotify identity, artwork, release tracking or the
 // internal ID. The request carries the Apple Music identifier the administrator saw, so a changed artist is refused, and
 // a chosen or pasted identifier is verified against Apple's fixed lookup endpoint before it is stored.
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('artists.manage')
     if (!session.ok) return session.response
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return adminReply({ error: 'Invalid artist ID' }, 400)
