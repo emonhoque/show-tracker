@@ -176,8 +176,6 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
   // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
   show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', festival_info_items: 'rd', festival_branding: 'rd', artist_bucket_list: 'rd', artist_bucket_history: 'rd', member_goals: 'rd', explore_progress: 'r', explore_home_dismissal: 'r', artist_popularity: 'r', companion_set_picks: 'rd', companion_arrivals: 'rd', companion_checklist_items: 'rd',
-  // FT-0315: guest counts are member-readable; the member's own count is written only through set_my_guests.
-  rsvp_guests: 'r',
   // FT-0226, FT-0227: a member reads, marks and deletes their own notifications and chooses their own preferences and settings;
   // administrators read the job ledger. Push devices and the delivery history are granted by column below.
   notifications: 'rd', notification_preferences: 'rd', notification_settings: 'rd', job_runs: 'r',
@@ -200,6 +198,8 @@ const SERIES = ['name', 'description', 'artwork_url', 'type']
 // Bundle 4 (MIG-059): a table readable by column, not as a whole. member_usernames.retired_at (the tombstone marker) is never granted.
 const READ_COLUMNS = {
   member_usernames: ['username', 'user_id', 'claim_number', 'claimed_at'],
+  // FT-0315, MIG-161: who brings how many guests, never when that changed. The member's own count is written only through set_my_guests.
+  rsvp_guests: ['show_id', 'user_id', 'guests'],
   push_subscriptions: ['id', 'user_id', 'label', 'endpoint_digest', 'created_at', 'last_success_at'],
   notification_deliveries: ['id', 'user_id', 'channel', 'status', 'attempts', 'scheduled_for', 'sent_at', 'error_code', 'created_at'],
 }
@@ -216,6 +216,7 @@ for (const [t, [ins, upd]] of Object.entries({
   notification_settings: [['user_id', 'quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details', 'festival_lead_minutes'], ['quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details', 'festival_lead_minutes']],
   // A device's address and keys are never readable by an API role: only these columns, and the member's own rows by policy.
   push_subscriptions: [[], []],
+  rsvp_guests: [[], []],
   notification_deliveries: [[], []],
   member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view']],
   show_series: [SERIES, SERIES],
@@ -250,7 +251,7 @@ for (const [t, [ins, upd]] of Object.entries({
 const ROUTINES = {
   anon: ['public.get_registration_mode()', 'public.invitation_preview(text)'],
   authenticated: ['public.get_registration_mode()', 'public.invitation_preview(text)', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
-    'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
+    'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)', 'private.open_companion_show_ids()',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
     'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.set_my_feature_visibility(text, boolean)', 'public.set_my_link_service(text, text)', 'public.set_my_recap_posters(text, jsonb)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.confirm_attendance_selection(uuid, integer)', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
