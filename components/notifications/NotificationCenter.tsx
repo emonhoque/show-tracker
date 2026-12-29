@@ -16,6 +16,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
+import { closesWithBack } from '@/lib/back-closes'
 import { failureText } from '@/lib/failure-text'
 import { MEMBER_CATEGORIES } from '@/lib/notifications/categories'
 import { emptyCenterText } from '@/lib/notifications/availability'
@@ -370,7 +371,7 @@ export function NotificationCenter() {
                         {contextLine(item) && <p className="notification-reason">{contextLine(item)}</p>}
                       </div>
                       {menuId === item.id && (
-                        <div role="menu" aria-label={`Actions: ${item.title}`} className="notification-menu" onKeyDown={moveInMenu}>
+                        <div ref={closesWithBack} role="menu" aria-label={`Actions: ${item.title}`} className="notification-menu" onKeyDown={moveInMenu}>
                           <button type="button" role="menuitem" onClick={() => choose(item.id, () => void toggleRead(item))}><ReadIcon aria-hidden="true" />{readLabel}</button>
                           <button type="button" role="menuitem" onClick={() => choose(item.id, () => void dismiss(item))}><X aria-hidden="true" />Dismiss</button>
                         </div>

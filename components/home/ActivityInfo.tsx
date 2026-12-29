@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
+import { closesWithBack } from '@/lib/back-closes'
 
 /**
  * A small information button that opens a short note beside it. A tap or click opens it, so it works on a phone (a hover tooltip
@@ -35,7 +36,7 @@ export function InfoPopover({ label, children }: { label: string; children: Reac
       <button type="button" className="info-popover-button" aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((value) => !value)}>
         <Info aria-hidden="true" />
       </button>
-      {open && <span id={id} role="note" className="info-popover-panel">{children}</span>}
+      {open && <span ref={closesWithBack} id={id} role="note" className="info-popover-panel">{children}</span>}
     </span>
   )
 }

@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "lucide-react"
 
 import { Alert } from "@/components/ui/alert"
+import { closesWithBack } from "@/lib/back-closes"
 import { cn } from "@/lib/utils"
 import { lastMenuTrigger } from "@/lib/menu-trigger"
 import { revealTabbed } from "@/lib/reveal-tabbed"
@@ -156,11 +157,14 @@ function DialogContent({
   const overlay = React.useRef<HTMLDivElement>(null)
   const unstack = React.useRef<(() => void) | undefined>(undefined)
   const unviewport = React.useRef<(() => void) | undefined>(undefined)
+  const unback = React.useRef<(() => void) | undefined>(undefined)
   const stack = React.useCallback((node: HTMLDivElement | null) => {
     unstack.current?.()
     unviewport.current?.()
+    unback.current?.()
     unstack.current = node ? stackOverOpenDialog(node, overlay.current) : undefined
     unviewport.current = node && size ? observeVisibleViewport(node) : undefined
+    unback.current = closesWithBack(node)
   }, [size])
   return (
     <DialogPortal data-slot="dialog-portal">

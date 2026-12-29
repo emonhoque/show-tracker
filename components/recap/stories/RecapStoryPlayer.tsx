@@ -5,6 +5,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Check, ChevronLeft, ChevronRight, Copy, Pause, Play, RotateCcw, Share2, X } from 'lucide-react'
 import { useTheme } from '@/components/ThemeProvider'
 import { Button } from '@/components/ui/button'
+import { closesWithBack } from '@/lib/back-closes'
 import { useCopy } from '@/lib/hooks/use-copy'
 import { useCanShare, useMediaQuery } from '@/lib/hooks/browser-state'
 import { defaultThemeId } from '@/lib/theme-registry'
@@ -130,6 +131,7 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="story-overlay" />
         <DialogPrimitive.Content
+          ref={closesWithBack}
           className="story-frame"
           style={colors}
           data-tone={slide.tone}
