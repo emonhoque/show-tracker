@@ -15,6 +15,8 @@ import { clearOfflineCopy, keepOfflineArtwork, readEpoch, readOfflineCopy, readO
 
 const ENDPOINT = '/api/offline/snapshot'
 const TIMEOUT_MS = 15_000
+/** From the server's first word to the end of the copy: long enough for a weak signal, and never without an end. */
+const BODY_TIMEOUT_MS = 60_000
 const LOCK = 'show-tracker-offline-sync'
 const RETRY_AFTER_FAILURE_MS = 30_000
 
@@ -65,6 +67,8 @@ async function attempt(force: boolean): Promise<SyncOutcome> {
   } finally {
     clearTimeout(timer)
   }
+  // An answer that breaks off half-way would otherwise hold this refresh, and the lock every tab waits for, until the page is closed.
+  setTimeout(() => controller.abort(), BODY_TIMEOUT_MS)
 
   if (response.status === 401) {
     // The server says there is no member session: the copy must not outlive it.

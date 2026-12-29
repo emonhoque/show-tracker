@@ -27,6 +27,7 @@ import { DEMO_UI } from '@/lib/demo/presentation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { keptPolicy, type KeptGroup } from '@/lib/kept/policy'
 import { dropKept, onKeptEnded, openKept, putKept, touchKept } from '@/lib/kept/store'
+import { watchMember } from '@/lib/this-member'
 
 /** Answers a page was given, by the address the browser would have asked, as the JSON text the route answered with. */
 export type PageAnswerTexts = Readonly<Record<string, string>>
@@ -150,6 +151,7 @@ export function whenIdle(work: () => void, timeout = 1500) {
 /** In the root layout: whose answers this tab may keep. */
 export function AnswerMemory({ account: id }: { account: string | null }) {
   useAccount(id)
+  useEffect(() => watchMember(id), [id])
   return null
 }
 

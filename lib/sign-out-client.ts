@@ -8,6 +8,7 @@ import { forgetThisDevice } from '@/lib/notifications/push-client'
 import { clearOfflineCopy } from '@/lib/offline/store'
 import { clearAllPassportSeen } from '@/lib/passport-seen'
 import { discardAllSettingsDrafts } from '@/lib/settings-drafts-browser'
+import { clearMemberMarks } from '@/lib/this-member'
 
 const NOT_REACHED = 'You could not be signed out. Check your connection and try again.'
 
@@ -41,6 +42,7 @@ export async function signOutThisDevice(): Promise<string> {
     try {
       unstable_rethrow(error) // the redirect of a successful sign-out
     } catch (redirect) {
+      clearMemberMarks()
       await endLeaving(true)
       throw redirect
     }

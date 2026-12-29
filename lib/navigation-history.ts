@@ -13,6 +13,7 @@ import { usePathname } from 'next/navigation'
 import { NAVIGATE_EVENT, type NavigateDetail } from '@/lib/navigation-event'
 import { LeftAsContext, type PageMemory } from '@/lib/page-memory'
 import type { NavigationStart } from '@/lib/page-motion'
+import { LIST_STATE_PREFIX } from '@/lib/this-member'
 
 const ORIGINS_KEY = 'show-tracker-return-origins'
 const MAX_ORIGINS = 50
@@ -272,12 +273,12 @@ export function originLabel(path: string): string {
  */
 export const listState = {
   save(key: string, value: unknown) {
-    try { window.sessionStorage.setItem(`show-tracker-list:${key}`, JSON.stringify(value)) } catch { /* unavailable */ }
+    try { window.sessionStorage.setItem(LIST_STATE_PREFIX + key, JSON.stringify(value)) } catch { /* unavailable */ }
   },
   take<T>(key: string, cameBack: boolean): T | null {
     try {
-      const raw = window.sessionStorage.getItem(`show-tracker-list:${key}`)
-      window.sessionStorage.removeItem(`show-tracker-list:${key}`)
+      const raw = window.sessionStorage.getItem(LIST_STATE_PREFIX + key)
+      window.sessionStorage.removeItem(LIST_STATE_PREFIX + key)
       return cameBack && raw ? JSON.parse(raw) as T : null
     } catch {
       return null
