@@ -43,6 +43,7 @@ import { venueGuideChecks } from './features/venue-guide-database.mjs'
 import { memberChoicesChecks } from './features/member-choices-database.mjs'
 import { JOURNAL_STORAGE_STUBS, journalChecks } from './features/journal-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
+import { adminAlertChecks } from './features/admin-alerts-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
@@ -3106,6 +3107,13 @@ await personalExports.exec(STUBS)
 for (const file of files) await personalExports.exec(readFileSync(join(dir, file), 'utf8'))
 await personalExportChecks(personalExports, ok)
 await personalExports.close()
+
+console.log('Operational alerts to the administrator (MIG-180)')
+const adminAlerts = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await adminAlerts.exec(STUBS)
+for (const file of files) await adminAlerts.exec(readFileSync(join(dir, file), 'utf8'))
+await adminAlertChecks(adminAlerts, ok)
+await adminAlerts.close()
 
 console.log('New shows announced once, and Apple Music links added to release messages (V2.2.7)')
 const newShows = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

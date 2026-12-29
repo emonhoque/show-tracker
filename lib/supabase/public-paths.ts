@@ -3,9 +3,16 @@
  * - /auth/*      sign-in, sign-up, password recovery, OAuth/email callbacks
  * - /api/cron/*  trusted scheduled jobs; each route verifies CRON_SECRET itself
  * - /api/badges/backfill  operator job, this exact path only; it verifies CRON_SECRET itself
+ * - /api/health, /api/health/database  for an outside monitor (HEALTH_PATHS), these exact paths only
  * - /privacy, /terms  the privacy policy and terms of service, these exact paths only (LEGAL_PATHS)
  */
 export const CRON_PATH_PREFIX = '/api/cron/'
+/**
+ * What an availability monitor asks (app/api/health), these exact paths only: "ok" or not, once the owner turned them on, else
+ * nothing is there. They are answered without looking at a session.
+ */
+const HEALTH_PATHS = new Set(['/api/health', '/api/health/database'])
+export const isHealthPath = (pathname: string): boolean => HEALTH_PATHS.has(pathname)
 const PUBLIC_PATH_PREFIXES = ['/auth/', CRON_PATH_PREFIX]
 const SECRET_AUTHENTICATED_PATHS = new Set(['/api/badges/backfill'])
 
@@ -33,7 +40,7 @@ export function isUiKitPath(pathname: string): boolean {
 
 export function isPublicPath(pathname: string): boolean {
   if (isUiKitPath(pathname)) return process.env.NODE_ENV === 'development'
-  return pathname === '/auth' || SECRET_AUTHENTICATED_PATHS.has(pathname) || isLegalPath(pathname)
+  return pathname === '/auth' || SECRET_AUTHENTICATED_PATHS.has(pathname) || isLegalPath(pathname) || isHealthPath(pathname)
     || PUBLIC_PATH_PREFIXES.some((p) => pathname.startsWith(p))
 }
 

@@ -43,6 +43,14 @@ test('proxy: a session the Auth server no longer accepts gets the sign-in page, 
   assert.equal(elsewhere.getUserCalls, 0, 'other pages cost no extra Auth request')
 })
 
+test('proxy: only the two exact health addresses are answered without looking at a session, whoever asks', async () => {
+  for (const path of ['/api/health', '/api/health/database']) for (const userId of [null, alice]) {
+    const { response, queries, set } = await proxy({ path, userId, username: null })
+    assert.deepEqual([response.status, location({ response }), queries, set], [200, null, [], []], path)
+  }
+  for (const path of ['/api/healthy', '/api/health/', '/api/health/jobs', '/api/health/database/x']) assert.equal((await proxy({ path })).response.status, 401, path)
+})
+
 // --- Username onboarding gate -----------------------------------------------------------------------
 
 test('proxy: a member without a username is sent to choose one, keeping where they were going', async () => {

@@ -146,6 +146,7 @@ test('audit wording: manual release link changes and the matching switch read as
   assert.equal(removed.detail, "Set to Don't search")
   assert.equal(audit.auditHeadline(event([change('release', { apple_music_search: { from: 'automatic', to: 'off' } })])).title, "Set release “Golden Hour” to Don't search")
   assert.equal(audit.auditHeadline(event([change('release_matching', { enabled: { from: false, to: true } }, 'Automatic Apple Music matching')])).title, 'Turned on automatic Apple Music matching')
+  assert.equal(audit.auditHeadline(event([change('feature_setting', { alerts: { from: false, to: true } }, 'Pushover alerts: scheduled jobs')])).title, 'Turned on Pushover alerts: scheduled jobs')
   assert.deepEqual(audit.auditFieldRows(change('release', { apple_music_search: { from: 'automatic', to: 'off' } })).map((r) => [r.label, r.before?.text, r.after?.text]),
     [['Automatic Apple Music search', 'Automatic', "Don't search"]])
   assert.ok(audit.AUDIT_RECORDS.some(([value]) => value === 'release'))
