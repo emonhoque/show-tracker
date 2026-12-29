@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.3.3] - Unreleased
+## [2.3.3] - 2026-12-29
 
 Your favorites get a place: the set of a night, Top Picks on your profile, and a card of your profile to share. No member data is removed or changed by the update.
 
