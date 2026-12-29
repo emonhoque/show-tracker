@@ -501,7 +501,19 @@ as $$
     'festivals', (select coalesce(jsonb_agg(jsonb_build_object('series', g.id, 'show', a.id) order by c.n), '[]'::jsonb)
                     from jsonb_array_elements(p_value -> 'festivals') with ordinality c(e, n)
                     join attended a on a.id::text = c.e ->> 'show'
-                    join public.show_series g on g.id = a.series_id and g.id::text = c.e ->> 'series' and g.type = 'festival'))
+                    join public.show_series g on g.id = a.series_id and g.id::text = c.e ->> 'series' and g.type = 'festival'),
+    -- A taste, not a memory: it holds while what it names is there.
+    'artists', (select coalesce(jsonb_agg(c.e order by c.n), '[]'::jsonb)
+                  from jsonb_array_elements(p_value -> 'artists') with ordinality c(e, n)
+                 where exists (select 1 from public.artists a where a.id = (c.e ->> 'artist')::uuid)
+                    or exists (select 1 from public.music_references r where r.id = (c.e ->> 'music')::uuid and r.kind = 'artist')),
+    'songs', (select coalesce(jsonb_agg(c.e order by c.n), '[]'::jsonb)
+                from jsonb_array_elements(p_value -> 'songs') with ordinality c(e, n)
+               where exists (select 1 from public.music_references r where r.id = (c.e ->> 'music')::uuid and r.kind = 'track')),
+    'albums', (select coalesce(jsonb_agg(c.e order by c.n), '[]'::jsonb)
+                 from jsonb_array_elements(p_value -> 'albums') with ordinality c(e, n)
+                where exists (select 1 from public.releases l where l.id = (c.e ->> 'release')::uuid)
+                   or exists (select 1 from public.music_references r where r.id = (c.e ->> 'music')::uuid and r.kind = 'album')))
 $$;
 
 

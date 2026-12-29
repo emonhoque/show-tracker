@@ -77,6 +77,10 @@ export async function artistMergeChecks(db, ok) {
   await db.query("insert into public.artist_bucket_list (user_id, artist_id, alerts, created_at) values ($1, $3, false, '2026-02-01'), ($1, $4, true, '2026-05-01'), ($2, $3, true, '2026-03-01')", [BEN, CAL, SRC, TGT])
   await db.query(`insert into public.notifications (user_id, category, kind, title, reason, dedup_key) values ($1, 'bucket_list', 'bucket_list.artist_announced', 'Announced', 'Your bucket list', $2)`, [CAL, `bucket-list:${CAL}:${SRC}:${SH1}`])
   await db.query("insert into public.member_goals (user_id, kind, target, artist_id, period_kind) values ($1, 'artist', 1, $3, 'lifetime'), ($1, 'artist', 1, $4, 'lifetime'), ($2, 'artist', 2, $3, 'lifetime')", [BEN, CAL, SRC, TGT])
+  // Top Picks (MIG-165): one member chose both artists, the other only the source.
+  const picks = (user, list) => db.query('insert into public.member_preferences (user_id, hall_of_fame) values ($1, $2) on conflict (user_id) do update set hall_of_fame = excluded.hall_of_fame', [user, JSON.stringify({ artists: list.map((artist) => ({ artist })) })])
+  await picks(BEN, [OTHER, SRC, TGT])
+  await picks(CAL, [SRC])
   await db.query(`insert into public.discord_artist_follows (guild_id, channel_id, artist_id, notify_types, is_paused, latest_posted_release_date, latest_posted_release_spotify_id) values
     ('g1', 'c1', $1, array['album'], true, '2026-05-01', $3), ('g1', 'c1', $2, array['single'], false, '2026-02-01', $4), ('g2', 'c2', $1, array['album'], false, null, null)`, [SRC, TGT, 'S'.repeat(22), 'T'.repeat(22)])
   await db.query("insert into public.entity_slugs (entity_type, slug, entity_id) values ('artist', 'merge-fixture-band-old', $1) on conflict do nothing", [SRC])
@@ -222,6 +226,10 @@ export async function artistMergeChecks(db, ok) {
     const ben = await q('select artist_id from public.member_goals where user_id = $1', [BEN])
     const cal = await q('select artist_id, target from public.member_goals where user_id = $1', [CAL])
     return (ben.length === 1 && ben[0].artist_id === TGT && cal.length === 1 && cal[0].artist_id === TGT && cal[0].target === 2) || JSON.stringify({ ben, cal })
+  })
+  await step('Top Picks (MIG-165): a favorite artist follows into the kept one, once and in its place', async () => {
+    const chosen = async (user) => (await one("select hall_of_fame->'artists' a from public.member_preferences where user_id = $1", [user])).a.map((pick) => pick.artist)
+    return JSON.stringify([await chosen(BEN), await chosen(CAL)]) === JSON.stringify([[OTHER, TGT], [TGT]]) || JSON.stringify([await chosen(BEN), await chosen(CAL)])
   })
   await step('Discord follows: a channel that followed both keeps one row, the later posted marker, every release type and is paused only if both were', async () => {
     const both = await one("select * from public.discord_artist_follows where guild_id = 'g1' and channel_id = 'c1'")

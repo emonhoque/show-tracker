@@ -73,3 +73,37 @@ export function parseAppleMusicArtistInput(input: unknown): AppleInputResult {
   }
   return parseAppleMusicProfileUrl(value)
 }
+
+export type SpotifyKind = 'artist' | 'track' | 'album'
+export type SpotifyLinkResult = { ok: true; kind: SpotifyKind; id: string } | { ok: false; error: string }
+const LINK_HELP = 'In Spotify, choose Share, then Copy link.'
+
+/** Whether what was typed is meant as a link, so that a search field can read it as one. */
+export const looksLikeLink = (input: string) => /^\s*(https?:\/\/|spotify:|(open|play)\.spotify\.com\/|spotify\.link\/|spoti\.fi\/|music\.apple\.com\/)/i.test(input)
+
+/** What a Spotify link or URI names: an artist, a song or an album, with its identifier. Never requests anything (Top Picks, FT-0389). */
+export function parseSpotifyLink(input: unknown): SpotifyLinkResult {
+  const value = text(input)
+  if (!value) return { ok: false, error: 'Paste a Spotify link.' }
+  if (value.length > MAX_INPUT) return { ok: false, error: 'That is too long to be a Spotify link.' }
+  const named = (kind: string, id: string | undefined): SpotifyLinkResult => {
+    if (kind !== 'artist' && kind !== 'track' && kind !== 'album') {
+      const what = OTHER_SPOTIFY_KINDS[kind]
+      return { ok: false, error: `${what ? `That is a link to ${what}` : 'That link names nothing that can be chosen here'}. Only artists, songs and albums can be chosen.` }
+    }
+    return id && SPOTIFY_ARTIST_ID.test(id) ? { ok: true, kind, id } : { ok: false, error: `That link is not complete. ${LINK_HELP}` }
+  }
+  const uri = /^spotify:([a-z]+):([^:]*)$/i.exec(value)
+  if (uri) return named(uri[1].toLowerCase(), uri[2])
+
+  let url: URL
+  try { url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`) } catch { return { ok: false, error: `That is not a Spotify link. ${LINK_HELP}` } }
+  if (url.hostname === 'spotify.link' || url.hostname === 'spoti.fi') {
+    return { ok: false, error: 'That is a shortened link, which Show Tracker does not open. Open it, then copy the full link from Spotify.' }
+  }
+  if (url.hostname === 'music.apple.com') return { ok: false, error: 'That is an Apple Music link. Only Spotify links work here.' }
+  if (url.hostname !== 'open.spotify.com' || url.protocol !== 'https:' || url.username || url.password || url.port) return { ok: false, error: `That is not a Spotify link. ${LINK_HELP}` }
+  const segments = url.pathname.split('/').filter(Boolean)
+  if (segments.length > 0 && INTL_SEGMENT.test(segments[0])) segments.shift()
+  return named((segments[0] ?? '').toLowerCase(), segments.length === 2 ? segments[1] : undefined)
+}

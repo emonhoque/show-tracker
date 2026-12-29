@@ -114,6 +114,23 @@ export async function getArtist(artistId: string, signal?: AbortSignal): Promise
   })
 }
 
+/** What Spotify says about one song or album, as far as Top Picks shows it. */
+export interface SpotifyItem { name: string; artists: { name: string }[]; images?: { url: string }[]; album_type?: string; total_tracks?: number }
+
+const spotifyItem = (body: unknown): SpotifyItem => {
+  const { name, artists, album, images, album_type, total_tracks } = (body ?? {}) as Partial<SpotifyItem> & { album?: { images?: { url: string }[] } }
+  if (typeof name !== 'string' || !Array.isArray(artists)) throw new Error('no such item')
+  return { name, artists, images: album?.images ?? images, album_type, total_tracks }
+}
+
+/**
+ * One song (GET /v1/tracks/{id}) or album (GET /v1/albums/{id}). The market is named, because without one Spotify calls everything unavailable
+ * to an application that has no user. The caller has validated `id`. Throws a `SpotifyError`; its `status` is 400 or 404 when there is none.
+ */
+export async function getSpotifyItem(kind: 'track' | 'album', id: string, signal?: AbortSignal): Promise<SpotifyItem> {
+  return readSpotify(`https://api.spotify.com/v1/${kind}s/${id}?market=US`, REQUEST_TIMEOUT_MS, signal, spotifyItem)
+}
+
 /** Spotify's documented maximum page size for Get Artist's Albums (B-53: 10, not 50). */
 export const ARTIST_ALBUMS_PAGE = 10
 /**
