@@ -9,6 +9,13 @@ export const DATABASE_LIMIT_MS = 30_000
  * does not come reads as "could not be checked" (lib/supabase/unchecked.ts), which never signs anybody out.
  */
 export const SESSION_CHECK_LIMIT_MS = 10_000
+
+/**
+ * The time limit of a request to the Journal's photo store: a photo of at most 1 MB, up to a hundred addresses, or a hundred files to delete.
+ * It ends well before the page gives up on the server, so the member is told. A photo whose sending was stopped may still arrive. That is safe:
+ * its number and its file name were given out before (`sendPhoto`), so sending it again finds that same file and never makes a second one.
+ */
+export const PHOTO_STORE_LIMIT_MS = 20_000
 const SESSION_CHECK = /^\/auth\/v1\/(user|\.well-known\/jwks\.json)$/
 
 /** Ends with the signal, whatever becomes of the answer. */
@@ -31,24 +38,26 @@ async function limitedRead(input: RequestInfo | URL, init: RequestInit | undefin
 }
 
 /**
- * `fetch` for the two server clients. Database requests (`/rest/v1/`) and the check of a session are limited, nothing else: stopping the
- * renewal of a session halfway could sign a member out. What was stopped reads as a failed request, so a caller answers "could not", never "not
+ * `fetch` for the two server clients. Database requests (`/rest/v1/`), the photo store (`/storage/v1/`) and the check of a session are limited,
+ * nothing else: stopping the renewal of a session halfway could sign a member out. What was stopped reads as a failed request, so a caller answers "could not", never "not
  * signed in". A stopped write may have been saved all the same, so nothing may repeat it by itself.
  */
 export const limitedFetch: typeof fetch = async (input, init) => {
   const address = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-  const checks = method === 'GET' && SESSION_CHECK.test(address.pathname)
-  if (!checks && !address.pathname.startsWith('/rest/v1/')) return fetch(input, init)
-  const longest = checks ? SESSION_CHECK_LIMIT_MS : DATABASE_LIMIT_MS
+  const service = method === 'GET' && SESSION_CHECK.test(address.pathname) ? { log: 'Session check', name: 'The sign-in service', longest: SESSION_CHECK_LIMIT_MS }
+    : address.pathname.startsWith('/rest/v1/') ? { log: 'Database request', name: 'The database', longest: DATABASE_LIMIT_MS }
+    : address.pathname.startsWith('/storage/v1/') ? { log: 'Photo store request', name: 'The photo store', longest: PHOTO_STORE_LIMIT_MS } : null
+  if (!service) return fetch(input, init)
+  const { longest } = service
   const limit = AbortSignal.timeout(longest)
   try {
     if (!init?.signal && (method === 'GET' || method === 'HEAD')) return await limitedRead(input, init, limit)
     return await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit })
   } catch (error) {
     if (!limit.aborted) throw error
-    console.error(`${checks ? 'Session check' : 'Database request'} stopped after ${longest / 1000} seconds`)
+    console.error(`${service.log} stopped after ${longest / 1000} seconds`)
     // The client library repeats a read that failed, a TimeoutError too, up to three times. It never repeats an aborted request.
-    throw new DOMException(`${checks ? 'The sign-in service' : 'The database'} did not answer in time`, 'AbortError')
+    throw new DOMException(`${service.name} did not answer in time`, 'AbortError')
   }
 }
