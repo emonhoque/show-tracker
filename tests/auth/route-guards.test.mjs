@@ -8,7 +8,7 @@ const api = new URL('../../app/api/', import.meta.url)
 const routes = readdirSync(api, { recursive: true }).map((file) => String(file).replaceAll('\\', '/')).filter((file) => file.endsWith('route.ts'))
 
 /** What a handler may begin with. A member's session: */
-const MEMBER = ['getAuthenticatedUser(', 'getActiveMember(', 'readAuthenticatedUser(', 'readAsMember(', 'memberGet(', 'journalRoute(', 'companionSession(', 'handleImageUpload(', 'sharingSession(']
+const MEMBER = ['getAuthenticatedUser(', 'getActiveMember(', 'readAuthenticatedUser(', 'readAsMember(', 'memberGet(', 'journalRoute(', 'studioRoute(', 'companionSession(', 'handleImageUpload(', 'sharingSession(']
 /** An administrator, asked of the database: */
 const ADMIN = ['requireAdmin(', 'adminSession(', 'importAdminSession(', 'groupAdministrator(']
 /** No session, a secret of its own. Nothing is added here without a decision. */
