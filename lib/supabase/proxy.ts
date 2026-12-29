@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { isAuthRetryableFetchError } from '@supabase/supabase-js'
+import { limitedFetch } from './database-limit'
 import { getSupabasePublicEnv } from './env'
 import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
 import { CRON_PATH_PREFIX, isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
@@ -41,7 +42,8 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   const { url, publishableKey } = getSupabasePublicEnv()
   let response = NextResponse.next({ request })
-  const renewal = sessionRenewal()
+  // A renewal has a limit of its own; whatever else this asks ends as on the server's other clients.
+  const renewal = sessionRenewal(limitedFetch)
 
   const supabase = createServerClient(url, publishableKey, {
     // Demo Mode (TD-01b): sessions are verified in-process; the demo adapter is loaded only there.

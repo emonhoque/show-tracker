@@ -51,6 +51,7 @@ test('the fetch asks by Spotify id, sends the key only as a header, and maps eve
   assert.ok(!JSON.stringify(ok).includes('secret-key'))
   assert.equal((await fetchSongstatsPopularity('x', 'k', reply(404, { result: 'error' }, 13))).kind, 'unknown')
   assert.equal((await fetchSongstatsPopularity('x', 'k', reply(200, { stats: [] }))).kind, 'unknown')
+  for (const broken of [{}, null, { stats: 'soon' }]) assert.equal((await fetchSongstatsPopularity('x', 'k', reply(200, broken))).kind, 'error', 'an answer that says nothing about the artist is not "unknown"')
   assert.equal((await fetchSongstatsPopularity('x', 'k', reply(429))).kind, 'rate_limited')
   assert.equal((await fetchSongstatsPopularity('x', 'k', reply(500))).kind, 'error')
   assert.equal((await fetchSongstatsPopularity('x', 'k', async () => { throw new Error('network') })).kind, 'error')
