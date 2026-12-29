@@ -17,13 +17,15 @@ export interface SettingsFacts {
   spendingShown?: boolean
   /** The member's name may appear on show artwork and in Discord reminders. */
   nameShared?: boolean
+  /** What the member reported as wrong; the tile is there once there is something. */
+  corrections?: { all: number; open: number }
 }
 
 type Answer = Record<string, unknown> | null
 /** What the facts are read from, in the order `factsOf` takes them. */
-const SOURCES = ['/api/notifications/preferences', EXPENSE_VISIBILITY_URL, '/api/profile/attendance-name-sharing'] as const
+const SOURCES = ['/api/notifications/preferences', EXPENSE_VISIBILITY_URL, '/api/profile/attendance-name-sharing', '/api/corrections'] as const
 
-function factsOf([notifications, expenses, name]: readonly Answer[], choices: FeatureChoices): SettingsFacts {
+function factsOf([notifications, expenses, name, corrections]: readonly Answer[], choices: FeatureChoices): SettingsFacts {
   const facts: SettingsFacts = {}
   // A hidden feature's category is not in Notifications either (FT-0384), so it is not counted.
   const categories = Array.isArray(notifications?.categories) ? shownCategories(notifications.categories as { id: string; inApp?: boolean; push?: boolean }[], choices) : null, settings = notifications?.settings as Record<string, unknown> | undefined
@@ -37,6 +39,7 @@ function factsOf([notifications, expenses, name]: readonly Answer[], choices: Fe
   }
   if (typeof expenses?.show_expenses_by_default === 'boolean') facts.spendingShown = expenses.show_expenses_by_default
   if (typeof name?.share_attendance_names === 'boolean') facts.nameShared = name.share_attendance_names
+  if (Array.isArray(corrections?.corrections)) facts.corrections = { all: corrections.corrections.length, open: (corrections.corrections as { state?: string }[]).filter(({ state }) => state === 'open').length }
   return facts
 }
 

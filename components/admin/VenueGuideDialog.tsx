@@ -27,8 +27,10 @@ const stored = (venue: VenueIdentity): Stored => ({
 const written = (value: string | string[] | null) => (Array.isArray(value) ? value.join('\n') : value ?? '')
 const draftOf = (venue: VenueIdentity) => Object.fromEntries(Object.entries(stored(venue)).map(([key, value]) => [key, written(value)])) as Draft
 
-export function VenueGuideDialog({ venue, onClose, onSaved }: {
+export function VenueGuideDialog({ venue, proposed, onClose, onSaved }: {
   venue: { id: string; name: string }
+  /** One field to begin with: what a correction proposes. */
+  proposed?: { field: GuideField; value: string } | null
   onClose: () => void
   onSaved: (venue: VenueIdentity) => void
 }) {
@@ -42,7 +44,7 @@ export function VenueGuideDialog({ venue, onClose, onSaved }: {
       .catch(() => { if (!request.signal.aborted) setRead('failed') })
     return () => request.abort()
   }, [venue.id, attempt])
-  if (read && read !== 'failed') return <GuideForm venue={read} onClose={onClose} onSaved={onSaved} />
+  if (read && read !== 'failed') return <GuideForm venue={read} proposed={proposed} onClose={onClose} onSaved={onSaved} />
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent size="complex">
@@ -57,9 +59,9 @@ export function VenueGuideDialog({ venue, onClose, onSaved }: {
   )
 }
 
-function GuideForm({ venue, onClose, onSaved }: { venue: VenueIdentity; onClose: () => void; onSaved: (venue: VenueIdentity) => void }) {
+function GuideForm({ venue, proposed, onClose, onSaved }: { venue: VenueIdentity; proposed?: { field: GuideField; value: string } | null; onClose: () => void; onSaved: (venue: VenueIdentity) => void }) {
   const [start] = useState(() => draftOf(venue))
-  const [draft, setDraft] = useState(start)
+  const [draft, setDraft] = useState<Draft>(() => (proposed ? { ...start, [proposed.field]: proposed.value } : start))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<{ text: string; field?: GuideField } | null>(null)
   const [discard, setDiscard] = useState(false)

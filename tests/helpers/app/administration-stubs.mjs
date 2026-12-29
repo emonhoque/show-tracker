@@ -30,7 +30,7 @@ const stubs = {
   // Whoever holds the permission in the fixture passes too (V2.3.6), on the same fixture session.
   export async function requirePermission(permission) {
     const t = globalThis.m22, held = t.permissions ?? [], who = t.who
-    if (held.includes(permission)) t.who = 'admin'
+    if ([permission].flat().some((one) => held.includes(one))) t.who = 'admin'
     const gate = await requireAdmin()
     t.who = who
     return gate.ok ? { ...gate, access: { administrator: !held.length, permissions: held } } : gate

@@ -1,12 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
 import { formatDistanceToNowStrict, parseISO } from 'date-fns'
 import { Ban, Disc3, Link2, MoreHorizontal, RotateCcw, Unlink, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
+import { CorrectionWorkCard } from '@/components/corrections/ReportCorrection'
+import { useCorrectionWork } from '@/components/corrections/useCorrectionWork'
 import { MatchingSummary } from '@/components/releases/MatchingSummary'
 import { ReleaseAppleMusicDialog, UnlinkReleaseDialog, readReleaseAppleMusic } from '@/components/releases/ReleaseAppleMusicDialog'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
@@ -57,7 +59,7 @@ export function AppleMusicDirectory({ initialStatus = 'all', onChanged }: { init
   const [status, setStatus] = useRememberedIn<ReleaseStatusFilter>(memory, 'status', initialStatus)
   const [sort, setSort] = useRememberedIn<ReleaseSort>(memory, 'sort', 'newest')
   const [more, setMore] = useState(false)
-  const [editing, setEditing] = useState<ReleaseDirectoryRow | null>(null)
+  const [editing, setEditing] = useState<{ row: ReleaseDirectoryRow; proposed?: string | null } | null>(null)
   const [unlinking, setUnlinking] = useState<ReleaseDirectoryRow | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
@@ -70,6 +72,21 @@ export function AppleMusicDirectory({ initialStatus = 'all', onChanged }: { init
     else url.searchParams.set('status', status)
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
   }, [status])
+
+  // Opened from a correction: its window once, with the link the member proposed.
+  const work = useCorrectionWork()
+  const asked = work.correction
+  const askedId = asked?.record?.id, proposed = asked?.proposed?.value
+  const openAsked = useCallback(async () => {
+    if (!askedId) return
+    try { setEditing({ row: (await readReleaseAppleMusic(askedId)).release, proposed }) } catch (error) { setActionError(failureText(error, 'Could not load this release.')) }
+  }, [askedId, proposed])
+  const opened = useRef(false)
+  useEffect(() => {
+    if (opened.current || work.state !== 'open' || !askedId) return
+    opened.current = true
+    void openAsked()
+  }, [work.state, askedId, openAsked])
 
   // The search waits for a pause in typing, then asks the server (filtering, sorting and paging happen in the database).
   useEffect(() => {
@@ -175,6 +192,9 @@ export function AppleMusicDirectory({ initialStatus = 'all', onChanged }: { init
 
   return (
     <div className="admin-directory-page">
+      <CorrectionWorkCard work={work} automatic={Boolean(proposed)}>
+        {askedId && <Button type="button" variant="outline" onClick={() => void openAsked()}>Open the window</Button>}
+      </CorrectionWorkCard>
       <MatchingSummary refresh={matchingKey} counts={load.phase === 'ready' ? load.data.counts : null} onRan={() => { setAttempt((n) => n + 1); onChanged() }} />
       <div className="admin-toolbar">
         <SearchField label="Search releases" placeholder="Release title or artist" value={search} maxLength={100} onValueChange={setSearch} />
@@ -204,7 +224,7 @@ export function AppleMusicDirectory({ initialStatus = 'all', onChanged }: { init
             </p>
             <IdentityList className="admin-directory">
               {load.data.releases.map((row) => (
-                <ReleaseRow key={row.id} row={row} busy={busyId === row.id} onApple={() => setEditing(row)}
+                <ReleaseRow key={row.id} row={row} busy={busyId === row.id} onApple={() => setEditing({ row })}
                   onSearching={(disabled) => void setSearching(row, disabled)} onUnlink={() => { setUnlinkError(''); setUnlinking(row) }} />
               ))}
             </IdentityList>
@@ -217,10 +237,11 @@ export function AppleMusicDirectory({ initialStatus = 'all', onChanged }: { init
         )}
 
       {editing && (
-        <ReleaseAppleMusicDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} release={editing}
+        <ReleaseAppleMusicDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} release={editing.row} proposed={editing.proposed}
           onDone={(message) => {
-            void refreshRow(editing.id)
+            void refreshRow(editing.row.id)
             showToast({ title: 'Release updated', description: message, type: 'success', duration: 6000 })
+            void work.saved()
           }} />
       )}
       <UnlinkReleaseDialog key={unlinking?.id ?? 'none'} release={unlinking} busy={Boolean(unlinking) && busyId === unlinking?.id} error={unlinkError}

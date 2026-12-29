@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useRef, useState, useTransition, type ReactNode } from 'react'
-import { ChevronRight, CloudDownload, CloudOff, Eye, IdCard, LogOut, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
+import { ChevronRight, CloudDownload, CloudOff, Eye, IdCard, LogOut, MessageCircleWarning, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { useAppearanceChoice } from '@/components/AppearancePicker'
 import { BrandMark } from '@/components/BrandMark'
 import type { EditableProfile } from '@/components/EditProfileDialog'
@@ -250,6 +250,16 @@ function FeaturesTile({ onNavigate }: BoardProps) {
   return <Tile id="features" wide now={null} detail={featuresNow(useFeatures())} onNavigate={onNavigate}><FeatureIcons /></Tile>
 }
 
+/** Only for somebody who reported something (V2.3.6, FT-0408). */
+function CorrectionsTile({ facts: { corrections }, onNavigate }: BoardProps) {
+  if (!corrections?.all) return null
+  return (
+    <Tile id="your-corrections" onNavigate={onNavigate} now={corrections.open ? `${corrections.open} of ${corrections.all} ${corrections.open === 1 && corrections.all === 1 ? 'is' : 'are'} open` : 'All are answered'}>
+      <div className="settings-tile-sight" aria-hidden="true"><MessageCircleWarning /></div>
+    </Tile>
+  )
+}
+
 const TILES: Record<MemberSection, (props: BoardProps) => ReactNode> = {
   account: PassTile,
   appearance: AppearanceTile,
@@ -258,6 +268,7 @@ const TILES: Record<MemberSection, (props: BoardProps) => ReactNode> = {
   calendar: CalendarTile,
   offline: AppTile,
   features: FeaturesTile,
+  'your-corrections': CorrectionsTile,
 }
 
 function SignOutTile({ unsaved }: { unsaved: boolean }) {

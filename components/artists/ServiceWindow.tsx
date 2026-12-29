@@ -33,6 +33,8 @@ export interface ServicePanelProps<T, R> {
   onClose: () => void
   /** true when it is a step inside another dialog. */
   stepped?: boolean
+  /** A link to begin with: what a correction proposes. */
+  proposed?: string | null
   /** Tells the surrounding dialog that a save is running, so it cannot be dismissed. */
   onBusy?: (busy: boolean) => void
 }

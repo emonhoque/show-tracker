@@ -78,6 +78,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 | Show reminder | `show-reminder:<show>:<start instant in ms>` (not the timing: a member who changes the timing is reminded once) |
 | Achievement | `achievement:<award id>` |
 | New shows | `new-shows:<member>:<when they were announced>` (one per announcement, however many shows) |
+| Correction | `correction:<request id>` (written by the database when the request is answered) |
 | Member's own test | `system-test:<30-second bucket>` (also the rate limit) |
 
 ## Consumers in this repository
@@ -102,6 +103,9 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
   announcement for 15 minutes, so a run that stopped is repaired; the key keeps it single.
 * **Achievements** (`consumers/achievements.ts`). Keeps a record in the Notification Center when the unlock toast fires
   (`claim_badge_notifications` still delivers the toast once; unchanged).
+* **Corrections** (V2.3.6, FT-0408). `public.answer_correction` writes the notification itself, in the step that answers the request, so that an
+  answer and its message are one. It keeps to this contract: the registered category, the member's own choice, one key for each request. It is the
+  only notification written outside the engine, and it is never pushed: the category is `centerOnly`, and the engine treats its push as off.
 
 ## What is implemented, what is reserved
 
@@ -115,6 +119,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 | `festival_schedule` | **implemented** | festival stage-change consumer (`consumers/festival-stage-changes.ts`) | on / on |
 | `bucket_list` | **implemented** | bucket list consumer (`consumers/bucket-list.ts`) | on / **off**, and only for an entry whose alerts are on |
 | `new_shows` | **implemented** | new shows consumer (`consumers/new-shows.ts`) | on / **off** |
+| `corrections` | **implemented** | the database, when a correction is answered (`public.answer_correction`) | on / never |
 | presale | not an engine category | the Discord presale bot keeps it | — |
 
 A reserved category is in the registry so a producer can be added without touching the engine, but members see no switch for it and

@@ -220,6 +220,8 @@ interface VenueEditProps extends DialogProps<VenueIdentity> {
   canSetTimeZone?: boolean
   /** The field to start on, when the form was opened to fill it in. */
   startOn?: VenueField
+  /** Values to begin with instead of today's: what a correction proposes. */
+  proposed?: { time_zone?: string | null; region?: string | null; country?: string | null }
 }
 
 /** An input with "Suggest from city" beside it. The field's label and description belong to the input, so it takes what Field gives. */
@@ -237,7 +239,7 @@ export function VenueEditDialog(props: VenueEditProps) {
   return <VenueEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false, startOn }: VenueEditProps) {
+function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false, startOn, proposed }: VenueEditProps) {
   const [name, setName] = useState(value.name)
   const [city, setCity] = useState(value.city)
   const [address, setAddress] = useState(value.address ?? '')
@@ -252,8 +254,8 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
   const creating = value.id === ''
   // The venue's time zone (FT-0321): administrators only. The directory does not carry it, so the current value is read when the form opens.
   const [savedZone, setSavedZone] = useState<string | null | undefined>(creating ? null : value.time_zone)
-  const [zone, setZone] = useState(value.time_zone ?? '')
-  const zoneTouched = useRef(false)
+  const [zone, setZone] = useState(proposed?.time_zone ?? value.time_zone ?? '')
+  const zoneTouched = useRef(Boolean(proposed?.time_zone))
   useEffect(() => {
     if (!canSetTimeZone || creating || value.time_zone !== undefined) return
     let live = true
@@ -268,9 +270,10 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
   const zoneChanged = canSetTimeZone && savedZone !== undefined && zoneValue !== undefined && zoneValue !== savedZone
   // The venue's region and country (WS-J, FT-0202): administrators only, read with the venue when the form opens, never inferred.
   const [savedPlace, setSavedPlace] = useState<{ region: string | null; country: string | null } | undefined>(creating ? { region: null, country: null } : value.region !== undefined ? { region: value.region ?? null, country: value.country ?? null } : undefined)
-  const [region, setRegion] = useState(value.region ?? '')
-  const [country, setCountry] = useState(countryName(value.country) ?? value.country ?? '')
-  const placeTouched = useRef(false)
+  const place = proposed?.country ? proposed : value
+  const [region, setRegion] = useState(place.region ?? '')
+  const [country, setCountry] = useState(countryName(place.country) ?? place.country ?? '')
+  const placeTouched = useRef(Boolean(proposed?.country))
   // From the city, region and country as they stand in the form, and the venue's stored point. Several answers are offered, never chosen.
   const [zoneFound, setZoneFound] = useState<ZoneSuggestion | null>(null)
   const suggestZone = async () => {

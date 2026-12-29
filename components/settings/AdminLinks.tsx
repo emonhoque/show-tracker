@@ -1,5 +1,9 @@
+'use client'
+
 import Link from '@/components/PressLink'
 import { ChevronRight } from 'lucide-react'
+import { useOpenCorrections } from '@/components/corrections/useOpenCorrections'
+import { Badge } from '@/components/ui/badge'
 import { administrationIcons } from '@/components/settings/admin-icons'
 import type { AdminAccess } from '@/lib/permissions'
 import { administrationByGroup } from '@/lib/settings-sections'
@@ -7,6 +11,7 @@ import { administrationByGroup } from '@/lib/settings-sections'
 // Administrative destinations, grouped by category (MAINT-22, 22E). Each is also protected server-side; this list only
 // decides what is offered: everything to a full administrator, and to a member with permissions the entries these open (V2.3.6).
 export function AdminLinks({ access }: { access: AdminAccess | null }) {
+  const waiting = useOpenCorrections(access)
   return (
     <div className="settings-admin-directory">
       {administrationByGroup(access).map((group) => (
@@ -23,6 +28,7 @@ export function AdminLinks({ access }: { access: AdminAccess | null }) {
                       <span className="settings-row-label">{label}</span>
                       <span className="settings-row-desc">{summary}</span>
                     </span>
+                    {id === 'corrections' && Boolean(waiting) && <Badge variant="info">{waiting}<span className="sr-only"> open</span></Badge>}
                     <ChevronRight aria-hidden="true" className="settings-row-chevron" />
                   </Link>
                 </li>

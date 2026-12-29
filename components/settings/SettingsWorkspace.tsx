@@ -5,6 +5,7 @@ import { Palette } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AttendanceNameSettings } from '@/components/AttendanceNameSettings'
 import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
+import { MyCorrections } from '@/components/corrections/MyCorrections'
 import type { EditableProfile } from '@/components/EditProfileDialog'
 import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
 import { useFeature } from '@/components/features/FeatureVisibility'
@@ -152,6 +153,12 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
           <SettingsPanel section={id} title="Features" description="Hide what you don’t use. Nothing is deleted, and it all comes back when you turn it on again.">
             <FeatureSettings />
             <LinkSettings />
+          </SettingsPanel>
+        )
+      case 'your-corrections':
+        return (
+          <SettingsPanel section={id} title="Your corrections" description="What you reported as wrong, and what became of it.">
+            <MyCorrections />
           </SettingsPanel>
         )
       case 'administration':

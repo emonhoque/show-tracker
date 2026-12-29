@@ -13,6 +13,8 @@ import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
 import { ArtistSoundCloudDialog } from '@/components/ArtistSoundCloudDialog'
 import { ArtistMergeDialog } from '@/components/artists/ArtistMergeDialog'
 import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
+import { CorrectionWorkCard } from '@/components/corrections/ReportCorrection'
+import { useCorrectionWork } from '@/components/corrections/useCorrectionWork'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import { IdentityDecisions } from '@/components/artists/IdentityDecisions'
 import { PlatformLinks, STREAMING_PLATFORMS } from '@/components/artists/PlatformLinks'
@@ -86,20 +88,32 @@ function Directory() {
   const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(start.filters)
   const [sort, setSort] = useRememberedIn<DirectorySort>(memory, 'sort', 'name')
   const [visible, setVisible] = useRememberedIn(memory, 'visible', PAGE_SIZE)
-  const [linking, setLinking] = useState<{ platform: Exclude<DirectoryView, 'all'>; artist: DirectoryArtist } | null>(null)
+  const [linking, setLinking] = useState<{ platform: Exclude<DirectoryView, 'all'>; artist: DirectoryArtist; proposed?: string | null } | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [profilesId, setProfilesId] = useState<string | null>(null)
   const [matching, setMatching] = useState(false)
   const [opening, setOpening] = useState(false)
   const [editing, setEditing] = useState<DirectoryArtist | null>(null)
   const [stopping, setStopping] = useState<DirectoryArtist | null>(null)
-  const [mergingArtist, setMergingArtist] = useState<DirectoryArtist | null>(null)
+  const [merging, setMerging] = useState<{ artist: DirectoryArtist; other?: { id: string; name: string; disambiguation: string | null } } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [stopError, setStopError] = useState('')
   const [actionError, setActionError] = useState('')
 
   const artists = useMemo(() => (load.phase === 'ready' ? load.data.artists : []), [load])
   const hints = useMemo(() => duplicateHints(artists), [artists])
+
+  // Opened from a correction: its window once, with the value the member proposed.
+  const work = useCorrectionWork()
+  const asked = work.correction
+  const askedArtist = artists.find((artist) => artist.id === asked?.record?.id)
+  const openAsked = () => {
+    if (!asked || !askedArtist) return
+    if (asked.topic === 'duplicate') setMerging({ artist: askedArtist, other: asked.other ? { id: asked.other.id, name: asked.other.label, disambiguation: asked.other.detail } : undefined })
+    else setLinking({ platform: asked.topic === 'apple_music' ? 'apple' : asked.topic === 'soundcloud' ? 'soundcloud' : 'spotify', artist: askedArtist, proposed: asked.proposed?.value })
+  }
+  const [askedOnce, setAskedOnce] = useState(false)
+  if (!askedOnce && work.state === 'open' && askedArtist) { setAskedOnce(true); openAsked() }
   const duplicateIds = useMemo(() => new Set(hints.keys()), [hints])
   // On a platform's tab, its own state narrows the list together with the search and the filters.
   const shown = useMemo(() => {
@@ -128,6 +142,7 @@ function Directory() {
   const onLinked = (updated: ArtistIdentity, message: string) => {
     merge(updated)
     showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
+    void work.saved()
   }
 
   const toggleFilter = (filter: DirectoryFilter) => {
@@ -235,6 +250,9 @@ function Directory() {
         )}
         <AddArtistModal open={addOpen} onOpenChange={setAddOpen} onArtistAdded={reload} />
       </AdminPageActions>
+      <CorrectionWorkCard work={work} automatic={Boolean(asked?.proposed)}>
+        {askedArtist && <Button type="button" variant="outline" onClick={openAsked}>Open the window</Button>}
+      </CorrectionWorkCard>
       {view === 'all' && <IdentityDecisions />}
       {!load.data.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}
       {platform && artists.length > 0 && (
@@ -273,7 +291,7 @@ function Directory() {
           <IdentityList className="admin-directory">
             {page.map((artist) => (
               <ArtistRow key={artist.id} artist={artist} platform={platform} others={hints.get(artist.id) ?? []} busy={busyId === artist.id}
-                onLink={(id) => setLinking({ platform: id, artist })} onProfiles={() => setProfilesId(artist.id)} onEdit={() => setEditing(artist)} onMerge={() => setMergingArtist(artist)}
+                onLink={(id) => setLinking({ platform: id, artist })} onProfiles={() => setProfilesId(artist.id)} onEdit={() => setEditing(artist)} onMerge={() => setMerging({ artist })}
                 onStart={() => void startTracking(artist)} onStop={() => { setStopError(''); setStopping(artist) }} />
             ))}
           </IdentityList>
@@ -285,7 +303,7 @@ function Directory() {
         </>
       )}
 
-      {linking && <PlatformDialog open onOpenChange={(open) => { if (!open) setLinking(null) }} artist={linking.artist} onDone={onLinked} />}
+      {linking && <PlatformDialog open onOpenChange={(open) => { if (!open) setLinking(null) }} artist={linking.artist} proposed={linking.proposed} onDone={onLinked} />}
       {profilesArtist && <StreamingProfilesDialog artist={profilesArtist} onClose={() => setProfilesId(null)} onChanged={onLinked} />}
       {editing && (
         <ArtistEditDialog isAdmin open onOpenChange={(open) => { if (!open) setEditing(null) }} value={editing}
@@ -294,15 +312,17 @@ function Directory() {
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
           }} />
       )}
-      {mergingArtist && (
+      {merging && (
         <ArtistMergeDialog
-          artist={{ id: mergingArtist.id, name: mergingArtist.artist_name, disambiguation: mergingArtist.disambiguation }}
-          suggestions={(hints.get(mergingArtist.id) ?? []).map((other) => ({ id: other.id, name: other.artist_name, disambiguation: other.disambiguation }))}
-          onClose={() => setMergingArtist(null)}
+          artist={{ id: merging.artist.id, name: merging.artist.artist_name, disambiguation: merging.artist.disambiguation }}
+          proposed={merging.other}
+          suggestions={(hints.get(merging.artist.id) ?? []).map((other) => ({ id: other.id, name: other.artist_name, disambiguation: other.disambiguation }))}
+          onClose={() => setMerging(null)}
           onMerged={(kept, summary) => {
-            setMergingArtist(null)
+            setMerging(null)
             showToast({ title: `Merged into “${kept}”`, description: summary, type: 'success', duration: 6000 })
             reload()
+            void work.saved()
           }} />
       )}
       <ConfirmDialog open={Boolean(stopping)} onOpenChange={(open) => { if (!open) setStopping(null) }}

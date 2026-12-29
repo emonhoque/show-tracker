@@ -145,14 +145,14 @@ test('The actions keep their names and their order; what only an administrator m
     await act(async () => { trigger.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) }); await view.settle()
     return [...view.window.document.querySelectorAll('[role="menuitem"]')].map(words)
   }
-  const member = ['Your ticket', 'Copy info', 'Copy link', 'Copy lineup', 'Edit show', 'Duplicate']
+  const member = ['Your ticket', 'Copy info', 'Copy link', 'Copy lineup', 'Edit show', 'Duplicate', 'Something wrong?']
   await visit(t, show, async (view) => {
     const row = view.container.querySelector('.show-hero .show-actions')
     assert.equal(row.dataset.count, String(row.querySelectorAll(':scope > :is(a, button)').length), 'the count the layout decides from is the real one')
     assert.deepEqual(all(view, '.show-hero .show-actions .show-action-label').map(words), ['Tickets', 'Calendar', 'Download'])
     assert.deepEqual(await menu(view), member)
   })
-  await visit(t, show, async (view) => { assert.deepEqual(await menu(view), [...member.slice(0, 5), 'Postpone or cancel', 'Duplicate', 'Move to recycling bin'])
+  await visit(t, show, async (view) => { assert.deepEqual(await menu(view), [...member.slice(0, 5), 'Postpone or cancel', 'Duplicate', 'Something wrong?', 'Move to recycling bin'])
     assert.deepEqual([...view.window.document.querySelectorAll('[role="menu"] [role="group"]')].map((group) => group.getAttribute('aria-label')), ['Your evening', 'Share', 'Change', 'Remove'])
     assert.equal(view.window.document.querySelectorAll('[role="menu"] [role="separator"]').length, 3, 'a line between the groups, none at the ends')
   }, { routes: { '/api/profile': json({ ...profile, is_admin: true }) } })

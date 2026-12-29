@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from 'react'
 import Link from '@/components/PressLink'
-import { ArrowRight, CalendarClock, CalendarPlus, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, CalendarClock, CalendarPlus, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, MessageCircleWarning, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
@@ -51,6 +51,8 @@ interface ShowActionsProps {
   detailHref?: string
   /** Adds "Remove from group" to the menu. Passed only where the card is listed on its own series page. */
   onRemoveFromSeries?: (show: Show) => void
+  /** The show page's "Something wrong?" (V2.3.6); a card has none. */
+  onReport?: () => void
 }
 
 type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | 'onArtistsSeenSaved' | 'bar' | 'withoutMenu'> & {
@@ -68,7 +70,7 @@ type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | '
  */
 export function ShowActionsMenu({
   show, isPast, isAdmin = false, loading = false, placement = 'row',
-  onCopyInfo, onCopyLineup, onCopyLink, onEdit, onChangeStatus, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
+  onCopyInfo, onCopyLineup, onCopyLink, onEdit, onChangeStatus, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries, onReport,
 }: ShowMenuProps) {
   const { DropdownMenuItem: Item } = DropdownMenu
   const [open, setOpen] = useState(false)
@@ -95,6 +97,7 @@ export function ShowActionsMenu({
       onChangeStatus && isAdmin && <Item key="status" onSelect={() => onChangeStatus(show)}><CalendarClock />{goesAhead(show) ? 'Postpone or cancel' : 'Change status'}</Item>,
       onDuplicate && !isPast && <Item key="duplicate" onSelect={onDuplicate} disabled={loading}><CopyPlus />Duplicate</Item>,
       onRemoveFromSeries && <Item key="group" onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</Item>,
+      onReport && <Item key="report" onSelect={onReport}><MessageCircleWarning />Something wrong?</Item>,
     ] },
     // Administrators always; the member who added the show only while the 60-minute window the server reported is open
     // (FT-0058). Each reads what its own confirmation says: only an administrator can take a show back out of the bin.

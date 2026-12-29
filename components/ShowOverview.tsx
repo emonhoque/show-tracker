@@ -6,7 +6,7 @@
 // right under it. Every behaviour is the list card's: the same interactions hook, RSVP, ticket, guest, attendance and action
 // components (DEC-130). Lists keep ShowCard.
 
-import { useEffect, useId, useMemo, useRef } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from '@/components/PressLink'
 import { Lock, Route, Tent } from 'lucide-react'
@@ -24,6 +24,7 @@ import { ShowWeatherLine } from '@/components/ShowWeatherLine'
 import { SetOfTheNight } from '@/components/SetOfTheNight'
 import { useFeature } from '@/components/features/FeatureVisibility'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
+import { CorrectionDialog } from '@/components/corrections/ReportCorrection'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
@@ -92,6 +93,7 @@ export function ShowOverview({
   // From here the names stand along the header's foot; on a phone they are a section of their own right under it (shows.css).
   const wide = useMediaQuery('(min-width: 560px)')
   const now = useNow()
+  const [reporting, setReporting] = useState(false)
 
   const artists = show.show_artists ?? []
   const hasLineup = artists.length > 0
@@ -118,6 +120,7 @@ export function ShowOverview({
     onAddMerch,
     onDelete,
     onEditTicket: () => openTicketEditor('menu'),
+    onReport: () => setReporting(true),
   }
 
   const people = (headingHidden: boolean) => (
@@ -207,6 +210,7 @@ export function ShowOverview({
           restoreFocus={restoreTicketFocus}
           onSaved={ticketEdited} />
       )}
+      {reporting && <CorrectionDialog kind="show" id={show.id} name={show.title} onEdit={onEdit && (() => onEdit(show))} onClose={() => setReporting(false)} />}
       {onDuplicate && !isPast && (
         <DuplicateShowDialog open={duplicate.open} onOpenChange={duplicate.onOpenChange} show={show}
           onConfirm={duplicate.onConfirm} loading={loading} error={duplicate.error} />

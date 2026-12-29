@@ -46,10 +46,12 @@ export function describeLink(result: SpotifyLinkResult, linked: boolean): string
   return `${linked ? 'Linked to Spotify.' : 'Spotify details refreshed.'} ${ARTWORK_NOTE[result.artwork]}${spelling}`
 }
 
-export function ArtistSpotifyDialog({ open, onOpenChange, artist, onDone }: {
+export function ArtistSpotifyDialog({ open, onOpenChange, artist, proposed, onDone }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   artist: ArtistIdentity
+  /** A link to begin with: what a correction proposes. */
+  proposed?: string | null
   /** Called with the updated artist and a sentence describing what changed. */
   onDone: (artist: ArtistIdentity, message: string) => void
 }) {
@@ -58,21 +60,21 @@ export function ArtistSpotifyDialog({ open, onOpenChange, artist, onDone }: {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
       <DialogContent size="complex" busy={busy}>
-        <ArtistSpotifyPanel key={artist.id} artist={artist} onDone={onDone} onClose={() => onOpenChange(false)} onBusy={setBusy} />
+        <ArtistSpotifyPanel key={artist.id} artist={artist} proposed={proposed} onDone={onDone} onClose={() => onOpenChange(false)} onBusy={setBusy} />
       </DialogContent>
     </Dialog>
   )
 }
 
-export function ArtistSpotifyPanel({ artist, onDone, onClose, stepped, onBusy }: ServicePanelProps<ArtistIdentity, ArtistIdentity>) {
+export function ArtistSpotifyPanel({ artist, proposed, onDone, onClose, stepped, onBusy }: ServicePanelProps<ArtistIdentity, ArtistIdentity>) {
   const queue = useSuggestionQueue()
   const generated = useId()
   const { profile } = useAdminStatus()
   const isAdmin = profile?.is_admin === true
   const linked = Boolean(artist.spotify_id)
-  const [choosing, setChoosing] = useState(!linked)
-  const [mode, setMode] = useState<'search' | 'paste'>('search')
-  const [pasted, setPasted] = useState('')
+  const [choosing, setChoosing] = useState(!linked || Boolean(proposed))
+  const [mode, setMode] = useState<'search' | 'paste'>(proposed ? 'paste' : 'search')
+  const [pasted, setPasted] = useState(proposed ?? '')
   const [checking, setChecking] = useState(false)
   const [confirmUnlink, setConfirmUnlink] = useState(false)
   const [selected, setSelected] = useState<SpotifyCandidate | null>(null)

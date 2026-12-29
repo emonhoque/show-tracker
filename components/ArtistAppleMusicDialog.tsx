@@ -34,10 +34,12 @@ type Search =
   | { status: 'ready'; candidates: AppleMusicCandidate[]; asked: string }
   | { status: 'failed'; reason: AppleSearchFailure; seconds: number }
 
-export function ArtistAppleMusicDialog({ open, onOpenChange, artist, onDone }: {
+export function ArtistAppleMusicDialog({ open, onOpenChange, artist, proposed, onDone }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   artist: ArtistIdentity
+  /** A link to begin with: what a correction proposes. */
+  proposed?: string | null
   /** Called with the updated artist and a sentence describing what changed. */
   onDone: (artist: ArtistIdentity, message: string) => void
 }) {
@@ -46,22 +48,22 @@ export function ArtistAppleMusicDialog({ open, onOpenChange, artist, onDone }: {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
       <DialogContent size="complex" busy={busy}>
-        <ArtistAppleMusicPanel key={artist.id} artist={artist} onDone={onDone} onClose={() => onOpenChange(false)} onBusy={setBusy} />
+        <ArtistAppleMusicPanel key={artist.id} artist={artist} proposed={proposed} onDone={onDone} onClose={() => onOpenChange(false)} onBusy={setBusy} />
       </DialogContent>
     </Dialog>
   )
 }
 
-export function ArtistAppleMusicPanel({ artist, onDone, onClose, stepped, onBusy }: ServicePanelProps<ArtistIdentity, ArtistIdentity>) {
+export function ArtistAppleMusicPanel({ artist, proposed, onDone, onClose, stepped, onBusy }: ServicePanelProps<ArtistIdentity, ArtistIdentity>) {
   const generated = useId()
   const client = useMemo(() => appleSearchClient(), [])
   const linked = Boolean(artist.apple_music_artist_id)
-  const [choosing, setChoosing] = useState(!linked)
-  const [mode, setMode] = useState<'search' | 'url'>('search')
+  const [choosing, setChoosing] = useState(!linked || Boolean(proposed))
+  const [mode, setMode] = useState<'search' | 'url'>(proposed ? 'url' : 'search')
   const [query, setQuery] = useState(artist.artist_name)
   const [search, setSearch] = useState<Search>({ status: 'idle' })
   const [selected, setSelected] = useState<AppleMusicCandidate | null>(null)
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(proposed ?? '')
   const [busy, setBusy] = useState(false)
   useEffect(() => { onBusy?.(busy); return () => onBusy?.(false) }, [busy, onBusy])
   const [error, setError] = useState('')

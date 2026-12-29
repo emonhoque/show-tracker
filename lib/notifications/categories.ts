@@ -63,6 +63,14 @@ export const NOTIFICATION_CATEGORIES = [
     defaults: { inApp: true, push: false },
     status: 'active',
   },
+  {
+    id: 'corrections',
+    label: 'Your corrections',
+    description: 'An administrator answers something you reported as wrong. It is never pushed.',
+    defaults: { inApp: true, push: false },
+    status: 'active',
+    centerOnly: true,
+  },
 ] as const
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number]['id']
@@ -79,6 +87,9 @@ export function isNotificationCategory(value: unknown): value is NotificationCat
 export function categoryDefinition(id: NotificationCategory) {
   return NOTIFICATION_CATEGORIES.find((category) => category.id === id)!
 }
+
+/** A category that is never pushed: it has no push switch, and a stored choice for push means nothing. */
+export const isCenterOnly = (id: string): boolean => NOTIFICATION_CATEGORIES.some((category) => category.id === id && 'centerOnly' in category)
 
 /** The categories a member can control today. */
 export const MEMBER_CATEGORIES = NOTIFICATION_CATEGORIES.filter((category) => category.status === 'active')

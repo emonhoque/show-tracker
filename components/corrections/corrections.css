@@ -1,0 +1,37 @@
+/* Corrections (V2.3.6): the dialog, the member's list and the administrators' list. Theme tokens only. */
+.correction-topics { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.correction-topics button { display: flex; width: 100%; min-height: 48px; height: auto; justify-content: space-between; gap: 12px; padding-block: 8px; text-align: start; white-space: normal; }
+.correction-topics button > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.correction-topics small { font-weight: 400; color: var(--muted-foreground); }
+.correction-link { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
+.correction-today { font-size: 0.875rem; overflow-wrap: anywhere; }
+.correction-today span { margin-inline-end: 6px; font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
+.correction-colors { display: flex; flex-wrap: wrap; gap: 6px; }
+.correction-colors button, .correction-colors input { width: 44px; height: 44px; padding: 0; border: 1px solid var(--input); border-radius: var(--radius-control, 10px); cursor: pointer; }
+.correction-colors button[aria-pressed='true'] { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.correction-other { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.correction-other > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.correction-other small { color: var(--muted-foreground); }
+
+.correction-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.correction { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); background: var(--card); }
+.correction-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.correction-head > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.correction-head h3 { font-size: 0.9375rem; font-weight: 700; overflow-wrap: anywhere; }
+.correction-head h3 a { text-decoration: underline; text-underline-offset: 2px; }
+.correction-head p { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.correction-badges { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.correction-values { display: grid; gap: 6px; margin: 0; font-size: 0.875rem; }
+.correction-values div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 8px; }
+.correction-values dt { font-size: 0.8125rem; color: var(--muted-foreground); }
+.correction-values dd { margin: 0; overflow-wrap: anywhere; }
+.correction-values i { display: inline-block; width: 1em; height: 1em; margin-inline-end: 6px; border: 1px solid var(--border); border-radius: 4px; vertical-align: -0.15em; }
+.correction-people { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; color: var(--muted-foreground); }
+.correction-people li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.correction-people li > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.correction-people b { color: var(--foreground); }
+.correction-people q, .correction-quote { color: var(--foreground); quotes: none; white-space: pre-line; }
+.correction-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.correction-work { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--color-info, var(--border)); border-radius: var(--radius-card, 14px); background: var(--card); }
+.correction-work h2 { font-size: 0.9375rem; font-weight: 700; outline: none; overflow-wrap: anywhere; }
+@media (max-width: 30rem) { .correction-values div { grid-template-columns: minmax(0, 1fr); gap: 0; } }

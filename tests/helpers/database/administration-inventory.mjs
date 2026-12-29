@@ -25,6 +25,8 @@ export const FUNCTIONS = {
   'public.set_feature_enabled': 'administrator', 'public.set_feature_audience': 'administrator', 'public.set_feature_member': 'administrator', 'public.record_feature_requirement': 'administrator', 'public.admin_features': 'administrator',
   'private.feature_open': 'internal', 'private.feature_state': 'internal', 'private.change_feature_audience': 'internal',
   'public.admin_explore_counts': 'administrator', 'public.admin_journal_store': 'administrator', 'public.set_journal_limits': 'administrator',
+  // Corrections: which kinds of record somebody answers for comes from the "manage" permission of each (tests/db/features/corrections-database.mjs)
+  'private.correction_kinds': 'internal', 'public.answer_correction': 'part',
   // Secret badges
   'public.admin_secret_badges': 'badges.manage', 'public.create_secret_badge': 'badges.manage', 'public.change_secret_badge': 'badges.manage', 'public.delete_secret_badge': 'badges.manage',
   'public.revoke_secret_badge': 'badges.revoke', 'public.reactivate_secret_badge': 'badges.revoke', 'private.require_badge_revoker': 'internal',

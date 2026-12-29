@@ -273,7 +273,11 @@ test('V2.3.6: who has a feature, a required check, one member, permissions and a
   assert.equal(title('member_permissions', 'created', { permissions: { from: [], to: ['badges.manage'] } }, 'Mara'), 'Let “Mara” administer something')
   assert.equal(title('member_permissions', 'deleted', { permissions: { from: ['badges.manage'], to: [] } }, 'Mara'), 'Took all permissions from “Mara”')
   assert.equal(title('administrator', 'created', {}, 'Mara'), '“Mara” became a full administrator')
-  for (const type of ['feature_access', 'member_permissions', 'administrator']) {
+  const answered = event('correction', 'updated', { correction_about: { to: 'venue.region' }, state: { from: 'open', to: 'done' }, requests: { to: 2 } }, 'Aurora Hall')
+  assert.deepEqual(audit.auditHeadline(answered), { title: 'Marked as done a correction for “Aurora Hall”', detail: 'Region or country', kind: 'updated' })
+  assert.deepEqual(audit.auditFieldRows(answered.changes[0]).map(({ label, before, after }) => [label, before?.text, after?.text]), [['Answer', 'Open', 'Done'], ['Requests answered together', undefined, '2']])
+  assert.equal(title('correction', 'updated', { correction_about: { to: 'show.delete' }, state: { from: 'open', to: 'declined' } }, 'Aurora'), 'Declined a correction for “Aurora”')
+  for (const type of ['feature_access', 'member_permissions', 'administrator', 'correction']) {
     assert.equal(audit.auditQuerySchema.safeParse({ record: type }).success, true, type)
     assert.ok(audit.AUDIT_RECORDS.some(([value]) => value === type), type)
   }

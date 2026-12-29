@@ -2,8 +2,10 @@
 
 import type { ReactNode } from 'react'
 import Link from '@/components/PressLink'
-import { Bell, CalendarDays, CircleUserRound, Layers, Lock, Palette, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react'
+import { Bell, CalendarDays, CircleUserRound, Layers, Lock, MessageCircleWarning, Palette, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react'
+import { useOpenCorrections } from '@/components/corrections/useOpenCorrections'
 import { Card } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { administrationIcons } from '@/components/settings/admin-icons'
 import type { ParentPage } from '@/components/profile/BackToParent'
@@ -23,6 +25,7 @@ const icons: Record<(typeof settingsSections)[number]['id'], LucideIcon> = {
   calendar: CalendarDays,
   offline: Smartphone,
   features: Layers,
+  'your-corrections': MessageCircleWarning,
   administration: ShieldCheck,
 }
 
@@ -46,6 +49,7 @@ export function SettingsLayout({ section, board, access, onNavigate, children }:
   // has it in its first picture. The directory's address has it too until a phone's browser says it is narrow; a wide one leaves it at once.
   const wide = useMediaQuery(settingsSidebarQuery, true)
   const sidebar = adminPage || (section === 'administration' && wide)
+  const waiting = useOpenCorrections(access, sidebar)
 
   return (
     <div className="settings" data-view={!section ? 'board' : section === 'administration' || adminPage ? 'administration' : 'section'}>
@@ -67,6 +71,7 @@ export function SettingsLayout({ section, board, access, onNavigate, children }:
                         onNavigate={(event) => { event.preventDefault(); onNavigate(id) }}>
                         <span className="settings-row-icon" aria-hidden="true"><Icon /></span>
                         <span className="settings-row-label">{label}</span>
+                        {id === 'corrections' && Boolean(waiting) && <Badge variant="info">{waiting}<span className="sr-only"> open</span></Badge>}
                       </Link>
                     </li>
                   )

@@ -631,5 +631,16 @@ export function seedSql() {
   sql.push(`insert into public.secret_badge_definitions (key, spotify_id, name, description)
     values ('secret_midnight_crew', ${q(sid('night'))}, 'Midnight Crew', 'See Night Bureau live.'),
            ('secret_ferry_regular', ${q(sid('ferry'))}, 'Harbor Nights Regular', 'Catch a Midnight Ferry set.');`)
+
+  // Access Management and corrections (FT-0408), through the real functions: one member who may administer something, and four things members reported,
+  // one of them twice. Days as everything else; the values are made up.
+  as('avery', `select public.set_admin_permissions(${q(U.theo)}, array['badges.manage'], array[]::text[]);`)
+  const report = (user, kind, record, topic, proposed, note) => as(user, `select public.send_correction(${q(kind)}, ${record}, ${q(topic)}, ${proposed ? j(proposed) : 'null'}, ${q(note)});`)
+  report('maya', 'venue', V('echo'), 'alias', { value: 'Foundry Warehouse' }, 'That is what the sign on the street says.')
+  report('omar', 'venue', V('echo'), 'alias', { value: 'Foundry Warehouse' }, null)
+  report('priya', 'artist', A('aurora'), 'apple_music', { value: 'https://music.apple.com/us/artist/1000000001' }, 'The link goes to somebody with the same name.')
+  report('jordan', 'show', S.x32, 'presale', null, 'The presale starts at noon, not at 10.')
+  report('riley', 'venue', V('seaport'), 'region', { country: 'US', region: 'Massachusetts' }, null)
+  sql.push(`update private.correction_requests q set created_at = ${at(-1)} - (n.place * interval '7 hours') from (select id, row_number() over (order by created_at desc, id) as place from private.correction_requests) n where n.id = q.id;`)
   return sql.join('\n')
 }

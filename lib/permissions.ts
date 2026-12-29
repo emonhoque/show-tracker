@@ -27,8 +27,14 @@ export function adminAccessOf(value: unknown): AdminAccess {
 export const profileAccess = (profile: { is_admin?: boolean; permissions?: unknown } | null | undefined): AdminAccess | null =>
   profile ? adminAccessOf({ administrator: profile.is_admin === true, permissions: profile.permissions }) : null
 
-export const mayWith = (access: AdminAccess | null | undefined, permission: Permission): boolean =>
-  Boolean(access && (access.administrator || access.permissions.includes(permission)))
+/** What something asks for besides being a full administrator: one permission, or any of several. */
+export type NeededPermission = Permission | readonly Permission[]
+
+export const mayWith = (access: AdminAccess | null | undefined, needed: NeededPermission): boolean =>
+  Boolean(access && (access.administrator || (typeof needed === 'string' ? [needed] : needed).some((permission) => access.permissions.includes(permission))))
+
+/** Whoever manages a kind of record answers what members report about it (private.correction_kinds in the database). */
+export const CORRECTION_PERMISSIONS = ['artists.manage', 'releases.manage', 'venues.manage', 'groups.manage', 'shows.manage'] as const satisfies readonly Permission[]
 
 export interface PermissionText {
   permission: Permission

@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { AppleMusicLogo } from '@/components/AppleMusicLogo'
+import { CorrectionDialog, reportItem } from '@/components/corrections/ReportCorrection'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { CommunityFacts } from '@/components/detail/CommunityFacts'
 import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHistory'
@@ -65,6 +66,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const { music } = useLinkServices().services
   const bucket = useBucketEntry(artistId, listing)
   const [editing, setEditing] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -166,6 +168,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                   onSelect: toggleBucket,
                 },
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
+                reportItem(() => setReporting(true)),
                 profile?.is_admin && {
                   label: 'Delete artist',
                   icon: <Trash2 aria-hidden="true" />,
@@ -208,6 +211,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
             page.setData((data) => ({ ...data, artist: saved }))
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
           }} />
+        {reporting && <CorrectionDialog kind="artist" id={artist.id} name={artist.artist_name} releases={releases} onClose={() => setReporting(false)} />}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this artist?"
           description={`“${artist.artist_name}” can be deleted only when no show, release, tracking, follow, merchandise or badge uses it.`}

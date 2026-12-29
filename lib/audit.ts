@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { fromZonedTime } from 'date-fns-tz'
 import { ADMIN_TIME_ZONE, formatAdminTimestamp } from '@/lib/admin-time'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { topicLabel } from '@/lib/corrections'
 import { permissionLabel } from '@/lib/permissions'
 import { stampDesign } from '@/lib/passport-stamps'
 import { SERIES_TYPE_LABELS } from '@/lib/series'
@@ -32,6 +33,8 @@ export const AUDIT_RECORDS = [
   ['feature_setting', 'Feature availability'], ['feature_access', 'Features of single members'],
   // MIG-156: what a member may administer, and who became or stopped being a full administrator.
   ['member_permissions', 'Permissions'], ['administrator', 'Full administrators'],
+  // MIG-159: an answered request of a member, by what it was about. Never the member's words.
+  ['correction', 'Corrections'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
@@ -163,7 +166,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   feature_access: { feature: 'Feature' },
   member_permissions: { permissions: 'May' },
   administrator: {},
-  correction: {},
+  correction: { state: 'Answer', requests: 'Requests answered together' },
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
   member_history: { association: 'Historical records' },
   account_consolidation: { basis: 'Common ownership verified by' },
@@ -393,6 +396,11 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     return { title: to.length ? `${change.operation === 'created' ? 'Let' : 'Changed what'} ${quoted(change.entity_label)} ${change.operation === 'created' ? 'administer something' : 'may administer'}` : `Took all permissions from ${quoted(change.entity_label)}`,
       detail: to.map(permissionLabel).join(', '), kind: change.operation }
   }
+  if (change.entity_type === 'correction') {
+    const [kind, topic] = String((change.changes.correction_about as { to?: string } | undefined)?.to ?? '').split('.')
+    const declined = (change.changes.state as { to?: string } | undefined)?.to === 'declined'
+    return { title: `${declined ? 'Declined' : 'Marked as done'} a correction for ${quoted(change.entity_label)}`, detail: topicLabel(kind, topic), kind: 'updated' }
+  }
   if (change.entity_type === 'administrator') {
     return { title: `${quoted(change.entity_label)} ${change.operation === 'deleted' ? 'is no longer a full administrator' : 'became a full administrator'}`, detail: '', kind: change.operation }
   }
@@ -492,6 +500,7 @@ function fieldValue(field: string, value: unknown): AuditValue {
   if (field === 'lifecycle_status') return { text: STATUS_LABELS[value as LifecycleStatus] ?? 'Takes place' }
   if (value === undefined || value === null) return null
   if (field === 'passed') return { text: value === true ? 'Yes' : 'No' }
+  if (field === 'state') return { text: { open: 'Open', done: 'Done', declined: 'Declined' }[String(value)] ?? String(value) }
   if (field === 'audience') return { text: AUDIENCE_TEXT[String(value)] ?? String(value) }
   if (field === 'permissions' && Array.isArray(value)) return { text: value.length ? value.map((one) => permissionLabel(String(one))).join(', ') : 'Nothing' }
   if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' }

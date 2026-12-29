@@ -1,6 +1,6 @@
 // Canonical Settings paths are shared by the persistent workspace, links and legacy redirects.
 
-import { mayWith, type AdminAccess, type Permission } from '@/lib/permissions'
+import { CORRECTION_PERMISSIONS, mayWith, type AdminAccess, type NeededPermission } from '@/lib/permissions'
 
 export const settingsPath = '/profile/settings'
 
@@ -13,6 +13,8 @@ export const settingsSections = [
   /** The id and address stay from when it was only about offline use. */
   { id: 'offline', label: 'This app', summary: 'Offline use, installing and updates' },
   { id: 'features', label: 'Features', summary: 'What you use, and what you hide' },
+  /** Listed once the member has sent one (V2.3.6, FT-0408). */
+  { id: 'your-corrections', label: 'Your corrections', summary: 'What you reported, and what became of it' },
   /** Listed for whoever may administer something. Visibility is not authorization: every destination checks on the server. */
   { id: 'administration', label: 'Administration', summary: 'Shows, members, integrations and more' },
 ] as const
@@ -26,9 +28,10 @@ export const administrationGroups = [
 export type AdministrationGroup = (typeof administrationGroups)[number]['id']
 
 // Navigation labels are short (MAINT-22, 22E); each page keeps its full title. Ids and URLs never change with a label.
-// `permission`: whoever holds it may open the entry too (V2.3.6, FT-0408). Without one it is for full administrators. The list, the check of the page
+// `permission`: whoever holds it, or one of several, may open the entry too (V2.3.6, FT-0408). Without one it is for full administrators. The list, the check of the page
 // (lib/settings-admin.server.ts) and the frame all read this line, so they cannot disagree.
 export const administrationSections = [
+  { id: 'corrections', group: 'content', label: 'Corrections', summary: 'What members report as wrong.', href: '/profile/settings/admin/corrections', permission: CORRECTION_PERMISSIONS },
   { id: 'show-management', group: 'content', label: 'Shows', summary: 'Find, review and edit every show.', href: '/profile/settings/admin/shows' },
   { id: 'artist-management', group: 'content', label: 'Artists', summary: 'Link, tidy and track artists.', href: '/profile/settings/admin/artists' },
   { id: 'release-management', group: 'content', label: 'Releases', summary: 'Tracked releases and Apple Music links.', href: '/profile/settings/admin/releases' },
@@ -47,8 +50,8 @@ export const administrationSections = [
 
 export type AdministrationSection = (typeof administrationSections)[number]['id']
 
-/** The permission that opens an entry besides being a full administrator; null when none does. */
-export function sectionPermission(section: AdministrationSection): Permission | null {
+/** The permission that opens an entry besides being a full administrator (or one of several); null when none does. */
+export function sectionPermission(section: AdministrationSection): NeededPermission | null {
   const entry = administrationSections.find(({ id }) => id === section)
   return entry && 'permission' in entry ? entry.permission : null
 }

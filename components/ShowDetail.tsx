@@ -9,7 +9,10 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarX } from 'lucide-react'
+import { CorrectionWorkCard } from '@/components/corrections/ReportCorrection'
+import { useCorrectionWork } from '@/components/corrections/useCorrectionWork'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
@@ -70,6 +73,9 @@ export function ShowDetail({ showId }: { showId: string }) {
   // Changing the show reloads it; deleting it leaves the page for the list.
   const management = useShowManagement({ onChanged: readAgain, onDeleted: () => router.replace('/shows'), isAdmin: profile?.is_admin ?? false })
 
+  // Opened from a correction, by whoever answers it.
+  const work = useCorrectionWork(profile?.is_admin ?? false)
+
   const updates = showUpdates<LoadedShow>({
     patchShow: (_showId, change) => patchShow(change),
     storeAttendance: (_showId, rsvps) => patchShow(show => ({ ...show, rsvps })),
@@ -102,6 +108,11 @@ export function ShowDetail({ showId }: { showId: string }) {
     const show = state.data
     content = (
       <>
+        {work.state && (
+          <CorrectionWorkCard work={work}>
+            <Button type="button" variant="outline" onClick={() => management.editShow(show)}>Edit show</Button>
+          </CorrectionWorkCard>
+        )}
         <ShowOverview
           show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)}
           isAdmin={profile?.is_admin ?? false}

@@ -12,7 +12,7 @@ import { PushPreview } from '@/components/settings/SettingsPreviews'
 import { useToast } from '@/components/ui/toast'
 import { useFeatures } from '@/components/features/FeatureVisibility'
 import { shownCategories } from '@/lib/features'
-import { FESTIVAL_LEAD_CHOICES, type ReminderLead } from '@/lib/notifications/categories'
+import { FESTIVAL_LEAD_CHOICES, isCenterOnly, type ReminderLead } from '@/lib/notifications/categories'
 import { createChoiceSaves, type SaveResult } from '@/lib/notifications/choice-saves'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
 import { selfTestMessage } from '@/lib/notifications/self-test-message'
@@ -179,9 +179,9 @@ export function NotificationSettings() {
                     onCheckedChange={(checked) => changeCategory(category.id, { inApp: checked })} />
                 </div>
                 <div className="notification-switch">
-                  <Switch checked={category.push} disabled={demo}
+                  {!isCenterOnly(category.id) && <Switch checked={category.push} disabled={demo}
                     aria-label={`${category.label}, push to your devices`}
-                    onCheckedChange={(checked) => changeCategory(category.id, { push: checked })} />
+                    onCheckedChange={(checked) => changeCategory(category.id, { push: checked })} />}
                 </div>
               </li>
             ))}

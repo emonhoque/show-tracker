@@ -18,6 +18,7 @@ import { CommunityFacts } from '@/components/detail/CommunityFacts'
 import { EntityHeader } from '@/components/detail/EntityHeader'
 import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHistory'
 import { VenueArt } from '@/components/detail/VenueArt'
+import { CorrectionDialog, reportItem } from '@/components/corrections/ReportCorrection'
 import { VenueEditDialog } from '@/components/EntityDialogs'
 import { useLinkServices } from '@/components/links/LinkServices'
 import { VenueWays } from '@/components/venue/VenueWays'
@@ -65,6 +66,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   const page = useEntityPage<VenuePayload>(`/api/venues/${venueId}?view=page`)
   const [editing, setEditing] = useState(false)
   const [guiding, setGuiding] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -128,6 +130,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
                 { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${placeLabel(venue)}`, path: venuePath(venue) }) },
                 { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 profile?.is_admin && { label: 'Edit getting there', icon: <Navigation aria-hidden="true" />, onSelect: () => setGuiding(true) },
+                reportItem(() => setReporting(true)),
                 profile?.is_admin && {
                   label: 'Delete venue',
                   icon: <Trash2 aria-hidden="true" />,
@@ -184,6 +187,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
               showToast({ title: 'Guide saved', type: 'success', duration: 3000 })
             }} />
         )}
+        {reporting && <CorrectionDialog kind="venue" id={venue.id} name={venue.name} onClose={() => setReporting(false)} />}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this venue?"
           description={`“${venue.name}” can be deleted only when no show uses it.`}

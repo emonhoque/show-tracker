@@ -8,6 +8,8 @@ import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLa
 import { HeldBadges } from '@/components/admin/HeldBadges'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
+import { CorrectionWorkCard } from '@/components/corrections/ReportCorrection'
+import { useCorrectionWork, type CorrectionWork } from '@/components/corrections/useCorrectionWork'
 import { VenueEditDialog } from '@/components/EntityDialogs'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -29,6 +31,7 @@ import {
   countLabel, type DirectoryVenue, type DuplicatePair, type DuplicateVenue, type VenueDirectoryPage, type VenueFilter,
   type VenueSort,
 } from '@/lib/admin-directories'
+import type { GuideTopic } from '@/lib/corrections'
 import { isTrustedArtworkUrl, venuePath, type VenueIdentity } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
 import { useStartAddress } from '@/lib/hooks/use-start-address'
@@ -100,6 +103,7 @@ function VenueWorkspace() {
   const [version, setVersion] = useState(0)
   const [saved, setSaved] = useState(0)
   const { showToast } = useToast()
+  const work = useCorrectionWork()
 
   useEffect(() => {
     const url = new URL(window.location.href)
@@ -122,6 +126,7 @@ function VenueWorkspace() {
       <AdminPageActions>
         <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
       </AdminPageActions>
+      <VenueCorrection work={work} onMerge={(source, target) => setMerge({ source, target, pair: target !== null })} onSaved={() => { setSaved((value) => value + 1); setVersion((value) => value + 1) }} />
       <HeldBadges key={`h${saved}`} />
       {view === 'stamps' && <VenueStamps key={`s${version}`} />}
       {view === 'guides' && <VenueGuides onMissing={() => { setMissing('coordinates'); setView('missing') }} />}
@@ -144,6 +149,7 @@ function VenueWorkspace() {
             setMerge(null)
             setVersion((value) => value + 1)
             showToast({ title: 'Venues merged', description: `${countLabel(moved, 'show')} now use ${kept.name}, ${kept.city}.`, type: 'success', duration: 5000 })
+            void work.saved()
           }} />
       )}
     </div>
@@ -394,9 +400,9 @@ function VenueRow({ venue, missing, onEdit, onGuide, onAliases, onMerge, onDelet
 
 // ---- Alternative names ---------------------------------------------------------------------------------------------
 
-function AliasDialog({ venue, onClose, onChanged }: { venue: DirectoryVenue; onClose: () => void; onChanged: () => void }) {
+function AliasDialog({ venue, proposed, onClose, onChanged }: { venue: DirectoryVenue; /** What a correction proposes. */ proposed?: string | null; onClose: () => void; onChanged: () => void }) {
   const [aliases, setAliases] = useState(venue.aliases)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(proposed ?? '')
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
   const changed = useRef(false)
@@ -641,5 +647,60 @@ function MergeDialog({ source: first, target: second, pair, onClose, onMerged }:
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** One venue as the directory lists it; null when it is gone. */
+async function readVenue(id: string, name: string): Promise<DirectoryVenue | null> {
+  const response = await fetch(`/api/venues/directory?${new URLSearchParams({ q: name, limit: '100' })}`, { cache: 'no-store' })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !Array.isArray(data?.venues)) throw new Error('This venue could not be read. Try again.')
+  return (data.venues as DirectoryVenue[]).find((venue) => venue.id === id) ?? null
+}
+
+/** The workspace opened from a correction (V2.3.6): what is asked, and its window once with the value the member proposed. */
+function VenueCorrection({ work, onMerge, onSaved }: { work: CorrectionWork; onMerge: (source: MergeVenue, target: MergeVenue | null) => void; onSaved: () => void }) {
+  const { correction, state } = work
+  const { showToast } = useToast()
+  const [venue, setVenue] = useState<DirectoryVenue | null>(null)
+  const [reading, setReading] = useState(false)
+  const [error, setError] = useState('')
+  const merge = useRef(onMerge)
+  useEffect(() => { merge.current = onMerge })
+  const open = useCallback(async () => {
+    if (!correction?.record) return
+    setReading(true)
+    setError('')
+    try {
+      const { record, other, topic } = correction
+      const [found, second] = await Promise.all([readVenue(record.id, record.label), topic === 'duplicate' && other ? readVenue(other.id, other.label) : null])
+      if (!found) throw new Error('This venue is not in the list any more.')
+      if (topic === 'duplicate') merge.current(found, second)
+      else setVenue(found)
+    } catch (caught) { setError(failureText(caught, 'This venue could not be read. Try again.')) } finally { setReading(false) }
+  }, [correction])
+  const opened = useRef(false)
+  useEffect(() => {
+    if (opened.current || state !== 'open') return
+    opened.current = true
+    void open()
+  }, [state, open])
+  const done = (text: string) => { showToast({ title: text, type: 'success', duration: 4000 }); onSaved(); void work.saved() }
+  const { topic, proposed } = correction ?? {}
+  return (
+    <>
+      <CorrectionWorkCard work={{ ...work, error: work.error || error }} automatic={Boolean(proposed)}>
+        {correction?.record && <Button type="button" variant="outline" loading={reading} onClick={() => void open()}>Open the window</Button>}
+      </CorrectionWorkCard>
+      {venue && topic === 'alias' && <AliasDialog venue={venue} proposed={proposed?.value} onClose={() => setVenue(null)} onChanged={() => done('Other names saved')} />}
+      {venue && topic === 'arrival' && (
+        <VenueGuideDialog venue={venue} proposed={proposed?.field ? { field: proposed.field as GuideTopic, value: proposed.value ?? '' } : null} onClose={() => setVenue(null)} onSaved={() => { setVenue(null); done('Guide saved') }} />
+      )}
+      {venue && (topic === 'region' || topic === 'time_zone') && (
+        <VenueEditDialog canSetTimeZone open value={{ id: venue.id, name: venue.name, city: venue.city, address: venue.address, image_url: venue.image_url }} startOn={topic}
+          proposed={topic === 'region' ? { country: proposed?.country, region: proposed?.region } : { time_zone: proposed?.value }}
+          onOpenChange={(next) => { if (!next) setVenue(null) }} onSaved={() => done('Venue saved')} />
+      )}
+    </>
   )
 }

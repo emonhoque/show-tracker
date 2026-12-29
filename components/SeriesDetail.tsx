@@ -15,6 +15,8 @@ import { useRemembered } from '@/lib/page-memory'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { FestivalExpenses } from '@/components/FestivalExpenses'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { CorrectionDialog, CorrectionWorkCard, reportItem } from '@/components/corrections/ReportCorrection'
+import { useCorrectionWork } from '@/components/corrections/useCorrectionWork'
 import { FestivalLogo } from '@/components/companion/FestivalArt'
 import type { FestivalBranding } from '@/lib/companion/festival-info-items'
 import { FirstShows } from '@/components/detail/FirstShows'
@@ -218,6 +220,12 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const [editingSeries, setEditingSeries] = useState(false)
   const [addingExisting, setAddingExisting] = useState(false)
   const [choosingColor, setChoosingColor] = useState(false)
+  const [reporting, setReporting] = useState(false)
+  // Opened from a correction, by whoever answers it: a color starts with the one proposed, everything else is told in words.
+  const work = useCorrectionWork(profile?.is_admin ?? false)
+  const asksColor = work.correction?.topic === 'color'
+  const [colorOpened, setColorOpened] = useState(false)
+  if (!colorOpened && asksColor && work.state === 'open') { setColorOpened(true); setChoosingColor(true) }
   const [addDate, setAddDate] = useState<{ key: number; startFrom: Show | null } | null>(null)
   const [addDateKey, setAddDateKey] = useState(1)
   const [removing, setRemoving] = useState<Show | null>(null)
@@ -364,6 +372,11 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
 
     content = (
       <>
+        {work.state && (
+          <CorrectionWorkCard work={work} automatic={asksColor && Boolean(work.correction?.proposed)}>
+            {asksColor && <ActionButton type="button" onClick={() => setChoosingColor(true)}><Palette aria-hidden="true" />Festival color</ActionButton>}
+          </CorrectionWorkCard>
+        )}
         <EntityHeader
           variant="tour"
           art={<EntityArt src={seriesArtwork(series, orderedShows)} name={series.name} shape="poster" />}
@@ -404,6 +417,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
               menu={[
                 { label: 'Edit group', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditingSeries(true) },
                 profile?.is_admin && series.type === 'festival' && { label: 'Festival color', icon: <Palette aria-hidden="true" />, onSelect: () => setChoosingColor(true) },
+                reportItem(() => setReporting(true)),
                 profile?.is_admin && {
                   label: 'Delete group',
                   icon: <Trash2 aria-hidden="true" />,
@@ -484,8 +498,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
       <>
         <SeriesDialog open={editingSeries} onOpenChange={setEditingSeries} series={series} onSaved={() => { reload(); showToast({ title: 'Group saved', type: 'success', duration: 4000 }) }} />
         {choosingColor && (
-          <FestivalColorDialog festivalId={series.id} name={series.name} accent={accent} poster={seriesArtwork(series, orderedShows)}
-            onClose={() => setChoosingColor(false)} onSaved={() => { setChoosingColor(false); reload(); showToast({ title: 'Festival color saved', type: 'success', duration: 4000 }) }} />
+          <FestivalColorDialog festivalId={series.id} name={series.name} accent={accent} proposed={asksColor && work.state === 'open' ? work.correction?.proposed?.value : null} poster={seriesArtwork(series, orderedShows)}
+            onClose={() => setChoosingColor(false)} onSaved={() => { setChoosingColor(false); reload(); showToast({ title: 'Festival color saved', type: 'success', duration: 4000 }); void work.saved() }} />
         )}
         {profile?.is_admin && <SeriesAddShowsDialog open={addingExisting} onOpenChange={setAddingExisting}
           seriesId={series.id} seriesName={series.name} onCreateShow={() => { setAddingExisting(false); newShow() }}
@@ -503,6 +517,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           description={removing ? `“${removing.title}” stays in Shows. It just stops being part of “${series.name}”. Attendance, tickets, expenses, reviews and Journal cards are not affected. Earned badges stay, with their dates.${leavingNotes({ id: series.id, name: series.name, type: series.type ?? null }, orderedShows, [removing]).map((note) => ` ${note}`).join('')}` : ''}
           confirmLabel="Remove" loadingLabel="Removing…" loading={removeBusy} tone="default" error={removeError} onConfirm={() => void removeFromSeries()}
           onCloseAutoFocus={focusAfter.onCloseAutoFocus} />
+        {reporting && <CorrectionDialog kind="group" id={series.id} name={series.name} onClose={() => setReporting(false)} />}
         <ConfirmDialog open={deletingSeries} onOpenChange={setDeletingSeries}
           title="Delete this group?"
           description={`“${series.name}” will be deleted. Its ${orderedShows.length} show${orderedShows.length === 1 ? ' is' : 's are'} kept, and attendance, day expenses, badges and show counts do not change.${series.type === 'festival' ? ' Expenses members recorded for the whole festival are deleted with it, and cannot be restored.' : ''}`}

@@ -5,7 +5,7 @@ import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { readAdminAccess } from '@/lib/admin-access.server'
-import { mayWith, type AdminAccess, type Permission } from '@/lib/permissions'
+import { mayWith, type AdminAccess, type NeededPermission } from '@/lib/permissions'
 
 export type AdminCheckResult =
   | { ok: true; userId: string; supabase: SupabaseClient; access: AdminAccess }
@@ -35,12 +35,12 @@ export async function requireAdmin(): Promise<AdminCheckResult> {
 }
 
 /**
- * The gate of what a member with a permission may do too (V2.3.6, FT-0408): an active member who is a full administrator or holds `permission`; without
- * one named, anybody who may administer anything. Asked of the database on the person's own session at every request, so a permission taken away ends
+ * The gate of what a member with a permission may do too (V2.3.6, FT-0408): an active member who is a full administrator or holds `permission`
+ * (one of them, when several are named); without one named, anybody who may administer anything. Asked of the database on the person's own session at every request, so a permission taken away ends
  * with the next one. The work then runs on that session as well, where every function and table rule asks again: a route behind this gate never creates
  * the secret-key client (tests/administration/delegated-routes.test.mjs).
  */
-export async function requirePermission(permission: Permission | null): Promise<AdminCheckResult> {
+export async function requirePermission(permission: NeededPermission | null): Promise<AdminCheckResult> {
   const { supabase, user } = await getActiveMember()
   if (!user) return { ok: false, response: signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
   const access = await readAdminAccess(supabase)

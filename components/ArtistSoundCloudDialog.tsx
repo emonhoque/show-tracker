@@ -21,10 +21,12 @@ import './apple-music-picker.css'
 // opens the link or asks SoundCloud anything, and linking changes nothing else about the artist. The layout classes come from
 // the Apple Music dialog, which has the same shape.
 
-export function ArtistSoundCloudDialog({ open, onOpenChange, artist, onDone }: {
+export function ArtistSoundCloudDialog({ open, onOpenChange, artist, proposed, onDone }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   artist: ArtistIdentity
+  /** A link to begin with: what a correction proposes. */
+  proposed?: string | null
   /** Called with the updated artist and a sentence describing what changed. */
   onDone: (artist: ArtistIdentity, message: string) => void
 }) {
@@ -33,15 +35,15 @@ export function ArtistSoundCloudDialog({ open, onOpenChange, artist, onDone }: {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
       <DialogContent size="complex" busy={busy}>
-        <ArtistSoundCloudPanel key={artist.id} artist={artist} onDone={onDone} onClose={() => onOpenChange(false)} onBusy={setBusy} />
+        <ArtistSoundCloudPanel key={artist.id} artist={artist} proposed={proposed} onDone={onDone} onClose={() => onOpenChange(false)} onBusy={setBusy} />
       </DialogContent>
     </Dialog>
   )
 }
 
-export function ArtistSoundCloudPanel({ artist, onDone, onClose, stepped, onBusy }: ServicePanelProps<ArtistIdentity, ArtistIdentity>) {
+export function ArtistSoundCloudPanel({ artist, proposed, onDone, onClose, stepped, onBusy }: ServicePanelProps<ArtistIdentity, ArtistIdentity>) {
   const current = isSoundCloudProfileUrl(artist.soundcloud_url) ? artist.soundcloud_url : null
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(proposed ?? '')
   const [busy, setBusy] = useState(false)
   useEffect(() => { onBusy?.(busy); return () => onBusy?.(false) }, [busy, onBusy])
   const [error, setError] = useState('')
