@@ -42,4 +42,5 @@ export const UPLOAD_SERVER_MESSAGES = {
   notReceived: 'The image did not arrive. Choose it again, then retry.',
   notAnImage: 'The file contents do not match an allowed image type.',
   unavailable: 'Uploads are unavailable right now',
+  tooMany: 'You have uploaded a lot of images. Try again later, or ask an administrator.',
 } as const

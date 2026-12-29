@@ -14,7 +14,7 @@ export default function PrivacyPolicy() {
     <article className="legal-document">
       <header>
         <h1>Privacy Policy</h1>
-        <p>Last updated December 28, 2026</p>
+        <p>Last updated December 29, 2026</p>
       </header>
 
       <section>
@@ -62,6 +62,8 @@ export default function PrivacyPolicy() {
           as IP addresses, browser type and request times, to operate and secure the service. We also measure page
           performance (load timings, device type and the page address without its query string), excluding the sign-in
           pages and the Journal.</p>
+        <p><strong>How much you add.</strong> To notice misuse we count the images you upload and the shows, artists, venues and groups
+          you add. That count covers the last 24 hours, says how many and never which, and is not shown to anyone.</p>
       </section>
 
       <section>

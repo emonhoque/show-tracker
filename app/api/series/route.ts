@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
+import { entityWriteError } from '@/lib/entities'
 import { SERIES_COLUMNS } from '@/lib/series'
 import { seriesCreateSchema } from '@/lib/series-schemas'
 import type { SeriesRef } from '@/lib/types'
@@ -58,6 +59,8 @@ export async function POST(request: NextRequest) {
 
     const { data: series, error } = await supabase.from('show_series').insert(parsed.data).select(SERIES_COLUMNS).single()
     if (error || !series) {
+      const mapped = entityWriteError(error)
+      if (mapped.status === 429) return NextResponse.json({ error: mapped.message }, { status: 429 })
       console.error('Database error:', error)
       return NextResponse.json({ error: 'Could not create the group' }, { status: 500 })
     }

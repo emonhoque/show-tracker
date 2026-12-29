@@ -222,7 +222,7 @@ test('what the generator cannot write is refused with every reason, never left o
 test('the repository declares exactly the revision this test generates its successor from', () => {
   assert.equal(baselinesOf(lineages).at(-1)[0], previousLineage)
   assert.equal(initializationOf(schemaText).length, 3)
-  assert.deepEqual(initialization.slice(3), ['insert into private.journal_settings default values;'])
+  assert.deepEqual(initialization.slice(3), ['insert into private.journal_settings default values;', 'insert into private.usage_limits default values;'])
 })
 
 // The command, run on a catalog file and on the repository's own migrations; it writes only into the new directory it is given.

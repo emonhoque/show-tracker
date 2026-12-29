@@ -12,13 +12,13 @@ import '../helpers/app/load-app-typescript.mjs'
 
 process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_DOROSDSTV5IFOEVU_fixturesecret123'
 const root = new URL('../../', import.meta.url)
-globalThis.uploadTest = { user: { id: '20000000-0000-4000-8000-000000000002' }, puts: [] }
+globalThis.uploadTest = { user: { id: '20000000-0000-4000-8000-000000000002' }, puts: [], count: async () => ({ data: 0, error: null }) }
 registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
-      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user })',
+      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user, supabase: { rpc: async (...args) => globalThis.uploadTest.count(...args) } })',
       '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options)',
       'server-only': '',
     }, specifier)
@@ -458,4 +458,35 @@ test('every poster and merchandise dialog uses the shared upload; none keeps its
   }
   // Bulk Import has its own database-pinned pipeline and shares the budget through its contract.
   assert.match(readFileSync(new URL('lib/show-import/limits.ts', root), 'utf8'), /uploadBytes: MAX_UPLOAD_IMAGE_BYTES/)
+})
+
+// ---- How much a member uploads (MIG-163) ------------------------------------------------------------------------------
+
+test('an upload is counted once, just before it is stored, and only a limit that is on refuses it', async () => {
+  const store = globalThis.uploadTest
+  const wrong = console.error
+  const calls = []
+  const answering = (answer) => { store.count = async (...args) => { calls.push([args, store.puts.length]); return answer } }
+  try {
+    console.error = () => {}
+    store.puts.length = 0
+    answering({ data: 0, error: null })
+    assert.equal((await uploadPoster(form(file(sized(2000))))).status, 200)
+    assert.deepEqual(calls, [[['begin_upload'], 0]], 'asked once, with no argument, before anything is stored')
+    assert.equal((await uploadPoster(form(file(Buffer.from('not an image'))))).status, 400)
+    assert.equal(calls.length, 1, 'a file that is refused anyway takes no place')
+
+    answering({ data: null, error: { code: 'PGRST202' } })
+    assert.equal((await uploadMerch(form(file(sized(2000))))).status, 200, 'an upload that could not be counted is stored all the same')
+    assert.equal(store.puts.length, 2)
+
+    answering({ data: 1200, error: null })
+    const refused = await uploadPoster(form(file(sized(2000))))
+    assert.deepEqual([refused.status, refused.headers.get('retry-after')], [429, '1200'])
+    assert.equal(store.puts.length, 2, 'nothing is stored')
+    const { error } = await refused.json()
+    const answer = (body) => async () => new Response(JSON.stringify(body), { status: 429 })
+    await assert.rejects(client.uploadImage('poster', file(sized(2000)), answer({ error })), { code: 'rate-limited', message: error })
+    await assert.rejects(client.uploadImage('poster', file(sized(2000)), answer({ error: 'Anything else' })), { code: 'rate-limited', message: 'Too many uploads. Wait a moment, then try again.' })
+  } finally { console.error = wrong; store.count = async () => ({ data: 0, error: null }) }
 })

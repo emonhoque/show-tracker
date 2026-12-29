@@ -73,6 +73,14 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind):
     const picture = withoutCameraData(new Uint8Array(await file.arrayBuffer()), file.type)
     if (!picture) return NextResponse.json({ error: messages.notAnImage }, { status: 400 })
 
+    // Counted for the member before anything is stored (MIG-163, provisional). While the limits only observe, the answer is always 0. An upload that
+    // could not be counted goes on: counting is never a reason to lose somebody's picture.
+    const { data: wait, error: notCounted } = await supabase.rpc('begin_upload')
+    if (notCounted) console.error('Upload not counted', { kind, code: notCounted.code })
+    else if (typeof wait === 'number' && wait > 0) {
+      return NextResponse.json({ error: messages.tooMany }, { status: 429, headers: { 'Retry-After': String(wait) } })
+    }
+
     // Unique name under the upload's UTC year and month (lib/blob-paths.ts); extension from the validated type
     const filename = newUploadPath(kind, imageExtensionFor(file.type)!)
 

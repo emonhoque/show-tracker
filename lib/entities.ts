@@ -186,6 +186,7 @@ export function entityWriteError(error: { code?: string; message?: string } | nu
     case '23503': return { status: 409, message: error.message?.startsWith('update or delete') ? 'This is still used by a show.' : error.message ?? 'This is still in use.' }
     case '23505': return { status: 409, message: 'That already exists.' }
     case 'PT409': return { status: 409, message: error.message ?? 'This changed since you opened it. Reload and try again.' }
+    case 'PT429': return { status: 429, message: 'You have added a lot in the last day. Try again later, or ask an administrator.' }
     case '42501': return { status: 403, message: error.message ?? 'You do not have permission to do that.' }
     case 'P0002': return { status: 404, message: error.message ?? 'Not found.' }
     default: return { status: 500, message: 'Something went wrong. Try again.' }

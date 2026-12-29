@@ -4,7 +4,7 @@ import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getArtist, mapSpotifyArtistToArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { spotifyIdParam } from '@/lib/api-schemas'
-import { isSpotifyArtistId } from '@/lib/entities'
+import { entityWriteError, isSpotifyArtistId } from '@/lib/entities'
 import { spotifyReadFailure } from '@/lib/artist-spotify'
 import {
   choiceRequiredBody, choiceRequiredStatus, createSpotifyIdentity, identityDecisionSchema, isAdministrator, startTracking,
@@ -113,6 +113,8 @@ export async function POST(request: NextRequest) {
     if (result.kind === 'choice_required') return NextResponse.json(choiceRequiredBody(result.candidates, role), { status: choiceRequiredStatus })
     if (result.kind === 'forbidden') return NextResponse.json({ error: 'Only administrators can link an artist to a Spotify profile.' }, { status: 403 })
     if (result.kind === 'failed') {
+      const mapped = entityWriteError(result.error)
+      if (mapped.status === 429) return NextResponse.json({ error: mapped.message }, { status: 429 })
       console.error('Error creating artist:', result.error)
       return NextResponse.json({ error: 'Could not create artist' }, { status: 500 })
     }
