@@ -31,12 +31,14 @@ function Collapse({ open, children }: { open: boolean; children: React.ReactNode
 /** A date or time stays on one line, but a range ("Sat, Dec 19 – Sun, Dec 20") may break at its dash, so a narrow phone column never clips it. */
 const keepTogether = (fact: string) => fact.split(' – ').map((part) => part.replace(/ /g, '\u00a0')).join(' – ')
 
-export function CompanionHero({ poster, posterKind = 'show', art, title, venue, when, links, days, board, tickets, arrive, arrived, compact = false }: {
+export function CompanionHero({ poster, posterKind = 'show', art, title, mark, venue, when, links, days, board, tickets, arrive, arrived, compact = false }: {
   poster: string | null | undefined
   posterKind?: 'show' | 'group'
   /** The show's id, title, venue and city, for the generated artwork shown when it has no poster (FT-0211). */
   art?: { id?: string | null; title: string; venue?: string | null; city?: string | null }
   title: string
+  /** Festival Mode: the festival's logo, beside the title (never in place of it). */
+  mark?: React.ReactNode
   venue: string
   /** The day and times, as short facts that never wrap mid-fact. */
   when: readonly string[]
@@ -62,21 +64,24 @@ export function CompanionHero({ poster, posterKind = 'show', art, title, venue, 
     switched.current = false
     header.current?.querySelector<HTMLElement>(compact ? '.companion-title-toggle' : '.companion-arrive-button')?.focus({ preventScroll: true })
   }, [compact])
+  const heading = (
+    <h1 className="companion-title">
+      {compact
+        ? (
+          <button type="button" className="companion-title-toggle" aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded((value) => !value)}>
+            <span>{title}</span><ChevronDown aria-hidden="true" />
+          </button>
+        )
+        : title}
+    </h1>
+  )
   return (
     <header ref={header} className="companion-hero" data-compact={compact ? '' : undefined}
       onClickCapture={(event) => { switched.current = Boolean((event.target as Element).closest('.companion-arrive-button, .companion-arrived-toggle')) }}>
       <div className="companion-hero-top">
         <IdentityThumb src={poster} kind={posterKind} size={96} className="companion-hero-poster" generated={art} />
         <div className="companion-hero-info">
-          <h1 className="companion-title">
-            {compact
-              ? (
-                <button type="button" className="companion-title-toggle" aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded((value) => !value)}>
-                  <span>{title}</span><ChevronDown aria-hidden="true" />
-                </button>
-              )
-              : title}
-          </h1>
+          {mark ? <div className="companion-title-mark">{mark}{heading}</div> : heading}
           <Collapse open={open}>
             <div id={detailsId} className="companion-hero-extra">
               <p className="text-sm text-muted-foreground">{venue}</p>

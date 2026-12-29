@@ -15,6 +15,8 @@ import { useRemembered } from '@/lib/page-memory'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { FestivalExpenses } from '@/components/FestivalExpenses'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { FestivalLogo } from '@/components/companion/FestivalArt'
+import type { FestivalBranding } from '@/lib/companion/festival-info-items'
 import { FirstShows } from '@/components/detail/FirstShows'
 import { WhosGoing } from '@/components/detail/WhosGoing'
 import { HistoryFilter, plural, ShowHistory, useMineFilter } from '@/components/detail/ShowHistory'
@@ -57,7 +59,7 @@ import type { FestivalLineupEntry, FestivalYear } from '@/lib/series'
 import type { RSVPSummary, SeriesRef, Show, ShowArtist } from '@/lib/types'
 
 type LoadedShow = Show & { rsvps: RSVPSummary }
-interface GroupAnswer { series: SeriesRef; shows: LoadedShow[]; branding?: { accent: string | null } | null; viewerId?: string }
+interface GroupAnswer { series: SeriesRef; shows: LoadedShow[]; branding?: FestivalBranding | null; viewerId?: string }
 
 const TYPE_ICON = { tour: Route, festival: Tent, other: Layers } as const
 
@@ -356,6 +358,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           brand={accent}
           meta={(
             <>
+              {festival && <FestivalLogo url={state.data.branding?.logo_url} size={28} />}
               <span className="detail-kind"><TypeIcon aria-hidden="true" />{typeLabel}</span>
               {metaSpan && <span>{metaSpan}</span>}
             </>

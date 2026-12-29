@@ -231,7 +231,7 @@ for (const [t, [ins, upd]] of Object.entries({
   show_companion: [['show_id', 'details', 'hidden'], ['details', 'hidden']],
   // V2.2 WS-F (D-06, MIG-091): administrator-written festival information and accent colour.
   festival_info_items: [['series_id', 'kind', 'title', 'body', 'url', 'sort_order'], ['kind', 'title', 'body', 'url', 'sort_order']],
-  festival_branding: [['series_id', 'accent'], ['accent']],
+  festival_branding: [['series_id', 'accent', 'logo_url', 'banner_url', 'stage_colors'], ['accent', 'logo_url', 'banner_url', 'stage_colors']],
   artist_bucket_list: [['artist_id', 'alerts'], ['alerts']],
   // V2.2 WS-J (MIG-093, MIG-095): a member's own goals; the goal can be edited and its celebration claimed.
   member_goals: [['kind', 'target', 'artist_id', 'period_kind', 'period_start', 'period_end'], ['kind', 'target', 'artist_id', 'period_kind', 'period_start', 'period_end', 'celebrated_at']],

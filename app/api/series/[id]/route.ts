@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
+import { readFestivalBranding } from '@/lib/companion/branding.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { SERIES_COLUMNS } from '@/lib/series'
@@ -37,7 +38,7 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     showsRead.catch(() => {}) // reported below, once the group itself is known to exist
     const [{ data: series, error }, brandingRead] = await Promise.all([
       supabase.from('show_series').select(SERIES_COLUMNS).eq('id', id.data).maybeSingle(),
-      supabase.from('festival_branding').select('accent').eq('series_id', id.data).maybeSingle(),
+      readFestivalBranding(supabase, id.data),
     ])
     if (error) {
       console.error('Database error:', error)

@@ -27,7 +27,17 @@ export interface FestivalInfoItem {
   created_at?: string
 }
 
-export interface FestivalBranding { accent: string | null }
+/**
+ * The festival's own look (FT-0174, MIG-091; logo, banner and stage colours MIG-145). Every part is optional; older rows
+ * and older offline copies have only the accent, so readers treat a missing part as none.
+ */
+export interface FestivalBranding {
+  accent: string | null
+  logo_url?: string | null
+  banner_url?: string | null
+  /** Stage name to #rrggbb. */
+  stage_colors?: Record<string, string> | null
+}
 
 export const INFO_TITLE_MAX = 120
 export const INFO_BODY_MAX = 2000

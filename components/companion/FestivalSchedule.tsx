@@ -14,6 +14,7 @@ import { artworkOf, showsTimelineNow } from '@/lib/companion/live'
 import { plannerText, type SchedulePlanning } from '@/lib/companion/planning'
 import { clockOf, nowAndNext, overlapsOf, performanceEnd, sortSchedule, stageChanges, stagesOf, type ScheduleItem } from '@/lib/companion/schedule'
 import { useRemembered } from '@/lib/page-memory'
+import { stageVariables, type FittedStageColors } from '@/lib/companion/stage-colors'
 import type { ShowArtist } from '@/lib/types'
 
 /*
@@ -49,7 +50,7 @@ function columnMinWidth(labels: readonly string[], columns: number): number {
   return Math.max(...labels.map(tileNeed), tileNeed('')) * columns
 }
 
-export function FestivalSchedule({ items, now, live, showStart, zone, lineup, planning, labelledBy }: {
+export function FestivalSchedule({ items, now, live, showStart, zone, lineup, planning, labelledBy, stageColors }: {
   items: readonly ScheduleItem[]
   now: Date
   /** Whether the day's companion is open: On now and Next only mean something on the day. */
@@ -62,8 +63,12 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
   lineup?: readonly ShowArtist[]
   planning: SchedulePlanning
   labelledBy: string
+  /** The festival's stage colours fitted to the member's theme (FT-0174 extension): a stage with none keeps the page's own look. */
+  stageColors?: FittedStageColors
 }) {
   const [view, setView] = useRemembered<View>('timetable:view', 'grid')
+  const stageStyle = (stage: string | null | undefined) => stageVariables(stageColors, stage) as React.CSSProperties | undefined
+  const coloured = (stage: string | null | undefined) => (stageStyle(stage) ? '' : undefined)
   const [filter, setFilter] = useRemembered<Filter>(`timetable:filter:${showStart}`, 'all')
   const mine = planning.mine
   const planned = sortSchedule(items.filter((item) => item.kind === 'set' && mine.has(item.id)))
@@ -119,7 +124,11 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
         {view === 'grid' && (
           <ChipGroup label="Show sets" scroll>
             <FilterChip selected={filter === 'all'} onClick={() => setFilter('all')}>All stages</FilterChip>
-            {stages.map((stage) => <FilterChip key={stage} selected={filter === `stage:${stage}`} onClick={() => setFilter(`stage:${stage}`)}>{stage}</FilterChip>)}
+            {stages.map((stage) => (
+              <FilterChip key={stage} selected={filter === `stage:${stage}`} onClick={() => setFilter(`stage:${stage}`)}>
+                {stageStyle(stage) && <span className="companion-stage-dot" style={stageStyle(stage)} aria-hidden="true" />}{stage}
+              </FilterChip>
+            ))}
             <FilterChip selected={filter === 'mine'} count={planned.length} onClick={() => setFilter('mine')}>My plan</FilterChip>
           </ChipGroup>
         )}
@@ -144,7 +153,7 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
                   </div>
                 </div>
                 {grid.lanes.map((lane) => (
-                  <div key={lane.stage ?? NO_STAGE} className="companion-lane" role="group" aria-label={lane.stage ?? NO_STAGE}>
+                  <div key={lane.stage ?? NO_STAGE} className="companion-lane" role="group" aria-label={lane.stage ?? NO_STAGE} style={stageStyle(lane.stage)} data-stage-colour={coloured(lane.stage)}>
                     <div className="companion-lane-label">
                       <b>{lane.stage ?? NO_STAGE}</b>
                       <span>{lane.cells.length} {lane.cells.length === 1 ? 'set' : 'sets'}</span>
@@ -167,7 +176,7 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
               <div className="companion-tall-grid" data-stages={tall.lanes.length} style={{ ['--px-min' as string]: TALL_PX_PER_MINUTE, gridTemplateColumns: `var(--hours-col) ${tall.lanes.map((lane) => `minmax(${columnMinWidth(lane.cells.map((cell) => cell.item.label), lane.columns)}px, ${lane.columns}fr)`).join(' ')}` }}>
                 <span className="companion-tall-grid-corner" />
                 {tall.lanes.map((lane) => (
-                  <div key={`head-${lane.stage ?? NO_STAGE}`} className="companion-tall-lane-label" aria-hidden="true">
+                  <div key={`head-${lane.stage ?? NO_STAGE}`} className="companion-tall-lane-label" aria-hidden="true" style={stageStyle(lane.stage)} data-stage-colour={coloured(lane.stage)}>
                     <b>{lane.stage ?? NO_STAGE}</b>
                     <span>{lane.cells.length} {lane.cells.length === 1 ? 'set' : 'sets'}</span>
                   </div>
@@ -180,7 +189,7 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
                   {nowY !== null && <span className="companion-tall-grid-now-tag" style={{ top: nowY }}>{clockOf(now.toISOString(), zone).replace(/ [AP]M$/, '')}</span>}
                 </div>
                 {tall.lanes.map((lane) => { const tileWidth = columnMinWidth(lane.cells.map((cell) => cell.item.label), 1); return (
-                  <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height }}>
+                  <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height, ...stageStyle(lane.stage) }} data-stage-colour={coloured(lane.stage)}>
                     {lane.cells.map((cell) => (
                       <li key={cell.item.id} style={{ top: cell.top, height: cell.height, left: `${(cell.column / lane.columns) * 100}%`, width: `${100 / lane.columns}%` }} className="companion-tall-cell" data-short={cell.short ? '' : undefined}>
                         <Tile zone={zone} cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
@@ -196,7 +205,7 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
           ) : null
         )
       ) : (
-        <MyDay planned={planned} zone={zone} lineup={lineup} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} />
+        <MyDay planned={planned} zone={zone} lineup={lineup} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} stageStyle={stageStyle} />
       )}
 
       {view === 'grid' && clashNames.length > 0 && (
@@ -278,7 +287,7 @@ function Tile({ cell, zone, lineup, isNow, isNext, planning, clash, stage }: {
   )
 }
 
-function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds, nextIds, onOpenGrid, labelledBy }: {
+function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds, nextIds, onOpenGrid, labelledBy, stageStyle }: {
   planned: ScheduleItem[]
   zone: string | null | undefined
   lineup?: readonly ShowArtist[]
@@ -289,6 +298,7 @@ function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds,
   nextIds: Set<string>
   onOpenGrid: () => void
   labelledBy: string
+  stageStyle: (stage: string | null | undefined) => React.CSSProperties | undefined
 }) {
   // A removed set leaves with its button: the keyboard moves to the next one, or to the way back to the grid.
   const area = useRef<HTMLDivElement>(null)
@@ -343,7 +353,7 @@ function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds,
                   {currentIds.has(item.id) && <Badge variant="success">On now</Badge>}
                   {nextIds.has(item.id) && <Badge variant="outline">Next</Badge>}
                 </p>
-                {item.stage && <p className="companion-slot-meta">{item.stage}</p>}
+                {item.stage && <p className="companion-slot-meta">{stageStyle(item.stage) && <span className="companion-stage-dot" style={stageStyle(item.stage)} aria-hidden="true" />}{item.stage}</p>}
                 {clash && (
                   <p className="companion-slot-warning">
                     <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />

@@ -4,7 +4,7 @@ import { festivalTicketLine } from '@/lib/companion/festival-ticket-line'
 import { useEffect, useState, type ComponentProps } from 'react'
 import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, CalendarX, ChevronRight, Palette, Pencil, Plus } from 'lucide-react'
+import { CalendarClock, CalendarX, ChevronRight, Image as ImageIcon, Palette, Pencil, Plus } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -28,10 +28,12 @@ import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
 import { AlsoOn } from '@/components/companion/AlsoOn'
 import { ScheduleEditorDialog } from '@/components/companion/ScheduleEditorDialog'
 import { FestivalSchedule } from '@/components/companion/FestivalSchedule'
+import { FestivalBanner, FestivalLogo } from '@/components/companion/FestivalArt'
+import { FestivalLookDialog } from '@/components/companion/FestivalLookDialog'
 import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
 import { FestivalAnnouncements, FestivalGuide, FestivalInfoDialog, FestivalSavedNote, hasFestivalGuide } from '@/components/companion/FestivalInfo'
 import { TicketStrip } from '@/components/companion/TicketStrip'
-import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
+import { useCompanionAccent, useStageColors } from '@/components/companion/useCompanionAccent'
 import { useNow } from '@/components/companion/useCompanionNav'
 import { hasShowStarted } from '@/lib/attendance'
 import { companionPhase, isWindowOpen } from '@/lib/show-lifecycle'
@@ -102,7 +104,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
   const [chosenDay, setChosenDay] = useRememberedIn<string | null>(memory, 'day', initialDay)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   // The day an editor was opened for, fixed while it is open.
-  const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | { kind: 'info' } | { kind: 'color' } | null>(null)
+  const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | { kind: 'info' } | { kind: 'color' } | { kind: 'look' } | null>(null)
   const [openingEditor, setOpeningEditor] = useState(false)
   // What the live board follows: every stage, one stage or the member's own plan (V2.1.3). Chosen per visit; Back is the same visit.
   const [scope, setScope] = useRememberedIn(memory, 'scope', 'all')
@@ -130,6 +132,8 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
   const dayArea = useArriveOnChange<HTMLDivElement>(currentDay?.show.id ?? null)
   // The festival's own color, when an administrator chose one, replaces the poster's and colors more of the page (data-branded).
   const accent = useCompanionAccent(currentDay?.show.poster_url ?? data?.festival.artwork_url, currentDay?.show.id ?? null, data?.branding?.accent ?? null)
+  // Each stage's own colour, when an administrator chose one, fitted to the member's theme like the accent (FT-0174 extension).
+  const stageColors = useStageColors(data?.branding?.stage_colors)
 
   const patchDay = (showId: string, change: (day: FestivalDay) => FestivalDay) =>
     patch((current) => ({ ...current, days: current.days.map((day) => (day.show.id === showId ? change(day) : day)) }))
@@ -306,7 +310,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
         </div>
         {day.schedule.length > 0 ? (
           <>
-            <FestivalSchedule key={show.id} items={day.schedule} now={now} live={windowOpen} showStart={show.date_time} zone={zone} lineup={show.show_artists} labelledBy="festival-schedule-title"
+            <FestivalSchedule key={show.id} items={day.schedule} now={now} live={windowOpen} showStart={show.date_time} zone={zone} lineup={show.show_artists} labelledBy="festival-schedule-title" stageColors={stageColors}
               planning={{ viewerId: data.viewerId, mine, planners: data.planners, busy, readOnly, onToggle: (item, planned) => void togglePlan(item, planned) }} />
             {day.scheduleEdit && <p className="companion-edited">{editedText(day.scheduleEdit, now)}</p>}
             {live && editTimes && <div className="mt-3">{editTimes}</div>}
@@ -343,9 +347,10 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     content = (
       <>
         <AlsoOn />
+        <FestivalBanner url={data.branding?.banner_url} name={data.festival.name} />
         <CompanionHero
           poster={show.poster_url ?? data.festival.artwork_url} posterKind={show.poster_url ? 'show' : 'group'}
-          title={data.festival.name} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
+          title={data.festival.name} mark={data.branding?.logo_url ? <FestivalLogo url={data.branding.logo_url} size={live ? 32 : 44} /> : undefined} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
           when={[span, `${data.days.length} ${data.days.length === 1 ? 'day' : 'days'}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
@@ -356,6 +361,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
                 <Link href={seriesPath(data.festival)}>Festival details<ChevronRight aria-hidden="true" /></Link>
               </Button>
               {manages && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'color' })}><Palette aria-hidden="true" />Color<span className="sr-only"> of this festival</span></Button>}
+              {manages && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'look' })}><ImageIcon aria-hidden="true" />Branding<span className="sr-only"> of this festival</span></Button>}
             </>
           )}
           days={data.days.length > 1 ? (
@@ -431,6 +437,10 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
         {manages && editing?.kind === 'color' && (
           <FestivalColorDialog festivalId={data.festival.id} name={data.festival.name} accent={data.branding?.accent ?? null}
             poster={show.poster_url ?? data.festival.artwork_url} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />
+        )}
+        {manages && editing?.kind === 'look' && (
+          <FestivalLookDialog festivalId={data.festival.id} name={data.festival.name} branding={data.branding ?? null} days={data.days}
+            onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />
         )}
         {!readOnly && editing?.kind === 'schedule' && (
           <ScheduleEditorDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}

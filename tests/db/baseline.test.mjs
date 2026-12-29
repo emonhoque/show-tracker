@@ -87,6 +87,7 @@ import { showRecyclingChecks } from './features/show-recycling-database.mjs'
 import { artistMergeChecks } from './features/artist-merge-database.mjs'
 import { auditExclusionChecks } from './features/audit-exclusion-database.mjs'
 import { showSelfDeletionChecks } from './features/show-self-deletion-database.mjs'
+import { festivalBrandingChecks } from './features/festival-branding-database.mjs'
 import { removeShowsPermanently } from '../helpers/database/show-removal.mjs'
 import { installDir, chainDir, BASELINE_FILE, incrementalNames, migrationText, upgradeNames } from '../helpers/database/migration-source.mjs'
 
@@ -3116,6 +3117,13 @@ await earlierShowChecks(newShows, ok)
 await newShowChecks(newShows, ok)
 await releaseLinkChecks(newShows, ok)
 await newShows.close()
+
+// A festival's logo, banner and stage colours (FT-0174 extension, MIG-145), on its own instance.
+const festivalBranding = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await festivalBranding.exec(STUBS)
+for (const file of files) await festivalBranding.exec(readFileSync(join(dir, file), 'utf8'))
+await festivalBrandingChecks(festivalBranding, ok)
+await festivalBranding.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

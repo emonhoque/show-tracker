@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties 
 import { colorwayFor } from '@/lib/artwork/billing'
 import { pixelsOf } from '@/lib/artwork/canvas'
 import { accentFrom, accentVariables, huesFromPixels, parseColor, type PosterHues, type RGB } from '@/lib/companion/accent'
+import { fitStageColors, type FittedStageColors } from '@/lib/companion/stage-colors'
 
 /*
  * The poster accent of a companion page (see lib/companion/accent.ts): reads the poster in the browser, once per image, and
@@ -121,4 +122,14 @@ export function useCompanionAccent(posterUrl: string | null | undefined, seed: s
     const hues = found ?? seededHues(seed)
     return accentVariables(accentFrom(hues, cardColour(theme))) as CSSProperties
   }, [theme, url, read, seed, brand])
+}
+
+/**
+ * A festival's stage colours fitted to the member's current theme (lib/companion/stage-colors.ts), refitted when the theme changes.
+ * Empty until the theme is known and for a festival with none, so every stage is drawn in the page's own look until then.
+ */
+export function useStageColors(colours: Record<string, string> | null | undefined): FittedStageColors {
+  const theme = useSyncExternalStore(subscribeTheme, themeKey, () => '')
+  const key = JSON.stringify(colours ?? {})
+  return useMemo(() => (theme ? fitStageColors(JSON.parse(key) as Record<string, string>, cardColour(theme)) : new Map()), [theme, key])
 }
