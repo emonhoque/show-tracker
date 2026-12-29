@@ -1,6 +1,7 @@
 // Venue time zones (FT-0321): the shared pieces for setting one. A suggestion only prefills the field; an administrator confirms it.
-import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
+import { isCalendarTimeZone, zoneOffsetMinutes } from '@/lib/calendar-time-zone'
 import { CA_PROVINCE_CODES, US_STATE_CODES, normalizeRegion, textRegionOf } from '@/lib/place-identity'
+import { zoneOfShow } from '@/lib/show-calendar'
 
 /** United States states that sit in one zone. Split states (for example Texas, Florida, Indiana) are left out so nothing is guessed. */
 const STATE_ZONES: Record<string, string> = {
@@ -15,6 +16,20 @@ const STATE_ZONES: Record<string, string> = {
 
 /** Canadian provinces that sit in one zone, as far as a venue is concerned. */
 const PROVINCE_ZONES: Record<string, string> = { AB: 'America/Edmonton', MB: 'America/Winnipeg', NB: 'America/Moncton', NS: 'America/Halifax', PE: 'America/Halifax', QC: 'America/Toronto', YT: 'America/Whitehorse' }
+
+/** The states and provinces that keep more than one clock, with the ones they keep, the usual one first. Only to tell a zone that fits from one that cannot. */
+const SPLIT_ZONES: Record<'US' | 'CA', Record<string, readonly string[]>> = {
+  US: {
+    FL: ['America/New_York', 'America/Chicago'], IN: ['America/New_York', 'America/Chicago'], KY: ['America/New_York', 'America/Chicago'], MI: ['America/New_York', 'America/Chicago'],
+    TN: ['America/Chicago', 'America/New_York'], TX: ['America/Chicago', 'America/Denver'], KS: ['America/Chicago', 'America/Denver'], NE: ['America/Chicago', 'America/Denver'],
+    ND: ['America/Chicago', 'America/Denver'], SD: ['America/Chicago', 'America/Denver'], ID: ['America/Denver', 'America/Los_Angeles'],
+    OR: ['America/Los_Angeles', 'America/Denver'], NV: ['America/Los_Angeles', 'America/Denver'],
+  },
+  CA: {
+    ON: ['America/Toronto', 'America/Winnipeg'], BC: ['America/Vancouver', 'America/Edmonton', 'America/Phoenix'], SK: ['America/Regina', 'America/Edmonton'],
+    NL: ['America/St_Johns', 'America/Halifax'],
+  },
+}
 
 /** Countries with one clock, for the ones most venues abroad are in. The server knows the others (lib/venue-time-zone.server.ts). */
 const COUNTRY_ZONES: Record<string, string> = {
@@ -75,6 +90,31 @@ export function suggestTimeZone(city: string, where: { region?: string | null; c
   const agrees = known[1].split(' ').includes(state?.code ?? country ?? '')
   // A name alone is enough only when nothing beside it says otherwise: "Vancouver, Washington" is not the one in Canada.
   return agrees || (!state && !country && !where.region?.trim() && !text.includes(',')) ? known[0] : null
+}
+
+/** Two names for one clock: the same hours in winter and summer, now and when the oldest shows were. */
+const clockOf = (zone: string) => [2010, new Date().getUTCFullYear()].flatMap((year) => [0, 3, 6, 10].map((month) => zoneOffsetMinutes(zone, Date.UTC(year, month, 15)))).join()
+export const sameClock = (a: string, b: string): boolean => a === b || clockOf(a) === clockOf(b)
+
+/** The clocks a venue at this place can be on, the likeliest first, or null when the place does not tell. */
+function zonesOfPlace(place: VenuePlace): readonly string[] | null {
+  const sure = suggestTimeZone(place.city, place)
+  if (sure) return [sure]
+  const state = stateOf(place)
+  if (state === 'unclear') return null
+  return state ? SPLIT_ZONES[state.country][state.code] ?? null : null
+}
+
+/**
+ * Why a venue's clock needs a person's word before times are read in it. `unknown`: it has no time zone and its place does not tell which one.
+ * `differs`: its place keeps other clocks (`zones`) than the one it would be read in. Null: nothing speaks against it.
+ */
+export type ZoneDoubt = { why: 'unknown' } | { why: 'differs'; zones: readonly string[] }
+export function zoneDoubt(place: VenuePlace, zone: string | null | undefined): ZoneDoubt | null {
+  const zones = zonesOfPlace(place)
+  if (!zones) return isCalendarTimeZone(zone) ? null : { why: 'unknown' }
+  if (!zones.some((one) => sameClock(one, zoneOfShow(zone)))) return { why: 'differs', zones }
+  return isCalendarTimeZone(zone) || zones.length === 1 ? null : { why: 'unknown' }
 }
 
 export function normalizeTimeZoneInput(value: string): string | null | undefined {

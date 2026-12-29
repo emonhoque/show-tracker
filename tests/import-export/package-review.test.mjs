@@ -127,6 +127,56 @@ test('A venue that exists keeps its time zone, whatever the package or an old an
   assert.equal(review.effectiveVenue(context(start()), 'lakeside').zone, 'America/Chicago', 'a new venue takes its own')
 })
 
+test('A venue whose clock is unknown or does not fit its city waits for an answer, which stays with the review', () => {
+  const manifest = structuredClone(EXAMPLE_MANIFEST)
+  const first = manifest.shows[0]
+  const place = manifest.venues.find(({ ref }) => ref === first.venue)
+  Object.assign(place, { city: 'Chicago', region: 'IL', country: 'US', time_zone: 'America/New_York' })
+  let state = decidedAll(start(manifest))
+  const words = (now) => flow.planWords(flow.planShows(context(now), now.matches)[0]).map(({ text }) => text)
+  const question = () => review.zoneQuestion(state, place.ref)
+  assert.deepEqual([question().why, question().zone, question().others], ['place', 'America/New_York', ['America/Chicago']])
+  assert.ok(words(state).includes('Time zone to confirm'))
+
+  const kept = flow.confirmZone(state, place.ref, question().zone)
+  assert.equal(words(kept).includes('Time zone to confirm'), false)
+  assert.ok(kept.asked.has(review.entityKey('venue', place.ref)), 'it stays listed, so the answer can be changed')
+  assert.deepEqual(batchSchema.safeParse(review.buildBatch(context(kept), new Map())).error?.issues ?? [], [])
+  assert.deepEqual(review.plannedEntities(context(kept), context(kept).shows).venues.find(({ key }) => key === place.ref).zones, { package: 'America/New_York', confirmed: 'America/New_York' })
+
+  const store = new Map()
+  const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) }
+  recovery.saveReview(storage, 'package.zip', kept)
+  const back = recovery.readSavedReview(storage).state
+  assert.deepEqual([...back.zones], [[place.ref, 'America/New_York']])
+  assert.deepEqual([...flow.startReview(back.manifest, nothing(back.manifest), back).zones], [[place.ref, 'America/New_York']])
+  const saved = JSON.parse(store.get(recovery.REVIEW_KEY)); delete saved.zones; store.set(recovery.REVIEW_KEY, JSON.stringify(saved))
+  assert.equal(recovery.readSavedReview(storage).state.zones.size, 0, 'a review of an earlier release is asked again')
+
+  state = flow.takeZone(state, place.ref, 'America/Chicago')
+  assert.equal(question(), null)
+  assert.equal(review.effectiveVenue(state, place.ref).zone, 'America/Chicago')
+})
+
+test('An update that takes times of the package waits too, when the venue is on another clock than the package says', () => {
+  const manifest = structuredClone(EXAMPLE_MANIFEST)
+  const day = manifest.shows.find(({ lineup }) => lineup.some(({ starts }) => starts))
+  const place = manifest.venues.find(({ ref }) => ref === day.venue)
+  place.time_zone = 'America/Los_Angeles'
+  const record = { id: id(1), name: place.name, city: place.city, address: null, slug: null, time_zone: 'America/New_York', region: null, country: null, reason: 'exact' }
+  const target = { id: id(2), slug: null, title: day.title, date: day.date, time_local: day.time, venue: place.name, city: place.city, venue_id: id(1), artists: [], poster_url: null, group_name: null,
+    enrichment: { date_time: `${day.date}T23:00:00Z`, series_id: null, lineup_revision: 1, ticket_url: null, ticket_provider: null, zone: 'America/New_York' } }
+  const opened = open(manifest)
+  const found = nothing(opened, { shows: [target] })
+  found.venues[place.ref] = [record]
+  let state = decidedAll(flow.startReview(opened, found))
+  state = { ...state, matches: new Map([[day.import_id, { targetId: id(2), approved: [], flagsChecked: true }]]) }
+  const plan = () => flow.planShows(context(state), state.matches).find(({ show: one }) => one.import_id === day.import_id)
+  assert.deepEqual([plan().do, plan().ready, flow.planWords(plan())[0].text], ['update', false, 'Time zone to confirm'])
+  state = flow.confirmZone(state, place.ref, 'America/New_York')
+  assert.deepEqual([plan().ready, plan().zoneOpen], [true, false])
+})
+
 test('Clocks that do not exist, sets on the wrong day and presales in the past are named', () => {
   const manifest = structuredClone(EXAMPLE_MANIFEST)
   manifest.shows[1].lineup[1].starts = '2027-06-12T00:30'

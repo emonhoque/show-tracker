@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { readChanges } from '@/lib/data-transfer/save.server'
+import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import type { Value } from '@/lib/data-transfer/kinds'
 import { demoRestriction } from '@/lib/demo/restrictions'
 import { isSpotifyImageUrl, spotifyArtistUrl } from '@/lib/entities'
@@ -15,6 +16,7 @@ import { showProviderSchema } from '@/lib/ticket-schemas'
 import { appDay, zoneOfShow } from '@/lib/show-calendar'
 import { showLocalToUTC } from '@/lib/time'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
+import { sameClock, zoneDoubt, type VenuePlace } from '@/lib/venue-time-zone'
 
 // The server side of an approved package (MAINT-17, V2.2.5). The browser's review is not trusted: every value is validated again with the rules of
 // Add Show and of the directory files, a linked venue's current name, city and time zone decide what the show's text and clocks mean, and the
@@ -28,6 +30,8 @@ const clock = z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/)
 const value = z.union([z.string().max(5000), z.array(z.string().max(300)).max(50), z.null()])
 const changes = z.record(z.string().max(40), z.strictObject({ from: value, to: value })).optional()
 const zone = z.string().max(100).nullable()
+/** The zone the package names for a venue, and the one an administrator confirmed. Absent from a page that was open before this release. */
+const askedZones = z.strictObject({ package: zone, confirmed: zone }).optional()
 const stage = z.string().max(80).nullable()
 const entrySchema = z.strictObject({
   artist: key.nullable(), name: z.string().max(300), position: z.enum(['Headliner', 'Support', 'Local']),
@@ -40,8 +44,8 @@ const presales = z.array(z.strictObject({
 
 export const batchSchema = z.strictObject({
   venues: z.array(z.union([
-    z.strictObject({ key, id: uuid, changes }),
-    z.strictObject({ key, create: z.strictObject({ name: z.string().max(300), city: z.string().max(100), address: z.string().max(300).nullable(),
+    z.strictObject({ key, zones: askedZones, id: uuid, changes }),
+    z.strictObject({ key, zones: askedZones, create: z.strictObject({ name: z.string().max(300), city: z.string().max(100), address: z.string().max(300).nullable(),
       region: z.string().max(100).nullable(), country: z.string().max(60).nullable(), time_zone: zone, other_names: z.array(z.string().max(300)).max(20) }) }),
   ])).max(IMPORT_LIMITS.venues),
   artists: z.array(z.union([
@@ -201,14 +205,23 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
     || [batch.venues, batch.artists].some((list) => !unique(list.flatMap((item) => ('id' in item && item.changes ? [item.id] : []))))) return fail('The import lists something twice.')
 
   const linked = batch.venues.flatMap((v) => ('id' in v ? [v.id] : []))
-  const found = new Map<string, { name: string; city: string; time_zone: string | null }>()
+  interface VenueRow { name: string; city: string; region: string | null; country: string | null; time_zone: string | null }
+  const found = new Map<string, VenueRow>()
   if (linked.length) {
-    const { data, error } = await supabase.from('venues').select('id, name, city, time_zone').in('id', linked)
+    const { data, error } = await supabase.from('venues').select('id, name, city, region, country, time_zone').in('id', linked)
     if (error) return fail('Could not check the venues. Try again.', 500)
-    for (const row of data ?? []) found.set(row.id as string, row as unknown as { name: string; city: string; time_zone: string | null })
+    for (const row of data ?? []) found.set(row.id as string, row as unknown as VenueRow)
   }
 
   const venueText = new Map<string, { name: string; city: string; zone: string | null }>()
+  /** Venues whose clock is unknown, or speaks against their place or the package, and which nobody confirmed. */
+  const unconfirmed = new Map<string, string>()
+  const checkZone = (venue: (typeof batch.venues)[number], name: string, place: VenuePlace, zone: string | null) => {
+    const read = zoneOfShow(zone)
+    if (venue.zones?.confirmed === read) return
+    const named = 'id' in venue ? venue.zones?.package : null
+    if (('id' in venue && zone ? null : zoneDoubt(place, zone)) || (isCalendarTimeZone(named) && !sameClock(named, read))) unconfirmed.set(venue.key, name.trim())
+  }
   const venues: DirectoryRecord[] = []
   for (const venue of batch.venues) {
     const read = readChanges('venues', 'id' in venue ? venue.changes ?? {} : asCreated(venue.create), 'id' in venue)
@@ -218,10 +231,14 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
       if (!row) return fail('A venue chosen for this import no longer exists. Review the import again.', 409)
       if (read.set.name !== undefined || read.set.city !== undefined) return fail('A package cannot rename a venue.')
       venues.push({ key: venue.key, id: venue.id, ...(venue.changes ? { expected: read.expected, set: read.set } : {}) })
-      venueText.set(venue.key, { name: row.name, city: row.city, zone: read.set.time_zone === undefined ? row.time_zone ?? null : read.set.time_zone as string | null })
+      const zone = read.set.time_zone === undefined ? row.time_zone ?? null : read.set.time_zone as string | null
+      venueText.set(venue.key, { name: row.name, city: row.city, zone })
+      checkZone(venue, row.name, row, zone)
     } else {
       venues.push({ key: venue.key, set: read.set })
-      venueText.set(venue.key, { name: read.set.name as string, city: read.set.city as string, zone: read.set.time_zone as string | null })
+      const { name, city, region, country, time_zone } = read.set as unknown as VenueRow
+      venueText.set(venue.key, { name, city, zone: time_zone })
+      checkZone(venue, name, { city, region, country }, time_zone)
     }
   }
 
@@ -277,6 +294,7 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
     const time = validateTime(show.time)
     if (!time.isValid) return where(time.error!)
     if (zoneOfShow(show.zone) !== zoneOfShow(venue.zone)) return fail(`${label}: the time zone of ${venue.name} changed. Check the package again.`, 409)
+    if (unconfirmed.has(show.venue)) return fail(`${label}: confirm the time zone of ${unconfirmed.get(show.venue)} first. Nothing was imported.`)
     const venueName = validateVenue(venue.name)
     if (!venueName.isValid) return where(venueName.error!)
     const city = validateCity(venue.city)

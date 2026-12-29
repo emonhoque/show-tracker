@@ -8,11 +8,11 @@ import { looseKey } from '@/lib/loose-key'
 import { cityAttendanceKey } from '@/lib/entities'
 import { BILLING_POSITION, type Billing } from '@/lib/show-import/billing'
 import type { ImportManifest } from '@/lib/show-import/contract'
-import { asText } from '@/lib/data-transfer/kinds'
 import { artistValues, detailApproved, detailChangesOf, newVenueRecord, venueValues, type DetailChange, type NewVenueRecord } from '@/lib/show-import/details'
 import { clockProblem, localInstant, wellBefore, withinShow } from '@/lib/show-import/times'
 import { PRESALE_MIN_LEAD_MINUTES, presaleInstant, type PresaleType } from '@/lib/presales'
 import { zoneOfShow } from '@/lib/show-calendar'
+import { sameClock, zoneDoubt } from '@/lib/venue-time-zone'
 import { isTicketProviderKey } from '@/lib/ticket-providers'
 import { bostonToUTC, showClockOf, showLocalToUTC } from '@/lib/time'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
@@ -441,12 +441,14 @@ export interface ReviewContext {
   shows: readonly ShowDraft[]
   /** The answers about details of venues and artists that exist (lib/show-import/details.ts). */
   details?: ReadonlyMap<string, boolean>
+  /** By venue of the package: the zone an administrator confirmed its times are read in. It counts only while the venue has that zone. */
+  zones?: ReadonlyMap<string, string>
   /** The current time, for the date range rule. */
   now?: Date
 }
 
 /** The venue name, city and time zone a show will have, and the venue id when it links an existing venue. */
-type VenueContext = Pick<ReviewContext, 'manifest' | 'resolved' | 'entities'>
+type VenueContext = Pick<ReviewContext, 'manifest' | 'resolved' | 'entities' | 'zones'>
 export interface EffectiveVenue { id: string | null; name: string; city: string; zone: string | null; resolved: boolean; record: ExistingVenue | null; added: NewVenueRecord | null }
 
 export function effectiveVenue(ctx: VenueContext, ref: string): EffectiveVenue {
@@ -494,12 +496,45 @@ export function detailChanges(ctx: VenueContext, refs: { venues: readonly string
   })
 }
 
+/** The zone the package itself gives a venue; null when it names none, or none that can be read. */
+export const packageZone = (ctx: Pick<ReviewContext, 'manifest'>, ref: string): string | null => {
+  const source = ctx.manifest.venues.find((venue) => venue.ref === ref)
+  return (source && (venueValues(source).values.time_zone as string | undefined)) ?? null
+}
+
+/** A time zone that needs an answer before a show at the venue can be imported. */
+export interface ZoneQuestion {
+  /** The entry the answer belongs to. */
+  ref: string
+  /** `unknown`: no zone is known, `place`: another one than its city or state keeps, `package`: the venue has another one than the package names. */
+  why: 'unknown' | 'place' | 'package'
+  /** The zone its times are read in as it stands. */
+  zone: string
+  /** Zones that would fit: those of the place, or the one the package names. */
+  others: readonly string[]
+  /** The venue is in Show Tracker already, so its zone is changed there and not here. */
+  existing: boolean
+}
+
+export function zoneQuestion(ctx: VenueContext, ref: string): ZoneQuestion | null {
+  const own = canonicalEntity(ctx.entities, 'venue', ref)
+  if (!own) return null
+  const { record, added, zone } = effectiveVenue(ctx, own.ref)
+  const read = zoneOfShow(zone)
+  if ((!record && !added) || ctx.zones?.get(own.ref) === read) return null
+  const question = { ref: own.ref, zone: read, existing: Boolean(record) }
+  const named = record ? packageZone(ctx, own.ref) : null
+  if (named && !sameClock(named, read)) return { ...question, why: 'package', others: [named] }
+  // A zone somebody gave a venue of Show Tracker is a decision; only one that was never set is asked about.
+  const doubt = record && zone ? null : zoneDoubt(record ?? added!, zone)
+  return doubt && { ...question, why: doubt.why === 'differs' ? 'place' : 'unknown', others: doubt.why === 'differs' ? doubt.zones : [] }
+}
+
 /** The venues that exist whose clock is not the one the package names. Theirs stays, so the times are read in `kept`. */
 export function keptZones(ctx: VenueContext, refs: readonly string[]): Array<{ name: string; asked: string; kept: string }> {
   return refs.flatMap((ref) => {
     const { record, name, zone } = effectiveVenue(ctx, ref)
-    const source = record && ctx.manifest.venues.find((venue) => venue.ref === ref)
-    const asked = source ? asText(venueValues(source).values.time_zone ?? null) : ''
+    const asked = record && packageZone(ctx, ref)
     return asked && asked !== zoneOfShow(zone) ? [{ name, asked, kept: zoneOfShow(zone) }] : []
   })
 }
@@ -730,6 +765,7 @@ export function assessShow(ctx: ReviewContext, show: ShowDraft): ShowAssessment 
     if (!venueText.isValid) add('error', 'Venue name', `Venue name: ${venueText.error}.`)
     const city = validateCity(venue.city)
     if (!city.isValid) add('error', 'City', `City: ${city.error}.`)
+    if (zoneQuestion(ctx, show.venue)) add('review', 'Time zone to confirm', 'Time zone: confirm the time zone of the venue, so that its times are read right.')
   }
   if (show.group && !canonicalEntity(ctx.entities, 'group', show.group)) add('review', 'Group to decide', 'Group: choose an existing group or confirm a new one.')
   const unresolved = show.lineup.filter((entry) => !effectiveArtist(ctx, entry).resolved).length
@@ -851,12 +887,13 @@ export function summarize(ctx: ReviewContext, assessments: ReadonlyMap<string, S
 
 /** Approved changes to a record that exists: for each field the value seen and the new one. */
 export type PlannedChanges = Record<string, { from: DetailChange['from']; to: DetailChange['to'] }>
-export type PlannedVenue = { key: string } & ({ id: string; changes?: PlannedChanges } | { create: NewVenueRecord })
+/** `zones`: what was asked and answered about a venue's clock. The server asks again and refuses what nobody confirmed. */
+export type PlannedVenue = { key: string; zones: { package: string | null; confirmed: string | null } } & ({ id: string; changes?: PlannedChanges } | { create: NewVenueRecord })
 export type PlannedArtist = { key: string } & ({ id: string; changes?: PlannedChanges } | { create: { name: string; disambiguation: string | null; spotify_id: string | null; apple_music: string | null; soundcloud: string | null } })
 export type PlannedGroup = PlannedGroupRef
 
 /** The venues, artists and groups the given shows need, after following "same as" links; unlinked artists need none. */
-export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'> & Partial<Pick<ReviewContext, 'resolved' | 'shows' | 'details'>>, shows: readonly ShowDraft[], additions: readonly LineupDraft[] = []) {
+export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'> & Partial<Pick<ReviewContext, 'resolved' | 'shows' | 'details' | 'zones'>>, shows: readonly ShowDraft[], additions: readonly LineupDraft[] = []) {
   // Groups are judged on the selected shows (MAINT-18A); `shows` here is that selection.
   const groupContext = { manifest: ctx.manifest, entities: ctx.entities, resolved: ctx.resolved ?? { venues: {}, artists: {}, groups: {}, shows: [] }, shows: shows.map((show) => ({ ...show, selected: true })) }
   const changesOf = (kind: 'venue' | 'artist', ref: string) => {
@@ -870,8 +907,9 @@ export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'
     const venue = canonicalEntity(ctx.entities, 'venue', show.venue)
     if (venue && !venues.has(venue.ref)) {
       const source = ctx.manifest.venues.find((v) => v.ref === venue.ref)!
-      venues.set(venue.ref, venue.resolution!.mode === 'existing' ? { key: venue.ref, id: venue.resolution!.id, ...changesOf('venue', venue.ref) }
-        : { key: venue.ref, create: newVenueRecord(source) })
+      const zones = { package: packageZone(ctx, venue.ref), confirmed: ctx.zones?.get(venue.ref) ?? null }
+      venues.set(venue.ref, venue.resolution!.mode === 'existing' ? { key: venue.ref, zones, id: venue.resolution!.id, ...changesOf('venue', venue.ref) }
+        : { key: venue.ref, zones, create: newVenueRecord(source) })
     }
     const group = planGroup(groupContext, show)
     if (group && !groups.has(group.key)) groups.set(group.key, group)

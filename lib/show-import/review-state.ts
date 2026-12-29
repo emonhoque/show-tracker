@@ -1,12 +1,14 @@
 // The state of one package review (V2.2.5) and everything that changes it. Pure: the screens call these, the tests too, and nothing here saves.
 import { hasShowStarted } from '@/lib/attendance'
+import { zoneOfShow } from '@/lib/show-calendar'
 import type { ImportManifest } from '@/lib/show-import/contract'
 import { describeEnrichment, openPresales, type EnrichmentChoice, type EnrichmentProposal } from '@/lib/show-import/enrichment'
 import {
-  assessShow, atVenueClock, effectiveVenue, entityKey, initialEntityState, presaleProblem, showDraftsFrom,
+  assessShow, atVenueClock, effectiveVenue, entityKey, initialEntityState, packageZone, presaleProblem, showDraftsFrom, zoneQuestion,
   type Candidate, type EntityKind, type EntityState, type ExistingArtist, type ExistingGroup, type ExistingShow, type ExistingVenue, type PosterState, type PresaleChoice,
   type Resolution, type ResolveResult, type ReviewContext, type ShowAssessment, type ShowDraft,
 } from '@/lib/show-import/review'
+import { sameClock } from '@/lib/venue-time-zone'
 
 export type AnyCandidate = Candidate<ExistingVenue> | Candidate<ExistingArtist> | Candidate<ExistingGroup>
 
@@ -21,6 +23,8 @@ export interface ReviewState {
   matches: ReadonlyMap<string, EnrichmentChoice | null>
   /** Answers about details of venues and artists that exist. */
   details: ReadonlyMap<string, boolean>
+  /** By venue: the zone its times were confirmed to be in. */
+  zones: ReadonlyMap<string, string>
 }
 
 const entries = (manifest: ImportManifest): Array<[EntityKind, string]> => [
@@ -33,7 +37,7 @@ export function startReview(manifest: ImportManifest, found: ResolveResult, befo
   const resolved = before ? keepPicked(found, before.resolved) : found
   const fresh = new Map(entries(manifest).map(([kind, ref]) => [entityKey(kind, ref), initialEntityState(manifest, kind, ref, resolved)]))
   const asked = new Set([...fresh].flatMap(([key, state]) => (state.resolution ? [] : [key])))
-  if (!before) return { manifest, resolved, entities: fresh, asked, shows: showDraftsFrom(manifest), matches: new Map(), details: new Map() }
+  if (!before) return { manifest, resolved, entities: fresh, asked, shows: showDraftsFrom(manifest), matches: new Map(), details: new Map(), zones: new Map() }
   const entities = new Map([...fresh].map(([key, state]) => [key, before.entities.get(key)?.resolution ? { ...state, resolution: before.entities.get(key)!.resolution } : state]))
   return { ...before, manifest, resolved, entities, asked: new Set([...before.asked, ...asked]) }
 }
@@ -72,21 +76,29 @@ export const acceptSuggestions = (state: ReviewState): ReviewState => ({
 
 export const createWithoutSpotify = (state: ReviewState, refs: readonly string[]): ReviewState => refs.reduce((now, ref) => decide(now, 'artist', ref, { mode: 'new', spotify: false }), state)
 
+/** The answer to a question about a venue's clock: its times are read in this zone. The venue stays listed, so that the answer can be looked at again. */
+export const confirmZone = (state: ReviewState, ref: string, zone: string): ReviewState =>
+  ({ ...state, zones: new Map(state.zones).set(ref, zone), asked: new Set(state.asked).add(entityKey('venue', ref)) })
+
+/** Gives a new venue of the package this zone. Chosen by a person, it is confirmed with that. */
+export const takeZone = (state: ReviewState, ref: string, zone: string): ReviewState => confirmZone(
+  { ...state, manifest: { ...state.manifest, venues: state.manifest.venues.map((venue) => (venue.ref === ref ? { ...venue, time_zone: zone } : venue)) } }, ref, zone)
+
 export const changeShow = (state: ReviewState, importId: string, patch: Partial<ShowDraft>): ReviewState =>
   ({ ...state, shows: state.shows.map((show) => (show.import_id === importId ? { ...show, ...patch } : show)) })
 
 /** The review as its screens and rules read it: every show on the clock of its venue. */
 export function reviewContext(state: ReviewState, posters: ReadonlyMap<string, PosterState>, now?: Date): ReviewContext {
-  const { manifest, resolved, entities, details } = state
-  return { manifest, resolved, entities, details, posters, now, shows: state.shows.map((show) => atVenueClock({ manifest, resolved, entities }, show)) }
+  const { manifest, resolved, entities, details, zones } = state
+  return { manifest, resolved, entities, details, zones, posters, now, shows: state.shows.map((show) => atVenueClock({ manifest, resolved, entities }, show)) }
 }
 
 // ---- What happens to each show -------------------------------------------------------------------------------------------------
 
 export type Plan = { show: ShowDraft; assessment: ShowAssessment; presales: PresaleChoice[] } & (
   | { do: 'create'; ready: boolean }
-  /** `ready` is false while a note of the package is unread, the show is gone, or two entries update it. `nothing`: it has all of this already. */
-  | { do: 'update'; ready: boolean; target: ExistingShow | null; proposals: EnrichmentProposal[]; approved: string[]; flagsChecked: boolean; suggested: boolean; twice: boolean; nothing: boolean }
+  /** `ready` is false while a note of the package is unread, the clock of its times is not confirmed (`zoneOpen`), the show is gone, or two entries update it. `nothing`: it has all of this already. */
+  | { do: 'update'; ready: boolean; target: ExistingShow | null; proposals: EnrichmentProposal[]; approved: string[]; flagsChecked: boolean; suggested: boolean; twice: boolean; zoneOpen: boolean; nothing: boolean }
 )
 export type UpdatePlan = Extract<Plan, { do: 'update' }>
 
@@ -111,13 +123,23 @@ export function planShows(ctx: ReviewContext, matches: ReviewState['matches']): 
     const approved = answer ? answer.approved.filter((key) => keys.has(key)) : proposals.filter(({ review }) => !review).map(({ key }) => key)
     const flagsChecked = answer?.flagsChecked ?? show.flags_checked
     const presales = target ? openPresales(show, target, target.enrichment?.zone ?? null, ctx.now) : []
-    return { do: 'update', show, assessment, target, proposals, approved, flagsChecked, presales, suggested: suggested !== null, twice: false, nothing: Boolean(target) && !proposals.length && !presales.length,
-      ready: Boolean(target) && (!show.review_flags.length || flagsChecked) }
+    const zoneOpen = Boolean(target) && readsClocks(show) && updateZoneOpen(ctx, show, target!)
+    return { do: 'update', show, assessment, target, proposals, approved, flagsChecked, presales, suggested: suggested !== null, twice: false, zoneOpen, nothing: Boolean(target) && !proposals.length && !presales.length,
+      ready: Boolean(target) && !zoneOpen && (!show.review_flags.length || flagsChecked) }
   })
   const uses = new Map<string, number>()
   const wanted = (plan: Plan): plan is UpdatePlan => plan.do === 'update' && plan.show.selected && !plan.nothing && Boolean(plan.target)
   for (const plan of plans) if (wanted(plan)) uses.set(plan.target!.id, (uses.get(plan.target!.id) ?? 0) + 1)
   return plans.map((plan) => (wanted(plan) && uses.get(plan.target!.id)! > 1 ? { ...plan, twice: true, ready: false } : plan))
+}
+
+/** Whether an update would take a time of the package, which means nothing without its zone. */
+const readsClocks = (show: ShowDraft) => show.lineup.some(({ starts }) => starts) || show.schedule.length > 0 || show.presales.some(({ time_zone }) => !time_zone)
+function updateZoneOpen(ctx: ReviewContext, show: ShowDraft, target: ExistingShow): boolean {
+  if (effectiveVenue(ctx, show.venue).resolved) return zoneQuestion(ctx, show.venue) !== null
+  // The venue is still to decide, and the question comes with it.
+  const named = packageZone(ctx, show.venue)
+  return Boolean(named) && !sameClock(named!, zoneOfShow(target.enrichment?.zone))
 }
 
 const usablePresales = (show: ShowDraft, zone: string | null, now?: Date) => show.presales.filter((presale) => !presaleProblem(presale, zone, now))
@@ -132,6 +154,7 @@ export function planWords(plan: Plan): Array<{ text: string; tone: 'open' | 'wro
   }
   if (!plan.target) return [{ text: 'The matching show changed', tone: 'open' }]
   if (plan.twice) return [{ text: 'Two entries update the same show', tone: 'open' }]
+  if (plan.zoneOpen) return [{ text: 'Time zone to confirm', tone: 'open' }]
   if (!plan.ready) return [{ text: 'Note from the package', tone: 'open' }]
   if (plan.nothing) return [{ text: 'Already in Show Tracker', tone: 'quiet' }]
   const open = plan.proposals.length - plan.approved.length

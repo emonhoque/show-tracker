@@ -14,14 +14,14 @@ import type { VenueChoice } from '@/lib/show-editor/draft'
 import { packageRef, packageVenue, venueFields } from '@/lib/show-import/editor-draft'
 import type { ImportManifest } from '@/lib/show-import/contract'
 import {
-  analyzeGroup, applicableGroups, canonicalEntity, entityKey, groupInput, groupNoneNote, groupProposalNote, nameKey, packageTwins, remainingWithoutSpotify, spotifyChoiceConflict,
-  type EntityKind, type ExistingArtist, type ExistingGroup, type ExistingVenue, type MatchReason, type Resolution, type ReviewContext,
+  analyzeGroup, applicableGroups, canonicalEntity, effectiveVenue, entityKey, groupInput, groupNoneNote, groupProposalNote, nameKey, packageTwins, remainingWithoutSpotify, spotifyChoiceConflict, zoneQuestion,
+  type EntityKind, type ExistingArtist, type ExistingGroup, type ExistingVenue, type MatchReason, type Resolution, type ReviewContext, type ZoneQuestion,
 } from '@/lib/show-import/review'
-import { acceptSuggestions, createWithoutSpotify, decide, pickRecord, type AnyCandidate, type ReviewState } from '@/lib/show-import/review-state'
+import { acceptSuggestions, confirmZone, createWithoutSpotify, decide, pickRecord, takeZone, type AnyCandidate, type ReviewState } from '@/lib/show-import/review-state'
 import { SUGGESTION_LIMITS, type SpotifyCandidate, type SuggestionQueue } from '@/lib/spotify-suggestions'
 import { zoneName } from '@/lib/time'
 import { useReviewLookups } from './use-review-lookups'
-import { plural } from './words'
+import { plural, zoneWords } from './words'
 
 const REASON: Partial<Record<MatchReason, string>> = { spotify: 'same Spotify profile', profile: 'same profile', alias: 'also known by this name', similar: 'similar name' }
 interface Row { kind: EntityKind; ref: string; name: string }
@@ -41,14 +41,17 @@ export function usedEntities(state: ReviewState): Row[] {
   for (const key of used) { const answer = state.entities.get(key)?.resolution; if (answer?.mode === 'same') used.add(entityKey(all.get(key)!.kind, answer.ref)) }
   return rows.filter((row) => used.has(entityKey(row.kind, row.ref)))
 }
-export const openEntities = (state: ReviewState) => usedEntities(state).filter((row) => !canonicalEntity(state.entities, row.kind, row.ref))
+/** What is still to answer about the clock of a venue; the row of the entry that decides it asks. */
+const openZone = (state: ReviewState, { kind, ref }: Row) => { const question = kind === 'venue' ? zoneQuestion(state, ref) : null; return question?.ref === ref ? question : null }
+export const openEntities = (state: ReviewState) => usedEntities(state).filter((row) => !canonicalEntity(state.entities, row.kind, row.ref) || openZone(state, row))
 
 export function PackageEntities({ state, ctx, queue, onChange }: { state: ReviewState; ctx: ReviewContext; queue: SuggestionQueue; onChange: (change: (state: ReviewState) => ReviewState) => void }) {
   const status = useSyncExternalStore(queue.subscribe, queue.getStatus, queue.getStatus)
   const rows = usedEntities(state)
   const open = openEntities(state)
-  const listed = rows.filter((row) => state.asked.has(entityKey(row.kind, row.ref)))
-  const rest = rows.filter((row) => !state.asked.has(entityKey(row.kind, row.ref)))
+  const asks = (row: Row) => state.asked.has(entityKey(row.kind, row.ref)) || openZone(state, row) !== null
+  const listed = rows.filter(asks)
+  const rest = rows.filter((row) => !asks(row))
 
   useEffect(() => {
     for (const { ref, name, spotify_id } of state.manifest.artists) if (!spotify_id && !state.entities.get(entityKey('artist', ref))?.resolution) queue.suggest(name)
@@ -137,9 +140,11 @@ const nameOf = (manifest: ImportManifest, kind: EntityKind, ref: string) =>
 function EntityRow({ row, state, ctx, queue, onChange }: { row: Row; state: ReviewState; ctx: ReviewContext; queue: SuggestionQueue; onChange: (change: (state: ReviewState) => ReviewState) => void }) {
   const id = useId()
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const { kind, ref, name } = row
   const entry = state.entities.get(entityKey(kind, ref))!
   const decided = Boolean(canonicalEntity(state.entities, kind, ref))
+  const question = openZone(state, row)
   const source = kind === 'artist' ? state.manifest.artists.find((artist) => artist.ref === ref) : undefined
   const input = kind === 'group' ? groupInput(ctx, ref, false) : null
   const analysis = input && analyzeGroup(input)
@@ -148,7 +153,7 @@ function EntityRow({ row, state, ctx, queue, onChange }: { row: Row; state: Revi
   const taken = (spotifyId: string) => spotifyChoiceConflict(state.manifest, state.entities, ref, spotifyId)
 
   const set = (resolution: Resolution) => (now: ReviewState) => decide(now, kind, ref, resolution)
-  const choose = (change: (now: ReviewState) => ReviewState) => { setOpen(false); onChange(change) }
+  const choose = (change: (now: ReviewState) => ReviewState) => { setOpen(false); setEditing(false); onChange(change) }
   const heldIds = new Set(records.map((record) => record.id))
   const profiles = kind === 'artist' ? spotifyResults(queue, name).filter((candidate) => !candidate.show_tracker || !heldIds.has(candidate.show_tracker.id)) : []
   const offers: Offer[] = [
@@ -172,15 +177,16 @@ function EntityRow({ row, state, ctx, queue, onChange }: { row: Row; state: Revi
     : entry.resolution?.mode === 'existing' ? (records.find((record) => record.id === (entry.resolution as { id: string }).id) as ExistingArtist | undefined)?.image_url ?? null : best?.image ?? null
 
   return (
-    <li className="import-row-wrap" data-open={decided ? undefined : ''}>
+    <li className="import-row-wrap" data-open={decided && !question ? undefined : ''}>
       <div className="import-row">
         <Thumb kind={kind} image={image} />
         <div className="import-row-text"><strong>{name}</strong><small data-need={!decided && !best && !searching ? '' : undefined}>{words}</small></div>
         {best && !decided && !open && <Button variant="outline" size="sm" aria-label={`Use ${best.title} for ${name}`} onClick={() => choose(best.choose)}>Use</Button>}
         {best && !decided && !open
           ? <IconButton variant="ghost" label={`Other choices for ${name}`} aria-expanded={false} onClick={() => setOpen(true)}><MoreHorizontal /></IconButton>
-          : <Button variant={decided && !open ? 'ghost' : 'outline'} size="sm" aria-expanded={open} aria-controls={`${id}-choices`} aria-label={`${open ? 'Close the choices' : decided ? 'Change the choice' : 'Choose'} for ${name}`} onClick={() => setOpen(!open)}>{open ? 'Close' : decided ? 'Change' : 'Choose'}</Button>}
+          : <Button variant={decided && !open ? 'ghost' : 'outline'} size="sm" aria-expanded={open} aria-controls={`${id}-choices`} aria-label={`${open ? 'Close the choices' : decided ? 'Change the choice' : 'Choose'} for ${name}`} onClick={() => { setOpen(!open); setEditing(false) }}>{open ? 'Close' : decided ? 'Change' : 'Choose'}</Button>}
       </div>
+      {question && !open && <ZoneCheck name={name} city={effectiveVenue(state, ref).city} question={question} onChoose={choose} onEdit={() => { setEditing(true); setOpen(true) }} />}
       {open && (
         <div id={`${id}-choices`} role="group" aria-label={`Choices for ${name}`} className="import-choices">
           {analysis && !analysis.qualifies && <p className="transfer-muted">{groupNoneNote(analysis)}</p>}
@@ -196,10 +202,25 @@ function EntityRow({ row, state, ctx, queue, onChange }: { row: Row; state: Revi
             </div>
           )}
           {kind === 'artist' && <ArtistChoices row={row} ctx={ctx} queue={queue} packageProfile={Boolean(source?.spotify_id) && spotify?.state !== 'missing'} onChoose={choose} />}
-          {kind === 'venue' && <VenueChoices row={row} state={state} ctx={ctx} queue={queue} onChoose={choose} />}
+          {kind === 'venue' && <VenueChoices row={row} state={state} ctx={ctx} queue={queue} start={editing ? 'new' : 'choose'} onChoose={choose} />}
         </div>
       )}
     </li>
+  )
+}
+
+/** The clock of a venue that was decided: nothing is read in a zone that is unknown or does not fit until somebody says so. */
+function ZoneCheck({ name, city, question, onChoose, onEdit }: { name: string; city: string; question: ZoneQuestion; onChoose: (change: (state: ReviewState) => ReviewState) => void; onEdit: () => void }) {
+  const { text, keep } = zoneWords(question, city)
+  return (
+    <div role="group" aria-label={`Time zone of ${name}`} className="import-choices">
+      <p className="transfer-muted">{text}</p>
+      <div className="transfer-actions">
+        {!question.existing && question.others.map((zone) => <Button key={zone} variant="outline" size="sm" onClick={() => onChoose((now) => takeZone(now, question.ref, zone))}>Use {zoneName(new Date(), zone)}</Button>)}
+        <Button variant="outline" size="sm" onClick={() => onChoose((now) => confirmZone(now, question.ref, question.zone))}>{keep}</Button>
+        {!question.existing && <Button variant="ghost" size="sm" onClick={onEdit}>Another time zone</Button>}
+      </div>
+    </div>
   )
 }
 
@@ -238,15 +259,17 @@ function ArtistChoices({ row, ctx, queue, packageProfile, onChoose }: { row: Row
   )
 }
 
-function VenueChoices({ row, state, ctx, queue, onChoose }: { row: Row; state: ReviewState; ctx: ReviewContext; queue: SuggestionQueue; onChoose: (change: (state: ReviewState) => ReviewState) => void }) {
+function VenueChoices({ row, state, ctx, queue, start, onChoose }: { row: Row; state: ReviewState; ctx: ReviewContext; queue: SuggestionQueue; start: 'choose' | 'new'; onChoose: (change: (state: ReviewState) => ReviewState) => void }) {
   const id = useId()
-  const [mode, setMode] = useState<'choose' | 'search' | 'new'>('choose')
+  const [mode, setMode] = useState<'choose' | 'search' | 'new'>(start)
   const [fields, setFields] = useState<NewVenue>(() => venueFields(state.manifest, row.ref))
   const [typed, setTyped] = useState<VenueChoice>({ kind: 'text', id: null, name: row.name, city: fields.city })
   const { lookups, notes } = useReviewLookups(ctx, queue)
   const asNew = (venue: NewVenue) => onChoose((now) => {
     const other_names = now.manifest.venues.find((entry) => entry.ref === row.ref)?.other_names
-    return decide({ ...now, manifest: { ...now.manifest, venues: now.manifest.venues.map((entry) => (entry.ref === row.ref ? { ref: row.ref, ...packageVenue(venue), ...(other_names ? { other_names } : {}) } : entry)) } }, 'venue', row.ref, { mode: 'new' })
+    const next = decide({ ...now, manifest: { ...now.manifest, venues: now.manifest.venues.map((entry) => (entry.ref === row.ref ? { ref: row.ref, ...packageVenue(venue), ...(other_names ? { other_names } : {}) } : entry)) } }, 'venue', row.ref, { mode: 'new' })
+    // A zone that was changed in the form was chosen; one that only stood there is still asked about.
+    return venue.time_zone && venue.time_zone !== venueFields(now.manifest, row.ref).time_zone ? confirmZone(next, row.ref, venue.time_zone) : next
   })
   if (mode === 'new') return <NewVenueFields id={id} named venue={fields} onChange={setFields} onCancel={() => setMode('choose')} onAdd={async () => asNew({ ...fields, name: fields.name.trim(), city: fields.city.trim(), region: fields.region.trim(), address: fields.address.trim() })} />
   if (mode === 'search') {
