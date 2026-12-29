@@ -47,6 +47,11 @@ export async function readStudio(db: SupabaseClient, userId: string, now: Date):
   return { shows, ...creations, wanted }
 }
 
+/** What deleting needs of each creation, also of one in a format this version cannot draw. */
+export interface CreationRef { id: string; kind: 'stub' | 'festival'; revision: number }
+export const listCreations = (db: SupabaseClient, userId: string): Promise<CreationRef[]> =>
+  readAll<CreationRef>((from, to) => db.from('studio_creations').select('id, kind, revision', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id)
+
 /** How many stubs and festivals the member has, for the line on their Profile. */
 export async function countCreations(db: SupabaseClient, userId: string): Promise<{ stubs: number; festivals: number }> {
   const [stubs, festivals] = await Promise.all((['stub', 'festival'] as const).map(async (kind) => {

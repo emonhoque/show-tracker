@@ -108,7 +108,7 @@ const handler = async (url, init) => {
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
   if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows' || table === 'rpc/artist_releases') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
-  if (table === 'rpc/venue_guide_access') return Response.json(store.guideAccess ?? 'off')
+  if (table === 'rpc/my_features') return Response.json({ journal: 'off', studio: 'off', explore: 'off', venue_guides: store.guideAccess ?? 'off' })
   if (table === 'rpc/badge_holds_of') return Response.json([])
   // MIG-086: Recap's year list, the distinct Eastern years of the shows started before p_before, newest first.
   if (table === 'rpc/started_show_years') {

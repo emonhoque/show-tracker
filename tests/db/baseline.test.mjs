@@ -48,6 +48,7 @@ import { setOfTheNightChecks } from './features/set-of-the-night-database.mjs'
 import { chosenSetIdentityChecks } from './features/chosen-set-identity-database.mjs'
 import { setOfTheNightApplicationChecks } from './features/set-of-the-night-application.mjs'
 import { studioChecks } from './features/studio-database.mjs'
+import { featureAvailabilityChecks } from './features/feature-availability-database.mjs'
 import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks } from './features/admin-permissions-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
@@ -3182,6 +3183,13 @@ await administrationChecks(administration, ok)
 await secretBadgePermissionsChecks(administration, ok)
 await adminPermissionsChecks(administration, ok) // removes and joins accounts: last
 await administration.close()
+
+console.log('Who has a feature: nobody, selected members or everyone, and the checks before it (V2.3.6, FT-0407)')
+const availability = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await availability.exec(STUBS)
+for (const file of files) await availability.exec(readFileSync(join(dir, file), 'utf8'))
+await featureAvailabilityChecks(availability, ok)
+await availability.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

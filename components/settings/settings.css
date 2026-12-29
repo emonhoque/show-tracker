@@ -714,3 +714,8 @@
 .feature-icons li { display: inline-flex; align-items: center; gap: 6px; }
 .feature-icons li[data-hidden] { color: var(--muted-foreground); font-weight: 500; }
 .feature-icons li[data-hidden] svg { color: inherit; }
+
+/* Beside the export: what is kept of the Journal and of Studio (V2.3.6). */
+.kept-things { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.875rem; }
+.kept-things > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.kept-things p { flex: 1 1 14rem; color: var(--muted-foreground); }

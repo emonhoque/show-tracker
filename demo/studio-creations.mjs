@@ -20,7 +20,7 @@ const number = (kind, n) => `d340${kind}000-0000-4000-8000-${String(n).padStart(
 
 /** Writes them into the seeded demo database and turns Studio on in it. */
 export async function seedStudio(db) {
-  const stamps = await stampsOf(db), sql = ["insert into private.feature_settings (feature, enabled) values ('studio', true) on conflict (feature) do update set enabled = true;"]
+  const stamps = await stampsOf(db), sql = ["update private.feature_settings set audience = 'everyone' where feature = 'studio';"]
   const past = new Set(SHOWS.filter(([, , offset]) => offset < 0).map(([key]) => key))
   const visits = Object.fromEntries([...new Set(STUBS.map(([member]) => member))].map((member) => [member, visitsOf(GOING[member].filter((key) => past.has(key)).map((key) => {
     const { facts: { day, venue, artists }, startsAt } = nightOf(member, key, stamps)

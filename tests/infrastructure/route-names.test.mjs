@@ -23,11 +23,11 @@ test('route inventory: /profile and /member exist; the old folders and /communit
   const profile = pages('app/profile')
   for (const route of ['/profile', '/profile/badges', '/profile/merch', '/profile/recap', '/profile/settings', '/profile/settings/account', '/profile/settings/offline', '/profile/settings/features', '/profile/spending',
     '/profile/journal', '/profile/journal/new', '/profile/journal/[id]', '/profile/journal/[id]/edit', '/profile/settings/admin/journal',
-    '/profile/studio', '/profile/studio/stubs/new', '/profile/studio/stubs/[id]', '/profile/studio/festivals/new', '/profile/studio/festivals/[id]', '/profile/settings/admin/studio',
+    '/profile/studio', '/profile/studio/stubs/new', '/profile/studio/stubs/[id]', '/profile/studio/festivals/new', '/profile/studio/festivals/[id]', '/profile/settings/admin/studio', '/profile/settings/admin/access',
     '/profile/settings/admin/audit', '/profile/settings/registration', '/profile/invitations/admin']) {
     assert.ok(profile.includes(route), route)
   }
-  assert.equal(profile.length, 44, 'every page of the former /my-profile tree moved, plus Settings → Offline (V2.1.2), Goals, its Bucket list and Passport (V2.2), Administration → Explore (V2.2), Spending and Settings → Features (V2.2.4), the Journal with its administration (V2.3.0), and Studio with its own (V2.3.5)')
+  assert.equal(profile.length, 45, 'every page of the former /my-profile tree moved, plus Settings → Offline (V2.1.2), Goals, its Bucket list and Passport (V2.2), Administration → Explore (V2.2), Spending and Settings → Features (V2.2.4), the Journal with its administration (V2.3.0), Studio with its own (V2.3.5), and Access Management, which took over the switch of Studio (V2.3.6)')
   // API routes keep their names.
   assert.ok(existsSync(path.join(root, 'app/api/profile')))
 })

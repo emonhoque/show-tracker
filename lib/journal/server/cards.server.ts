@@ -20,7 +20,7 @@ export interface Journal { view: JournalView | null; cards: CardSummary[]; shows
 type CardRow = { id: string; show_id: string | null; revision: number; facts: CardFacts; updated_at: string }
 
 /** Every card, the newest night first, with an address for its small picture that opens for an hour. */
-async function readCards(db: SupabaseClient, userId: string): Promise<CardSummary[]> {
+export async function readCards(db: SupabaseClient, userId: string): Promise<CardSummary[]> {
   const [rows, previews] = await Promise.all([
     readAll<CardRow>((from, to) => db.from('journal_cards').select('id, show_id, revision, facts, updated_at', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id),
     readAll<{ card_id: string; file: string }>((from, to) => db.from('journal_photos').select('card_id, file', { count: 'exact' }).eq('user_id', userId).eq('kind', 'preview').not('card_id', 'is', null).order('card_id').range(from, to), (row) => row.card_id),

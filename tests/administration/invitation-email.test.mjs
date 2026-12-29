@@ -67,7 +67,7 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       'server-only': '',
-      '@/lib/admin': 'export const requireAdmin = async () => globalThis.b122.admin',
+      '@/lib/admin': 'export const requireAdmin = async () => globalThis.b122.admin, requirePermission = requireAdmin',
       '@/lib/supabase/admin': 'export const createSupabaseAdminClient = (options) => { globalThis.b122.calls.push(["client", options ?? null]); return globalThis.b122.client() }',
       '@/lib/auth/registration.server': 'export const getRegistrationMode = async () => globalThis.b122.mode',
     }, specifier)

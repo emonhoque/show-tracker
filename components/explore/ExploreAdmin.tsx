@@ -1,7 +1,8 @@
 import { AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { formatAchievedOn as formatDay } from '@/components/achievements/format'
 import type { ExploreCatalog, ExploreGuide, ExploreHistoryEntry } from '@/lib/explore/catalog'
-import { ExploreAvailabilitySwitch } from '@/components/explore/ExploreAvailabilitySwitch'
+import { AvailableTo } from '@/components/admin/AvailableTo'
+import type { AvailableTo as Available } from '@/lib/feature-admin.server'
 import { Disclosure } from '@/components/ui/disclosure'
 import '@/components/admin/admin-directories.css'
 import '@/components/settings/admin-directory.css'
@@ -20,10 +21,10 @@ const changeCounts = (entry: ExploreHistoryEntry) => changesOf(entry).map(({ fie
 const guideCount = (count: number) => `${count} ${count === 1 ? 'guide' : 'guides'}`
 
 /**
- * The administrator's view of Explore Show Tracker (WS-K): whether members have it, how many members opened the current revision of
+ * The administrator's view of Explore Show Tracker (WS-K): who has it, how many members opened the current revision of
  * each guide, and what each publication changed. Counts only, never who: a count under five is shown as "Fewer than 5".
  */
-export function ExploreAdmin({ catalog, counts, enabled }: { catalog: ExploreCatalog; counts: ExploreCounts | null; enabled: boolean | null }) {
+export function ExploreAdmin({ catalog, counts, available }: { catalog: ExploreCatalog; counts: ExploreCounts | null; available: Available | null }) {
   const published = catalog.guides.filter((guide) => guide.status === 'published')
   const retired = catalog.guides.length - published.length
   const revised = published.filter((guide) => guide.revision > 1).length
@@ -49,7 +50,7 @@ export function ExploreAdmin({ catalog, counts, enabled }: { catalog: ExploreCat
   return (
     <AdminWorkspaceLayout section="explore" title="Explore Show Tracker" description="Short guides to the app. Counts only: no member's reading is shown.">
       <div className="admin-directory-page">
-        <ExploreAvailabilitySwitch enabled={enabled} published={published.length > 0} />
+        <AvailableTo feature="explore" available={available} />
 
         <h3 className="admin-section-title">Guides</h3>
         {published.length === 0

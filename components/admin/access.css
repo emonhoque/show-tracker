@@ -1,0 +1,32 @@
+/* Access Management (V2.3.6). Theme tokens only. */
+.access-state { font-size: 0.8125rem; color: var(--muted-foreground); text-align: end; }
+.access-state[data-audience='everyone'], .access-state[data-audience='selected'] { font-weight: 600; color: var(--foreground); }
+.access-panel { display: grid; gap: 18px; min-width: 0; }
+.access-choice { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.access-choice legend { padding: 0; margin-bottom: 4px; }
+.access-choice label { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 10px 0; cursor: pointer; }
+.access-choice label:has(input:disabled) { cursor: not-allowed; }
+.access-choice label[data-off] > span { color: var(--muted-foreground); }
+.access-choice input { flex: none; width: 1.25rem; height: 1.25rem; accent-color: var(--primary); cursor: inherit; }
+.access-choice label > span { display: grid; gap: 2px; min-width: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; }
+.access-choice small { font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+.access-links { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+.access-links li { min-height: 32px; padding-block: 6px; }
+.access-links a { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
+.access-check { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--muted-foreground); }
+.access-check[data-passed] { color: var(--color-success); }
+.access-check svg { width: 1.25rem; height: 1.25rem; }
+
+.access-person { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.access-person-name { font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; outline: none; }
+.access-area { margin: 0; }
+.access-area legend { float: left; width: 100%; padding: 0; font-weight: 700; }
+.access-area legend + * { clear: both; }
+.access-permission { display: grid; gap: 4px; min-width: 0; }
+.access-permission h4, .access-switch-label { font-size: 0.875rem; font-weight: 600; color: var(--foreground); }
+.access-permission[data-strong] { padding-inline-start: 12px; border-inline-start: 3px solid var(--color-warning); }
+.access-switch { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 44px; }
+.access-switch-end { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.access-holders { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.access-nobody { font-size: 0.875rem; color: var(--muted-foreground); }
+.access-result { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }

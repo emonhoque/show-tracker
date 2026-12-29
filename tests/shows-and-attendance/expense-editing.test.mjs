@@ -25,6 +25,14 @@ const stubs = {
     if (t.who === 'anonymous') return { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) }
     if (t.who === 'member') return { ok: false, response: new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) }
     return { ok: true, userId: '${ADMIN}', supabase: (await getAuthenticatedUser()).supabase }
+  }
+  // Whoever holds the permission in the fixture passes too (V2.3.6), on the same fixture session.
+  export async function requirePermission(permission) {
+    const t = globalThis.m19, held = t.permissions ?? [], who = t.who
+    if (held.includes(permission)) t.who = 'admin'
+    const gate = await requireAdmin()
+    t.who = who
+    return gate.ok ? { ...gate, access: { administrator: !held.length, permissions: held } } : gate
   }`,
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",

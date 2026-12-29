@@ -1,10 +1,10 @@
 'use client'
 
-// Journal settings (DEC-995, DEC-999): whether members have the Journal, a preview for the administrator alone, the limits of its photo store and how
-// full that is. Totals only: nothing here tells of a member, a card or a picture. Off, every card and photo is kept.
+// Journal settings (DEC-995, DEC-999): who has the Journal, with the way to where that is set, the limits of its photo store and how full that is. Totals only: nothing here tells of a member, a card or a picture. Off, every card and photo is kept.
 import { useEffect, useState, type FormEvent } from 'react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
-import { FeatureSwitches, TRY_AGAIN, type SwitchWords } from '@/components/admin/FeatureSwitches'
+import { TRY_AGAIN } from '@/components/admin/access'
+import { AvailableTo } from '@/components/admin/AvailableTo'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/form'
@@ -15,18 +15,6 @@ import { useToast } from '@/components/ui/toast'
 import type { JournalStatus, JournalStore } from '@/app/api/admin/journal/route'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { failureText } from '@/lib/failure-text'
-
-const WORDS: SwitchWords = {
-  id: 'journal',
-  states: {
-    enabled: { on: 'On. Members have a Journal in their Profile and can hide it.', off: 'Off. Members see nothing of it. Cards and photos are kept.' },
-    preview: { on: 'On. In this browser you have a Journal after the next page load; members do not.', off: 'Off. You see the app as members do.' },
-  },
-  said: {
-    enabled: { on: { title: 'Journal is on', description: 'Members have it now. Each can hide it for themselves.' }, off: { title: 'Journal is off', description: 'Hidden from members. Their cards and photos are kept.' } },
-    preview: { on: { title: 'Preview is on', description: 'In this browser you have the Journal; members do not.' }, off: { title: 'Preview is off', description: 'You see the app as members do.' } },
-  },
-}
 
 const mb = (bytes: number) => (bytes / 1048576).toLocaleString('en-US', { maximumFractionDigits: bytes < 10 * 1048576 ? 1 : 0 })
 const files = (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'file' : 'files'}`
@@ -55,7 +43,7 @@ export function JournalAdmin() {
         {status === null ? <AdminRecordsLoading label="Loading the Journal’s settings" />
           : status === 'failed' ? <ErrorState title="Could not read the Journal’s settings" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
             : <>
-              <FeatureSwitches words={WORDS} enabled={status.enabled} preview={status.preview} onChange={(setting, next) => setStatus((now) => (now && now !== 'failed' ? { ...now, [setting]: next } : now))} save={patch} />
+              <AvailableTo feature="journal" available={status.available} />
               <Store store={status.store} />
               <Limits store={status.store} onSaved={(store) => setStatus({ ...status, store })} />
               <Tidying {...status.store.tidying} />

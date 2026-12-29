@@ -59,8 +59,27 @@ export const PERMISSION_AREAS: readonly PermissionArea[] = [
   },
 ]
 
+/** Starting points for the switches. They are not stored: what counts is the switches somebody saves. */
+export const PERMISSION_SETS: readonly { label: string; permissions: readonly Permission[] }[] = [
+  { label: 'Secret badges', permissions: ['badges.manage'] },
+  { label: 'Catalog', permissions: ['artists.manage', 'releases.manage', 'venues.manage', 'groups.manage'] },
+  { label: 'Shows', permissions: ['shows.manage'] },
+]
+
 const TEXTS = new Map<Permission, PermissionText>(PERMISSION_AREAS.flatMap((area) => [area.manage, ...(area.stronger ? [area.stronger] : [])]).map((text) => [text.permission, text]))
 export const permissionLabel = (permission: string): string => TEXTS.get(permission as Permission)?.label ?? permission
+
+/** What somebody can do and see with these permissions, in sentences, as it is said before it is saved. */
+export function accessSentences(permissions: readonly Permission[]): string[] {
+  const texts = PERMISSIONS.filter((permission) => permissions.includes(permission)).flatMap((permission) => TEXTS.get(permission) ?? [])
+  return [...texts.map(({ can }) => `Can ${can}.`), ...texts.flatMap(({ sees }) => (sees ? [`Sees ${sees}.`] : []))]
+}
+
+/** The areas in words, with the stronger permission where somebody has it: "Secret badges (also revoke), Venues". */
+export function areasText(permissions: readonly string[]): string {
+  return PERMISSION_AREAS.filter(({ manage }) => permissions.includes(manage.permission))
+    .map(({ label, stronger }) => (stronger && permissions.includes(stronger.permission) ? `${label} (also ${stronger.label.split(' ')[0].toLowerCase()})` : label)).join(', ')
+}
 
 /** The areas whose permissions can be given now: the database says which (public.admin_access_overview). */
 export const grantableAreas = (grantable: readonly string[]): PermissionArea[] => PERMISSION_AREAS.filter((area) => grantable.includes(area.manage.permission))

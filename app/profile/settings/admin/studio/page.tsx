@@ -1,11 +1,6 @@
-import type { Metadata } from 'next'
-import { StudioAdmin } from '@/components/admin/StudioAdmin'
-import { requireSettingsAdmin } from '@/lib/settings-admin.server'
+import { redirect } from 'next/navigation'
 
-export const metadata: Metadata = { title: 'Studio' }
-export const dynamic = 'force-dynamic'
-
-export default async function Page() {
-  await requireSettingsAdmin('studio')
-  return <StudioAdmin />
+/** Studio's switch moved to Access Management (V2.3.6), which checks who opens it. The address stays for bookmarks. */
+export default function Page() {
+  redirect('/profile/settings/admin/access?feature=studio')
 }

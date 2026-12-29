@@ -8,9 +8,9 @@ const api = new URL('../../app/api/', import.meta.url)
 const routes = readdirSync(api, { recursive: true }).map((file) => String(file).replaceAll('\\', '/')).filter((file) => file.endsWith('route.ts'))
 
 /** What a handler may begin with. A member's session: */
-const MEMBER = ['getAuthenticatedUser(', 'getActiveMember(', 'readAuthenticatedUser(', 'readAsMember(', 'memberGet(', 'journalRoute(', 'companionSession(', 'handleImageUpload(', 'sharingSession(']
-/** An administrator, asked of the database: */
-const ADMIN = ['requireAdmin(', 'adminSession(', 'importAdminSession(', 'groupAdministrator(']
+const MEMBER = ['getAuthenticatedUser(', 'getActiveMember(', 'readAuthenticatedUser(', 'readAsMember(', 'memberGet(', 'journalRoute(', 'studioRoute(', 'companionSession(', 'handleImageUpload(', 'sharingSession(']
+/** An administrator, or whoever holds the permission of the area (V2.3.6), asked of the database: */
+const ADMIN = ['requireAdmin(', 'adminSession(', 'importAdminSession(', 'groupAdministrator(', 'requirePermission(', 'permissionSession(']
 /** No session, a secret of its own. Nothing is added here without a decision. */
 const SECRET = { 'badges/backfill': 'isAuthorizedCronRequest(', 'calendar/feed': 'calendarBearerToken(' }
 

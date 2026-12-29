@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { fromZonedTime } from 'date-fns-tz'
 import { ADMIN_TIME_ZONE, formatAdminTimestamp } from '@/lib/admin-time'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { permissionLabel } from '@/lib/permissions'
 import { stampDesign } from '@/lib/passport-stamps'
 import { SERIES_TYPE_LABELS } from '@/lib/series'
 import type { LifecycleStatus } from '@/lib/show-lifecycle'
@@ -27,13 +28,16 @@ export const AUDIT_RECORDS = [
   ['account_consolidation', 'Account consolidations'],
   // FT-0317: the one Discord server and where each kind of announcement goes. Ids, a boundary date and a time zone only.
   ['discord_configuration', 'Discord configuration'],
-  // MIG-101: an administrator turning an optional feature (Explore Show Tracker) on or off.
-  ['feature_setting', 'Feature availability'],
+  // MIG-101, MIG-158: who has a feature, its required checks, and the single members it is given to.
+  ['feature_setting', 'Feature availability'], ['feature_access', 'Features of single members'],
+  // MIG-156: what a member may administer, and who became or stopped being a full administrator.
+  ['member_permissions', 'Permissions'], ['administrator', 'Full administrators'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
   | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration' | 'timetable' | 'feature_setting' | 'data_import' | 'data_export'
+  | 'member_permissions' | 'administrator' | 'feature_access' | 'correction'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -61,6 +65,8 @@ export interface AuditEvent {
   actor_name: string | null
   actor_username: string | null
   actor_is_admin: boolean
+  /** What allowed somebody who is not a full administrator to do it (V2.3.6). */
+  permission?: string | null
   summary: { label: string; counts: Record<string, Partial<Record<AuditOperation, number>>> } | null
   changes: AuditChange[]
 }
@@ -77,7 +83,7 @@ export const AUDIT_EXCLUDE_MAX = 20
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration', 'feature_setting', 'data_import', 'data_export']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration', 'feature_setting', 'data_import', 'data_export', 'member_permissions', 'administrator', 'feature_access', 'correction']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   // FT-0242: people whose changes are left out (comma-separated account ids in the address; up to 20). Events with no person
@@ -153,7 +159,11 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
-  feature_setting: { enabled: 'Available to members' },
+  feature_setting: { audience: 'Available to', enabled: 'Available to members', check: 'Check', passed: 'Passed', note: 'Note' },
+  feature_access: { feature: 'Feature' },
+  member_permissions: { permissions: 'May' },
+  administrator: {},
+  correction: {},
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
   member_history: { association: 'Historical records' },
   account_consolidation: { basis: 'Common ownership verified by' },
@@ -165,6 +175,7 @@ const NOUN: Record<AuditEntityType, string> = {
   badge_backfill: 'badge backfill', show_import: 'AI import', data_import: 'file import', data_export: 'export', release: 'release', release_matching: 'Apple Music matching',
   invitation: 'invitation', member_history: 'historical identity',
   account_consolidation: 'account consolidation', discord_configuration: 'Discord setting', timetable: 'times', feature_setting: 'feature setting',
+  feature_access: 'feature access', member_permissions: 'permissions', administrator: 'administrator', correction: 'correction',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -363,8 +374,27 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     return { title: `${change.operation === 'created' ? 'Set' : 'Changed'} the ${change.entity_label}`, detail: fieldSummary(change), kind: change.operation }
   }
   if (change.entity_type === 'feature_setting') {
-    const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true
-    return { title: `Turned ${on ? 'on' : 'off'} ${change.entity_label}`, detail: '', kind: 'updated' }
+    if ('check' in change.changes) {
+      const passed = (change.changes.passed as { to?: boolean } | undefined)?.to === true
+      const code = String((change.changes.check as { to?: string }).to ?? '')
+      return { title: passed ? `Recorded check ${code} of ${change.entity_label} as passed` : `Took back check ${code} of ${change.entity_label}`, detail: '', kind: 'updated' }
+    }
+    const audience = (change.changes.audience as { to?: string } | undefined)?.to
+    if (audience === 'selected') return { title: `Turned on ${change.entity_label} for selected members`, detail: '', kind: 'updated' }
+    const on = audience ? audience === 'everyone' : (change.changes.enabled as { to?: boolean } | undefined)?.to === true
+    return { title: `Turned ${on ? 'on' : 'off'} ${change.entity_label}${audience === 'everyone' ? ' for everyone' : ''}`, detail: '', kind: 'updated' }
+  }
+  if (change.entity_type === 'feature_access') {
+    const given = change.operation === 'created', feature = change.entity_detail ?? 'a feature'
+    return { title: given ? `Gave ${feature} to ${quoted(change.entity_label)}` : `Took ${feature} from ${quoted(change.entity_label)}`, detail: '', kind: change.operation }
+  }
+  if (change.entity_type === 'member_permissions') {
+    const to = (change.changes.permissions as { to?: string[] } | undefined)?.to ?? []
+    return { title: to.length ? `${change.operation === 'created' ? 'Let' : 'Changed what'} ${quoted(change.entity_label)} ${change.operation === 'created' ? 'administer something' : 'may administer'}` : `Took all permissions from ${quoted(change.entity_label)}`,
+      detail: to.map(permissionLabel).join(', '), kind: change.operation }
+  }
+  if (change.entity_type === 'administrator') {
+    return { title: `${quoted(change.entity_label)} ${change.operation === 'deleted' ? 'is no longer a full administrator' : 'became a full administrator'}`, detail: '', kind: change.operation }
   }
   if (change.entity_type === 'release_matching') {
     const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true
@@ -455,10 +485,15 @@ function repeatsStart(change: AuditChange): boolean {
     || Boolean(start[side] && formatAdminTimestamp(start[side], '').includes(` ${clock12(String(listed[side]))}`)))
 }
 
+const AUDIENCE_TEXT: Record<string, string> = { nobody: 'Nobody', selected: 'Selected members', everyone: 'Everyone' }
+
 function fieldValue(field: string, value: unknown): AuditValue {
   // Nothing stored means that the show takes place (FT-0293), and that is what changed to or from.
   if (field === 'lifecycle_status') return { text: STATUS_LABELS[value as LifecycleStatus] ?? 'Takes place' }
   if (value === undefined || value === null) return null
+  if (field === 'passed') return { text: value === true ? 'Yes' : 'No' }
+  if (field === 'audience') return { text: AUDIENCE_TEXT[String(value)] ?? String(value) }
+  if (field === 'permissions' && Array.isArray(value)) return { text: value.length ? value.map((one) => permissionLabel(String(one))).join(', ') : 'Nothing' }
   if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' }
   if (Array.isArray(value)) return { text: value.length ? value.map(String).join(', ') : 'None' }
   // FT-0138: what an artist merge did not carry over, as the profile values it dropped (identifiers, never member data).

@@ -22,8 +22,9 @@ export const FUNCTIONS = {
   'private.consolidate_accounts': 'internal', 'private.consolidation_plan': 'internal',
   'private.require_invitation_admin': 'internal', 'public.claim_invitation_email': 'server', 'public.finish_invitation_email': 'server', 'public.invitation_email_state': 'server', 'public.regenerate_invitation_link': 'server',
   // Which features members have
-  'public.set_feature_enabled': 'administrator', 'public.venue_guide_access': 'part', 'public.journal_access': 'part', 'public.studio_access': 'part',
-  'private.journal_open': 'part', 'private.studio_open': 'internal', 'public.admin_explore_counts': 'administrator', 'public.admin_journal_store': 'administrator', 'public.set_journal_limits': 'administrator',
+  'public.set_feature_enabled': 'administrator', 'public.set_feature_audience': 'administrator', 'public.set_feature_member': 'administrator', 'public.record_feature_requirement': 'administrator', 'public.admin_features': 'administrator',
+  'private.feature_open': 'internal', 'private.feature_state': 'internal', 'private.change_feature_audience': 'internal',
+  'public.admin_explore_counts': 'administrator', 'public.admin_journal_store': 'administrator', 'public.set_journal_limits': 'administrator',
   // Secret badges
   'public.admin_secret_badges': 'badges.manage', 'public.create_secret_badge': 'badges.manage', 'public.change_secret_badge': 'badges.manage', 'public.delete_secret_badge': 'badges.manage',
   'public.revoke_secret_badge': 'badges.revoke', 'public.reactivate_secret_badge': 'badges.revoke', 'private.require_badge_revoker': 'internal',

@@ -253,3 +253,28 @@ test('audit wording: days follow Eastern time', () => {
   ], new Date('2027-03-07T03:00:00Z'))
   assert.deepEqual(days.map((day) => [day.label, day.events.map((e) => e.id)]), [['Today', [3]], ['Yesterday', [2]], ['Jan 5, 2027', [1]]])
 })
+
+test('V2.3.6: who has a feature, a required check, one member, permissions and administrators each read as a sentence', () => {
+  const event = (entity_type, operation, changes, label, detail = null, extra = {}) => ({ id: 1, occurred_at: '2027-01-12T12:00:00Z', actor_kind: 'member', actor_id: null, actor_name: 'Ava', actor_username: 'ava', actor_is_admin: true, summary: null,
+    changes: [{ entity_type, entity_id: '30000000-0000-4000-8000-000000000001', entity_label: label, entity_detail: detail, operation, changes, replaced: null }], ...extra })
+  const title = (...args) => audit.auditHeadline(event(...args)).title
+  const audience = (from, to) => ['feature_setting', 'updated', { audience: { from, to } }, 'Journal']
+  assert.deepEqual([title(...audience('nobody', 'everyone')), title(...audience('everyone', 'selected')), title(...audience('selected', 'nobody'))],
+    ['Turned on Journal for everyone', 'Turned on Journal for selected members', 'Turned off Journal'])
+  // What 2.3.5 and before recorded reads as it did.
+  assert.equal(title('feature_setting', 'updated', { enabled: { from: false, to: true } }, 'Studio'), 'Turned on Studio')
+  const passed = ['feature_setting', 'updated', { check: { to: 'S1' }, passed: { from: false, to: true }, note: { to: 'Compared the copy' } }, 'Journal']
+  assert.equal(title(...passed), 'Recorded check S1 of Journal as passed')
+  assert.deepEqual(audit.auditFieldRows(event(...passed).changes[0]).map(({ label, after }) => [label, after.text]), [['Check', 'S1'], ['Passed', 'Yes'], ['Note', 'Compared the copy']])
+  assert.equal(title('feature_access', 'created', { feature: { to: 'Studio' } }, 'Mara', 'Studio'), 'Gave Studio to “Mara”')
+  assert.equal(title('feature_access', 'deleted', { feature: { from: 'Studio' } }, 'Mara', 'Studio'), 'Took Studio from “Mara”')
+  const given = event('member_permissions', 'updated', { permissions: { from: ['badges.manage'], to: ['badges.manage', 'badges.revoke'] } }, 'Mara')
+  assert.deepEqual([audit.auditHeadline(given).title, audit.auditHeadline(given).detail], ['Changed what “Mara” may administer', 'Manage secret badges, Revoke secret badges'])
+  assert.equal(title('member_permissions', 'created', { permissions: { from: [], to: ['badges.manage'] } }, 'Mara'), 'Let “Mara” administer something')
+  assert.equal(title('member_permissions', 'deleted', { permissions: { from: ['badges.manage'], to: [] } }, 'Mara'), 'Took all permissions from “Mara”')
+  assert.equal(title('administrator', 'created', {}, 'Mara'), '“Mara” became a full administrator')
+  for (const type of ['feature_access', 'member_permissions', 'administrator']) {
+    assert.equal(audit.auditQuerySchema.safeParse({ record: type }).success, true, type)
+    assert.ok(audit.AUDIT_RECORDS.some(([value]) => value === type), type)
+  }
+})
