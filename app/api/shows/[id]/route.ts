@@ -6,14 +6,14 @@ import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { readBadgeInputEpoch } from '@/lib/badges'
-import { parseSaveDetails } from '@/lib/show-editor/details.server'
+import { parseSaveDetails, setTimesAlreadySaved } from '@/lib/show-editor/details.server'
 import { editEffect } from '@/lib/show-editor/effect.server'
 import { savedStart, showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { readShow } from '@/lib/show-read'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal } from '@/lib/show-self-delete'
 import { showSeriesIdSchema } from '@/lib/series-schemas'
-import { parseLineupRevision, parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow, type SeenEffect, type ShowFields } from '@/lib/show-entities'
+import { parseLineupRevision, parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow, type SaveDetails, type SeenEffect, type ShowFields } from '@/lib/show-entities'
 import {
   validateTitle,
   validateVenue,
@@ -267,7 +267,13 @@ export async function PUT(
 
     // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
     // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.
-    const saved = await saveShow(supabase, id, fields, lineup.lineup, lineupRevision, expected.data, extra.details(utcDateTime.toISOString(), zone), seen)
+    const details = extra.details(utcDateTime.toISOString(), zone)
+    const save = (rest: SaveDetails | null) => saveShow(supabase, id, fields, lineup.lineup, lineupRevision, expected.data, rest, seen)
+    let saved = await save(details)
+    // The same save again after a lost answer: its set times are there already, so they are no conflict, and the rest is saved as usual.
+    if (!saved.ok && saved.reason === 'set_times' && details && await setTimesAlreadySaved(supabase, id, details, lineup.lineup)) {
+      saved = await save({ ...details, setTimes: [] })
+    }
 
     if (!saved.ok) {
       return NextResponse.json(

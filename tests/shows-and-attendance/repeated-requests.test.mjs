@@ -40,7 +40,7 @@ let lose = 0
 const realFetch = globalThis.fetch
 globalThis.fetch = async (url, init) => {
   const [handler, params] = routes[url]
-  const response = await handler.POST(new NextRequest(`http://localhost${url}`, init), { params: Promise.resolve(params ?? {}) })
+  const response = await handler[init.method](new NextRequest(`http://localhost${url}`, init), { params: Promise.resolve(params ?? {}) })
   if (lose > 0) { lose--; throw new TypeError('Failed to fetch') }
   return response
 }
@@ -120,5 +120,87 @@ test('A key leads only to records of the same account, and nobody can choose an 
   assert.match(mine.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/)
   for (const table of ['shows', 'show_series', 'venues', 'merch_items', 'festival_info_items', 'companion_checklist_items']) {
     assert.equal((await session.supabase.from(table).insert({ id: key })).error?.code, '42501', table)
+  }
+})
+
+// Saving a change again has always been safe: the database refuses what no longer starts from what was loaded. It must not say then that somebody
+// else changed something, when the first request did.
+const put = (url, body) => fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const putAgain = async (url, body) => {
+  lose = 1
+  await assert.rejects(put(url, body), TypeError)
+  const response = await put(url, body)
+  return [response.status, await response.json()]
+}
+
+test('Edit Show saved again after a lost answer is saved: artists, their order, set times', async () => {
+  const added = await (await post('/api/shows', { ...show, title: 'Edited Twice' })).json()
+  const url = '/api/shows/edited'
+  routes[url] = [await route('shows/[id]'), { id: added.id }]
+  const edit = { title: 'Edited Twice', date_local: show.date_local, time_local: show.time_local, city: 'Boston', venue: 'Hall' }
+  const now = async () => (await db.query('select show_artists, lineup_revision, notes from shows where id = $1', [added.id])).rows[0]
+  const sets = async () => (await db.query(`select id, entry_id, starts_at, ends_at from show_schedule_items where show_id = $1 order by starts_at`, [added.id])).rows
+  const was = (set) => ({ starts_at: set.starts_at.toISOString(), ends_at: set.ends_at?.toISOString() ?? null })
+  const time = { slot: 1, entry_id: null, item_id: null, was: null, start: '21:00', end: '22:00' }
+
+  let stored = await now()
+  const lineup = [...stored.show_artists, { artist: 'Second', position: 'Support' }]
+  const [status] = await putAgain(url, { ...edit, show_artists: lineup, lineup_revision: stored.lineup_revision, set_times: [time], notes: 'Doors at seven' })
+  assert.equal(status, 200)
+  const [set, ...more] = await sets()
+  stored = await now()
+  assert.deepEqual([more.length, stored.show_artists.length, set.entry_id, stored.notes], [0, 2, stored.show_artists[1].entry_id, 'Doors at seven'])
+
+  const swapped = { ...edit, show_artists: [...stored.show_artists].reverse(), lineup_revision: stored.lineup_revision }
+  assert.equal((await putAgain(url, swapped))[0], 200)
+  const revision = (await now()).lineup_revision
+  assert.equal(revision, stored.lineup_revision + 1, 'one change')
+
+  const entry = set.entry_id, moved = { ...edit, set_times: [{ slot: 0, entry_id: entry, item_id: set.id, was: was(set), start: '21:30', end: '' }] }
+  assert.equal((await putAgain(url, moved))[0], 200)
+  const [later] = await sets()
+  assert.deepEqual([later.starts_at.toISOString().slice(11, 16), later.ends_at], ['01:30', null])
+  const removed = { ...edit, set_times: [{ slot: 0, entry_id: entry, item_id: later.id, was: was(later), start: '', end: '' }] }
+  assert.equal((await putAgain(url, removed))[0], 200)
+  assert.equal((await sets()).length, 0)
+
+  // A real conflict is still one: somebody else gave that set another time, or changed the lineup, meanwhile.
+  assert.equal((await put(url, { ...edit, set_times: [{ ...time, slot: 0, entry_id: entry }] })).status, 200)
+  const [theirs] = await sets()
+  await db.query("update show_schedule_items set starts_at = starts_at + interval '5 minutes' where id = $1", [theirs.id])
+  for (const mine of [{ start: '21:00', end: '22:00' }, { start: '23:00', end: '' }, { start: '', end: '' }]) {
+    const refused = await put(url, { ...edit, set_times: [{ slot: 0, entry_id: entry, item_id: theirs.id, was: was(theirs), ...mine }] })
+    assert.deepEqual([refused.status, (await refused.json()).reason], [409, 'set_times'], JSON.stringify(mine))
+  }
+  const refused = await put(url, { ...edit, show_artists: lineup, lineup_revision: stored.lineup_revision })
+  assert.deepEqual([refused.status, (await refused.json()).reason], [409, 'lineup'])
+})
+
+test('Expenses saved again after a lost answer are saved once; changed somewhere else, they are refused as before', async () => {
+  const added = await (await post('/api/shows', { ...show, title: 'Spent' })).json()
+  const { series } = await (await post('/api/series', { name: 'Fest', type: 'festival' })).json()
+  routes['/api/costs/show'] = [await route('shows/[id]/costs'), { id: added.id }]
+  routes['/api/costs/festival'] = [await route('series/[id]/costs'), { id: series.id }]
+  for (const [url, table] of [['/api/costs/show', 'show_costs'], ['/api/costs/festival', 'festival_costs']]) {
+    const loaded = (costs) => costs.map(({ id: cost, updated_at }) => ({ id: cost, updated_at }))
+    const taxi = { category: 'rideshare', amount_minor: 1200, note: ' to the hall ' }
+    const [status, first] = await putAgain(url, { expected: [], inserts: [taxi, taxi, { category: 'ticket', amount_minor: 5000, note: '' }] })
+    assert.deepEqual([status, first.length, await count(table)], [200, 3, 3], url)
+    const [kept, edited, dropped] = first
+    const change = { expected: loaded(first), inserts: [{ category: 'other', amount_minor: 300, note: null }], updates: [{ id: edited.id, category: 'parking', amount_minor: 900, note: 'lot' }], deletes: [dropped.id] }
+    const [again, second] = await putAgain(url, change)
+    assert.deepEqual([again, second.map((cost) => cost.amount_minor)], [200, [1200, 900, 300]], url)
+
+    // Another tab changes something the save leaves alone, or what it edits, or adds an expense.
+    const undo = `update ${table} set amount_minor = $2, note = $3 where id = $1`
+    for (const [changed, amount, note] of [[kept.id, 1200, 'by taxi'], [edited.id, 901, 'lot']]) {
+      await db.query(undo, [changed, amount, note])
+      const refused = await put(url, change)
+      assert.deepEqual([refused.status, (await refused.json()).stale], [409, true], url)
+    }
+    const fresh = await (await routes[url][0].GET(new NextRequest(`http://localhost${url}`), { params: Promise.resolve(routes[url][1]) })).json()
+    assert.equal((await put(url, { expected: loaded(fresh), inserts: [taxi] })).status, 200)
+    assert.equal((await put(url, change)).status, 409, url)
+    assert.equal(await count(table), 4)
   }
 })

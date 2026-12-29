@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
-import { COST_CATEGORIES, MAX_AMOUNT_MINOR } from '@/lib/costs'
+import { COST_CATEGORIES, costsAlreadySaved, MAX_AMOUNT_MINOR } from '@/lib/costs'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { signInNotChecked } from '@/lib/auth/refusal'
@@ -66,6 +66,9 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     })
     if (error) {
       if (error.code === 'PT409') {
+        const { data: now } = await supabase.from('festival_costs').select('*').eq('series_id', id.data).eq('user_id', user.id)
+          .order('created_at', { ascending: true }).order('id', { ascending: true })
+        if (now && costsAlreadySaved(parsed.data, now)) return NextResponse.json(now, { headers: PRIVATE })
         return NextResponse.json({
           error: 'Your festival expenses changed somewhere else since you started editing. Reload them, then make your changes again.',
           stale: true,

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
-import { COST_CATEGORIES, MAX_AMOUNT_MINOR } from '@/lib/costs'
+import { COST_CATEGORIES, costsAlreadySaved, MAX_AMOUNT_MINOR } from '@/lib/costs'
 import { readJsonObject } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
@@ -141,6 +141,9 @@ export async function PUT(
 
     if (error) {
       if (error.code === 'PT409') {
+        const { data: now } = await supabase.from('show_costs').select('*').eq('show_id', parsedId.data).eq('user_id', user.id)
+          .order('created_at', { ascending: true }).order('id', { ascending: true })
+        if (now && costsAlreadySaved(parsed.data, now)) return NextResponse.json(now, { headers: { 'Cache-Control': 'private, no-store' } })
         return NextResponse.json({
           error: 'Your expenses for this show changed somewhere else since you started editing. Reload them, then make your changes again.',
           stale: true,
