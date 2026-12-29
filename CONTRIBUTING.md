@@ -221,9 +221,8 @@ npm run build
 
 ## Getting Help
 
-- Check existing issues and discussions
+- Check the existing issues
 - Create a new issue for questions
-- Join our community discussions
 - Review the codebase and documentation
 
 ## Code of Conduct
