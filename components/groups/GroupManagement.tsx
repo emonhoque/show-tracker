@@ -302,7 +302,7 @@ function RemoveGroupsDialog({ groups, onClose, onRemoved, returnFocus }: {
           <DialogDescription>
             {outcomes
               ? `${outcomes.length - failed.length} of ${outcomes.length} removed. Every show stays, with its RSVPs, attendance, expenses and achievements.`
-              : `${showCountText(summary.shows)} will be kept. Only the ${noun} ${groups.length === 1 ? 'is' : 'are'} removed; each show stays, with its RSVPs, attendance, expenses and achievements, and simply has no group.`}
+              : `${showCountText(summary.shows)} will be kept. Only the ${noun} ${groups.length === 1 ? 'is' : 'are'} removed; each show stays, with its RSVPs, attendance, expenses and achievements, and simply has no group.${groups.some((group) => group.type === 'festival') ? ' Expenses members recorded for a whole festival are deleted with it, and cannot be restored.' : ''}`}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>

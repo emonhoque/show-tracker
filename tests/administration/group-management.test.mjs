@@ -93,6 +93,7 @@ test('page: administration-only; removal reuses DELETE /api/series/[id] (the dat
   assert.doesNotMatch(ui, /Select all|select all/, 'there is no select-all shortcut')
   assert.match(ui, /cancelRef\.current\?\.focus\(\)/)
   assert.match(ui, /each show stays, with its RSVPs, attendance, expenses and achievements/)
+  assert.match(ui, /type === 'festival'\) \? ' Expenses members recorded for a whole festival are deleted with it/, 'what is lost is said before')
   const route = readFileSync(new URL('../../app/api/series/[id]/route.ts', import.meta.url), 'utf8')
   assert.match(route, /permissionSession\('groups\.delete'\)[\s\S]*rpc\('delete_group'/, 'asked in the route and again in the database')
 })
