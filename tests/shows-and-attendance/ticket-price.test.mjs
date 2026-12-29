@@ -1,6 +1,5 @@
 // FT-0062: "What did your ticket cost?" is asked when a member says the ticket is secured, by the ticket question or later in the editor, for a
-// member who shows Spending. It takes the guest question's place there and the guest control stays beside it; without Spending the guest question
-// follows as before. The answer is an ordinary expense, saved once. Rendered with the shared jsdom
+// member who shows Spending. Nobody else is asked anything after the ticket (DEC-1036). The answer is an ordinary expense, saved once. Rendered with the shared jsdom
 // harness. The route that decides whether to ask is tested in attendance-finance.test.mjs.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -58,7 +57,7 @@ function server({ status = null, ticketStatus = null, costs = [], put } = {}) {
   return state
 }
 
-test('securing the ticket asks its price in place of the guest question, and guests stay one tap away', async (t) => {
+test('securing the ticket asks its price and nothing else, and guests stay one tap away', async (t) => {
   const state = server({ costs: [{ id: 'f', category: 'food_drink', amount_minor: 900, updated_at: 'then', created_at: 'then' }] })
   await mount(t, page(), state.routes, async (view) => {
     await view.click('Going')
@@ -96,7 +95,7 @@ test('a free ticket is one tap, and Skip records nothing', async (t) => {
   })
 })
 
-test('the guest question stays: without Spending, for "Not yet", and when a ticket is recorded already', async (t) => {
+test('nothing is asked after the ticket: without Spending, for "Not yet", and when a ticket is recorded already', async (t) => {
   for (const [why, spending, answer, costs, reads] of [
     ['Spending is hidden', false, 'Yes', [], 0],
     ['no ticket yet', true, 'Not yet', [], 0],
@@ -106,7 +105,8 @@ test('the guest question stays: without Spending, for "Not yet", and when a tick
     await mount(t, page(spending), state.routes, async (view) => {
       await view.click('Going'); await view.click(answer)
       assert.equal(ask(view), null, why)
-      assert.ok(guestQuestion(view), why)
+      assert.equal(view.container.querySelectorAll('.show-ticket-question').length, 0, `${why}: no other question`)
+      assert.ok(button('Bringing guests? Price Night'), why)
       assert.equal(state.asked, reads, why)
     })
   }
@@ -146,15 +146,15 @@ async function questionsSeen(view, run) {
   return seen
 }
 
-test('the price follows the ticket question at once: the guest question never stands there in between', async (t) => {
+test('the price follows the ticket question at once, and without a price nothing follows: no question appears for a moment', async (t) => {
   for (const [spending, costs, expected] of [
     [true, [], ['ticket-question', 'ticket-price']],
-    [false, [], ['ticket-question', 'guest-question']],
-    [true, [{ id: 't', category: 'ticket', amount_minor: 0, updated_at: 'then', created_at: 'then' }], ['ticket-question', 'guest-question']],
+    [false, [], ['ticket-question', 'none']],
+    [true, [{ id: 't', category: 'ticket', amount_minor: 0, updated_at: 'then', created_at: 'then' }], ['ticket-question', 'none']],
   ]) {
     const state = server({ costs })
     const slow = (route) => async (...given) => { await new Promise((resolve) => { setTimeout(resolve, 15) }); return route(...given) }
-    // The show page reads who is going again after a saved ticket: a request of its own, during which the guest question used to stand there.
+    // The show page reads who is going again after a saved ticket: a request of its own, during which another question must not stand there.
     const routes = { ...state.routes }
     for (const path of [`/api/shows/${SHOW_ID}/ticket`, `/api/shows/${SHOW_ID}/ticket/price`, `/api/rsvps/${SHOW_ID}`]) routes[path] = slow(state.routes[path])
     await mount(t, page(spending), routes, async (view) => {

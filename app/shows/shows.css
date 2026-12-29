@@ -522,13 +522,6 @@
 .show-attendance-heading { display: inline-flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; min-width: 0; }
 .show-attendance-guests { white-space: nowrap; font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 
-/* "Bringing any guests?" (FT-0315) is the ticket question's own box and buttons. Its counter is the member's stepper, the number alone (the
-   question says "guests"), in a fixed width so the row never moves; Dismiss shares the line when it fits and otherwise spans the row. */
-.show-guest-counter { align-items: center; }
-.show-guest-counter .show-guests-stepper { gap: 6px; }
-.show-guest-question .show-guests-count { min-width: 2.5rem; font-size: 1rem; }
-.show-guest-dismiss { flex: 1 1 auto; }
-
 /* Dedicated show page (/shows/[id], FT-0379): the page's own layout, between the list card and Concert Day. One header says what, you
    and who: a festival's days, the poster and the facts, the member's answer, one row of actions and the lineup, then everyone's names
    and the day-of doorway on its foot. The poster tints it softly, the way it tints Concert Day, through the same --show variables with

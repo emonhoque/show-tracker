@@ -13,7 +13,6 @@ import { Lock, Route, Tent } from 'lucide-react'
 import type { MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
-import { GuestQuestion } from '@/components/GuestQuestion'
 import { ShowActions } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowGuests } from '@/components/ShowGuests'
@@ -72,7 +71,7 @@ export function ShowOverview({
   show, rsvps, isPast, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, festivalDays, children,
 }: ShowOverviewProps) {
   const {
-    loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
+    loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
@@ -156,11 +155,10 @@ export function ShowOverview({
                 <div className="show-ticket" aria-live="polite">
                   {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
                   {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
-                  {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
                   {!showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
                 </div>
               )}
-              {guests && userStatus === 'going' && !showGuestQuestion && <ShowGuests title={show.title} {...guests} />}
+              {guests && userStatus === 'going' && <ShowGuests title={show.title} {...guests} />}
               {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
             </ShowRsvp>
             {journal && member && isPast && userStatus === 'going' && <NightCard key={show.id} member={member} showId={show.id} />}
