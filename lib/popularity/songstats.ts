@@ -62,7 +62,10 @@ export async function fetchSongstatsPopularity(
     const remaining = response.headers.get('x-ratelimit-requests-remaining') !== null && Number.isFinite(header) ? header : null
     if (response.status === 404) return { kind: 'unknown', remaining }
     if (!response.ok) return { kind: 'error' }
-    const values = parseSongstatsStats(await response.json().catch(() => null))
+    const body = await response.json().catch(() => null) as { stats?: unknown } | null
+    // An answer that cannot be read is a failure. "Unknown" is only for an artist the provider answers about and has no figures for.
+    if (!Array.isArray(body?.stats)) return { kind: 'error' }
+    const values = parseSongstatsStats(body)
     return values ? { kind: 'ok', values, remaining } : { kind: 'unknown', remaining }
   } catch {
     return { kind: 'error' }

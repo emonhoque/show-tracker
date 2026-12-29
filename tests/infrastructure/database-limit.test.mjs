@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import { getEventListeners } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { limitedFetch, DATABASE_LIMIT_MS } = await import('../../lib/supabase/database-limit.ts')
+const { limitedFetch, DATABASE_LIMIT_MS, SESSION_CHECK_LIMIT_MS } = await import('../../lib/supabase/database-limit.ts')
 const BASE = 'https://limit.show-tracker.invalid'
 
 /** Nothing is ever answered; the limit is shortened. Like the real fetch, a request ends when its signal does. */
@@ -84,14 +84,28 @@ test('a caller\'s own signal still ends a request, and is not called a timeout',
   assert.doesNotMatch(error.message, /did not answer in time/)
 })
 
+test('asking Auth whose session this is ends too, and reads as "could not be checked", never as signed out', async (t) => {
+  const { seen, limits, client } = silentService(t)
+  const { data, error } = await client.auth.getUser('a.fixture.token')
+  assert.equal(data.user, null)
+  assert.ok(isAuthRetryableFetchError(error), 'what lib/supabase/server.ts and the proxy take for an outage')
+  assert.match(error.message, /did not answer in time/)
+  assert.equal(seen.length, 1)
+  await assert.rejects(limitedFetch(`${BASE}/auth/v1/.well-known/jwks.json`), { name: 'AbortError' })
+  assert.deepEqual([...new Set(limits)], [SESSION_CHECK_LIMIT_MS])
+  assert.ok(SESSION_CHECK_LIMIT_MS < 25_000, 'a page is not worth waiting longer for')
+})
+
 test('sign-in requests get no limit here', async (t) => {
   const { seen } = silentService(t)
   void limitedFetch(`${BASE}/auth/v1/token?grant_type=refresh_token`, { method: 'POST' })
-  assert.equal(seen[0].signal, undefined)
+  void limitedFetch(`${BASE}/auth/v1/user`, { method: 'PUT' })
+  assert.deepEqual(seen.map(({ signal }) => signal), [undefined, undefined])
 })
 
-test('both server clients use the limit, and the clients that only sign in do not', () => {
+test('the server clients and the proxy use the limit, and the client that only signs in does not', () => {
   const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
   for (const file of ['lib/supabase/server.ts', 'lib/supabase/admin.ts']) assert.match(source(file), /isDemoMode\(\) \? demoFetch : limitedFetch/, file)
-  for (const file of ['lib/supabase/proxy.ts', 'lib/supabase/link-session.ts']) assert.doesNotMatch(source(file), /limitedFetch/, file)
+  assert.match(source('lib/supabase/proxy.ts'), /sessionRenewal\(limitedFetch\)/)
+  assert.doesNotMatch(source('lib/supabase/link-session.ts'), /limitedFetch/)
 })
