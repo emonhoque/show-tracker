@@ -177,6 +177,12 @@ const PINNED_INCREMENTAL = {
   '20270112000100_show_corrections_import.sql': '9e48981fecb6709a4636b454a190749870cb4a73d2e8f5e0472e2b2d16470ab8',
   // MIG-140 (V2.3.1, FT-0406): final and tested locally 2026-12-28.
   '20270112000200_credit_added_artists.sql': 'e50091f66bee434a1ac461487bc769889bae6f2a2ffcc8c3deb7a8d8d63a182d',
+  // MIG-141 to MIG-145 (V2.3.2; FT-0383, FT-0232, FT-0162, FT-0062, FT-0174): final and tested locally 2026-12-29.
+  '20270112000300_artist_spotify_absent.sql': '69fece0de9755beed082e8934474eaa61c1ba3b6718b1f60425115bf7c18fdd1',
+  '20270113000100_data_quality_checks.sql': 'c70deb18d653c053ff4757ecd9b6a1ec37e4ad8f2f2efac6866efe1a34b92e3a',
+  '20270113000200_group_membership_administrators.sql': '01186bb375eaccaf391d9004be53654a96b40e22ac532fd989f8f9735b865930',
+  '20270113000300_free_ticket_expense.sql': 'da7c393267a7a402a8a36350b3a37f692ccc901b0d638019a1e8cb66183b1fd0',
+  '20270113000400_festival_branding_assets.sql': 'b4e732b9964c82bb60e8fce2080dbef8454b34af591826e24121a7385a6525e9',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
