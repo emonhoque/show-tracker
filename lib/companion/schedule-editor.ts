@@ -279,3 +279,15 @@ export function strayLink(lineup: readonly LineupEntry[], row: Pick<EditorRow, '
   const names = lineup.filter((entry) => act.entryIds.includes(entry.id)).flatMap((entry) => [entry.billed_name, tagLabel(entry.set_tag)]).filter(Boolean)
   return names.some((name) => label.includes(plain(name))) ? null : act
 }
+
+/** A stage of the stored day and the name it has now. */
+export interface StageRename { from: string; to: string }
+
+/**
+ * The renames of a day after one more: always from a stored name to the last one given, so a stage renamed twice is one rename and one
+ * that got its old name back is none. A name that was only made up in this session has no colour to carry.
+ */
+export function noteRename(renames: readonly StageRename[], stored: readonly string[], from: string, to: string): StageRename[] {
+  const own = stored.includes(from) && !renames.some((rename) => rename.from === from) ? [{ from, to }] : []
+  return [...renames.map((rename) => (rename.to === from ? { ...rename, to } : rename)), ...own].filter((rename) => rename.from !== rename.to)
+}

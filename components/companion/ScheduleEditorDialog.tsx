@@ -16,8 +16,8 @@ import {
   type LineupEntry, type ScheduleItem, type ScheduleKind,
 } from '@/lib/companion/schedule'
 import {
-  blankSet, dayForClock, dayNote, doorsStart, followers, isEmptyRow, lengthText, lineupActs, lineupMatch, newRowKey, openingRows, rowInstants, rowMinutes, rowNotes, shiftRow, strayLink,
-  suggestedStart, unplacedActs, type EditorRow, type LineupAct,
+  blankSet, dayForClock, dayNote, doorsStart, followers, isEmptyRow, lengthText, lineupActs, lineupMatch, newRowKey, noteRename, openingRows, rowInstants, rowMinutes, rowNotes, shiftRow, strayLink,
+  suggestedStart, unplacedActs, type EditorRow, type LineupAct, type StageRename,
 } from '@/lib/companion/schedule-editor'
 import { formatInTimeZone } from 'date-fns-tz'
 import { failureText } from '@/lib/failure-text'
@@ -105,6 +105,9 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   // suggested start both follow it. A stage named here exists only for this session until a set is saved on it.
   const [view, setView] = useState<'all' | 'stage'>(() => (festival && (stages.length > 0 || (items.length === 0 && festivalStages.length > 0)) ? 'stage' : 'all'))
   const [extraStages, setExtraStages] = useState<readonly string[]>([])
+  /** Stages of the stored timetable that got a new name here: sent with it, so each keeps its festival colour (MIG-146). */
+  const [storedStages] = useState(() => stagesOf(items))
+  const [renames, setRenames] = useState<readonly StageRename[]>([])
   // Fixed from the start: the stages are listed by first set, so an edited time would otherwise open another stage by itself.
   const [pickedStage, setPickedStage] = useState<string | null>(() => stages[0] ?? festivalStages[0] ?? null)
   const [namingStage, setNamingStage] = useState(false)
@@ -112,7 +115,9 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   /** The new name being typed for the open stage, null when it is not being renamed. */
   const [renaming, setRenaming] = useState<string | null>(null)
   const hasUnstaged = rows.some((row) => row.kind !== 'doors' && !row.stage.trim() && !isEmptyRow(row))
-  const stageTabs = [...stages, ...[...extraStages, ...festivalStages].filter((name, index, all) => all.indexOf(name) === index && !stages.some((stage) => stage.toLowerCase() === name.toLowerCase()))]
+  const offeredStages = [...stages, ...[...extraStages, ...festivalStages].filter((name, index, all) => all.indexOf(name) === index && !stages.some((stage) => stage.toLowerCase() === name.toLowerCase()))]
+  // A name just given up is no stage of this day any more. Where another day keeps it, the Stage field still offers it.
+  const stageTabs = offeredStages.filter((name) => stages.includes(name) || extraStages.includes(name) || !renames.some((rename) => rename.from === name))
   const NO_STAGE = ''
   const tabs = hasUnstaged ? [...stageTabs, NO_STAGE] : stageTabs
   const byStage = festival && view === 'stage'
@@ -141,6 +146,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     if (!name || name === activeStage) return
     setRows((current) => current.map((row) => (row.kind !== 'doors' && row.stage.trim() === activeStage ? { ...row, stage: name } : row)))
     setExtraStages((current) => [...current.filter((stage) => stage !== activeStage), name])
+    setRenames((current) => noteRename(current, storedStages, activeStage, name))
     setPickedStage(name)
   }
 
@@ -245,7 +251,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     setSaving(true)
     try {
       const response = await fetch(`/api/shows/${showId}/schedule`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: payload, known_ids: knownIds }),
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: payload, known_ids: knownIds, ...(renames.length > 0 ? { renames } : {}) }),
       })
       const body = await response.json().catch(() => ({})) as { error?: string }
       if (!response.ok) throw new Error(body.error || 'Could not save the schedule.')
@@ -290,6 +296,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
           <Input value={renaming} maxLength={SCHEDULE_STAGE_MAX} aria-label={`New name for ${activeStage}`} autoFocus onChange={(event) => setRenaming(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); renameStage() } }} />
           <Button type="button" variant="outline" onClick={renameStage} disabled={!renaming.trim()}>Rename stage</Button>
+          {festivalStages.includes(activeStage) && <p className="companion-editor-renameday">Only this day gets the new name. The festival’s other days keep {activeStage} until you rename it there too.</p>}
         </div>
       )}
       {byStage && (namingStage || tabs.length === 0) && (
@@ -343,7 +350,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                 const detailsId = `${row.key}-more`
                 const entry = `entry ${index + 1}${title ? ` (${title})` : ''}`
                 const stageField = festival ? (
-                  <StageField value={row.stage} stages={stageTabs} hideLabel={wide && stageColumn} onChange={(stage) => setStage(row, stage)} />
+                  <StageField value={row.stage} stages={offeredStages} hideLabel={wide && stageColumn} onChange={(stage) => setStage(row, stage)} />
                 ) : (
                   <Field label="Stage" hideLabel={wide && stageColumn}>
                     <Input value={row.stage} maxLength={SCHEDULE_STAGE_MAX} list={stageListId} placeholder="Optional"

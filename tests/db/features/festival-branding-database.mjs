@@ -64,6 +64,86 @@ export async function festivalBrandingChecks(db, ok) {
     const value = await row()
     return (value.accent === null && value.stage_colors['Main Stage'] === '#e03e52') || value
   })
+  // MIG-146: a member renames a stage on one day, and its colour goes along.
+  const day = async (n) => (await one(`insert into public.shows (title, date_time, time_local, venue, city, series_id) values ($1, $2, '15:00', 'Field', 'Boston', $3) returning id`,
+    [`Field Day ${n}`, `2027-07-0${n}T19:00:00Z`, festival])).id
+  const one1 = await day(1), two = await day(2)
+  const items = (show) => q('select id, kind, label, stage, starts_at, ends_at from public.show_schedule_items where show_id = $1 order by starts_at, label', [show])
+  const entry = (n, label, stage, hour) => ({ kind: 'set', label, stage, starts_at: `2027-07-0${n}T${hour}:00:00Z`, ends_at: `2027-07-0${n}T${hour}:45:00Z` })
+  const fill = async (show, n, sets) => {
+    const known = (await items(show)).map((item) => item.id)
+    return member(BEN, () => q('select public.save_show_schedule($1, $2::jsonb, $3::uuid[])', [show, JSON.stringify(sets.map(([label, stage], at) => entry(n, label, stage, 19 + at))), known]))
+  }
+  const colours = async (map) => { if (map) await db.query('update public.festival_branding set stage_colors = $2::jsonb where series_id = $1', [festival, JSON.stringify(map)]); return JSON.stringify(Object.fromEntries(Object.entries((await row()).stage_colors).sort())) }
+  const rename = async (who, show, renames, stageOf = (stage) => renames.find((r) => r.from === stage)?.to ?? stage) => {
+    const rows = await items(show)
+    return member(who, () => q('select public.save_show_schedule_renamed($1, $2::jsonb, $3::uuid[], $4::jsonb) as kept', [show,
+      JSON.stringify(rows.map((item) => ({ ...item, stage: stageOf(item.stage), starts_at: item.starts_at.toISOString?.() ?? item.starts_at, ends_at: item.ends_at.toISOString?.() ?? item.ends_at }))), rows.map((item) => item.id), JSON.stringify(renames)]))
+  }
+  const BLUE = '#1c7ed6', RED = '#e03e52', GREEN = '#2f9e6f'
+  const same = (map) => JSON.stringify(Object.fromEntries(Object.entries(map).sort()))
+  await step('Stage colours: a member renames a stage and its colour, its sets, their ids and times stay', async () => {
+    await fill(one1, 1, [['Kestrel', 'Harbor Stage'], ['Juniper', 'Harbor Stage'], ['Moss', 'Main Stage']])
+    await colours({ 'Harbor Stage': BLUE, 'Main Stage': RED })
+    const before = await items(one1)
+    await rename(BEN, one1, [{ from: 'Harbor Stage', to: 'Harbor' }])
+    const after = await items(one1)
+    return (await colours() === same({ Harbor: BLUE, 'Main Stage': RED })
+      && JSON.stringify(after) === JSON.stringify(before.map((item) => ({ ...item, stage: item.stage === 'Harbor Stage' ? 'Harbor' : item.stage })))) || { colours: await colours(), after }
+  })
+  await step('Stage colours: another day that keeps the old name keeps its colour, and only when that day follows does the old name leave', async () => {
+    await fill(one1, 1, [['Kestrel', 'Harbor Stage']]); await fill(two, 2, [['Moss', 'Harbor Stage']])
+    await colours({ 'Harbor Stage': BLUE })
+    await rename(BEN, one1, [{ from: 'Harbor Stage', to: 'Harbor' }])
+    const first = await colours(), second = (await items(two))[0].stage
+    await rename(BEN, two, [{ from: 'Harbor Stage', to: 'Harbor' }])
+    return (first === same({ Harbor: BLUE, 'Harbor Stage': BLUE }) && second === 'Harbor Stage' && await colours() === same({ Harbor: BLUE })) || { first, second, last: await colours() }
+  })
+  await step('Stage colours: a stage that joins another one leaves that one its own colour, and gives it one when it had none', async () => {
+    await fill(two, 2, []); await fill(one1, 1, [['Kestrel', 'Pier'], ['Moss', 'Main Stage']])
+    await colours({ Pier: BLUE, 'Main Stage': RED })
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Main Stage' }])
+    const own = await colours()
+    await fill(one1, 1, [['Kestrel', 'Pier'], ['Moss', 'Main Stage']]); await colours({ Pier: BLUE })
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Main Stage' }])
+    return (own === same({ 'Main Stage': RED }) && await colours() === same({ 'Main Stage': BLUE })) || { own, given: await colours() }
+  })
+  await step('Stage colours: a stage of another day is never recoloured by a rename to its name', async () => {
+    await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Moss', 'Grove']])
+    await colours({ Pier: BLUE, Grove: GREEN })
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Grove' }])
+    return await colours() === same({ Grove: GREEN }) || await colours()
+  })
+  await step('Stage colours: two stages can trade names, and a leftover colour of a stage nobody has does not win', async () => {
+    await fill(two, 2, []); await fill(one1, 1, [['Kestrel', 'Pier'], ['Moss', 'Grove']])
+    await colours({ Pier: BLUE, Grove: GREEN })
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Grove' }, { from: 'Grove', to: 'Pier' }])
+    const traded = await colours()
+    await colours({ Pier: BLUE, Grove: GREEN, Old: RED })
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Old' }])
+    return (traded === same({ Pier: GREEN, Grove: BLUE }) && await colours() === same({ Grove: GREEN, Old: BLUE })) || { traded, last: await colours() }
+  })
+  await step('Stage colours: a rename that did not happen changes nothing, whatever is sent', async () => {
+    await fill(one1, 1, [['Kestrel', 'Pier'], ['Moss', 'Grove']]); await colours({ Pier: BLUE, Grove: GREEN, Kept: RED })
+    const before = await colours()
+    await rename(BEN, one1, [{ from: 'Kept', to: 'Grove' }, { from: 'Pier', to: 'Nowhere' }, { from: 'Grove', to: 'Grove' }], (stage) => stage)
+    const refused = await failure(() => rename(BEN, one1, [{ from: 'Pier' }], (stage) => stage))
+    const direct = await member(BEN, () => q(`update public.festival_branding set stage_colors = '{}' where series_id = $1 returning 1`, [festival]))
+    return (await colours() === before && refused?.code === '22023' && direct.length === 0) || { now: await colours(), refused: refused?.code }
+  })
+  await step('Stage colours: a full map keeps what it has and the timetable is saved all the same', async () => {
+    const full = Object.fromEntries(Array.from({ length: 40 }, (_, at) => [at ? `Stage ${at}` : 'Pier', BLUE]))
+    await fill(two, 2, [['Moss', 'Pier']]); await colours(full)
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Pier Stage' }])
+    return (await colours() === same(full) && (await items(one1)).some((item) => item.stage === 'Pier Stage')) || (await items(one1))
+  })
+  await step('Stage colours: a show outside a festival, and a stranger, are answered as before', async () => {
+    const alone = (await one(`insert into public.shows (title, date_time, time_local, venue, city) values ('Alone', '2027-07-05T19:00:00Z', '15:00', 'Hall', 'Boston') returning id`)).id
+    await fill(alone, 5, [['Kestrel', 'Room 1']])
+    await rename(BEN, alone, [{ from: 'Room 1', to: 'Room 2' }])
+    const stranger = await failure(() => rename(id(77), alone, [{ from: 'Room 2', to: 'Room 3' }]))
+    return ((await items(alone))[0].stage === 'Room 2' && stranger?.code === '42501') || { stranger: stranger?.code }
+  })
   await step('Festival branding: removing the festival group removes its branding', async () => {
     await db.query('delete from public.show_series where id = $1', [festival])
     return (await q('select 1 from public.festival_branding where series_id = $1', [festival])).length === 0

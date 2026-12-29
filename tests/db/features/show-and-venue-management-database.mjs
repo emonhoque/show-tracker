@@ -250,6 +250,19 @@ export async function showAndVenueManagementChecks(db, ok) {
     ok('a location needs a state in the United States and only a country elsewhere; a placeholder lacks nothing', now.venues_without_location.count === 6 && now.venues_without_address.count === 5 && now.venues_without_time_zone.count === 8,
       JSON.stringify([now.venues_without_location.count, now.venues_without_address.count, now.venues_without_time_zone.count]))
   })
+  // MIG-146: a show in the recycling bin is hidden in the lists, so what only such a show uses is counted as unused, as the lists count it.
+  await during(async () => {
+    await q('update shows set venue_id = $2, series_id = $3 where id = $1', [s5, empty, emptyGroup])
+    await q("insert into show_lineup(show_id, slot, billing, billed_name, artist_id) values ($1, 90, 'Support', 'Bin', $2)", [s5, unused])
+    await q('update shows set recycled_at = now() where id = $1', [s5])
+  }, async () => {
+    const now = await review()
+    const groups = await admin(async () => (await q('select g.id from show_series g where not exists (select 1 from shows s where s.series_id = g.id)')).length)
+    ok('what only a show in the recycling bin uses counts as unused, as in the lists the links open',
+      now.unused_venues.count === (await venues({ filter: 'unused' })).total && now.unused_venues.samples.some((v) => v.id === empty)
+      && now.empty_groups.count === groups && now.empty_groups.samples.some((g) => g.id === emptyGroup) && now.unused_artists.samples.some((a) => a.id === unused),
+      JSON.stringify([now.unused_venues.count, now.empty_groups.count, groups]))
+  })
   // The start times of the fixtures: s1 was written 20:00 and starts 01:00Z, which is 8 PM in New York in winter.
   const clocks = plain.show_clock_mismatch.count
   ok('a written time that is the stored start on New York\'s clock is no mismatch, and text that is no time is another check', !(await listed('clock')).includes(s1) && !(await listed('clock')).includes(s3) && plain.show_time_irregular.count === 1)

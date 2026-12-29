@@ -2,6 +2,7 @@
 // them), so a validation library never reaches the browser with it (tests/infrastructure/client-imports.test.mjs).
 import { z } from 'zod'
 import { DAY_OF_DETAILS_MAX, SCHEDULE_KINDS, SCHEDULE_LABEL_MAX, SCHEDULE_MAX_ITEMS, SCHEDULE_STAGE_MAX } from '@/lib/companion/schedule'
+import { STAGE_COLORS_MAX } from '@/lib/companion/stage-colors'
 
 const time = (iso: string) => Date.parse(iso)
 const trimmed = (max: number) => z.string().trim().min(1).max(max)
@@ -20,6 +21,8 @@ export const scheduleItemInput = z.strictObject({
 export const scheduleSaveInput = z.strictObject({
   items: z.array(scheduleItemInput).max(SCHEDULE_MAX_ITEMS),
   known_ids: z.array(z.uuid()).max(SCHEDULE_MAX_ITEMS).default([]),
+  /** Stages this day had that were renamed: their festival colours go along (MIG-146). */
+  renames: z.array(z.strictObject({ from: trimmed(SCHEDULE_STAGE_MAX), to: trimmed(SCHEDULE_STAGE_MAX) })).max(STAGE_COLORS_MAX).default([]),
 })
 
 export const dayOfDetailsInput = z.strictObject({

@@ -323,6 +323,8 @@ const ROUTINES = {
     // FT-0171: the timetable save (any member, MIG-082) and the administrator's day-of information save. Both are SECURITY INVOKER and check
     // private.is_member() or private.is_admin() inside; the RLS policies decide every write.
     'public.save_show_schedule(uuid, jsonb, uuid[])', 'public.save_show_companion(uuid, text, boolean)',
+    // MIG-146: the same save for a day on which stages were renamed, and the SECURITY DEFINER step inside it that moves their festival colours (members only).
+    'public.save_show_schedule_renamed(uuid, jsonb, uuid[], jsonb)', 'private.carry_stage_colors(uuid, text[], jsonb)',
     // FT-0315: the member's own guest count. SECURITY DEFINER; takes the member from auth.uid() and requires a Going RSVP of their own.
     'public.set_my_guests(uuid, integer)',
     // FT-0053: a member's own calendar feed credential. Each is SECURITY DEFINER (the credential table has no API privilege), requires a member and acts on auth.uid() only.
