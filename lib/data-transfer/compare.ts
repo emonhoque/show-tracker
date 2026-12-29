@@ -30,6 +30,8 @@ export interface Change {
   line: number
   recordId: string
   name: string
+  /** Shows only: the date the show has now, which tells two shows of one title apart. */
+  day?: string
   field: string
   label: string
   kind: ChangeKind
@@ -55,7 +57,7 @@ export interface Change {
 export interface NewRecord { key: string; line: number; name: string; values: Record<string, Value>; notes: string[] }
 export interface Ask { line: number; name: string; match: Extract<RowMatch, { state: 'ask' }> }
 /** What the file asks for and does not get, with the reason. The rest of the file goes on without it. */
-export interface Left { line: number; name: string; label: string | null; reason: string; /** Where it can be done instead: the start times of this venue, read on the zone of the file. */ clock?: { venue: { id: string; name: string }; zone: string | null } }
+export interface Left { line: number; name: string; /** Shows only: the date it has now. */ day?: string; label: string | null; reason: string; /** Where it can be done instead: the start times of this venue, read on the zone of the file. */ clock?: { venue: { id: string; name: string }; zone: string | null } }
 export interface TransferPlan {
   changes: Change[]
   creates: NewRecord[]
@@ -124,7 +126,7 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
 
 // ---- When and where a show was (V2.3.1) ----------------------------------------------------------------------------------------
 
-type Add = (change: Omit<Change, 'recordId' | 'name' | 'line'>) => void
+type Add = (change: Omit<Change, 'recordId' | 'name' | 'day' | 'line'>) => void
 type Leave = (label: string, reason: string) => void
 const NO_GROUPS: ReadonlyMap<string, string[]> = new Map()
 
@@ -215,7 +217,7 @@ const CLOCK = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/
 const setText = (set: { starts: string; ends: string | null; stage: string | null }) => [set.ends ? `${set.starts.replace('T', ' ')} to ${set.ends.replace('T', ' ')}` : set.starts.replace('T', ' '), set.stage].filter(Boolean).join(', ')
 
 /** Added artists, another billing or label, and set times. An artist the file leaves out stays on the lineup; removing one is done in Edit Show. */
-function compareLineup(record: TransferRecord, written: readonly FileEntry[], print: string | undefined, artists: ReadonlyMap<string, readonly string[]>, add: (change: Omit<Change, 'recordId' | 'name' | 'line' | 'alone'>) => void, leave: Leave) {
+function compareLineup(record: TransferRecord, written: readonly FileEntry[], print: string | undefined, artists: ReadonlyMap<string, readonly string[]>, add: (change: Omit<Change, 'recordId' | 'name' | 'day' | 'line' | 'alone'>) => void, leave: Leave) {
   const now = record.lineup?.entries ?? []
   const changedSince = print !== undefined && print !== lineupPrint(now)
   const note = changedSince ? 'The lineup changed in Show Tracker after the export' : undefined
@@ -329,7 +331,8 @@ export function planTransfer(index: RecordIndex, file: TransferFile, { choices =
   for (const { row, record } of rows) if (record) lines.set(record.id, [...(lines.get(record.id) ?? []), row.line])
 
   for (const { row, match, choice, record } of rows) {
-    const leave = (label: string | null, reason: string, clock?: Left['clock']) => plan.left.push({ line: row.line, name: record?.name ?? nameOf(row), label, reason, ...(clock ? { clock } : {}) })
+    const dated = index.kind === 'shows' && record?.values.date ? { day: asText(record.values.date) } : {}
+    const leave = (label: string | null, reason: string, clock?: Left['clock']) => plan.left.push({ line: row.line, name: record?.name ?? nameOf(row), ...dated, label, reason, ...(clock ? { clock } : {}) })
     if (match.state === 'ask') { plan.asks.push({ line: row.line, name: nameOf(row), match }); if (!choice) plan.undecided++ }
     if (!record) {
       if (match.state === 'left') { leave(null, match.reason); continue }
@@ -343,7 +346,7 @@ export function planTransfer(index: RecordIndex, file: TransferFile, { choices =
     const same = lines.get(record.id)!
     if (same.length > 1) { leave(null, `Rows ${same.join(' and ')} are the same ${KINDS[index.kind].one}.`); continue }
     let touched = false
-    const add: Add = (change) => { touched = true; plan.changes.push({ recordId: record.id, name: record.name, line: row.line, ...change }) }
+    const add: Add = (change) => { touched = true; plan.changes.push({ recordId: record.id, name: record.name, ...dated, line: row.line, ...change }) }
     const refuse: Leave = (label, reason) => { touched = true; leave(label, reason) }
     for (const field of fields) {
       const written = row.values[field.key]

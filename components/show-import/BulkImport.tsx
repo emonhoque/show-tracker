@@ -46,7 +46,7 @@ type Phase =
   | { name: 'unknown'; error: string; checking: boolean; note: string }
   | { name: 'done'; result: ImportResult; previous: boolean; missing: ReadonlyMap<string, string> }
 
-const STEPS = ['Artists', 'Shows', 'Summary'] as const
+const STEPS = ['Matches', 'Shows', 'Summary'] as const
 const store = () => { try { return window.localStorage } catch { return null } }
 
 export function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'review' | 'import') => void }) {

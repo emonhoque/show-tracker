@@ -2,6 +2,7 @@
 
 // Step three of the import review (V2.2.5): everything the import will write, before it does. Presales start unticked because they are announced.
 import type { ReactNode } from 'react'
+import { ValueChange } from '@/components/import-export/ValueChange'
 import { Alert } from '@/components/ui/alert'
 import { Disclosure } from '@/components/ui/disclosure'
 import { CheckboxField } from '@/components/ui/form'
@@ -55,7 +56,7 @@ export function PackageSummary({ ctx, plans, details, onDetail, onPresale }: {
 
       {updates.length > 0 && (
         <Block title="Updated shows">
-          {updates.map((plan) => <li key={plan.show.import_id} className="transfer-row"><p className="transfer-name">{plan.target!.title}</p>
+          {updates.map((plan) => <li key={plan.show.import_id} className="transfer-row"><p className="transfer-name">{plan.target!.title} <span>{formatImportDate(plan.target!.date)}</span></p>
             <p className="transfer-muted">{plan.proposals.filter(({ key }) => plan.approved.includes(key)).map((proposal) => proposalWords(proposal).label).join(', ') || 'Only the presale below'}</p></li>)}
         </Block>
       )}
@@ -65,7 +66,7 @@ export function PackageSummary({ ctx, plans, details, onDetail, onPresale }: {
             <li key={change.key} className="transfer-row">
               <CheckboxField checked={detailApproved(change, details)} onChange={(event) => onDetail(change.key, event.target.checked)}
                 label={<>{change.name} <span className="transfer-field">{change.label}</span></>}
-                description={<>{change.type === 'replace' && asText(change.from) && <><s className="wrap-anywhere">{asText(change.from)}</s>{' '}</>}<span className="transfer-new wrap-anywhere">{asText(change.to)}</span></>} />
+                description={<ValueChange from={change.type === 'replace' ? asText(change.from) : null} to={asText(change.to)} />} />
             </li>
           ))}
         </Block>

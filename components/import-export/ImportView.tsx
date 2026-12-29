@@ -22,6 +22,8 @@ import { readPackageAsCorrections } from '@/lib/data-transfer/package'
 import { venueNameFile } from '@/lib/data-transfer/venue-names'
 import { failureText } from '@/lib/failure-text'
 import type { ImportExportView } from '@/lib/settings-sections'
+import { formatImportDate } from '@/components/show-import/words'
+import { ValueChange } from './ValueChange'
 
 const VenueDatesDialog = dynamic(() => import('@/components/admin/VenueDatesDialog').then((module) => module.VenueDatesDialog), { ssr: false })
 
@@ -252,7 +254,7 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
           <Rows items={[...others, ...doubtful]} row={tick} />
         </Section>
         <Section title="Adds to a lineup" count={planned.length} approve={grouped(planned)}><Rows items={planned} row={tick} /></Section>
-        <Section title="Adds to a past lineup" count={later.length} approve={grouped(later)} hint="Members who were Going count as having seen an added artist. Whoever did not can deselect it in Artists Seen."><Rows items={later} row={tick} /></Section>
+        <Section title="Adds to a past lineup" count={later.length} approve={grouped(later)} hint="Members who were Going count as having seen an added artist. Whoever did not can deselect it in Artists Seen. Whoever had left that artist out before is not counted."><Rows items={later} row={tick} /></Section>
         <Section title="Empties a field" count={cleared.length}><Rows items={cleared} row={tick} /></Section>
         {plan.unknown > 0 && KINDS[kind].creates && (
           <Section title={`New ${kind}`} count={plan.creates.length || plan.unknown}>
@@ -264,7 +266,7 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
         {plainFills.length > 0 && <Disclosure title={`Fills an empty field (${plainFills.length})`}><Rows items={plainFills} row={tick} /></Disclosure>}
         {plan.left.length > 0 && (
           <Disclosure title={`Left out (${plan.left.length})`}>
-            <Rows items={plan.left} row={(entry, at) => <li key={at} className="transfer-row"><p className="transfer-name">{entry.name}{entry.label && <span>{entry.label}</span>}{!names && entry.line > 0 && <span>Row {entry.line}</span>}</p><p className="transfer-muted">{entry.reason}</p>
+            <Rows items={plan.left} row={(entry, at) => <li key={at} className="transfer-row"><p className="transfer-name">{entry.name}{entry.day && <span>{formatImportDate(entry.day)}</span>}{entry.label && <span>{entry.label}</span>}{!names && entry.line > 0 && <span>Row {entry.line}</span>}</p><p className="transfer-muted">{entry.reason}</p>
               {entry.clock && <Button variant="outline" size="sm" className="mt-2" onClick={() => setClock(entry.clock!)}>Check start times</Button>}</li>} />
           </Disclosure>
         )}
@@ -329,10 +331,9 @@ function Tick({ change, row, checked, disabled, onChange }: { change: Change; ro
   return (
     <li className="transfer-row">
       <CheckboxField checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)}
-        label={<>{change.name} <span className="transfer-field">{change.label}</span>{row && <span className="transfer-field">Row {change.line}</span>}</>}
+        label={<>{change.name} {change.day && <span className="transfer-field">{formatImportDate(change.day)}</span>}<span className="transfer-field">{change.label}</span>{row && <span className="transfer-field">Row {change.line}</span>}</>}
         description={<>
-          {change.from !== null && <><s className="wrap-anywhere">{written(change.from)}</s>{' '}</>}
-          <span className="transfer-new wrap-anywhere">{written(change.to)}</span>
+          <ValueChange from={change.from === null ? null : written(change.from)} to={written(change.to)} />
           {change.note && <span className="transfer-note">{change.note}</span>}
         </>} />
     </li>
@@ -366,7 +367,7 @@ function WhichRecord({ ask, one, choice, onChoose }: { ask: Ask; one: string; ch
 function Conflict({ change, use, onUse }: { change: Change; use: boolean; onUse: (use: boolean) => void }) {
   return (
     <li className="transfer-row">
-      <p className="transfer-name">{change.name} <span>{change.label}</span> <span>Row {change.line}</span></p>
+      <p className="transfer-name">{change.name} {change.day && <span>{formatImportDate(change.day)}</span>}<span>{change.label}</span> <span>Row {change.line}</span></p>
       <p className="transfer-muted">{change.note}</p>
       <div className="transfer-options" data-pair="" role="radiogroup" aria-label={`${change.name}: ${change.label}`}>
         <Option name={change.key} checked={!use} onChoose={() => onUse(false)}>Keep {written(change.from)}</Option>

@@ -887,7 +887,7 @@ test('enrichment: lineup additions are append-only, upcoming only, and existing 
   const unresolved = enrichmentFixture()
   unresolved.ctx.entities.delete(review.entityKey('artist', 'second'))
   const blocked = enrichment.describeEnrichment(unresolved.ctx, unresolved.draft({ lineup: [entry('second')] }), unresolved.target)
-  assert.deepEqual([blocked.proposals.length, blocked.artistNotes[0]?.message], [0, 'Resolve this artist in Artists first.'])
+  assert.deepEqual([blocked.proposals.length, blocked.artistNotes[0]?.message], [0, 'Resolve this artist in Matches first.'])
 })
 
 test('enrichment: an update needs the same-day show, read notes and only the ticked changes; it carries the reviewed values', () => {
