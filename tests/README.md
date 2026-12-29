@@ -32,7 +32,7 @@ The policy (which check for which stage, who repeats what, what a report must co
 section says how the commands behave.
 
 **While you work**, run what the code you touched needs and nothing wider: `node scripts/test.mjs quick` (types, ESLint of the changed files,
-the tests that name them, and the tests that hold a rule for every route, page or component; about a minute) or `npm run test:feature -- <name>`. Run
+the tests that name them, and the tests that hold a rule for every route, page or component; one to two minutes) or `npm run test:feature -- <name>`. Run
 `quick` before a complete run too: complete runs have failed on those rules, and each such failure costs a second one. After a failure rerun only the failed file; `test:fast`, `test:db` and
 `test:feature` print the files that failed and the command for rerunning just them.
 
