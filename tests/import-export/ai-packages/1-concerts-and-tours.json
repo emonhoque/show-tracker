@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "source": "Announcements, January 2027",
+  "venues": [
+    { "ref": "marlowe", "name": "Marlowe Hall", "city": "Boston", "address": "12 Harbor Street", "region": "MA", "country": "US", "time_zone": "America/New_York" },
+    { "ref": "pine", "name": "The Pine Room", "city": "Chicago", "region": "IL", "country": "US", "time_zone": "America/Chicago" },
+    { "ref": "vista", "name": "Vista Theater", "city": "Los Angeles", "region": "CA", "country": "US", "time_zone": "America/Los_Angeles" }
+  ],
+  "artists": [
+    { "ref": "paper-lanterns", "name": "Paper Lanterns" },
+    { "ref": "moth-parade", "name": "Moth Parade" },
+    { "ref": "neon-ferry", "name": "Neon Ferry" },
+    { "ref": "copper-tide", "name": "Copper Tide" }
+  ],
+  "groups": [{ "ref": "undertow", "name": "Copper Tide: Undertow", "type": "tour" }],
+  "shows": [
+    { "import_id": "lanterns", "title": "Paper Lanterns: The Slow Orbit Tour", "date": "2027-04-10", "time": "20:30", "venue": "marlowe",
+      "lineup": [{ "artist": "paper-lanterns", "billing": "headliner" }, { "artist": "moth-parade", "billing": "support" }],
+      "schedule": [{ "kind": "doors", "starts": "2027-04-10T19:00" }], "ticket_url": "https://tickets.example.com/paper-lanterns-boston", "notes": "18+" },
+    { "import_id": "ferry-boston", "title": "Neon Ferry: Signal Fire Tour", "date": "2027-06-03", "time": "20:00", "venue": "marlowe", "lineup": [{ "artist": "neon-ferry", "billing": "headliner" }] },
+    { "import_id": "ferry-chicago", "title": "Neon Ferry: Signal Fire Tour", "date": "2027-06-04", "time": "20:00", "venue": "pine", "lineup": [{ "artist": "neon-ferry", "billing": "headliner" }] },
+    { "import_id": "ferry-la", "title": "Neon Ferry: Signal Fire Tour", "date": "2027-06-05", "time": "20:00", "venue": "vista", "lineup": [{ "artist": "neon-ferry", "billing": "headliner" }] },
+    { "import_id": "tide-1", "title": "Copper Tide: Undertow", "date": "2027-05-07", "time": "21:00", "venue": "marlowe", "group": "undertow", "lineup": [{ "artist": "copper-tide", "billing": "headliner" }],
+      "presales": [{ "type": "artist", "starts": "2027-02-03T10:00", "provider": "Ticketmaster", "code": "TIDE27" }] },
+    { "import_id": "tide-2", "title": "Copper Tide: Undertow", "date": "2027-05-08", "time": "21:00", "venue": "marlowe", "group": "undertow", "lineup": [{ "artist": "copper-tide", "billing": "headliner" }],
+      "presales": [{ "type": "artist", "starts": "2027-02-03T10:00", "provider": "Ticketmaster", "code": "TIDE27" }] }
+  ]
+}

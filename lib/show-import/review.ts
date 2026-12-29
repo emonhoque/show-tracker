@@ -203,6 +203,10 @@ export function initialEntityState(manifest: ImportManifest, kind: EntityKind, r
       if (artist.spotify_id && artist.spotify_id !== earlier?.spotify_id) {
         return state(null, null, 'Another artist in this package has the same name but does not share this Spotify ID. Choose an identity for this entry.')
       }
+      // The kit asks for a note on each of two artists with one name: then the package itself says that they are not the same.
+      if (artist.disambiguation?.trim() && earlier?.disambiguation?.trim() && nameKey(artist.disambiguation) !== nameKey(earlier.disambiguation)) {
+        return state(null, null, 'Another artist in this package has the same name, and the package notes that they are two different artists. Choose an identity for this entry.')
+      }
       return state(null, { mode: 'same', ref: earlierTwin }, 'Another artist in this package has the same name.')
     }
     if (artist.spotify_id) {
