@@ -138,6 +138,30 @@ export async function personalExportChecks(db, ok) {
     return (page && ben.zip.includes(`,'=1+1,`) && ben.zip.includes('shows.csv') && ben.zip.includes('bucket-list.csv')) || { page, zip: ben.zip.slice(0, 400) }
   })
 
+  // The profile card (FT-0213) reads the same two members: what the picture may be drawn from, under the same grants and RLS.
+  const { readProfileCardSource } = await import('../../../lib/artwork/profile-card/source.server.ts')
+  const cardOf = (user, asked = user) => readProfileCardSource(api.client('authenticated', user), asked)
+  await step('a profile card is drawn from the member’s own shows, favorites, artists they really saw, goals and bucket list', async () => {
+    api.requests.length = 0
+    const card = await cardOf(BEN)
+    const asked = api.requests.map(({ table }) => table)
+    const facts = [
+      card.member.username === null || typeof card.member.username === 'string', card.member.displayName === 'Ben <b>Member</b>', card.figures.shows === 2 && card.figures.artists === 2 && card.figures.venues === 2,
+      card.shows.favorites && card.shows.list.map((show) => show.title).join() === 'Lake Fest Day,Late Night', card.artists.map((artist) => `${artist.name} ${artist.times}`).join() === 'Nova Lane 2,Low Tide 1',
+      card.passport.places.join() === 'United States' && card.passport.cities === 2, card.goals.length === 1 && card.goals[0].label === 'Attend 14 shows' && card.goals[0].current === 2, card.bucketList.join() === 'Low Tide',
+      !/CALMARK|calmark|BINNED|@example|22\.22|2222|secured|physical|earplugs|bio/i.test(JSON.stringify(card)),
+      asked.filter((table) => /cost|ticket|merch|guest|journal|companion/.test(table)).length === 0, asked.filter((table) => table === 'show_attendance_selections').length <= 1,
+    ]
+    return facts.every(Boolean) || { failed: facts.map((fact, index) => (fact ? null : index)).filter((index) => index !== null), card, asked }
+  })
+  await step('a feature the member hides is not offered on the card; without favorites the latest shows are; another member’s private rows never', async () => {
+    await q(`update public.member_preferences set feature_visibility = '{"goals":false,"bucket_list":false}', hall_of_fame = '{}' where user_id = $1`, [BEN])
+    const card = await cardOf(BEN)
+    const forged = await cardOf(ADA, CAL)
+    return (card.goals.length === 0 && card.bucketList.length === 0 && !card.shows.favorites && card.shows.list.map((show) => show.title).join() === 'Lake Fest Day,Late Night'
+      && forged.goals.length === 0 && forged.bucketList.length === 0) || { card, forged }
+  })
+
   const begin = (user) => member(user, async () => (await one('select public.begin_personal_export() r')).r)
   await step('5 exports in an hour, counted for each member; then the time to wait, and nothing is noted', async () => {
     const first = []

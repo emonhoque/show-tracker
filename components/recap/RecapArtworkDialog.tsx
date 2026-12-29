@@ -27,6 +27,7 @@ import { canShareImageFile, isPhone, shareOrDownload } from '@/lib/artwork/share
 import { downloadFile } from '@/lib/download'
 import { readRecapPosters, saveRecapPosters } from '@/lib/recap-posters'
 import type { AnyRecap } from '@/lib/recap-stats'
+import './artwork-export.css'
 
 interface Props {
   recap: AnyRecap

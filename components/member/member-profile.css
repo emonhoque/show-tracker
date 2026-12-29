@@ -23,7 +23,7 @@
 .member-intro > [data-slot='avatar'] { --avatar-size: 88px !important; font-size: 1.75rem; }
 .member-name { container-type: inline-size; min-width: 0; }
 .member-meta { margin-top: 5px; color: var(--muted-foreground); font-weight: 600; overflow-wrap: anywhere; }
-.member-edit { grid-column: 3; align-self: start; }
+.member-edit { grid-column: 3; align-self: start; display: flex; gap: 8px; }
 .member-about, .member-medals { grid-column: 1 / -1; min-width: 0; }
 .member-bio { overflow-wrap: anywhere; white-space: pre-line; }
 .member-bio + .member-facts { margin-top: 8px; }

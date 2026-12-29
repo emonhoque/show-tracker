@@ -46,7 +46,7 @@ export function recorder() {
       if (groups.length) groups[groups.length - 1].push(stroke)
       log.push(['stroke', ...path.flat().map(Math.round), this.strokeStyle])
     },
-    arc() {}, fill() {}, roundRect() {}, strokeRect() {},
+    arc() {}, fill() {}, clip() {}, roundRect() {}, strokeRect() {},
   }
   return { pen: { ctx, family: 'sans' }, log, texts, images, marks, get band() { return band } }
 }

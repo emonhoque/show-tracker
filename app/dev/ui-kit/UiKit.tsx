@@ -85,6 +85,7 @@ import { ResponsiveFrame } from './ResponsiveFrame'
 import { ThemeWorkshop } from './ThemeWorkshop'
 import { MerchKit } from './MerchKit'
 import { ShowdownKit } from './ShowdownKit'
+import { ProfileCardKit } from './ProfileCardKit'
 import { searchSample } from './kit-data'
 import { appearanceModes, isExperimentalTheme, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 
@@ -749,6 +750,10 @@ export function UiKit() {
             <p className="text-sm text-muted-foreground">Drop it here, or choose it</p>
             <Button>Choose file</Button>
           </FileDrop>
+        </Specimen>
+
+        <Specimen label="Profile card: three designs on made-up data, without pictures; nothing is saved (FT-0213)" className="grid gap-4">
+          <ProfileCardKit />
         </Specimen>
 
         <Specimen label="Image dropzone (no upload happens here)" className="max-w-md">

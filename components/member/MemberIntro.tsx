@@ -5,6 +5,7 @@ import Link from '@/components/PressLink'
 import { formatInTimeZone } from 'date-fns-tz'
 import { Pencil } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
+import { ProfileCardButton } from '@/components/profile-card/ProfileCardButton'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import type { MemberProfileBadge, MemberProfileData } from '@/lib/member-profile-read'
@@ -42,11 +43,14 @@ export function MemberIntro({ data, isOwner, note }: { data: MemberProfileData; 
         )}
       </div>
       {isOwner && (
-        <Button asChild variant="outline" size="icon" className="member-edit">
-          <Link href={settingsHref('account')} title="Edit profile in Settings">
-            <Pencil aria-hidden="true" /><span className="sr-only">Edit profile in Settings</span>
-          </Link>
-        </Button>
+        <div className="member-edit">
+          <ProfileCardButton />
+          <Button asChild variant="outline" size="icon">
+            <Link href={settingsHref('account')} title="Edit profile in Settings">
+              <Pencil aria-hidden="true" /><span className="sr-only">Edit profile in Settings</span>
+            </Link>
+          </Button>
+        </div>
       )}
       <div className="member-about">
         {profile.bio && <p className="member-bio">{profile.bio}</p>}
