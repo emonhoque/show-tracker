@@ -58,19 +58,22 @@ export const CAPTURE_SQL = `
 `
 
 /**
- * The demo's bundled artist portraits (demo/art/artists, served from /demo-art/artists in demo builds only). Production
- * accepts artist artwork only from Spotify's image host and the application's Blob store (artists_image_url_trusted);
+ * The demo's bundled artist portraits and covers (demo/art, served from /demo-art in demo builds only). Production
+ * accepts artist artwork only from Spotify's image host and the application's Blob store (artists_image_url_trusted), and a
+ * music reference's only from Spotify's (music_references_image_trusted);
  * the demo database alone also accepts these local paths. The production rule is read from the migrated schema and
  * kept as it is, so it cannot drift from the migrations. Venue, group and other artwork rules are unchanged.
  */
 export const ARTWORK_SQL = `
-  do $$ declare v_def text; begin
-    select pg_get_constraintdef(oid) into v_def from pg_constraint
-      where conname = 'artists_image_url_trusted' and conrelid = 'public.artists'::regclass;
-    if v_def is null or v_def !~ '^CHECK \\(.*\\)$' then raise exception 'artists_image_url_trusted not found'; end if;
-    alter table public.artists drop constraint artists_image_url_trusted;
-    execute format('alter table public.artists add constraint artists_image_url_trusted check ((%s) or (image_url ~ %L))',
-      substring(v_def from '^CHECK \\((.*)\\)$'), '^/demo-art/artists/[a-z0-9-]{1,60}\\.webp$');
+  do $$ declare v_def text; v_table text; v_rule text; begin
+    foreach v_table in array array['artists', 'music_references'] loop
+      v_rule := v_table || case v_table when 'artists' then '_image_url_trusted' else '_image_trusted' end;
+      select pg_get_constraintdef(oid) into v_def from pg_constraint where conname = v_rule and conrelid = format('public.%I', v_table)::regclass;
+      if v_def is null or v_def !~ '^CHECK \\(.*\\)$' then raise exception '% not found', v_rule; end if;
+      execute format('alter table public.%I drop constraint %I', v_table, v_rule);
+      execute format('alter table public.%I add constraint %I check ((%s) or (image_url ~ %L))', v_table, v_rule,
+        substring(v_def from '^CHECK \\((.*)\\)$'), '^/demo-art/(artists|covers)/[a-z0-9-]{1,60}\\.webp$');
+    end loop;
   end $$;
 `
 

@@ -2,7 +2,7 @@ import 'server-only'
 import { dashboardAwards, fetchEarnedBadges, fetchSecretBadgeRows } from '@/lib/dashboard/queries'
 import { readGoals } from '@/lib/goals.server'
 import { goalTitle, periodLabel } from '@/lib/goals'
-import { editionDates, HALL_CATEGORIES, HALL_CATEGORY_LABELS, HIDDEN_NOTES, type HallEntry, type HallHidden } from '@/lib/hall-of-fame'
+import { editionDates, HALL_CATEGORIES, HALL_CATEGORY_LABELS, HIDDEN_NOTES, LIVE_CATEGORIES, type HallEntry, type HallHidden } from '@/lib/hall-of-fame'
 import { readHallOfFameEditor } from '@/lib/hall-of-fame.server'
 import { buildPassport } from '@/lib/passport'
 import { readOwn, type ReadSection } from '@/lib/personal-export/own.server'
@@ -12,13 +12,14 @@ import { readState } from '@/lib/showdown/state'
 
 type Listed = { artist_id: string; artist: { artist_name: string } | null }
 
-/** One choice of a Hall of Fame in words: a hidden one as it read, with why it is hidden. */
+/** One choice of the Top Picks in words: a hidden one as it read, with why it is hidden. */
 const favorite = (entry: HallEntry | HallHidden) => entry.kind === 'hidden' ? { choice: entry.text, when: null, hidden: HIDDEN_NOTES[entry.reason] }
+  : !('show' in entry) && entry.kind !== 'festival' ? { choice: entry.name, when: entry.by, hidden: null }
   : { choice: showdownItem(entry).title, when: entry.kind === 'festival' ? editionDates(entry).text : showdownItem(entry).detail, hidden: null }
 
 const ANSWER = { first: 'The first', second: 'The second', tie: 'Too close to call' }
 
-/** Badges, Passport, goals, bucket list, Hall of Fame and the answers of Help me choose, counted by the same rules as their pages. A secret badge appears only once it is earned. */
+/** Badges, Passport, goals, bucket list, Top Picks and the answers of Help me choose, counted by the same rules as their pages. A secret badge appears only once it is earned. */
 export const readCollectionsSection: ReadSection = async (own) => {
   const { db, userId, now, attended } = own
   const [awards, passport, goals, listed, earlier, fame, answers] = await Promise.all([
@@ -31,7 +32,7 @@ export const readCollectionsSection: ReadSection = async (own) => {
     readOwn<{ user_id: string; showdown: unknown }>(own, 'member_preferences', 'user_id, showdown', ['user_id']),
   ])
   const compared = readState(answers[0]?.showdown)
-  const names = new Map(HALL_CATEGORIES.flatMap((category) => fame.candidates[category].map((entry) => showdownItem(entry))).map((item) => [item.key, `${item.title}, ${item.detail}`]))
+  const names = new Map(LIVE_CATEGORIES.flatMap((category) => fame.candidates[category].map((entry) => showdownItem(entry))).map((item) => [item.key, `${item.title}, ${item.detail}`]))
   const nameOf = (key: string) => names.get(key) ?? 'No longer in your history'
   return {
     title: 'Collections',
@@ -57,12 +58,12 @@ export const readCollectionsSection: ReadSection = async (own) => {
         ].sort((a, b) => a.added_at.localeCompare(b.added_at)),
       },
       {
-        key: 'hall_of_fame', title: 'Hall of Fame', columns: [{ key: 'list', label: 'List' }, { key: 'place', label: 'Place' }, { key: 'choice', label: 'Choice' }, { key: 'when', label: 'Where and when' }, { key: 'hidden', label: 'Hidden because' }],
+        key: 'hall_of_fame', title: 'Top Picks', columns: [{ key: 'list', label: 'List' }, { key: 'place', label: 'Place' }, { key: 'choice', label: 'Choice' }, { key: 'when', label: 'Where and when, or by whom' }, { key: 'hidden', label: 'Hidden because' }],
         rows: HALL_CATEGORIES.flatMap((category) => fame.draft[category].map((entry, index) => ({ list: HALL_CATEGORY_LABELS[category].title, place: index + 1, ...favorite(entry) }))),
       },
       {
         key: 'help_me_choose', title: 'Help me choose', columns: [{ key: 'list', label: 'List' }, { key: 'first', label: 'First' }, { key: 'second', label: 'Second' }, { key: 'answer', label: 'You chose' }],
-        rows: HALL_CATEGORIES.flatMap((category) => (compared[category]?.answers ?? []).map(({ first, second, outcome }) => ({ list: HALL_CATEGORY_LABELS[category].title, first: nameOf(first), second: nameOf(second), answer: ANSWER[outcome] }))),
+        rows: LIVE_CATEGORIES.flatMap((category) => (compared[category]?.answers ?? []).map(({ first, second, outcome }) => ({ list: HALL_CATEGORY_LABELS[category].title, first: nameOf(first), second: nameOf(second), answer: ANSWER[outcome] }))),
       },
     ],
   }

@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { Showdown } from '@/components/showdown/Showdown'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { HALL_CATEGORIES, HALL_CATEGORY_LABELS, hallCandidates, type HallAttendedShow, type HallCategory, type HallSourceSeries } from '@/lib/hall-of-fame'
+import { LIVE_CATEGORIES, HALL_CATEGORY_LABELS, hallCandidates, type HallAttendedShow, type LiveCategory, type HallSourceSeries } from '@/lib/hall-of-fame'
 import type { ShowdownState } from '@/lib/showdown/state'
 
 const id = (n: number) => `5d000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -36,12 +36,12 @@ const SERIES = new Map<string, HallSourceSeries>([[FEST, {
 const ENTRIES = hallCandidates([...SHOWS, { id: id(50), slug: null, title: 'Synthetic Fest 2025', date_time: '2025-08-15T20:00:00-04:00', venue: 'Meadow Grounds', city: 'Boston, MA', poster_url: null, series_id: FEST, lineup: [] }], SERIES)
 
 export function ShowdownKit() {
-  const [category, setCategory] = useState<HallCategory>('concerts')
+  const [category, setCategory] = useState<LiveCategory>('concerts')
   const [states, setStates] = useState<ShowdownState>({})
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set())
   return (
     <div className="grid max-w-xl gap-4">
-      <SegmentedControl label="Category" value={category} onValueChange={setCategory} options={HALL_CATEGORIES.map((key) => ({ value: key, label: HALL_CATEGORY_LABELS[key].title }))} />
+      <SegmentedControl label="Category" value={category} onValueChange={setCategory} options={LIVE_CATEGORIES.map((key) => ({ value: key, label: HALL_CATEGORY_LABELS[key].title }))} />
       <Showdown key={category} category={category} entries={ENTRIES[category]} state={states[category]} onState={(next) => setStates((current) => ({ ...current, [category]: next }))}
         chosen={added} full={added.size >= 3} onAdd={(entry) => setAdded((current) => new Set([...current, entry.key]))} />
     </div>
