@@ -17,6 +17,7 @@ Plans change: a show can now be postponed, cancelled or moved, everybody who is 
 - **Calendar** — In your calendar the event moves with the show, is marked as cancelled, or stops blocking your time while a show waits for its new date.
 - **Lists and search** — Cancelled shows are counted apart, "9 past shows, 1 cancelled", and search still finds them.
 - **Reminders** — A reminder follows the show and your answer until it reaches you. It stays when the venue changes, and comes back when a show takes place after all or you are Going again.
+- **When a service does not answer** — A page no longer waits without end for the sign-in service, and you stay signed in. A Journal photo that could not be sent says so after 20 seconds and can be sent again, without a second copy. A broken answer from Spotify or Songstats is no longer taken for "nothing there".
 - **Help me choose** — In your Top Picks: two large choices side by side, the years as buttons, and your progress always in view. Answers you gave before are kept.
 - **Back-to-back sets in Top Picks** — The picture of a set shows every artist who played it, up to four.
 

@@ -149,3 +149,33 @@ test('the log names the service, the kind and the time, never the address, the a
   assert.match(logged[0], /Spotify request failed.*"kind":"unavailable","status":503,"ms":\d+/)
   assert.doesNotMatch(logged.join(), /private|https?:|fixture-|Bearer|Basic/)
 })
+
+test('a token Spotify stopped taking is replaced once; the request then succeeds', async () => {
+  let issued = 0
+  const seen = spotify({
+    onToken: () => Response.json({ access_token: `token-${++issued}`, expires_in: 3600 }),
+    onRequest: (_url, init) => (init.headers.Authorization === 'Bearer token-1' ? new Response('expired', { status: 401 }) : Response.json({ id: ARTIST, name: 'Fixture' })),
+  })
+  const { getArtist } = await freshClient()
+  assert.equal((await getArtist(ARTIST)).name, 'Fixture')
+  assert.deepEqual([seen.token, seen.requests.length], [2, 2])
+  await getArtist(ARTIST)
+  assert.deepEqual([seen.token, seen.requests.length], [2, 3], 'the new token is kept')
+  const refused = spotify({ onRequest: answer(401) })
+  assert.equal((await failure((await freshClient()).getArtist(ARTIST))).status, 401)
+  assert.deepEqual([refused.token, refused.requests.length], [2, 2], 'and never more than once')
+})
+
+test('an answer without its list is a failure, never an empty catalog, track list or search', async () => {
+  for (const body of [{}, { items: null }, null, { error: { status: 200 } }]) {
+    spotify({ onRequest: () => Response.json(body) })
+    const { getArtistAlbums, getAlbumTracks, searchArtists } = await freshClient()
+    for (const call of [() => getArtistAlbums(ARTIST), () => getAlbumTracks(ARTIST), () => searchArtists('anyone')]) {
+      assert.equal((await failure(call())).kind, 'bad_response', JSON.stringify(body))
+    }
+  }
+  // The second page breaks off: what the first one held is no whole catalog either.
+  let page = 0
+  spotify({ onRequest: () => Response.json(page++ === 0 ? { items: [{ id: 'one', album_type: 'album' }], next: 'more', total: 20 } : { next: null }) })
+  assert.equal((await failure((await freshClient()).getArtistAlbums(ARTIST))).kind, 'bad_response')
+})

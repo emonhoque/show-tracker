@@ -104,21 +104,14 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
           // New releases are recorded under this artist; existing ones (collaborations) keep their row and owner.
           const stored = await storeArtistReleases(supabase, artist.id, recentReleases)
 
-          if (stored.error) {
-            console.error(`Error inserting releases for ${artist.artist_name}:`, stored.error)
-            results.push({
-              artist: artist.artist_name,
-              status: 'error',
-              error: stored.error.message
-            })
-          } else {
-            totalNewReleases += stored.inserted
-            results.push({
-              artist: artist.artist_name,
-              status: 'success',
-              newReleases: stored.inserted
-            })
-          }
+          // Read but not stored: handled below like an artist that could not be read, so it does not count as checked.
+          if (stored.error) throw new Error(stored.error.message)
+          totalNewReleases += stored.inserted
+          results.push({
+            artist: artist.artist_name,
+            status: 'success',
+            newReleases: stored.inserted
+          })
         } else {
           results.push({
             artist: artist.artist_name,
