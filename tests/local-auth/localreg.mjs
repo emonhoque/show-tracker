@@ -2585,6 +2585,10 @@ const { journalStore } = await import('./journal-store.mjs')
 await journalStore({ rec, psql, rows, auth, rest, rpc, API, PUB, SEC, admin: T,
   invited: async (email) => { const token = rand(16); addInvitation(email, token); const { signIn: s } = await provision(email, { token }); return { token: s.token, id: s.id } } })
 
+// Everything the Data API offers, asked for by someone who may not have it. Last, because it needs the rows the checks above leave behind.
+const { authorizationSweep } = await import('./authorization-sweep.mjs')
+await authorizationSweep({ rec, rows, rest, rpc, member: uM })
+
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)
 
