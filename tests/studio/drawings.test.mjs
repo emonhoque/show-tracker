@@ -10,10 +10,11 @@ import { drawn } from '../helpers/ui/drawing-log.mjs'
 const { STUB_DESIGNS } = await import('../../lib/studio/stub.ts')
 const { drawTicket, tornFrom } = await import('../../lib/studio/draw/stub.ts')
 const { POSTER_COLORS, POSTER_DESIGNS, addAct, joinActs, labelAct, moveAct, newFestival, splitDays } = await import('../../lib/studio/festival.ts')
-const { drawPoster, facesOf, loadPoster, lookOf, planBill, posterLoaded } = await import('../../lib/studio/draw/poster.ts')
+const { drawPoster, facesOf, loadPoster, lookOf, placesOf, planBill, posterLoaded } = await import('../../lib/studio/draw/poster.ts')
 const { POSTERS } = await import('../../lib/studio/draw/posters/index.ts')
 const { H, W } = await import('../../lib/studio/draw/posters/look.ts')
 const { loadStamp } = await import('../../lib/journal/draw/stamp.ts')
+const { lateLettering, letteringCame, onLateLettering, widthOf } = await import('../../lib/journal/draw/type.ts')
 const { contrast } = await import('../../lib/journal/draw/color.ts')
 const { colorsOf } = await import('../../lib/studio/draw/stub.ts')
 
@@ -27,13 +28,17 @@ festival = splitDays(moveAct(moveAct(festival, 2, 0, null), 3, 1, null), 2)
 const together = labelAct(labelAct(labelAct(joinActs(joinActs(festival, 1, 2), 4, 5), 1, 'Sunrise Set'), 4, 'Vinyl Set'), 6, 'My Very Own Set')
 
 const STUBS = { office: 'a616c42d927d6b18', poster: '9090eff84ebb1f6f', roll: '165fba448815748c', club: 'b24dd35b418c4124', press: 'e5231b2aa2875705' }
-const POSTER_MARKS = { dusk: '4d21fd610db83b50', lights: 'bee2acf919ca7927', meadow: 'fb1b487f5d04d851', tide: '6623bb3fea6654f2', print: '1096c338f570306c', midnight: '0c9bb8d55b3bfb77',
-  warehouse: '9e8d37385807878b', acid: 'd1335fa608f39dd5', desert: 'eed94a950cf85efd', gloss: '5ac2f2c5da982e4b', psychedelic: '4c92d07065748594', blueprint: '529b6c87c20e5299', underground: '747de910bb21e327',
-  swiss: '9d5cafaf882a8ce2', retrofuture: '9db4c92ff08f0059', botanical: '45fe24ae228d06e4', brutalist: '10717f8baa5fae19', chrome: 'd264534264ca00e3', celestial: 'c01bfcdeadf726a4', riso: '1228f0dfc2a08282' }
+const POSTER_MARKS = { dusk: '4d21fd610db83b50', lights: 'bee2acf919ca7927', meadow: 'fb1b487f5d04d851', tide: '6623bb3fea6654f2', print: '1aa217c05bcb31fc', midnight: '0c9bb8d55b3bfb77', warehouse: '9e8d37385807878b',
+  acid: 'd1335fa608f39dd5', desert: '9aa23f674ceb9b1c', gloss: '5ac2f2c5da982e4b', psychedelic: '4c92d07065748594', blueprint: '82a97af78728d1aa', underground: 'b29d998d6451f0f7', swiss: '2cffde6826885662',
+  retrofuture: '078d7484e5449169', botanical: '15acdc40e44f123a', brutalist: '10717f8baa5fae19', chrome: '178b100f18cdac4c', celestial: '2a5be82cbfd792c7', riso: '8e64530eb1192d84' }
 
-const TOGETHER = { dusk: 'eeace0f814ee26de', lights: '9cafaf970df77e7c', meadow: 'd40f3d7fad6e8ab8', tide: '1ed84b5f50ece954', print: '51610e949c839d58', midnight: '7745a7d53465bb96',
-  warehouse: '8d24a016507b6938', acid: '1cf905ab65dc3e8c', desert: '58745f42995c7b2e', gloss: 'ec4018b9f7523f96', psychedelic: '149ff6e158743af7', blueprint: '00dec4789921b7f3', underground: '1345ef90d417f55b',
-  swiss: 'c6d71ea744c2e41a', retrofuture: '68b859ba69d8f625', botanical: '7d499b5f56614735', brutalist: '483c52fa0cd18ccb', chrome: '35069bb874f7cc28', celestial: 'e4bff2da88000592', riso: '82b696347dd2b744' }
+const TOGETHER = { dusk: 'eeace0f814ee26de', lights: '9cafaf970df77e7c', meadow: '1561ae6058661249', tide: '8ca28c63eeae3fdd', print: '51610e949c839d58', midnight: '93fce8545358023d', warehouse: '01d0823b3c8285cd',
+  acid: '1cf905ab65dc3e8c', desert: '75558ae8926d07a6', gloss: '00bee69d295d242a', psychedelic: '71c92cadd578ae31', blueprint: 'e260e8f68d2d0f9b', underground: '6c8fb0ddd8a27637', swiss: '240f83d42a4d4eee',
+  retrofuture: '68b859ba69d8f625', botanical: '6f44dc2a86ae527d', brutalist: '483c52fa0cd18ccb', chrome: '9393fdf60c138bca', celestial: '36d3aee0677f415f', riso: '6b263fa727180260' }
+/** A crowded bill: 120 entries on four days. */
+const FULL = { dusk: '85e06213f34a9c6f', lights: '130f253d6107235a', meadow: '4e01f3862204165b', tide: '3e39841a32600626', print: '04b6f778f88e424b', midnight: '279947da86bb5563', warehouse: 'f8f34e6d96cdb1f5',
+  acid: '96cab067ff49e4d0', desert: '345c7cfe159dea73', gloss: '6ab47417ec980a21', psychedelic: 'ca07122b84fea00e', blueprint: '18b0380de0f3681a', underground: '709932bccabe8be1', swiss: '577c28babcb3314d',
+  retrofuture: 'eda497a5f6bfa7ea', botanical: 'a0bca91c8f8314bf', brutalist: 'c3293482d0fb63f8', chrome: 'ac6e29927b7a33a6', celestial: 'e470455141d4ac53', riso: '25d243724875f247' }
 
 /** The Tally marks in a drawing, by their color: five round strokes one after the other, in one color. */
 const marksIn = ({ log }) => [...log.join('\n').matchAll(/strokeStyle=(.+)\nlineWidth=.+\nlineCap=round\n(?:beginPath \nmoveTo .+\nlineTo .+\nstroke \n?){5}(?!beginPath \nmoveTo)/g)].map(([, color]) => color)
@@ -57,11 +62,15 @@ test('a poster design is loaded when it is needed, and says so when it is not th
 test('every design has its colors and its places on the page, and a name the database takes', () => {
   assert.equal(new Set(Object.values(POSTERS).map(({ name }) => name)).size, POSTER_DESIGNS.length)
   for (const design of POSTER_DESIGNS) {
-    const { letters, title, bill, mark, markInk = letters } = lookOf(design)
+    const { letters, markInk = letters } = lookOf(design)
     assert.match(design, /^[a-z]{1,20}$/)
     assert.deepEqual([letters.length, markInk.length], [POSTER_COLORS, POSTER_COLORS], design)
-    for (const [left, top, w, h] of [title, bill, [mark[0] - mark[2] / 2, mark[1] - mark[2] / 2, mark[2], mark[2]]]) assert.ok(left >= 0 && top >= 0 && left + w <= W && top + h <= H, `${design} ${[left, top, w, h]}`)
-    assert.ok(mark[1] > H * 0.75 && mark[1] - mark[2] / 2 >= bill[1] + bill[3], `${design}: the mark stands below the bill`)
+    for (const tight of [false, true]) {
+      const { title, bill, mark } = placesOf(lookOf(design), { tight })
+      for (const [left, top, w, h] of [title, bill, [mark[0] - mark[2] / 2, mark[1] - mark[2] / 2, mark[2], mark[2]]]) assert.ok(left >= 0 && top >= 0 && left + w <= W && top + h <= H, `${design} ${[left, top, w, h]}`)
+      assert.ok(mark[1] > H * 0.75 && mark[1] - mark[2] / 2 >= bill[1] + bill[3], `${design}: the mark stands below the bill`)
+    }
+    assert.ok(lookOf(design).tight.bill[3] > lookOf(design).bill[3] * 1.1, `${design}: more room for the names`)
   }
 })
 test('each stub design is drawn stroke for stroke as it was released', async () => {
@@ -96,18 +105,59 @@ test('every stub and every poster carries the Tally mark once, in a color that s
     assert.doesNotMatch(one.log.join('\n'), /dream festival|show tracker/i)
   }
 })
-// Stands last: what is measured here would be missing in the logs above.
-test('a full bill of 120 on four days fits every design, and headliners stay above the middle and the middle above the undercard', () => {
-  let full = { ...newFestival(), name: 'Everything' }
-  for (let i = 0; i < 120; i++) full = addAct(full, { name: ['Night Bureau', 'Paper Comet and Friends', 'Low Tide', 'Fen', 'The Sample Orchestra'][i % 5] }, 0)
-  for (const { id } of full.acts) full = moveAct(full, id, id <= 4 ? 0 : id <= 40 ? 1 : 2, null)
+/** An invented bill: `n` entries over `days`, a headliner for every day, and a good quarter of the rest in the middle. */
+const billOf = (n, days, names = ['Night Bureau', 'Paper Comet and Friends', 'Low Tide', 'Fen', 'The Sample Orchestra']) => {
+  let bill = { ...newFestival(), name: 'Everything' }
+  for (let i = 0; i < n; i++) bill = addAct(bill, { name: names[i % names.length] }, 0)
+  for (const { id } of bill.acts) bill = moveAct(bill, id, id <= days ? 0 : id <= days + n * 0.3 ? 1 : 2, null)
+  return splitDays(bill, days)
+}
+const LONG = ['The Extraordinarily Long Orchestra of Northern Testville Band', 'Donaudampfschifffahrtsgesellschaftskapitaenspatent', 'Fen', 'Low Tide', 'Glass Harbor']
+const undercard = (rows) => rows.filter(({ tone, day }) => tone === 2 && !day).map(({ size }) => size)
+test('a crowded poster is drawn as it was released, with the painting out of the way', () => {
+  same(FULL, Object.fromEntries(POSTER_DESIGNS.map((design) => [design, drawn((x) => drawPoster(x, { ...billOf(120, 4), design }, 600)).mark])))
+})
+// These stand last: what is measured here would be missing in the logs above.
+test('a full bill of 120 on four days fits every design, and nobody is left out', () => {
   for (const days of [1, 2, 3, 4]) for (const design of POSTER_DESIGNS) {
-    const { rows, h } = planOf(splitDays({ ...full, design }, days)), sizes = (font, tone) => rows.filter((row) => row.tone === tone && !row.day && row.font === font).map(({ size }) => size), { body, head, bill: [, , , room] } = lookOf(design)
-    assert.ok(h <= room + 1, `${design}, ${days}: ${h} of ${room}`)
-    assert.equal(rows.filter(({ day }) => !day).flatMap(({ line }) => line).length, 120, `${design}, ${days}: every entry`)
-    const low = sizes(body, 2), least = Math.min(...low)
-    assert.ok(least >= 9, `${design}, ${days}: ${least}`)
-    if (lookOf(design).sizes) assert.ok(new Set(low).size >= 2, `${design}, ${days}: middle and undercard`)
-    assert.ok(Math.max(...sizes(head, 1)) > least, `${design}, ${days}`)
+    const plan = planOf({ ...billOf(120, days), design }), { bill } = placesOf(lookOf(design), plan)
+    assert.ok(plan.h <= bill[3] + 1, `${design}, ${days}: ${plan.h} of ${bill[3]}`)
+    assert.equal(plan.rows.filter(({ day }) => !day).flatMap(({ line }) => line).filter(({ more }) => !more).length, 120, `${design}, ${days}: every entry`)
+    assert.ok(Math.min(...undercard(plan.rows)) >= 14, `${design}, ${days}: ${Math.min(...undercard(plan.rows))}`)
   }
+})
+test('headliners are clearly larger than the middle, and the middle than the undercard, however full the bill is', () => {
+  for (const [n, days] of [[10, 1], [30, 1], [30, 3], [60, 2], [120, 1], [120, 4]]) for (const design of POSTER_DESIGNS) {
+    const { rows } = planOf({ ...billOf(n, days), design }), top = Math.min(...rows.filter(({ tone, day }) => tone === 1 && !day).map(({ size }) => size)), low = undercard(rows), where = `${design}, ${n} on ${days}`
+    assert.ok(top >= Math.max(...low) * 1.3, `${where}: ${top} and ${Math.max(...low)}`)
+    assert.ok(Math.max(...low) >= Math.min(...low) * 1.15, `${where}: ${Math.max(...low)} and ${Math.min(...low)}`)
+  }
+})
+test('the longest names stay inside their place, whole and in order, and only words longer than a line are divided', () => {
+  for (const [n, days, order] of [[1, 1], [3, 1], [30, 1], [30, 3], [120, 1], [40, 2, 'az']]) for (const design of POSTER_DESIGNS) {
+    const bill = { ...billOf(n, days, LONG), design, ...(order && { order }) }, look = lookOf(design), where = `${design}, ${n} on ${days}`
+    drawn(() => {
+      const plan = planBill(bill), { bill: [, , room, high] } = placesOf(look, plan), all = [...plan.rows.filter(({ day }) => !day).map((row) => ({ ...row, w: row.w ?? room })), ...(plan.columns ?? []).flatMap(({ lines, w }) => lines.map((piece) => ({ line: [piece], size: plan.size, font: look.body, w })))]
+      assert.ok(plan.h <= high + 1, `${where}: ${plan.h} of ${high}`)
+      for (const { line, size, font, w, italic } of all) for (const { names } of line) assert.ok(names.reduce((sum, name) => sum + widthOf(name, font, true, italic) * size, 0) <= w + 1, `${where}: ${names} in ${w}`)
+      const said = all.flatMap(({ line }) => line.flatMap(({ names }) => names)).join('').replace(/[-\s]/g, '').toLowerCase()
+      for (const { artists } of bill.acts) assert.ok(said.includes(artists[0].name.replace(/\s/g, '').toLowerCase()), `${where}: ${artists[0].name}`)
+      if (n > 3) for (const { line } of all) for (const { names } of line) for (const name of names) if (name.endsWith('-')) assert.match(name.toLowerCase(), /[a-z]{8,}-$/, `${where}: ${name}`)
+    })
+  }
+})
+test('one artist alone fills the poster, and is not divided', () => {
+  for (const design of POSTER_DESIGNS) {
+    const plan = planOf({ ...billOf(1, 1), design }), look = lookOf(design), { bill } = placesOf(look, plan)
+    assert.ok(!plan.tight && plan.rows.every(({ line }) => line.every(({ names }) => names.every((name) => !name.endsWith('-')))), design)
+    assert.ok(plan.h >= bill[3] * 0.3, `${design}: ${plan.h} of ${bill[3]}`)
+  }
+})
+test('a font that comes late has everything measured and drawn again', () => {
+  let told = 0
+  const before = lateLettering(), leave = onLateLettering(() => told++)
+  letteringCame()
+  leave()
+  letteringCame()
+  assert.deepEqual([told, lateLettering() - before], [1, 2])
 })

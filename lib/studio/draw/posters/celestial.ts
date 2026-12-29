@@ -1,4 +1,4 @@
-import { box, circle, inside, noise, type Pen } from '@/lib/journal/draw/canvas'
+import { box, circle, inside, noise, shade, type Pen } from '@/lib/journal/draw/canvas'
 import { mix } from '@/lib/journal/draw/color'
 import { lay } from '@/lib/journal/draw/paper'
 import { glow, H, line, page, setWords, W, type Look } from './look'
@@ -6,7 +6,7 @@ import { glow, H, line, page, setWords, W, type Look } from './look'
 /** Space, two nebulae, the planet by day and in its bands, and the thin lines. */
 const COLORS = [['#070b24', '#3a2a8c', '#b5476b', '#f0a860', '#a8472f', '#e8d9b8'], ['#03181d', '#0d6a72', '#b98a2e', '#7fd6c2', '#15606a', '#e9e3c0'], ['#1a0a1f', '#7a2a6e', '#d0643f', '#f2b6a0', '#8a3558', '#f4dccb']] as const
 /** The planet at the lower right; every orbit is a circle around it. */
-const PLANET = [872, 1246, 196] as const
+const PLANET = [872, 1246, 196] as const, SMALL_PLANET = [936, 1312, 112] as const
 
 function planet(x: Pen, cx: number, cy: number, size: number, day: string, band: string, night: string, uneven: (px: number, py: number) => number) {
   inside(x, () => circle(x, cx, cy, size), () => {
@@ -23,10 +23,10 @@ function planet(x: Pen, cx: number, cy: number, size: number, day: string, band:
 }
 
 export const look: Look = {
-  head: 'deco', body: 'clean', over: 'clean', between: '✧', aside: { font: 'display', italic: true, larger: 1.2 }, caps: true, title: [90, 86, 900, 206], bill: [90, 356, 900, 640], mark: [116, 1284, 38], sizes: [0.94, 0.96, 1],
+  head: 'orbit', body: 'clean', over: 'clean', between: '✧', aside: { font: 'display', italic: true, larger: 1.2 }, caps: true, title: [90, 86, 900, 206], bill: [90, 356, 900, 640], mark: [116, 1284, 38], tight: { title: [90, 52, 900, 130], bill: [66, 224, 948, 950] }, sizes: [0.94, 0.96, 1],
   letters: [['#fff6e0', '#fff6e0', '#e9e4f2', '#f3b36c'], ['#fff9e2', '#fff9e2', '#dff0ea', '#e8c25e'], ['#fff1e6', '#fff1e6', '#f6e0de', '#f5a27c']],
-  ground(x, color, r) {
-    const [space, one, two, day, band, thin] = COLORS[color], [cx, cy, size] = PLANET, clouds = noise(r, 64)
+  ground(x, color, r, tight) {
+    const [space, one, two, day, band, thin] = COLORS[color], [cx, cy, size] = tight ? SMALL_PLANET : PLANET, clouds = noise(r, 64)
     page(x, [0, space], [1, mix(space, one, 0.25)])
     x.save()
     x.globalCompositeOperation = 'screen'
@@ -49,7 +49,8 @@ export const look: Look = {
     ring(0, Math.PI)
     lay(x, 'smooth', 0.35)
   },
-  // The letters are hairlines; a few times over, a little apart, they hold against the stars.
-  paintTitle(x, words, color) { const set = setWords(x, words, 'deco', look.title, { caps: true, max: 190 }); set.stroke(look.letters[color][0], Math.max(1.6, set.size * 0.016)); set.fill(look.letters[color][0]) },
-  strike(_, put, { size, color }) { const ink = look.letters[color][1], by = Math.max(0.5, size * 0.011); put(ink, -by); put(ink, by); put(ink, 0, -by); put(ink, 0, by) },
+  // Drawn with a compass, and strong enough to stand against the stars.
+  faces: ['deco'],
+  paintTitle(x, words, color, title) { const set = setWords(x, words, 'deco', title, { caps: true, max: 190 }); set.stroke(look.letters[color][0], Math.max(2.4, set.size * 0.034)); set.fill(look.letters[color][0]) },
+  strike(x, put, { top, bottom, color }) { const [, , , day] = COLORS[color]; put(shade(x, [0, top], [0, bottom], [[0, '#ffffff'], [0.5, look.letters[color][1]], [1, mix(day, '#ffffff', 0.3)]])) },
 }

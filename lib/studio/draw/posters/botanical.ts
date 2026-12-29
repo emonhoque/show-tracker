@@ -36,20 +36,20 @@ function twig(x: Pen, h: number, color: string, vein: string, berry: string) {
   for (let i = 0; i < 6; i++) for (const side of [-1, 1]) { x.fillStyle = i % 2 ? color : mix(color, '#ffffff', 0.12); x.save(); x.translate(0, -h * (0.12 + i * 0.12)); x.rotate(side * 1.02); x.beginPath(); x.ellipse(0, -h * 0.13, h * 0.066, h * 0.12, 0, 0, 7); x.fill(); x.restore() }
   for (const [px, py] of [[0, -0.98], [-0.07, -0.9], [0.075, -0.92], [0.02, -0.86]]) { x.fillStyle = berry; circle(x, px * h, py * h, h * 0.034); x.fill(); x.fillStyle = '#ffffff66'; circle(x, px * h - h * 0.01, py * h - h * 0.012, h * 0.009); x.fill() }
 }
-function arch(x: Pen, less: number) {
-  const r = 398 - less
+function arch(x: Pen, less: number, tight: boolean) {
+  const r = (tight ? 466 : 398) - less, y = tight ? 506 : 452
   x.beginPath()
   x.moveTo(540 - r, 1296 - less)
-  x.lineTo(540 - r, 452)
-  x.arc(540, 452, r, Math.PI, 0)
+  x.lineTo(540 - r, y)
+  x.arc(540, y, r, Math.PI, 0)
   x.lineTo(540 + r, 1296 - less)
   x.closePath()
 }
 
 export const look: Look = {
-  head: 'soft', body: 'book', between: '·', aside: { font: 'book', italic: true }, title: [252, 158, 576, 170], most: 112, bill: [186, 384, 708, 752], mark: [540, 1236, 38], sizes: [0.78, 1.02, 1.06],
+  head: 'bloom', body: 'soft', between: '·', aside: { font: 'book', italic: true }, title: [252, 158, 576, 170], most: 112, bill: [186, 384, 708, 752], mark: [540, 1236, 38], tight: { title: [250, 96, 580, 128], most: 92, bill: [122, 292, 836, 918], mark: [540, 1246, 32] }, sizes: [0.78, 1.02, 1.06],
   letters: [['#1f4231', '#a53c20', '#26402f', '#9b3f1f'], ['#f7ecd0', '#f0bf62', '#efe9d4', '#e9b85a'], ['#5d1f1a', '#9c3517', '#4a2a1e', '#76284f']],
-  ground(x, color, r) {
+  ground(x, color, r, tight) {
     const { deep, page, leaves, berry, rule } = COLORS[color], kinds = [broad, fern, twig]
     box(x, deep, 0, 0, W, H)
     const grow = (kind: number, px: number, py: number, turn: number, h: number, tone: string) => { x.save(); x.translate(px, py); x.rotate(turn); kinds[kind](x, h, tone, mix(tone, deep, 0.45), berry); x.restore() }
@@ -57,15 +57,15 @@ export const look: Look = {
     for (let i = 0; i < 46; i++) { const a = (i / 46) * Math.PI * 2, px = 540 + Math.cos(a) * 640, py = 675 + Math.sin(a) * 790; grow(i % 3 === 1 ? 1 : 0, px, py, a - Math.PI / 2 + (r() - 0.5) * 0.9, 300 + r() * 130, mix(leaves[i % 4], deep, 0.55)) }
     x.save()
     x.shadowColor = '#00000050'; x.shadowBlur = 26 * Math.hypot(x.getTransform().a, x.getTransform().b)
-    arch(x, 0); x.fillStyle = page; x.fill()
+    arch(x, 0, tight); x.fillStyle = page; x.fill()
     x.restore()
-    x.strokeStyle = rule; x.lineWidth = 3; arch(x, 16); x.stroke()
-    x.lineWidth = 1.4; arch(x, 25); x.stroke()
+    x.strokeStyle = rule; x.lineWidth = 3; arch(x, 16, tight); x.stroke()
+    x.lineWidth = 1.4; arch(x, 25, tight); x.stroke()
     // In front they grow over the edge of the page, but not into the bill.
     for (const [kind, px, py, turn, h, tone] of [
       [1, -30, 250, 0.72, 330, 1], [0, 10, 30, 2.2, 300, 0], [2, 250, -40, 3.5, 210, 2], [1, 1110, 250, -0.72, 330, 1], [0, 1070, 30, -2.2, 300, 0], [2, 830, -40, -3.5, 210, 2], [0, -20, 480, 0.35, 240, 3], [0, 1100, 480, -0.35, 240, 3],
       [2, -14, 760, 0.42, 230, 2], [1, 1094, 780, -0.4, 250, 2], [1, 30, 1080, 0.05, 260, 0], [0, 1056, 1100, -0.06, 250, 0], [0, -30, 1330, 0.5, 270, 1], [0, 1110, 1330, -0.5, 270, 1], [1, 40, 1400, 1.05, 330, 3], [1, 1040, 1400, -1.05, 330, 3], [2, 150, 1392, 0.72, 200, 2], [2, 930, 1392, -0.72, 200, 2],
-    ] as const) grow(kind, px, py, turn, h, leaves[tone])
+    ] as const) grow(kind, px, py, turn, tight ? h * 0.5 : h, leaves[tone])
     lay(x, 'cotton', 0.6)
   },
 }

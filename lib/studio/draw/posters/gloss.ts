@@ -21,35 +21,36 @@ const capsule = (x: Pen, left: number, top: number, w: number, h: number, round 
 const metal = (x: Pen, top: number, bottom: number, color: number) => { const [, , mid, dark, shine] = COLORS[color]; return shade(x, [0, top], [0, bottom], [[0, mix(dark, mid, 0.3)], [0.4, mid], [0.53, mix(shine, mid, 0.35)], [0.56, dark], [1, mix(dark, mid, 0.6)]]) }
 
 export const look: Look = {
-  head: 'techno', body: 'clean', between: '+', aside: { font: 'mono' }, title: [90, 92, 900, 200], most: 130, bill: [122, 448, 836, 758], mark: [540, 1294, 36], sizes: [0.72, 0.96, 1],
+  head: 'techno', body: 'clean', between: '+', aside: { font: 'mono' }, title: [90, 92, 900, 200], most: 130, bill: [122, 448, 836, 758], mark: [540, 1294, 36], tight: { title: [90, 44, 900, 132], most: 96, bill: [92, 262, 896, 962] }, sizes: [0.72, 0.96, 1],
   letters: [['#0c1f4d', '#0c1f4d', '#142a5c', '#1a4fb4'], ['#33104f', '#33104f', '#40185f', '#8a1fae'], ['#103a2a', '#103a2a', '#174534', '#0f6b3d']],
-  ground(x, color, r) {
-    const [light, air, deep, dark, shine] = COLORS[color]
+  ground(x, color, r, tight) {
+    const [light, air, deep, dark, shine] = COLORS[color], top = tight ? 218 : 396, high = 1238 - top, at = tight ? 52 : 74, wide = W - at * 2
     page(x, [0, light], [0.28, air], [0.62, light], [1, deep])
     glow(x, 200, 120, 560, '#ffffff', 0.9); glow(x, 980, 1180, 640, shine, 0.6)
     // Lines of speed and orbits of nothing in particular.
     for (let i = 0; i < 30; i++) line(x, `${dark}${i % 5 ? '10' : '24'}`, 1.6, [[0, 316 + i * 6], [W, 316 + i * 6]])
     x.save()
-    x.translate(540, 196)
+    x.translate(540, tight ? 108 : 196)
+    if (tight) x.scale(1, 0.62)
     x.rotate(-0.13)
     for (const [w, h, width, tone] of [[566, 136, 13, '#ffffffcc'], [566, 136, 3, `${deep}cc`], [612, 158, 3, `${deep}77`]] as const) { x.strokeStyle = tone; x.lineWidth = width; x.beginPath(); x.ellipse(0, 0, w, h, 0, 0, 7); x.stroke() }
     x.restore()
-    for (const [cx, cy, size] of [[70, 1230, 150], [1010, 84, 96], [968, 1290, 104], [226, 1310, 52], [866, 1214, 34], [64, 402, 44], [120, 344, 17], [1034, 372, 32]] as const) bubble(x, cx, cy, size, deep)
+    for (const [cx, cy, size] of [[70, 1230, 150], [1010, 84, 96], [968, 1290, 104], [226, 1310, 52], [866, 1214, 34], ...(tight ? [[38, 214, 24], [1048, 206, 18]] as const : [[64, 402, 44], [120, 344, 17], [1034, 372, 32]] as const)] as const) bubble(x, cx, cy, size, deep)
     for (let i = 0; i < 8; i++) bubble(x, r() * W, 1230 + r() * 110, 6 + r() * 13, deep)
     // The window the bill stands in.
     x.save()
     x.shadowColor = `${dark}44`
     x.shadowBlur = 34 * Math.hypot(x.getTransform().a, x.getTransform().b)
-    capsule(x, 74, 396, 932, 842, 46)
+    capsule(x, at, top, wide, high, 46)
     x.fillStyle = '#ffffffc4'
     x.fill()
     x.restore()
-    inside(x, () => capsule(x, 74, 396, 932, 842, 46), () => { box(x, shade(x, [0, 396], [0, 470], [[0, '#ffffff'], [1, '#ffffff00']]), 74, 396, 932, 80); box(x, shade(x, [0, 1100], [0, 1238], [[0, `${shine}00`], [1, `${shine}77`]]), 74, 1100, 932, 138) })
-    x.strokeStyle = '#ffffff'; x.lineWidth = 5; capsule(x, 74, 396, 932, 842, 46); x.stroke()
-    x.strokeStyle = `${deep}99`; x.lineWidth = 2; capsule(x, 82, 404, 916, 826, 40); x.stroke()
+    inside(x, () => capsule(x, at, top, wide, high, 46), () => { box(x, shade(x, [0, top], [0, top + 74], [[0, '#ffffff'], [1, '#ffffff00']]), at, top, wide, 80); box(x, shade(x, [0, 1100], [0, 1238], [[0, `${shine}00`], [1, `${shine}77`]]), at, 1100, wide, 138) })
+    x.strokeStyle = '#ffffff'; x.lineWidth = 5; capsule(x, at, top, wide, high, 46); x.stroke()
+    x.strokeStyle = `${deep}99`; x.lineWidth = 2; capsule(x, at + 8, top + 8, wide - 16, high - 16, 40); x.stroke()
     // Stars of single pixels.
     x.fillStyle = '#ffffff'
-    for (const [cx, cy, s] of [[880, 58, 7], [150, 262, 6], [946, 300, 5], [40, 1070, 5]] as const) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [0, 3], [0, -3], [3, 0], [-3, 0]]) x.fillRect(cx + dx * s, cy + dy * s, s, s)
+    for (const [cx, cy, s] of [[880, 58, 7], [150, 262, 6], [946, tight ? 180 : 300, 5], [40, 1070, 5]] as const) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [0, 3], [0, -3], [3, 0], [-3, 0]]) x.fillRect(cx + dx * s, cy + dy * s, s, s)
   },
   day: {
     font: 'techno', room: 0.42, ink: ['#ffffff', '#ffffff', '#ffffff'],
@@ -59,8 +60,8 @@ export const look: Look = {
       capsule(x, at + 5, top + 3, wide - 10, h * 0.36); x.fillStyle = '#ffffff38'; x.fill()
     },
   },
-  paintTitle(x, words, color) {
-    const set = setWords(x, words, 'techno', look.title, { max: look.most }), k = Math.min(1, set.size / 80)
+  paintTitle(x, words, color, title, max) {
+    const set = setWords(x, words, 'techno', title, { max }), k = Math.min(1, set.size / 80)
     set.stroke('#ffffffdd', 15 * k); set.stroke(COLORS[color][3], 5 * k)
     set.fill((line) => metal(x, line.top, line.bottom, color))
   },

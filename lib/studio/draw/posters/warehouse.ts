@@ -5,7 +5,7 @@ import { H, line, setWords, shape, specks, W, type Look } from './look'
 
 /** Wall, its shadows, the light behind the fan, and the paint on the floor. */
 const COLORS = [['#1b1c1e', '#08090a', '#f2f0ea', '#f5c518'], ['#c6c4bd', '#17181a', '#ffffff', '#b3260b'], ['#142a36', '#050d13', '#d8f0f7', '#ff8a3c']] as const
-const FAN = [742, 262, 300] as const
+const FAN = [742, 262, 300] as const, SMALL_FAN = [866, 118, 176] as const
 
 /** One blade of the fan, pointing up. */
 function blade(x: Pen, cx: number, cy: number, r: number, turn: number, fill: string | CanvasGradient) {
@@ -24,9 +24,10 @@ function blade(x: Pen, cx: number, cy: number, r: number, turn: number, fill: st
 
 export const look: Look = {
   head: 'stencil', body: 'narrow', between: '/', aside: { font: 'mono', larger: 0.94 }, caps: true, left: true, title: [44, 52, 214, 1246], bill: [306, 604, 714, 662], mark: [992, 1302, 40],
+  tight: { title: [36, 52, 138, 1246], bill: [218, 344, 812, 926] },
   letters: [['#f2f0ea', '#f2f0ea', '#d5d3cb', '#f5c518'], ['#17181a', '#17181a', '#232426', '#9c1f07'], ['#e9f6fa', '#e9f6fa', '#c9e0e8', '#ffad74']],
-  ground(x, color, r) {
-    const [wall, dark, light, paint] = COLORS[color], [cx, cy, size] = FAN, pale = color === 1
+  ground(x, color, r, tight) {
+    const [wall, dark, light, paint] = COLORS[color], [cx, cy, size] = tight ? SMALL_FAN : FAN, pale = color === 1
     box(x, wall, 0, 0, W, H)
     // Corrugated sheet: each rib has a light and a dark side.
     for (let at = 0; at < W; at += 45) box(x, shade(x, [at, 0], [at + 45, 0], [[0, `${dark}${pale ? '34' : '66'}`], [0.3, `${dark}00`], [0.55, `${light}${pale ? '77' : '1c'}`], [0.8, `${dark}00`], [1, `${dark}${pale ? '34' : '66'}`]]), at, 0, 45, H)
@@ -64,8 +65,7 @@ export const look: Look = {
   },
   day: { font: 'stencil', room: 0.16 },
   // Up the wall, from the floor to the roof.
-  paintTitle(x, words, color) {
-    const [left, top, w, h] = look.title
+  paintTitle(x, words, color, [left, top, w, h]) {
     x.save()
     x.translate(left, top + h)
     x.rotate(-Math.PI / 2)

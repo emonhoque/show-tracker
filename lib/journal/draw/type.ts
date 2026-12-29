@@ -39,12 +39,14 @@ export const FACES: readonly Face[] = [
 const POSTER_FACES: readonly Face[] = [
   { id: 'stencil', name: 'Stencil', weight: 800, bold: 800, lh: 1.02, cap: 0.8 },
   { id: 'melt', name: 'Melt', weight: 400, bold: 400, lh: 1.02, cap: 0.75 },
-  { id: 'slab', name: 'Slab', weight: 400, bold: 400, lh: 1.06, cap: 0.78 },
+  { id: 'warm', name: 'Warm', weight: 400, bold: 400, lh: 1.04, cap: 0.68 },
   { id: 'techno', name: 'Techno', weight: 400, bold: 400, lh: 1.1, cap: 0.75 },
   { id: 'groove', name: 'Groove', weight: 400, bold: 400, lh: 1.04, cap: 0.7 },
   { id: 'tubes', name: 'Tubes', weight: 400, bold: 400, lh: 1.1, cap: 0.81 },
-  { id: 'gothic', name: 'Gothic', weight: 400, bold: 400, lh: 1, cap: 0.77 },
+  { id: 'gothic', name: 'Gothic', weight: 400, bold: 400, lh: 1, cap: 0.75 },
   { id: 'deco', name: 'Deco', weight: 400, bold: 400, lh: 1.06, cap: 0.75 },
+  { id: 'orbit', name: 'Orbit', weight: 700, bold: 700, lh: 1.04, cap: 0.74 },
+  { id: 'bloom', name: 'Bloom', weight: 400, bold: 400, lh: 1.04, cap: 0.7 },
   { id: 'block', name: 'Block', weight: 400, bold: 400, lh: 1.02, cap: 0.75 },
   { id: 'soft', name: 'Soft', weight: 600, bold: 600, lh: 1.04, cap: 0.7 },
 ]
@@ -73,6 +75,16 @@ export function forgetMeasures() {
   widths.clear()
   layouts.clear()
 }
+let late = 0
+const waiting = new Set<() => void>()
+/** A font arrived after pictures were drawn without it: they are drawn again. */
+export function letteringCame() {
+  forgetMeasures()
+  late++
+  for (const tell of waiting) tell()
+}
+export const lateLettering = () => late
+export function onLateLettering(tell: () => void) { waiting.add(tell); return () => { waiting.delete(tell) } }
 
 /** Width of a text at size 1. */
 export function widthOf(text: string, font: string, bold?: boolean, italic?: boolean): number {

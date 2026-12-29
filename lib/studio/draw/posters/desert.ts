@@ -29,16 +29,19 @@ function cactus(x: Pen, cx: number, base: number, h: number, color: string) {
 }
 
 export const look: Look = {
-  head: 'slab', body: 'clean', between: '✹', aside: { font: 'book', italic: true, larger: 1.1 }, title: [100, 96, 880, 196], most: 150, caps: true, bill: [90, 394, 900, 616], mark: [540, 1304, 38], sizes: [0.82, 1, 1],
+  head: 'warm', body: 'clean', between: '✹', aside: { font: 'book', italic: true, larger: 1.1 }, title: [100, 96, 880, 196], most: 168, bill: [90, 394, 900, 616], mark: [540, 1304, 38], tight: { title: [90, 52, 900, 132], most: 112, bill: [64, 226, 952, 900] }, sizes: [0.82, 1, 1],
   letters: [['#4d1a14', '#8f2a16', '#4d1a14', '#8a3414'], ['#3a1540', '#6d1f4e', '#3a1540', '#7c1f3d'], ['#17393b', '#983716', '#17393b', '#8c3a12']], markInk: ['#f8cf94', '#f6c3a4', '#f5d58f'],
-  ground(x, color, r) {
-    const [high, low, sun, far, middle, near, front] = COLORS[color]
+  ground(x, color, r, tight) {
+    const [high, low, sun, far, middle, near, front] = COLORS[color], cy = tight ? 118 : 194, size = tight ? 128 : 196
     page(x, [0, high], [0.72, low], [1, low])
     // The sun with its heat around it.
-    for (let i = 7; i > 0; i--) { x.fillStyle = `${sun}${(26 - i * 2).toString(16).padStart(2, '0')}`; circle(x, 540, 194, 196 + i * 62); x.fill() }
+    for (let i = 7; i > 0; i--) { x.fillStyle = `${sun}${(26 - i * 2).toString(16).padStart(2, '0')}`; circle(x, 540, cy, size + i * 62); x.fill() }
     x.fillStyle = mix(sun, high, 0.28)
-    circle(x, 540, 194, 196)
+    circle(x, 540, cy, size)
     x.fill()
+    // With many names the land lies lower.
+    x.save()
+    if (tight) x.translate(0, 104)
     mesa(x, r, 90, 330, 1058, 1190, far, middle); mesa(x, r, 600, 730, 1072, 1190, far, middle)
     mesa(x, r, 830, 1130, 1034, 1230, middle, near); mesa(x, r, -90, 100, 1084, 1230, middle, near)
     // Dunes, each with the light on one side of its crest.
@@ -51,6 +54,7 @@ export const look: Look = {
       x.fill()
     }
     cactus(x, 196, 1262, 132, front); cactus(x, 258, 1268, 72, front); cactus(x, 884, 1290, 104, front)
+    x.restore()
     specks(x, r, 2600, `${front}2e`, 4)
     lay(x, 'kraft', 0.5)
   },

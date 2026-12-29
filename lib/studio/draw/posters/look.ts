@@ -28,7 +28,10 @@ export interface Look {
   left?: true
   /** The Tally mark at the foot, in the color of the days: its middle and its height. */
   mark: readonly [number, number, number]
-  ground: (x: Pen, color: number, r: R) => void
+  /** `tight`: with the painting out of the way, for a bill that needs the room. */
+  ground: (x: Pen, color: number, r: R, tight: boolean) => void
+  /** The places on such a poster. */
+  tight: { title: Box; most?: number; bill: Box; mark?: Look['mark'] }
   /** How much larger or smaller than usual the headliners, the middle and the undercard are. */
   sizes?: readonly [number, number, number]
   /** Days beside each other and not below each other, while the names stay readable. */
@@ -39,15 +42,15 @@ export interface Look {
   fill?: number
   /** Where a bill stands that is shorter than its place; without it in the middle, or at the top where it is set to the left. */
   stands?: 'top' | 'bottom'
-  /** Room for something painted behind or above the name of a day, in units of its size. */
   /** The days over their columns, where the letters of the headliners are too thin for it. */
   over?: string
+  /** Room for something painted behind or above the name of a day, in units of its size. */
   day?: { font?: string; room: number; /** Its letters, where what is painted has the color of the days. */ ink?: readonly [string, string, string]; paint?: (x: Pen, at: Box, size: number, color: number) => void }
   /** The mark's own colors, where it stands on something painted. */
   markInk?: readonly [string, string, string]
   /** Faces of the title that nothing else here is set in. */
   faces?: readonly string[]
-  paintTitle?: (x: Pen, words: string, color: number) => void
+  paintTitle?: (x: Pen, words: string, color: number, title: Box, most?: number) => void
   /** Headliners that are more than one color: `put` lays the letters once, moved a little where that is wanted. */
   strike?: (x: Pen, put: (fill: Fill, dx?: number, dy?: number) => void, at: { top: number; bottom: number; size: number; color: number }) => void
 }
@@ -79,6 +82,8 @@ export function line(x: Pen, color: Fill, width: number, points: readonly (reado
   points.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)))
   x.stroke()
 }
+/** Draws a part of the painting smaller, or not, around a point that stays where it is. */
+export function smaller(x: Pen, k: number, cx: number, cy: number, draw: () => void) { x.save(); x.translate(cx, cy); x.scale(k, k); x.translate(-cx, -cy); draw(); x.restore() }
 /** A soft light around a point; its color with no opacity of its own. */
 export function glow(x: Pen, cx: number, cy: number, size: number, color: string, strength: number) {
   const light = x.createRadialGradient(cx, cy, 0, cx, cy, size)
