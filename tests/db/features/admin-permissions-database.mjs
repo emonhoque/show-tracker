@@ -276,3 +276,30 @@ export async function artistPermissionsChecks(db, ok) {
   check('linking a profile while adding an artist stays with full administrators', (await code(() => member(stronger, () => q("select public.link_artist_spotify($1, $2, null, null, null, '[]')", [second, spotify(9)])))) === '42501')
   for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
 }
+
+/** Releases by a delegate, on their own session (MIG-161). */
+export async function releasePermissionsChecks(db, ok) {
+  const { one, q, member, server, failure } = dbSession(db, { headers: true })
+  const check = (title, cond, detail) => ok(`releases by permission: ${title}`, cond, cond ? '' : JSON.stringify(detail))
+  await seedAccessRoles(db)
+  const { admin, member: plain, manager, other } = ACCESS
+  const code = async (fn) => (await failure(fn))?.code ?? null
+  const artist = (await server(() => one("insert into public.artists (artist_name, is_active, spotify_id, spotify_url) values ('Release Artist', false, $1, $2) returning id", ['R'.repeat(22), `https://open.spotify.com/artist/${'R'.repeat(22)}`]))).id
+  const release = (await server(() => one("insert into public.releases (artist_id, spotify_id, name, release_type, release_date, artists) values ($1, 'RELEASE00000000000001', 'By Permission', 'album', '2026-01-02', '[]') returning id", [artist]))).id
+  // One right at a time: each of the two rights that search Apple Music, and neither.
+  const claim = (who) => member(who, async () => (await one("select public.claim_apple_music_request('interactive') w")).w)
+  await holdPermissions(db, manager, ['releases.manage']); await holdPermissions(db, other, ['artists.manage'])
+  check('whoever manages releases or artists may search Apple Music', typeof await claim(manager) === 'number' && typeof await claim(other) === 'number' && typeof await claim(admin) === 'number')
+  await holdPermissions(db, other, ['badges.manage', 'badges.revoke', 'venues.manage', 'venues.merge', 'groups.manage', 'groups.delete', 'shows.manage', 'shows.recycle'])
+  check('nobody else does, whatever else they may', (await code(() => claim(other))) === '42501' && (await code(() => claim(plain))) === '42501')
+  const link = (who, id, expected) => member(who, async () => (await one('select public.set_release_apple_music($1, $2, $3, $4, $5, false) r', [release, id, id && `https://music.apple.com/us/album/x/${id}`, id && 'album', expected])).r)
+  check('a delegate links a release and removes the link', (await link(manager, '1000000077', null)).status === 'linked' && (await link(manager, null, '1000000077')).status === 'unlinked')
+  check('an address outside Apple Music is refused, also when the function is called directly', (await member(manager, async () => (await one("select public.set_release_apple_music($1, '1000000077', 'https://evil.example/us/album/x/1000000077', 'album', null, false) r", [release])).r)).status === 'invalid')
+  check('they see the list, and turn the search for one release off', (await member(manager, async () => (await one("select public.admin_release_apple_music('{}') l")).l)).total === 1
+    && (await member(manager, async () => (await one('select public.set_release_apple_music_search($1, true) r', [release])).r)).search_disabled === true)
+  const event = await one("select e.actor_id, e.actor_is_admin, e.permission from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_id = $1 order by c.id desc limit 1", [release])
+  check('the audit log names the delegate and the permission', event?.actor_id === manager && !event.actor_is_admin && event.permission === 'releases.manage', event)
+  check('automatic matching stays with full administrators', (await code(() => member(manager, () => q('select public.set_apple_music_release_matching(false)')))) === '42501' && (await code(() => member(manager, () => q('select public.retry_failed_release_apple_music()')))) === '42501'
+    && (await code(() => member(manager, () => q('select public.admin_apple_music_release_status()')))) === '42501')
+  for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
+}

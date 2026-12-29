@@ -33,13 +33,15 @@ export const FUNCTIONS = {
   'public.admin_badge_holds': 'administrator', 'public.decide_badge_hold': 'administrator',
   // Artists
   'public.set_artist_apple_music': 'artists.manage', 'public.link_artists_apple_music': 'artists.manage', 'public.set_artist_soundcloud': 'artists.manage', 'public.set_artist_platform_absent': 'artists.manage',
-  'public.list_artist_identity_decisions': 'artists.manage', 'public.review_artist_identity_decision': 'artists.manage', 'public.link_artist_spotify': 'administrator', 'public.claim_apple_music_request': 'artists.manage',
+  'public.list_artist_identity_decisions': 'artists.manage', 'public.review_artist_identity_decision': 'artists.manage', 'public.link_artist_spotify': 'administrator', 
+  // Whoever manages artists or releases searches with one shared allowance (releasePermissionsChecks).
+  'public.claim_apple_music_request': 'part',
   'public.admin_artist_merge_preview': 'artists.merge', 'public.admin_merge_artists': 'artists.merge', 'public.delete_unused_artist': 'artists.merge', 'private.guard_artist_spotify_identity': 'internal',
   'public.unlink_artist_spotify': 'artists.manage', 'private.artist_merge_view': 'internal',
   'public.begin_popularity_batch': 'administrator', 'public.end_popularity_batch': 'administrator', 'public.claim_popularity_request': 'administrator', 'public.next_popularity_artists': 'administrator',
   'public.popularity_status': 'administrator', 'public.record_artist_popularity': 'administrator', 'public.start_popularity_refresh': 'administrator',
   // Releases
-  'public.admin_release_apple_music': 'administrator', 'public.set_release_apple_music': 'administrator', 'public.set_release_apple_music_search': 'administrator',
+  'public.admin_release_apple_music': 'releases.manage', 'public.set_release_apple_music': 'releases.manage', 'public.set_release_apple_music_search': 'releases.manage',
   'public.admin_apple_music_release_status': 'administrator', 'public.set_apple_music_release_matching': 'administrator', 'public.retry_failed_release_apple_music': 'administrator',
   // Venues
   'public.admin_venue_directory': 'administrator', 'public.admin_venue_duplicates': 'administrator', 'public.add_venue_alias': 'administrator', 'public.remove_venue_alias': 'administrator', 'public.set_venue_region': 'administrator',

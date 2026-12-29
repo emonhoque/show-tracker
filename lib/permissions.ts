@@ -64,6 +64,11 @@ export const PERMISSION_AREAS: readonly PermissionArea[] = [
     not: 'Importing popularity stays with full administrators.',
   },
   {
+    id: 'releases', label: 'Releases',
+    manage: { permission: 'releases.manage', label: 'Manage releases', can: 'link releases to Apple Music, change or remove those links, and stop a release from being searched automatically' },
+    not: 'Automatic matching stays with full administrators.',
+  },
+  {
     id: 'badges', label: 'Secret badges',
     manage: { permission: 'badges.manage', label: 'Manage secret badges', can: 'create secret badges, change, archive and restore them, and delete one nobody was awarded', sees: 'all secret badges, also those they have not earned' },
     stronger: { permission: 'badges.revoke', label: 'Revoke secret badges', can: 'take a secret badge away from everybody who has it, and reactivate it' },

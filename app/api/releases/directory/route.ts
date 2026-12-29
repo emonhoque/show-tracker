@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import {
   RELEASE_CATALOG_SORTS, RELEASE_CATALOG_TYPES, RELEASE_DIRECTORY_PAGE_SIZE,
   buildReleaseCatalogRow, matchesReleaseCatalogQuery, releaseMatchesArtist, sortReleaseCatalogRows,
@@ -8,7 +8,7 @@ import {
 } from '@/lib/release-directory'
 import { isSpotifyConfigured } from '@/lib/spotify'
 
-// MAINT-22 (AC-04): administrator's generalized release catalog directory. Read-only, administrator session only
+// MAINT-22 (AC-04): the generalized release catalog directory, for whoever may manage releases. Read-only, on the person's own session
 // (401/403 before any DB read, private no-store), uses existing stored tables (public.releases + public.artists)
 // under RLS with no new migration and zero Spotify API calls.
 
@@ -48,7 +48,7 @@ async function readPaged<T>(
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('releases.manage')
     if (!session.ok) return session.response
 
     const params = new URL(request.url).searchParams
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
 
     const failure = artistRes.error ?? releaseRes.error
     if (failure) {
-      if (failure.code === '42501') return adminReply({ error: 'Only administrators can manage releases.' }, 403)
+      if (failure.code === '42501') return adminReply({ error: 'You may not manage releases.' }, 403)
       console.error('Error reading the release catalog:', failure.code ?? 'unexpected')
       return adminReply({ error: 'Could not load releases. Try again.' }, 500)
     }

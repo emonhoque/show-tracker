@@ -31,6 +31,7 @@ import {
 } from '@/lib/release-apple-music'
 import { safeDate } from '@/components/releases/ReleaseCatalogTab'
 import { failureText } from '@/lib/failure-text'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import './release-management.css'
@@ -50,6 +51,8 @@ export const initialAppleStatus = (params: URLSearchParams): ReleaseStatusFilter
 
 export function AppleMusicDirectory({ initialStatus = 'all', onChanged }: { initialStatus?: ReleaseStatusFilter; onChanged: () => void }) {
   const { showToast } = useToast()
+  // Automatic matching is for full administrators; whoever only manages releases gets the list.
+  const administrator = useAdminStatus().profile?.is_admin === true
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const memory = useReturnMemory('admin:releases:apple-music')
@@ -195,7 +198,7 @@ export function AppleMusicDirectory({ initialStatus = 'all', onChanged }: { init
       <CorrectionWorkCard work={work} automatic={Boolean(proposed)}>
         {askedId && <Button type="button" variant="outline" onClick={() => void openAsked()}>Open the window</Button>}
       </CorrectionWorkCard>
-      <MatchingSummary refresh={matchingKey} counts={load.phase === 'ready' ? load.data.counts : null} onRan={() => { setAttempt((n) => n + 1); onChanged() }} />
+      {administrator && <MatchingSummary refresh={matchingKey} counts={load.phase === 'ready' ? load.data.counts : null} onRan={() => { setAttempt((n) => n + 1); onChanged() }} />}
       <div className="admin-toolbar">
         <SearchField label="Search releases" placeholder="Release title or artist" value={search} maxLength={100} onValueChange={setSearch} />
         <NativeSelect aria-label="Sort releases" value={sort} onChange={(event) => setSort(event.target.value as ReleaseSort)}>

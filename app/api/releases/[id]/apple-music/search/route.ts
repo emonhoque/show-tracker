@@ -1,15 +1,15 @@
 import { uuidParam } from '@/lib/api-schemas'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { appleTypeLabel } from '@/lib/apple-music-release'
 import { readReleaseForMatching, searchReleaseCandidates } from '@/lib/release-apple-music.server'
 
-// MAINT-21 (21E): "Find on Apple Music" for one release. Administrators only. Asks Apple (interactive share of the shared
+// MAINT-21 (21E): "Find on Apple Music" for one release. Whoever may manage releases. Asks Apple (interactive share of the shared
 // budget; 429 with retry_after when it is used up) with the same queries and the same scoring as automatic matching, and
 // returns every candidate with its score, why it would not be linked automatically, and which one automatic matching would
-// choose. Nothing is written: the administrator links a candidate with POST /api/releases/[id]/apple-music.
+// choose. Nothing is written: the person links a candidate with POST /api/releases/[id]/apple-music.
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('releases.manage')
     if (!session.ok) return session.response
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return adminReply({ error: 'Invalid release ID' }, 400)

@@ -198,7 +198,7 @@ export const queryAppleReleases = shared.releaseQuery
 export const lookupAppleRelease = shared.lookupRelease
 export type AppleMusicClient = ReturnType<typeof createAppleMusicClient>
 
-/** The budget claim for one request, through the administrator's own session (the function checks the administrator). */
+/** The budget claim for one request, through the person's own session (the function asks whether they manage artists or releases). */
 export function claimThrough(supabase: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { code?: string } | null }> }): ClaimSlot {
   return async (kind) => {
     const { data, error } = await supabase.rpc('claim_apple_music_request', { p_kind: kind })

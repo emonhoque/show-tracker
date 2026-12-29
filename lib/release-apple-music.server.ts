@@ -348,7 +348,7 @@ export async function setReleaseAppleMusic(supabase: SupabaseClient, releaseId: 
     }))
   }
   if (error) {
-    if (error.code === '42501') return fail(403, 'Only administrators can change release links.')
+    if (error.code === '42501') return fail(403, 'You may not change release links.')
     console.error('Error saving the release Apple Music link:', error.code ?? 'unknown')
     return fail(500, 'Could not save the release. Try again.')
   }
