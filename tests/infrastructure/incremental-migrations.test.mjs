@@ -192,10 +192,21 @@ const PINNED_INCREMENTAL = {
   '20270114000000_set_of_the_night.sql': '524f4ccbe58975ba997a57327b7dac9d0f7044115aff84464e2ecd19b824303e',
   '20270114000100_hall_of_fame.sql': 'f3adaee437e7e0d24c3cdc3c51292f11cbf1ef988f049bcc3fefb02175d2a8de',
   '20270114000200_showdown.sql': '7e5da91aef455925132073f86b8e2e3b916fd65437f20fa4aae42229aebb92eb',
+  // MIG-152 and MIG-153 (V2.3.4; FT-0293, FT-0239): final and tested locally.
+  '20270120000000_show_lifecycle.sql': '6f3675073233b8055fec0beeef5e7d7c6f9056cf1653914a58b94e6eeebf6c71',
+  '20270120000100_ticket_link_directory.sql': 'af63c7ed00af456562672d04de027bff4c19006e29f495309a814f2905032fea',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
   assert.deepEqual(verifyIncrementalPins(incrementalFiles(), PINNED_INCREMENTAL, LAST), [])
+})
+
+/** From MIG-152 on (V2.3.4). Earlier files are applied and keep the text they were applied with. */
+const LOCK_TIMEOUT_FROM = '20270120000000'
+test('every newer migration gives up after five seconds of waiting for a lock, instead of holding everybody else up behind it', () => {
+  const newer = [...incrementalFiles()].filter(([name]) => name >= LOCK_TIMEOUT_FROM)
+  assert.ok(newer.length > 0)
+  for (const [name, text] of newer) assert.match(text, /^begin;\r?\nset local lock_timeout = '5s';\r?$/m, name)
 })
 
 test('every incremental migration that a baseline revision folded is archived, and is still pinned', () => {

@@ -2,6 +2,7 @@
 // opens a link or asks a provider anything, so it never says that a page is gone, sold out or behind a sign-in: only a person who
 // opens the link can. Nothing is changed either; every finding is something to look at in Show Management.
 import type { TicketLinkFlag, TicketLinkNote } from '@/lib/admin-directories'
+import { hasShowStarted } from '@/lib/attendance'
 import { getTicketProvider, suggestTicketProvider, TICKET_PROVIDERS } from '@/lib/ticket-providers'
 import { purchaseUrl } from '@/lib/tickets'
 import { showDay } from '@/lib/show-calendar'
@@ -136,7 +137,7 @@ export function reviewTicketLinks(shows: readonly TicketLinkShow[], now: Date): 
   const findings = new Map<string, TicketLinkFinding>()
   for (const show of shows) {
     const url = show.ticket_url?.trim()
-    const coming = Date.parse(show.date_time) >= now.getTime() && show.lifecycle_status !== 'cancelled'
+    const coming = !hasShowStarted(show.date_time, now) && show.lifecycle_status !== 'cancelled'
     if (!url) {
       if (coming && show.lifecycle_status !== 'postponed') findings.set(show.id, { flag: 'ticket_missing', reasons: [] })
       continue
