@@ -53,12 +53,12 @@ export const setsOf = (sheet: AttendanceSheet): AttendancePerformance[] => sheet
 }))
 
 /** What the member saw at one show, as a page shows it: the lineup entries seen, and the count over sets (a back-to-back set is one). */
-export interface SeenArtists { entries: ReadonlySet<string>; seen: number; total: number }
+export interface SeenArtists { entries: ReadonlySet<string>; seen: number; total: number; /** The lineup it was counted on. */ lineupRevision: number }
 
 export function seenFrom(sheet: AttendanceSheet): SeenArtists | null {
   if (!sheet.eligible) return null
   const rows = setsOf(sheet), seen = rows.filter((row) => row.selected)
-  return { entries: new Set(seen.flatMap((row) => row.entryIds)), seen: seen.length, total: rows.length }
+  return { entries: new Set(seen.flatMap((row) => row.entryIds)), seen: seen.length, total: rows.length, lineupRevision: sheet.lineupRevision }
 }
 
 /**

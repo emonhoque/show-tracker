@@ -270,6 +270,21 @@ export const SEEN = [
   ['jordan', 'p09', ['aurora', 'glass', 'kestrel', 'lowtide']], ['jordan', 'x10', ['kestrel', 'static']], ['jordan', 'x11', ['mira', 'paper']], ['jordan', 'p01', ['aurora']],
 ]
 
+// Set of the Night (FT-0391): the set a member liked best at a past show, one of those they saw. [member, show, artist]
+export const FAVORITE_SETS = [
+  ['jordan', 'p09', 'aurora'], ['avery', 'p09', 'mira'], ['sam', 'p09', 'aurora'], ['priya', 'p09', 'kestrel'], ['theo', 'p09', 'aurora'], ['omar', 'c04', 'cobalt'],
+  ['jordan', 'p10', 'night'], ['avery', 'p10', 'lumen'], ['casey', 'p10', 'night'], ['jordan', 'p01', 'aurora'], ['theo', 'p01', 'paper'],
+]
+// Top Picks (FT-0389): up to three favorites of each kind. [concerts], [show and artist of a set], [festival and one of its days], [artists],
+// [song, artist and the release whose cover it has], [artist and name of a release]
+export const HALL_OF_FAME = {
+  jordan: { concerts: ['p01', 'p03', 'p20'], sets: [['p09', 'aurora'], ['x10', 'kestrel']], festivals: [['desert', 'x10'], ['solstice', 'p09']],
+    artists: ['kestrel', 'aurora', 'night'], songs: [['Taxiing at Dusk', 'glass', 'Runway Lights'], ['Paper Constellations', 'aurora', 'Northern Lights'], ['After the Last Train', 'night', 'Bureau Hours']],
+    albums: [['aurora', 'Northern Lights'], ['mira', 'Gilded Hours']] },
+  avery: { concerts: ['x05', 'x12'], sets: [['p09', 'mira'], ['x09', 'aurora'], ['x10', 'halogen']], festivals: [['desert', 'x09']] },
+  priya: { concerts: ['p24'], sets: [], festivals: [] },
+}
+
 // Goals (private to each member). [kind, target, artist or null, period, day it was set, day it was celebrated or null]
 // period: null for all time; [first, last] as offsets; 'year' for the calendar year of the day it was set. demo.shift_dates keeps
 // a calendar-year goal on the year it was set in, so "this year" (set two days before the current week) stays this year.
@@ -543,6 +558,11 @@ export function seedSql() {
   const GUESTS = { jordan: [['u09', 1]], avery: [['u09', 2]], maya: [['u09', 2]], omar: [['u09', 1]], priya: [['u10', 3]] }
   for (const [u, list] of Object.entries(GUESTS)) as(u, list.map(([key, count]) => `select public.set_my_guests(${S[key]}, ${count});`).join('\n'))
 
+  // Favorites (FT-0391, FT-0389), through the member's own functions like the app, after what each of them saw.
+  const setOf = (key, artist) => `(select array_agg(e.id order by e.id) from public.show_lineup e where e.show_id = ${S[key]} and (e.artist_id = ${A(artist)}
+    or e.b2b_group = (select m.b2b_group from public.show_lineup m where m.show_id = ${S[key]} and m.artist_id = ${A(artist)})))`
+  for (const [u, key, artist] of FAVORITE_SETS) as(u, `select public.save_set_of_the_night(${S[key]}, ${setOf(key, artist)});`)
+
   // Goals (FT-0201) and bucket lists (FT-0140). The day a goal was set or an artist added decides which shows count.
   for (const [u, list] of Object.entries(GOALS)) for (const [kind, target, artist, period, set, celebrated] of list) {
     const year = referenceDate(set).slice(0, 4)
@@ -561,6 +581,19 @@ export function seedSql() {
   }
   RELEASES.forEach(([a, name, type, offset, tracks], i) => sql.push(`insert into public.releases (artist_id, spotify_id, name, release_type, release_date, total_tracks, artists, image_url)
     values (${A(a)}, ${q(sid(`rel${i}${a}`))}, ${q(name)}, ${q(type)}, ${q(referenceDate(offset))}, ${tracks}, ${j([{ name: ARTISTS[a][0], id: sid(a) }])}, ${q(art.cover(a, name))});`))
+
+  // Top Picks (FT-0389), through the member's own function like the app. A song is a music reference, as the server keeps one.
+  for (const [u, { concerts, sets, festivals, artists = [], songs = [], albums = [] }] of Object.entries(HALL_OF_FAME)) {
+    songs.forEach(([name, a, release], i) => sql.push(`insert into public.music_references (kind, spotify_id, name, artists, image_url) values ('track', ${q(sid(`song${i}${a}`))}, ${q(name)}, ${q(ARTISTS[a][0])}, ${q(art.cover(a, release))});`))
+    const list = (items) => `jsonb_build_array(${items.join(', ')})`
+    as(u, `select public.set_my_hall_of_fame(jsonb_build_object(
+      'concerts', ${list(concerts.map((key) => `jsonb_build_object('show', ${S[key]})`))},
+      'sets', ${list(sets.map(([key, artist]) => `jsonb_build_object('show', ${S[key]}, 'entries', to_jsonb(${setOf(key, artist)}))`))},
+      'festivals', ${list(festivals.map(([group, key]) => `jsonb_build_object('series', ${G(group)}, 'show', ${S[key]})`))},
+      'artists', ${list(artists.map((a) => `jsonb_build_object('artist', ${A(a)})`))},
+      'songs', ${list(songs.map((_, i) => `jsonb_build_object('music', (select id from public.music_references where spotify_id = ${q(sid(`song${i}${songs[i][1]}`))}))`))},
+      'albums', ${list(albums.map(([a, name]) => `jsonb_build_object('release', (select id from public.releases where artist_id = ${A(a)} and name = ${q(name)}))`))}), '{}');`)
+  }
 
   // Discord administration (FT-0317): a fictional server, destinations and delivery history, so Integrations & Jobs shows every
   // state. The ids are made up. The configuration goes through the real administrator functions (audit events included); the

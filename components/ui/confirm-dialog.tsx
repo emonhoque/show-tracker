@@ -109,6 +109,7 @@ export type DiscardSubject =
   | "information"
   | "guide"
   | "timetable"
+  | "list"
 
 /**
  * Shared confirmation shown when closing a modified Edit dialog.

@@ -36,6 +36,9 @@ const SHOW_TABLES = {
   // A Journal card (MIG-135) belongs to its member and stays when the show goes: no hide policy. It is not in show_dependency_counts, because
   // the number would tell an administrator that private cards exist. A new card for a show in the bin is refused by save_journal_card.
   journal_cards: 'own',
+  // A Set of the Night (FT-0391): hidden and refused like any show record, back unchanged on restore. Not in show_dependency_counts:
+  // a pick is shown only beside its member's Going answer, which is counted already, so the number would tell an administrator nothing new.
+  sets_of_the_night: 'hidden',
 }
 
 // Definer functions (and the one view) that read shows or their records and mention no recycled_at: each was reviewed for FT-0304.
@@ -54,6 +57,7 @@ const REVIEWED_WITHOUT_FILTER = {
   'private.carry_attendance_choices': 'granted to nobody; runs only inside public.set_show_lineup, which has locked the live show and treats a recycled one as not found',
   'private.show_dependency_counts': 'administrator counts only',
   'private.show_has_other_member_records': 'creator deletion rule (FT-0058): counts other members records of a live show; its callers lock the live show and treat a recycled show as not found',
+  'public.set_my_hall_of_fame': 'locks the chosen shows only; which choices hold is decided by private.hall_of_fame_kept, which treats a recycled show as not attended',
   'public.admin_discord_deliveries': 'administrator reads of Discord deliveries',
   // Member removal, consolidation and V1 identity work: they act on a member's own records, recycled shows included, on purpose.
   'private.account_lifecycle_hold': 'member lifecycle: acts on the member own rows, recycled shows included',
@@ -427,7 +431,8 @@ export async function showRecyclingChecks(db, ok) {
     const fks = await q("select conrelid::regclass::text t, confdeltype d from pg_constraint where confrelid = 'public.shows'::regclass and contype = 'f' order by 1")
     // private.show_creators (MIG-088) records who added a show; it cascades with the show and holds no member-facing record.
     // private.bucket_list_alerts (MIG-109) says which alerts were sent, private.new_show_notices (MIG-131) when a show was announced; no member reads them.
-    const unknown = fks.filter((f) => !['private.show_creators', 'private.bucket_list_alerts', 'private.new_show_notices'].includes(f.t) && !((f.t.replace('public.', '')) in SHOW_TABLES))
+    // private.departed_sets (MIG-149) says which artists a set that left the lineup had, while a member's choice waits for it; it names no member.
+    const unknown = fks.filter((f) => !['private.show_creators', 'private.bucket_list_alerts', 'private.new_show_notices', 'private.departed_sets'].includes(f.t) && !((f.t.replace('public.', '')) in SHOW_TABLES))
     return unknown.length === 0 || `a foreign key from an unclassified table: ${JSON.stringify(unknown)}`
   })
   await step('INTEGRATION GUARD: definer functions that read shows or their records without a recycled filter are the reviewed list, no more', async () => {

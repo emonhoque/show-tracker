@@ -80,7 +80,6 @@ const tsxModules = [
   'components/ShowLineup.tsx',
   'components/ShowRsvp.tsx',
   'components/ShowGuests.tsx',
-  'components/GuestQuestion.tsx',
   'components/ShowAttendance.tsx',
   'components/MemberIdentity.tsx',
   'components/TicketIndicator.tsx',

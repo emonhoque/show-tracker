@@ -55,9 +55,15 @@ export async function personalExportChecks(db, ok) {
     await q('insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, $3)', [user, DAY, `${mark} earplugs`])
     await q('insert into public.companion_set_picks (user_id, item_id) values ($1, $2)', [user, planned])
     await q('insert into public.companion_arrivals (user_id, show_id, arrived_at) values ($1, $2, $3)', [user, DAY, `2026-07-04T18:0${n}:00Z`])
+    await q('insert into public.sets_of_the_night (user_id, show_id, entry_ids, label) values ($1, $2, $3, $4)', [user, DAY, [lineup[DAY][0]], n === 5 ? 'CALMARK set' : 'Nova Lane'])
     await q(`insert into public.notification_settings (user_id, timezone, quiet_start) values ($1, $2, $3)`, [user, n === 5 ? 'Europe/Berlin' : 'America/Denver', n === 5 ? '21:15' : '23:30'])
     await q(`insert into public.notification_preferences (user_id, category, in_app, push) values ($1, 'show_changes', false, false)`, [user])
     await q('insert into public.member_preferences (user_id, show_expenses_by_default, feature_visibility) values ($1, true, $2) on conflict (user_id) do update set show_expenses_by_default = true, feature_visibility = excluded.feature_visibility', [user, JSON.stringify({ merch: false })])
+    const other = n === 5 ? ONLY_CAL : NIGHT
+    const song = (await one(`insert into public.music_references (kind, spotify_id, name, artists) values ('track', $1, $2, 'Far Act') returning id`, [String(n).repeat(22), `${mark} song`])).id
+    await q('update public.member_preferences set hall_of_fame = $2, showdown = $3 where user_id = $1', [user,
+      JSON.stringify({ concerts: [{ show: DAY }, { show: other }], sets: [{ show: DAY, entries: ['00000000-0000-4000-8000-00000000dead'], label: `${mark} b2b Gone` }], festivals: [{ series: FEST, show: DAY }], artists: [{ artist: TIDE }], songs: [{ music: song }] }),
+      JSON.stringify({ concerts: { a: [[`show:${DAY}`, `show:${other}`, n === 5 ? 't' : 'f'], [`show:${DAY}`, `show:${BINNED}`, 's']], r: 0, l: 10, s: 0, p: 'all' } })])
     await q('insert into public.explore_progress (user_id, guide_key, revision) values ($1, $2, 1)', [user, mark.toLowerCase()])
     await q(`insert into public.user_badges (user_id, badge_key, scope_year) values ($1, 'artist_devotee', $2)`, [user, null])
     await q('update public.profiles set bio = $2, pronouns = $3 where id = $1', [user, `${mark} bio`, `${mark}/they`])
@@ -86,12 +92,17 @@ export async function personalExportChecks(db, ok) {
       json.show_tracker_personal_export.version === 2, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio',
       json.shows.length === 3, night.date === '2026-03-01' && night.time === '22:00' && night.guests === 2 && night.ticket === 'Secured' && night.ticket_access === 'Physical ticket' && night.attended === true,
       night.artists_seen.join() === 'Nova Lane,Low Tide', day.artists_seen.join() === 'Nova Lane' && day.arrived_at.startsWith('2026-07-04T18:02') && Boolean(day.reviewed_at),
+      day.set_of_the_night === 'Nova Lane' && night.set_of_the_night === null,
       ahead.answer === 'Maybe' && ahead.attended === false,
       json.planned_sets.length === 1 && json.planned_sets[0].time === '15:30' && json.planned_sets[0].stage === 'Main', json.checklists[0].item === 'BENMARK earplugs',
       json.artists_seen.map((row) => `${row.artist} ${row.shows}`).join() === 'Nova Lane 2,Low Tide 1', json.artists_followed.map((row) => row.artist).join() === 'Nova Lane',
       json.show_expenses.length === 2 && json.show_expenses[0].amount === 22.22, json.festival_expenses[0].amount === 202.02 && json.festival_expenses[0].festival === 'Lake Fest',
       json.merch.length === 1 && json.merch[0].quantity === 2 && json.merch[0].pictures[0] === 'https://example.test/BENMARK.jpg',
       json.badges.length === 1, json.passport.map((row) => `${row.venue} ${row.first_visit} ${row.visits}`).sort().join() === 'Lake Park 2026-07-04 1,Sunset Hall 2026-03-01 1',
+      json.hall_of_fame.map((row) => `${row.list} ${row.place} ${row.choice}`).join() === 'Concerts 1 Lake Fest Day,Concerts 2 Late Night,Sets 1 BENMARK b2b Gone at Lake Fest Day,Festivals 1 Lake Fest 2026,Artists 1 Low Tide,Songs 1 BENMARK song'
+        && json.hall_of_fame[5].when === 'Far Act'
+        && json.hall_of_fame[2].hidden.startsWith('The lineup changed') && json.hall_of_fame[0].hidden === null,
+      json.help_me_choose.length === 2 && json.help_me_choose[0].first.startsWith('Lake Fest Day') && json.help_me_choose[0].answer === 'The first' && json.help_me_choose[1].second === 'No longer in your history',
       json.goals.length === 1 && json.goals[0].target === 14 && json.goals[0].counted === 2, json.bucket_list.length === 2 && json.bucket_list.every((row) => row.artist === 'Low Tide'),
       json.settings.time_zone === 'America/Denver' && json.settings.spending_shown === true, json.features.find((row) => row.feature === 'Merch').shown === false && json.features.find((row) => row.feature === 'Goals').shown === true, json.notifications.find((row) => row.about === 'Show changes').push === false, json.guides[0].guide === 'benmark',
     ]
@@ -103,7 +114,7 @@ export async function personalExportChecks(db, ok) {
   })
   await step('an administrator’s export holds only their own data, and asking with another member’s id does not show that member’s private rows', async () => {
     const ada = await exportOf(ADA)
-    const empty = ['shows', 'planned_sets', 'show_expenses', 'festival_expenses', 'merch', 'goals', 'bucket_list', 'artists_followed', 'badges'].every((key) => ada.json[key].length === 0)
+    const empty = ['shows', 'planned_sets', 'show_expenses', 'festival_expenses', 'merch', 'goals', 'bucket_list', 'artists_followed', 'badges', 'hall_of_fame', 'help_me_choose'].every((key) => ada.json[key].length === 0)
     const forged = await readPersonalExport(api.client('authenticated', ADA), CAL).then((data) => JSON.stringify(data.sections), () => '')
     const leaked = ['CALMARK ticket', 'CALMARK hotel', 'CALMARK shirt', 'CALMARK earplugs'].filter((text) => forged.includes(text))
     return (empty && !/CALMARK|BENMARK/.test(ada.all) && leaked.length === 0) || { empty, leaked }
@@ -127,6 +138,30 @@ export async function personalExportChecks(db, ok) {
   await step('the page shows texts as texts, and the spreadsheets start no formula', async () => {
     const page = !ben.page.includes('<script') && ben.page.includes('&lt;script&gt;BENMARK&lt;/script&gt;') && ben.page.includes('<h1>Ben &lt;b&gt;Member&lt;/b&gt;</h1>') && ben.page.includes(`default-src 'none'`)
     return (page && ben.zip.includes(`,'=1+1,`) && ben.zip.includes('shows.csv') && ben.zip.includes('bucket-list.csv')) || { page, zip: ben.zip.slice(0, 400) }
+  })
+
+  // The profile card (FT-0213) reads the same two members: what the picture may be drawn from, under the same grants and RLS.
+  const { readProfileCardSource } = await import('../../../lib/artwork/profile-card/source.server.ts')
+  const cardOf = (user, asked = user) => readProfileCardSource(api.client('authenticated', user), asked)
+  await step('a profile card is drawn from the member’s own shows, favorites, artists they really saw, goals and bucket list', async () => {
+    api.requests.length = 0
+    const card = await cardOf(BEN)
+    const asked = api.requests.map(({ table }) => table)
+    const facts = [
+      card.member.username === null || typeof card.member.username === 'string', card.member.displayName === 'Ben <b>Member</b>', card.figures.shows === 2 && card.figures.artists === 2 && card.figures.venues === 2,
+      card.shows.favorites && card.shows.list.map((show) => show.title).join() === 'Lake Fest Day,Late Night', card.artists.map((artist) => `${artist.name} ${artist.times}`).join() === 'Nova Lane 2,Low Tide 1',
+      card.passport.places.join() === 'United States' && card.passport.cities === 2, card.goals.length === 1 && card.goals[0].label === 'Attend 14 shows' && card.goals[0].current === 2, card.bucketList.join() === 'Low Tide',
+      !/CALMARK|calmark|BINNED|@example|22\.22|2222|secured|physical|earplugs|bio/i.test(JSON.stringify(card)),
+      asked.filter((table) => /cost|ticket|merch|guest|journal|companion/.test(table)).length === 0, asked.filter((table) => table === 'show_attendance_selections').length <= 1,
+    ]
+    return facts.every(Boolean) || { failed: facts.map((fact, index) => (fact ? null : index)).filter((index) => index !== null), card, asked }
+  })
+  await step('without favorites the card offers the latest shows; another member’s goals and bucket list are never read', async () => {
+    await q(`update public.member_preferences set hall_of_fame = '{}' where user_id = $1`, [BEN])
+    const card = await cardOf(BEN)
+    const forged = await cardOf(ADA, CAL)
+    return (card.goals.length === 1 && card.bucketList.join() === 'Low Tide' && !card.shows.favorites && card.shows.list.map((show) => show.title).join() === 'Lake Fest Day,Late Night'
+      && forged.goals.length === 0 && forged.bucketList.length === 0) || { card, forged }
   })
 
   const begin = (user) => member(user, async () => (await one('select public.begin_personal_export() r')).r)

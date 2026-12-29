@@ -23,13 +23,14 @@
 .member-intro > [data-slot='avatar'] { --avatar-size: 88px !important; font-size: 1.75rem; }
 .member-name { container-type: inline-size; min-width: 0; }
 .member-meta { margin-top: 5px; color: var(--muted-foreground); font-weight: 600; overflow-wrap: anywhere; }
-.member-edit { grid-column: 3; align-self: start; }
+.member-edit { grid-column: 3; align-self: start; display: flex; gap: 8px; }
 .member-about, .member-medals { grid-column: 1 / -1; min-width: 0; }
 .member-bio { overflow-wrap: anywhere; white-space: pre-line; }
 .member-bio + .member-facts { margin-top: 8px; }
 .member-facts { line-height: 1.45; text-wrap: pretty; }
 .member-facts b { font-weight: 800; font-variant-numeric: tabular-nums; }
 .member-about .member-quiet { margin-top: 6px; }
+.member-page .member-card-link { min-height: 44px; margin-top: 2px; padding-inline: 0; color: var(--foreground); font-weight: 600; }
 .member-medals ul { display: grid; grid-template-columns: repeat(3, minmax(0, 96px)); gap: 8px; }
 .member-medals button { display: grid; justify-items: center; align-content: start; gap: 4px; width: 100%; min-height: 44px; padding: 4px 2px; border-radius: 10px; cursor: pointer; text-align: center; font-size: 0.8125rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .member-medals button[aria-expanded='true'] > span:last-child { text-decoration: underline; text-underline-offset: 3px; }

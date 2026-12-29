@@ -2,15 +2,18 @@
 
 // The community member profile (Phase 6A, DEC-137; redesigned in V2.2). What another member wants to know, in this order: who this is
 // and what the two of you share, what they are going to, what else they have earned, and the posters of everything they have been to,
-// which comes last because it is the longest. Separate from the private Profile. A section with nothing in it is not there.
+// which comes last because it is the longest. Separate from the private Profile. A section with nothing in it is not there. The Hall of
+// Fame (FT-0389) follows who they are: what they chose to be known by.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { ComingUp } from '@/components/member/ComingUp'
+import { HallOfFame } from '@/components/member/HallOfFame'
 import { MemberIntro } from '@/components/member/MemberIntro'
 import { MoreBadges, type BadgeList } from '@/components/member/MoreBadges'
 import { PosterWall, type WallMemory } from '@/components/member/PosterWall'
 import { SharedExperiences, haveSomethingInCommon } from '@/components/member/SharedExperiences'
+import type { HallOfFame as Hall } from '@/lib/hall-of-fame'
 import type { MemberProfileData, ProfilePlan } from '@/lib/member-profile-read'
 import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
 import '@/components/member/member-profile.css'
@@ -24,6 +27,8 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
   const [answers, setAnswers] = useState<Answers>({})
   const [allPlans, setAllPlans] = useState(false)
   const [badgeList, setBadgeList] = useState<BadgeList>({ open: false, all: null })
+  /** The Top Picks as the member last saved it on this page, over the one it was loaded with. */
+  const [fame, setFame] = useState<Hall>(data.hallOfFame)
   const wallRef = useRef<{ memory: () => WallMemory; restore: (memory: WallMemory) => void }>(null)
   const plans = data.plans.map((plan) => (plan.id in answers ? { ...plan, mine: answers[plan.id] } : plan))
 
@@ -60,6 +65,8 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
         <MemberIntro data={data} isOwner={isOwner} note={shared && !together && totals.shows > 0 ? 'No shows together yet' : undefined} />
         {together && <SharedExperiences shared={shared} plans={plans} name={profile.displayName} />}
       </div>
+      {unavailable.includes('hallOfFame') ? (isOwner && <p className="member-section member-quiet">Your Top Picks could not be loaded right now.</p>)
+        : <HallOfFame hall={fame} member={profile} viewer={viewer} isOwner={isOwner} onSaved={setFame} />}
       {plans.length > 0 && (
         <ComingUp plans={plans} viewer={viewer} all={allPlans} onAll={setAllPlans} onAnswer={(id, mine) => setAnswers((current) => ({ ...current, [id]: mine }))} />
       )}

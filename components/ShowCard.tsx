@@ -16,7 +16,6 @@ import { ShowAttendance } from '@/components/ShowAttendance'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
-import { GuestQuestion } from '@/components/GuestQuestion'
 import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
@@ -59,7 +58,7 @@ interface ShowCardProps {
   onRemoveFromSeries?: (show: Show) => void
   /** Called after the member saves Artists Seen for this show. */
   onArtistsSeenSaved?: () => void
-  /** Called with the member's saved guest count (FT-0315, 0 for none). Without it the card offers no guest question or control. */
+  /** Called with the member's saved guest count (FT-0315, 0 for none). Without it the card offers no guest control. */
   onGuestsUpdate?: (guests: number) => void | Promise<void>
   /** Where the overflow menu stands, from a page that knows its width (`row` from 760px). By default both places have it and CSS shows one. */
   menuPlace?: 'top' | 'row'
@@ -67,7 +66,7 @@ interface ShowCardProps {
 
 export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate, menuPlace }: ShowCardProps) {
   const {
-    loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, guestOffer, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
+    loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, guestOffer, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
@@ -211,12 +210,11 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               <div className="show-ticket" aria-live="polite">
                 {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
                 {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
-                {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
                 {!collapsed && !showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
               </div>
             )}
-            {/* A saved count is shown (and editable) on every card; the quiet "Bringing guests?" offer only on the show's own page, which has no link to itself, and where the price was asked in place of the guest question. */}
-            {guests && userStatus === 'going' && !showGuestQuestion && (guests.count > 0 || guestOffer || (!collapsed && !detailHref)) && <ShowGuests title={show.title} {...guests} />}
+            {/* A saved count is shown (and editable) on every card; the quiet "Bringing guests?" offer only on the show's own page, which has no link to itself, and right after Going was chosen here. */}
+            {guests && userStatus === 'going' && (guests.count > 0 || guestOffer || (!collapsed && !detailHref)) && <ShowGuests title={show.title} {...guests} />}
             {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={onArtistsSeenSaved} />}
           </ShowRsvp>
         </div>

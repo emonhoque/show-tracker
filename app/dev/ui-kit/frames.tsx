@@ -11,7 +11,6 @@ import { ProfileTabs } from '@/components/ProfileTabs'
 import '@/components/profile-shell.css'
 import { ShowActions } from '@/components/ShowActions'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
-import { GuestQuestion } from '@/components/GuestQuestion'
 import { ShowGuests } from '@/components/ShowGuests'
 import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
@@ -254,14 +253,12 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
   // Local stand-ins for the saved ticket record: the real card persists these through /api/shows/[id]/ticket.
   const [ticket, setTicket] = useState<MyTicket>(noTicket)
   const [questionOpen, setQuestionOpen] = useState(false)
-  // Guest attendance (FT-0315): "Bringing any guests?" follows the ticket question; the saved count is a local stand-in too.
-  const [guestAsk, setGuestAsk] = useState(false)
+  // Guest attendance (FT-0315): nothing asks for it; the control is offered after Going, and the saved count is a local stand-in too.
   const [guests, setGuests] = useState(0)
-  // The price question (FT-0062) follows a secured ticket in the guest question's place.
+  // The price question (FT-0062) follows a secured ticket.
   const [priceAsk, setPriceAsk] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
   const showQuestion = questionOpen && !ticket.questionResolved && status === 'going' && !isPast
-  const showGuestQuestion = guestAsk && !showQuestion && guests === 0 && status === 'going' && !isPast
   const cardShow = { ...show, myTicket: ticket }
   const collapsed = compact && !expanded
   const toggleExpanded = () => setExpanded(value => !value)
@@ -294,7 +291,6 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
             onChange={(next) => {
               setStatus(next)
               setQuestionOpen(next === 'going' && !isPast && !ticket.questionResolved)
-              setGuestAsk(next === 'going' && !isPast)
               if (next !== 'going') { setGuests(0); setPriceAsk(false) }
               // Mirrors the server: an explicit Not Going resets the shared status and reopens the question; private details stay (DEC-126, DEC-129).
               setTicket((current) => afterRsvp({ myTicket: current }, next).myTicket)
@@ -309,18 +305,17 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
                 {showQuestion && (
                   <TicketQuestion onAnswer={async (answer) => {
                     setTicket((current) => ({ ...current, status: answer === 'yes' ? 'secured' : answer === 'not_yet' ? 'not_yet' : current.status, questionResolved: true }))
-                    if (answer === 'yes') { setPriceAsk(true); setGuestAsk(false) }
+                    if (answer === 'yes') setPriceAsk(true)
                   }} />
                 )}
                 {priceAsk && !showQuestion && (
                   <TicketPriceQuestion question={{ endpoint: 'kit', name: show.title, festival: false, costs: [] }} onClose={() => setPriceAsk(false)}
                     request={async () => ({ ok: true, status: 200, json: async () => [] })} />
                 )}
-                {showGuestQuestion && <GuestQuestion onAnswer={() => setGuestAsk(false)} onSave={async (count) => { setGuests(count); setGuestAsk(false) }} />}
                 {!collapsed && !showQuestion && <TicketStatusLine show={cardShow} ticket={ticket} onEdit={() => setEditorOpen(true)} />}
               </div>
             )}
-            {status === 'going' && !showGuestQuestion && (guests > 0 || !collapsed) && <ShowGuests title={show.title} count={guests} onChange={async (count) => setGuests(count)} />}
+            {status === 'going' && !showQuestion && (guests > 0 || !collapsed) && <ShowGuests title={show.title} count={guests} onChange={async (count) => setGuests(count)} />}
           </ShowRsvp>
         </div>
         {!isPast && (

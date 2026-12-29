@@ -111,6 +111,7 @@ export function ShowDetail({ showId }: { showId: string }) {
           onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
           onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
           onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
+          onNewerLineup={readAgain}
           onGuestsUpdate={(guests) => updates.updateGuests(show.id, guests)}
           onDuplicate={(duplicate) => {
             showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })

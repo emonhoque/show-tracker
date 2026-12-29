@@ -4,11 +4,15 @@
  */
 export const DATABASE_LIMIT_MS = 30_000
 
-/** Ends with the signal, whatever becomes of the answer. */
+/**
+ * Ends with the signal, whatever becomes of the answer. An answer that came stops listening: a listener keeps its answer, and everything read
+ * with it, in the server's memory until the limit is over.
+ */
 function until<T>(limit: AbortSignal, answer: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    limit.addEventListener('abort', () => reject(limit.reason), { once: true })
-    answer.then(resolve, reject)
+    const stop = () => reject(limit.reason)
+    limit.addEventListener('abort', stop, { once: true })
+    answer.then(resolve, reject).finally(() => limit.removeEventListener('abort', stop))
   })
 }
 

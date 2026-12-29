@@ -4,6 +4,25 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.3] - 2026-12-29
+
+Your favorites get a place: the set of a night, Top Picks on your profile, and a card of your profile to share. No member data is removed or changed by the update.
+
+### Added
+- **Set of the Night** — On a past show or festival day you went to, tap the set you would go back for; tap it again to take your choice back. It can be a back-to-back set or a special set, and a festival has one choice per day. Everyone signed in sees who chose which set. A choice stays with that performance: when its set leaves the lineup, the choice waits, and it only comes back when it is without doubt the same set.
+- **Top Picks** — Up to three favorite concerts, sets, festivals, artists, songs and albums on your profile, in your order. They stand in one bar that opens with a press. Concerts, sets and festivals come from what you attended. Artists, songs and albums may be any: search what Show Tracker has, or paste a Spotify link. Choosing an artist here follows nothing and notifies nobody. A choice that no longer holds, for example because you changed that you went, is hidden from others and explained to you.
+- **Help me choose** — In the editor of your Top Picks: two of your nights at a time, and you say which was better, or that you cannot say. After ten answers it suggests three, and only what you accept goes into your Top Picks. The answers are private to you.
+- **Profile card** — Save or share a picture of your profile, in three designs. You choose what is on it, everything you choose fits, and you see the picture first. Passport, goals and bucket list start switched off, a secret badge is never named, and a feature you have hidden is not offered.
+
+### Improved
+- **Going** — After you answer Going, nothing asks about guests anymore. You add guests on the show when you have some. With Spending on, the question about the ticket price stays as it was.
+- **Personal export** — Your Sets of the Night, Top Picks and answers of Help me choose are part of it.
+
+### For administrators and maintenance
+- **Lighter on the server** — An answer from the database is let go as soon as it has been read, so a server that runs for long holds less memory.
+
+---
+
 ## [2.3.2] - 2026-12-29
 
 Smoother everyday use on a phone, ticket prices noted when you buy, and festivals with their own look and a timetable that is quicker to enter. No member data is removed or changed by the update.

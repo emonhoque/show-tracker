@@ -1,6 +1,7 @@
 // A database request that is never answered ends once, as a failed request; sign-in requests are left alone. The real client
 // library runs against a local double, because it repeats failed reads by itself.
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { createClient } from '@supabase/supabase-js'
@@ -65,6 +66,16 @@ test('a read is asked for without a signal, so a page shares one answer between 
   assert.equal((await client.from('shows').select('id', { count: 'exact', head: true })).count, 7)
   assert.equal((await client.from('shows').insert({ title: 'Fixture' })).error, null)
   assert.deepEqual(seen, [['GET', false], ['HEAD', false], ['POST', true]])
+})
+
+test('an answered read is let go at once: nothing waits for the limit any more', async (t) => {
+  const limits = []
+  const realTimeout = AbortSignal.timeout.bind(AbortSignal)
+  t.mock.method(AbortSignal, 'timeout', (ms) => { const limit = realTimeout(ms); limits.push(limit); return limit })
+  t.mock.method(globalThis, 'fetch', async (url) => { if (String(url).includes('lost')) throw new TypeError('fetch failed'); return Response.json([{ id: 1 }]) })
+  assert.deepEqual(await (await limitedFetch(`${BASE}/rest/v1/shows`)).json(), [{ id: 1 }])
+  await assert.rejects(limitedFetch(`${BASE}/rest/v1/lost`), /fetch failed/)
+  assert.deepEqual(limits.map((limit) => getEventListeners(limit, 'abort').length), [0, 0], 'a listener would keep the whole answer in memory for 30 seconds')
 })
 
 test('a caller\'s own signal still ends a request, and is not called a timeout', async (t) => {

@@ -122,7 +122,7 @@ const base = {
   viewer: { displayName: 'Mina', avatarUrl: null },
   totals: { shows: 14, artists: 9, venues: 1, firstAttended: '2017-02-10T01:00:00Z' },
   plans: [], shared: { count: 0, first: null, recent: [], artists: { named: [], total: 0 } },
-  badges: { featured: [], more: [], total: 0 }, wall: { years: [], first: null }, unavailable: [],
+  badges: { featured: [], more: [], total: 0 }, wall: { years: [], first: null }, hallOfFame: { concerts: [], sets: [], festivals: [], artists: [], songs: [], albums: [] }, unavailable: [],
 }
 const shared = { count: 7, first: { title: 'The Old One', date_time: '2018-03-10T01:00:00Z' }, recent: [show(1), show(2)], artists: { named: [{ name: 'Aurora', artistId: 'a1' }, { name: 'Echo', artistId: null }], total: 9 } }
 const render = (t, over, check, { isOwner = false, routes = {} } = {}) =>
@@ -227,4 +227,52 @@ test('the wall: an empty answer for shows that exist is shown as a failure, not 
     assert.doesNotMatch(view.text(), /could not be loaded/)
     assert.equal(view.container.querySelectorAll('.member-wall > li').length, 1)
   }, { routes: { '/api/members/u1/shows': () => json({ shows: empty ? [] : [wallShow(5, true)], total: empty ? 0 : 1, next: null }) } })
+})
+
+// Top Picks (FT-0389): one closed bar, the member's own order, no space for an empty category, nothing at all for another member when nothing is
+// chosen, and the editor for the member themselves. The choices are checked by the database (tests/db/features/hall-of-fame-database.mjs).
+const fameShow = (n, over = {}) => ({ id: `f-${n}`, slug: null, title: `Fame ${n}`, date_time: `2025-0${n}-10T01:00:00Z`, venue: 'Hall', city: 'Boston', poster_url: null, ...over })
+const fameConcert = (n) => ({ kind: 'concert', key: `f-${n}`, pick: { show: `f-${n}` }, show: fameShow(n) })
+const fameSet = (n, artists, over = {}) => ({ kind: 'set', key: `f-${n}:p`, pick: { show: `f-${n}`, entries: [`e-${n}`] }, show: fameShow(n), artists: artists.map((name) => ({ name, artistId: null })), tag: null, b2b: artists.length > 1, ...over })
+const fameHall = { concerts: [fameConcert(3), fameConcert(1)], sets: [fameSet(2, ['Alpha', 'Beta']), fameSet(4, ['Gamma'], { tag: 'Detox' })], festivals: [], artists: [], albums: [],
+  songs: [{ kind: 'song', key: 'song:1', pick: { music: 'm-1' }, name: 'Glass Tide', by: 'Far Act', image: null, href: 'https://open.spotify.com/track/1' }] }
+
+test('Top Picks: closed until pressed, categories in the member\'s order, an empty one takes no space, and nothing shows for another member who chose nothing', async (t) => {
+  const open = async (view) => { await view.click('Top Picks'); await view.settle() }
+  const toggle = (view) => [...view.container.querySelectorAll('button')].find((button) => button.textContent === 'Top Picks')
+  await render(t, { hallOfFame: fameHall }, async (view) => {
+    assert.ok(headings(view).includes('Top Picks'))
+    assert.equal(toggle(view).getAttribute('aria-expanded'), 'false')
+    assert.ok(view.has('.tp-body[inert]') && !view.has('.tp-group'), 'closed: nothing to reach and no large picture to load')
+    assert.equal(view.container.querySelectorAll('.tp-pile > span').length, 5, 'the bar has a small picture of every choice')
+    await open(view)
+    assert.equal(toggle(view).getAttribute('aria-expanded'), 'true')
+    assert.ok(!view.has('.tp-body[inert]'))
+    assert.ok(headings(view).includes('Concerts') && headings(view).includes('Sets') && !headings(view).includes('Festivals'), 'no festival list without a festival')
+    const names = [...view.container.querySelectorAll('.tp-group .member-title')].map((node) => node.textContent)
+    assert.deepEqual(names, ['1 Fame 3', '2 Fame 1', '1 Alpha b2b Beta', '2 Gamma (Detox)', '1 Glass Tide'], 'the member\'s order, not the date')
+    assert.match(view.text(), /Alpha b2b BetaFame 2/, 'a set names its show')
+    const song = [...view.container.querySelectorAll('.tp-group a')].at(-1)
+    assert.deepEqual([song.getAttribute('href'), song.getAttribute('rel'), song.getAttribute('target')], ['https://open.spotify.com/track/1', 'noopener noreferrer', '_blank'])
+    assert.ok(![...view.container.querySelectorAll('button')].some((b) => b.textContent === 'Edit') && !view.has('.tp-add'), 'another member cannot edit it and is not told what is empty')
+    await open(view)
+    assert.ok(view.has('.tp-body[inert]'), 'pressed again it closes')
+  })
+  await render(t, {}, async (view) => {
+    assert.ok(!headings(view).includes('Top Picks') && !/Make a profile card/.test(view.text()), 'nothing chosen: no section for another member')
+  })
+  await render(t, { hallOfFame: { ...fameHall, hidden: 2 } }, async (view) => {
+    await open(view)
+    assert.doesNotMatch(view.text(), /hidden/, 'another member is never told')
+  })
+  await render(t, { hallOfFame: { ...fameHall, hidden: 2 } }, async (view) => {
+    await open(view)
+    assert.match(view.text(), /2 of your choices are hidden for now/)
+    assert.deepEqual([...view.container.querySelectorAll('.tp-bar .tp-add')].map((button) => button.getAttribute('aria-label')), ['Add festivals', 'Add artists', 'Add albums'], 'the empty categories are offered in the bar')
+    assert.doesNotMatch(view.text(), /Nothing yet/)
+  }, { isOwner: true })
+  await render(t, {}, async (view) => {
+    assert.match(view.text(), /Choose your Top Picks/)
+    assert.match(view.text(), /Make a profile card/, 'the card can be made without a single pick')
+  }, { isOwner: true })
 })

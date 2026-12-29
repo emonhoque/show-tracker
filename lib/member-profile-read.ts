@@ -8,6 +8,8 @@ import { memberAttendanceStats, type AttendedShowRow } from '@/lib/entity-stats'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { bySlot, LINEUP_COLUMNS, readAll, readOverrides, logStatisticsError, readProjectedBadges, type StatisticsLineupRow } from '@/lib/statistics-read'
 import { entriesSeen } from '@/lib/artist-attendance'
+import { EMPTY_HALL, type HallOfFame } from '@/lib/hall-of-fame'
+import { readMemberHallOfFame } from '@/lib/hall-of-fame.server'
 import { artistsInCommon, type ArtistInCommon } from '@/lib/member-shared'
 import { WALL_WHOLE, wallPageSize } from '@/lib/member-wall'
 import { VENUE_PLACE_EMBED, showPlace, type VenuePlace } from '@/lib/place-label'
@@ -19,7 +21,9 @@ import { showYear, showYearSpan } from '@/lib/show-calendar'
 //   their shows     totals, the month of the first one, Going and Maybe plans, and the shows they attended;
 //   in common       which of those shows the viewer attended too, which plans the viewer has answered, and artists both have seen;
 //   achievements    from public.member_badges, which returns only earned, active or superseded registry badges (never a retired or
-//                   financial key, MIG-040) and unlocked secrets with their display fields (MIG-031, DEC-161).
+//                   financial key, MIG-040) and unlocked secrets with their display fields (MIG-031, DEC-161);
+//   Hall of Fame    from public.member_hall_of_fame: the concerts, sets and festival editions the member chose, only those that still
+//                   hold (FT-0389). On their own page a member also learns how many of theirs are hidden.
 // Email, authentication data, expenses, tickets, guests, question history, goals, the bucket list, the Passport, Explore progress, a
 // Not Going answer of the member and administrator data are never read here. Only the viewer's own answer to a plan is returned to them.
 //
@@ -103,8 +107,10 @@ export interface MemberProfileData {
     /** The newest year's first page; null without attended shows. */
     first: (WallPage & { year: number }) | null
   }
+  /** The member's chosen favourites (FT-0389); every list empty when they chose none. */
+  hallOfFame: HallOfFame
   /** A read that failed; the page says the section is unavailable instead of showing zero. */
-  unavailable: Array<'shows' | 'badges'>
+  unavailable: Array<'shows' | 'badges' | 'hallOfFame'>
 }
 
 export type MemberProfileResult =
@@ -254,11 +260,12 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
   const viewerId = viewer && viewer !== memberId ? viewer : null
   const readPeople = () => supabase.from('profiles').select(MEMBER_PROFILE_COLUMNS).in('id', viewerId ? [memberId, viewerId] : [memberId])
 
-  // The three are independent, so they are read together; shows and badges each fail on their own.
-  const [people, shows, badges] = await Promise.all([
+  // The four are independent, so they are read together; shows, badges and the Hall of Fame each fail on their own.
+  const [people, shows, badges, fame] = await Promise.all([
     readPeople(),
     readShows(supabase, memberId, viewerId, now).catch((error) => { logStatisticsError('member attendance', error); return null }),
     readMemberBadges(supabase, memberId).catch((error) => { logStatisticsError('member badges', error); return null }),
+    readMemberHallOfFame(supabase, memberId, now, viewer).catch((error) => { logStatisticsError('member hall of fame', error); return null }),
   ])
   if (people.error) { logStatisticsError('member profile', people.error); return { status: 'error' } }
   const profile = people.data?.find((row) => row.id === memberId)
@@ -277,7 +284,8 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
       viewer: me ? { displayName: me.display_name, avatarUrl: trustedAvatarUrl(me.avatar_url) } : null,
       ...sections,
       badges: profileBadges(badges ?? []),
-      unavailable: [...(shows ? [] : ['shows' as const]), ...(badges ? [] : ['badges' as const])],
+      hallOfFame: fame ?? EMPTY_HALL,
+      unavailable: [...(shows ? [] : ['shows' as const]), ...(badges ? [] : ['badges' as const]), ...(fame ? [] : ['hallOfFame' as const])],
     },
   }
 }

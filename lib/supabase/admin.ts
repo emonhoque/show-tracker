@@ -10,6 +10,7 @@ import { getSupabaseServerEnv, isDemoMode } from './project-guard'
  * Allowed only for trusted server operations:
  *   - cron jobs (after CRON_SECRET verification)
  *   - Spotify catalog writes (artists, releases)
+ *   - what Spotify answered about a favorite artist, song or album (music_references, lib/music-picks.server.ts)
  *   - badge evaluation and backfill
  *   - administrator operations (after an admin check)
  *   - aggregate-only community analytics (never return other users' rows)

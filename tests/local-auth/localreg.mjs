@@ -185,7 +185,11 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   attendance_reviews: 'r',
   // V2.3.0 (MIG-135): a member's own Journal cards and photos, read by their member only (not by administrators, not by the server role) and
   // written only through the functions below.
-  journal_cards: 'r', journal_photos: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
+  journal_cards: 'r', journal_photos: 'r',
+  // V2.3.3 (MIG-149): a member's own Set of the Night. Other members' picks come from show_sets_of_the_night, which decides what may be seen.
+  sets_of_the_night: 'r',
+  // V2.3.3 (MIG-165): names and pictures of the music members chose in Top Picks. Shared, without a member in it, and written only by the server role.
+  music_references: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 // FT-0226, FT-0227, FT-0295: the notification job (service role) reads choices, writes the history and the delivery ledger and runs
 // the job ledger. The show-change outbox (a private table) is granted to no role; the job reaches it through three SECURITY DEFINER functions.
 allow('rel', 'public.push_subscriptions', 'authenticated', 'd') // a member removes their own device; every readable column is granted individually below
@@ -217,7 +221,7 @@ for (const [t, [ins, upd]] of Object.entries({
   // A device's address and keys are never readable by an API role: only these columns, and the member's own rows by policy.
   push_subscriptions: [[], []],
   notification_deliveries: [[], []],
-  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view']],
+  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view', 'showdown'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters', 'journal_view', 'showdown']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   // FT-0097 (MIG-089): festival-wide expenses are owner-private exactly like show_costs, keyed by the festival group.
@@ -370,6 +374,10 @@ const ROUTINES = {
     // rule for adding a file to the private store.
     'public.my_journal_storage()', 'public.reserve_journal_photo(uuid, uuid, text, integer)', 'public.confirm_journal_photo(uuid)',
     'public.save_journal_card(uuid, uuid, uuid, integer, jsonb, jsonb, text, uuid, uuid[])', 'public.delete_journal_card(uuid, integer)',
+    // V2.3.3 (MIG-149): the member's own Set of the Night, and which picks of a show may be seen. Written only through these.
+    // V2.3.3 (MIG-150, MIG-151): the member's own Hall of Fame and any member's as others may see it; their own Showdown answers (SECURITY INVOKER).
+    'public.set_my_hall_of_fame(jsonb, jsonb)', 'public.member_hall_of_fame(uuid)', 'public.set_my_showdown(text, jsonb)',
+    'public.save_set_of_the_night(uuid, uuid[])', 'public.clear_set_of_the_night(uuid)', 'public.show_sets_of_the_night(uuid)',
     'public.journal_access(boolean)', 'public.set_my_journal_view(text)', 'private.journal_open()', 'public.admin_journal_store()', 'public.set_journal_limits(integer, integer)',
     // FT-0296 (MIG-128): where a venue is and its guide. An invoker function that requires an administrator, over the checked directory change.
     'public.save_venue_guide(uuid, jsonb, jsonb)'],
@@ -381,6 +389,8 @@ const ROUTINES = {
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
     // FT-0396 (MIG-119): the daily artist picture job: which artists are due, and what Spotify answered for one of them.
+    // V2.3.3 (MIG-165): keeps what Spotify said about a pasted link when a member saves it in Top Picks.
+    'public.keep_music_references(jsonb)',
     'public.artist_pictures_due()', 'public.record_artist_picture(uuid, text, text, text)',
     'public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
@@ -567,7 +577,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.data_transfers', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.show_creators', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.data_transfers', 'private.departed_sets', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.show_creators', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -1205,7 +1215,7 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
   prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
   prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
-  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true, account_checklist_dismissed_at: null, badges_to_reveal: [], export_brand_name: true, passport_stamped: null, feature_visibility: {}, music_service: null, maps_service: null, recap_posters: {}, journal_view: null }]) &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true, account_checklist_dismissed_at: null, badges_to_reveal: [], export_brand_name: true, passport_stamped: null, feature_visibility: {}, music_service: null, maps_service: null, recap_posters: {}, journal_view: null, hall_of_fame: {}, showdown: {} }]) &&
   prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')
@@ -1970,6 +1980,11 @@ const session = (sql) => new Promise((resolve) => {
   let out = '', err = ''; c.stdout.on('data', (d) => { out += d }); c.stderr.on('data', (d) => { err += d })
   c.on('close', (code) => resolve({ code, out: out.trim(), err: err.trim() })); c.stdin.end(sql)
 })
+// Until the session just started has done its work and sleeps with its locks held: on a busy computer that takes longer than any fixed pause.
+const asleep = async () => {
+  for (let i = 0; i < 100; i++) { if (psql(`select count(*) from pg_stat_activity where wait_event = 'PgSleep' and usename = 'postgres'`) !== '0') return; await pause(50) }
+  throw new Error('the other session never reached its sleep')
+}
 const previewOf = (id) => { const r = JSON.parse(psql(asAdminSql(`select public.admin_member_removal_preview('${id}')::text; rollback;`), ['-q']).split('\n').filter((l) => l.startsWith('{')).pop()); return r }
 const removeSql = (m, digest, hold = 0) => asAdminSql(`select public.admin_remove_member('${m.id}', '${m.name}', '${digest}')::text; ${hold ? `select pg_sleep(${hold});` : ''} commit;`)
 const costCategory = rows(`select (enum_range(null::public.cost_category))[1]::text c`)[0].c
@@ -1996,7 +2011,7 @@ const intact = (r) => r.users === 1 && r.profiles === 1 && r.usernames === 1
 const cA = await concMember('a')
 const pA = previewOf(cA.id)
 const claimARun = session(`select private.apply_legacy_claims('${cA.id}')::text; select pg_sleep(2.5);`)
-await pause(700)
+await asleep()
 const removeA = await session(removeSql(cA, pA.digest))
 await claimARun
 const aState = references(cA)
@@ -2011,7 +2026,7 @@ rec('LR-B4-8', 'a historical claim in flight when a removal starts: the removal 
 const cB = await concMember('b')
 const pB = previewOf(cB.id)
 const removeB = session(removeSql(cB, pB.digest, 2.5))
-await pause(700)
+await asleep()
 const claimBRun = await session(`select private.apply_legacy_claims('${cB.id}')::text;`)
 const removeBDone = await removeB
 const bState = references(cB)
@@ -2024,7 +2039,7 @@ rec('LR-B4-9', 'a claim that arrives while a removal is running waits for it and
 const cC = await concMember('c')
 const pC = previewOf(cC.id)
 const writerC = session(`begin; update public.show_costs set user_id = '${cC.id}' where id = '${cC.orphan}'; select pg_sleep(2.5); commit;`)
-await pause(700)
+await asleep()
 const removeC = await session(removeSql(cC, pC.digest))
 await writerC
 const cState = references(cC)
@@ -2037,7 +2052,7 @@ const cD = await concMember('d')
 psql(`update public.show_costs set user_id = '${cD.id}' where id = '${cD.orphan}'`)
 const pD = previewOf(cD.id)
 const writerD = session(`begin; update public.show_costs set user_id = null where id = '${cD.orphan}'; select pg_sleep(2.5); commit;`)
-await pause(700)
+await asleep()
 const removeD = await session(removeSql(cD, pD.digest))
 await writerD
 const dState = references(cD)
@@ -2107,7 +2122,7 @@ const histPlanFor = async (m) => (await rpc('admin_history_association_preview',
 const histAssociateSql = (m, digest, identity, hold = 0) => asAdminSql(`select public.admin_associate_history('${m.id}', array['${identity.id}']::uuid[], '${m.name}', '${digest}')::text; ${hold ? `select pg_sleep(${hold});` : ''} commit;`)
 const histPlanA = await histPlanFor(hA), histPlanB = await histPlanFor(hB)
 const histFirstRun = session(histAssociateSql(hA, histPlanA.digest, h2, 2.5))
-await pause(700)
+await asleep()
 const histSecondRun = await session(histAssociateSql(hB, histPlanB.digest, h2))
 const histFirst = await histFirstRun
 rec('LR-112', 'two associations of one identity to different members at the same moment: one succeeds, the other is refused and attaches nothing; no deadlock',
@@ -2118,7 +2133,7 @@ const hC = await histMember('c'), h3 = histIdentity('three')
 const histRemovalPlan = previewOf(hC.id)
 const histPlanC = (await rpc('admin_history_association_preview', { p_user: hC.id, p_identity_ids: [h3.id] }, T)).json
 const histAssociating = session(histAssociateSql(hC, histPlanC.digest, h3, 2.5))
-await pause(700)
+await asleep()
 const histRemoving = await session(removeSql(hC, histRemovalPlan.digest))
 const histAssociated = await histAssociating
 rec('LR-113', 'a removal that meets an association of the same member waits for it and is refused as out of date; nothing is left half done',
@@ -2171,7 +2186,7 @@ rec('LR-115', 'consolidation: the duplicate must be frozen, a frozen account can
 // The kept member writes while the consolidation holds its locks: the write waits, then both stand; no deadlock.
 const cShow2 = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Consolidation Fixture Show Two', now() + interval '41 days', 'V', '20:00') returning id`).split('\n')[0]
 const cRun = session(`begin; select private.consolidate_accounts('${cKept.id}', '${cDup.id}', '${adminId}', 'signed_in_to_both', '${cReady.digest}', '${cReady.confirm_with}')::text; select pg_sleep(2.5); commit;`)
-await pause(700)
+await asleep()
 const cStarted = Date.now()
 const cWrite = await rpc('set_my_rsvp', { p_show_id: cShow2, p_status: 'maybe' }, cKept.token)
 const cWaited = Date.now() - cStarted
@@ -2595,6 +2610,10 @@ rec('LR-150', 'deleting a show you added through the Data API: the creator comes
 const { journalStore } = await import('./journal-store.mjs')
 await journalStore({ rec, psql, rows, auth, rest, rpc, API, PUB, SEC, admin: T,
   invited: async (email) => { const token = rand(16); addInvitation(email, token); const { signIn: s } = await provision(email, { token }); return { token: s.token, id: s.id } } })
+
+// Everything the Data API offers, asked for by someone who may not have it. Last, because it needs the rows the checks above leave behind.
+const { authorizationSweep } = await import('./authorization-sweep.mjs')
+await authorizationSweep({ rec, rows, rest, rpc, member: uM })
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)

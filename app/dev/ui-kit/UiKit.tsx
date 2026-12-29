@@ -84,6 +84,8 @@ import { InstallCardSpecimens, InstallSettingsSpecimens } from './InstallSpecime
 import { ResponsiveFrame } from './ResponsiveFrame'
 import { ThemeWorkshop } from './ThemeWorkshop'
 import { MerchKit } from './MerchKit'
+import { ShowdownKit } from './ShowdownKit'
+import { ProfileCardKit } from './ProfileCardKit'
 import { searchSample } from './kit-data'
 import { appearanceModes, isExperimentalTheme, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 
@@ -738,12 +740,20 @@ export function UiKit() {
           <MerchKit />
         </Specimen>
 
+        <Specimen label="Help me choose (Showdown) on made-up data: a round, ties, Undo, a year and the suggestions; nothing is saved (FT-0394)" className="grid gap-4">
+          <ShowdownKit />
+        </Specimen>
+
         <Specimen label="File drop (nothing is opened here): drag a file over the page to see it outlined" className="max-w-md">
           <FileDrop onFiles={(files) => showToast({ title: files.length > 1 ? 'One file at a time' : files[0].name, type: 'info' })}>
             <p className="text-base font-bold">Import a CSV or JSON file</p>
             <p className="text-sm text-muted-foreground">Drop it here, or choose it</p>
             <Button>Choose file</Button>
           </FileDrop>
+        </Specimen>
+
+        <Specimen label="Profile card: three designs on made-up data, without pictures; nothing is saved (FT-0213)" className="grid gap-4">
+          <ProfileCardKit />
         </Specimen>
 
         <Specimen label="Image dropzone (no upload happens here)" className="max-w-md">
