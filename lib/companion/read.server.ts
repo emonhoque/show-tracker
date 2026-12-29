@@ -98,7 +98,7 @@ async function readDays(supabase: SupabaseClient, viewerId: string, showIds: rea
   const guides = readGuideAccess(supabase)
   const rows = (await readChunks([...new Set(showIds)], async (ids) => {
     const { data, error } = await supabase.from('shows')
-      .select(`id, companion:show_companion(details, hidden), schedule:show_schedule_items(${ITEM_COLUMNS}, picks:companion_set_picks(user_id, item_id, created_at)), checklist:companion_checklist_items(id, builtin, label, done, created_at), lineup:show_lineup(id, slot, billed_name, billing), place:venues(name, address, city, region, country, ${VENUE_GUIDE_COLUMNS})`)
+      .select(`id, companion:show_companion(details, hidden), schedule:show_schedule_items(${ITEM_COLUMNS}, picks:companion_set_picks(user_id, item_id, created_at)), checklist:companion_checklist_items(id, builtin, label, done, created_at), lineup:show_lineup(id, slot, billed_name, billing, set_tag, b2b_group), place:venues(name, address, city, region, country, ${VENUE_GUIDE_COLUMNS})`)
       .in('id', ids).eq('checklist.user_id', viewerId).overrideTypes<DayRow[], { merge: false }>()
     if (error) throw new Error('Could not read the event companion', { cause: error })
     return data

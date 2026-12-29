@@ -29,8 +29,8 @@ export interface ScheduleItem {
   ends_at: string | null
 }
 
-/** A lineup entry as the timetable editor offers it (public.show_lineup). */
-export interface LineupEntry { id: string; slot: number; billed_name: string; billing: string | null }
+/** A lineup entry as the timetable editor offers it (public.show_lineup); the offline copy leaves out the set label and the group. */
+export interface LineupEntry { id: string; slot: number; billed_name: string; billing: string | null; set_tag?: string | null; b2b_group?: number | null }
 
 const time = (value: string) => new Date(value).getTime()
 

@@ -434,7 +434,8 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
         )}
         {!readOnly && editing?.kind === 'schedule' && (
           <ScheduleEditorDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}
-            showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} zone={editing.day.show.venue_time_zone} lineup={editing.lineup} items={editing.day.schedule} festival onSaved={reload} />
+            showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} zone={editing.day.show.venue_time_zone} lineup={editing.lineup} items={editing.day.schedule} festival
+            festivalStages={stagesOf(data.days.flatMap((day) => day.schedule))} onSaved={reload} />
         )}
         {isAdmin && !readOnly && editing?.kind === 'details' && (
           <DayOfDetailsDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}

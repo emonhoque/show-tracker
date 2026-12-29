@@ -17,7 +17,7 @@ const items = [
   item('i4', 'Tent Act', 'Pier Tent', '2027-06-12T23:30:00.000Z', '2027-06-13T00:30:00.000Z'),
 ]
 
-async function mountEditor(t, { festival = true, puts, run, schedule = items, wide = false }) {
+async function mountEditor(t, { festival = true, puts, run, schedule = items, wide = false, lineup = [], festivalStages = [] }) {
   const loadHost = async () => {
     const { ScheduleEditorDialog } = await import(new URL('components/companion/ScheduleEditorDialog.tsx', root).href)
     const { useState } = await import('react')
@@ -25,7 +25,7 @@ async function mountEditor(t, { festival = true, puts, run, schedule = items, wi
       const [open, setOpen] = useState(false)
       return createElement('div', null,
         createElement('button', { type: 'button', onClick: () => setOpen(true) }, 'Open editor'),
-        createElement(ScheduleEditorDialog, { open, onOpenChange: setOpen, showId: 'f1', showTitle: 'Test Fest', showStart: SHOW_START, lineup: [], items: schedule, festival, onSaved: () => {} }))
+        createElement(ScheduleEditorDialog, { open, onOpenChange: setOpen, showId: 'f1', showTitle: 'Test Fest', showStart: SHOW_START, lineup, items: schedule, festival, festivalStages, onSaved: () => {} }))
     }
     return { default: Host }
   }
@@ -216,5 +216,121 @@ test('removing an entry keeps the keyboard in the list, and a field that stops a
     assert.match(doc.activeElement.className, /companion-editor-remove/)
     while (doc.querySelector('.companion-editor-remove')) await click(doc.querySelector('.companion-editor-remove'))
     assert.match(doc.activeElement.textContent, /Add set/, 'nothing is left to remove')
+  } })
+})
+
+const FEST_LINEUP = [
+  { id: 'l1', slot: 0, billed_name: 'Excision', billing: 'Headliner', set_tag: 'Detox', b2b_group: null },
+  { id: 'l2', slot: 1, billed_name: 'Alpha', billing: 'Support', set_tag: null, b2b_group: 1 },
+  { id: 'l3', slot: 2, billed_name: 'Beta', billing: 'Support', set_tag: null, b2b_group: 1 },
+  { id: 'l4', slot: 3, billed_name: 'Gamma', billing: 'Local', set_tag: null, b2b_group: null },
+]
+const submit = async (view) => {
+  await act(async () => view.window.document.querySelector('[role="dialog"] form').dispatchEvent(new view.window.Event('submit', { bubbles: true, cancelable: true })))
+  await view.settle()
+}
+const choose = async (view, select, value) => {
+  const setter = Object.getOwnPropertyDescriptor(view.window.HTMLSelectElement.prototype, 'value').set
+  await act(async () => { setter.call(select, value); select.dispatchEvent(new view.window.Event('change', { bubbles: true })) })
+  await view.settle()
+}
+const card = (doc, name) => [...doc.querySelectorAll('[role="dialog"] [data-row]')].find((row) => row.querySelector('input')?.value === name)
+const within = (el, text) => [...el.querySelectorAll('button')].find((b) => b.textContent.replace(/\s+/g, ' ').trim().startsWith(text))
+
+test('a new festival day opens on the stages of the other days, and the lineup is added to one of them press by press, joint and labelled sets whole', async (t) => {
+  for (const wide of [false, true]) {
+    const puts = []
+    await mountEditor(t, { wide, puts, schedule: [], lineup: FEST_LINEUP, festivalStages: ['Harbor Stage', 'Pier Tent'], run: async ({ view, doc, click, button }) => {
+      assert.deepEqual(chips(doc).slice(0, 2), ['Harbor Stage0', 'Pier Tent0'])
+      await click([...doc.querySelectorAll('[data-slot="filter-chip"]')].find((chip) => chip.textContent.startsWith('Pier Tent')))
+      await click(button('Add from lineup'))
+      const picker = doc.querySelector('.companion-editor-picker')
+      const offered = () => [...picker.querySelectorAll('.companion-editor-artist')].map((b) => b.textContent)
+      assert.match(picker.textContent, /Add from the lineup to Pier Tent/)
+      assert.deepEqual(offered(), ['Gamma', 'Alpha b2b Beta', 'Excision (Detox)'])
+      await click(within(picker, 'Gamma'))
+      const search = picker.querySelector('input[type="search"]')
+      await typeInto(view, search, 'beta')
+      assert.deepEqual(offered(), ['Alpha b2b Beta'])
+      search.focus()
+      await enter(view)
+      assert.deepEqual(offered(), ['Excision (Detox)'], 'Enter took the only match')
+      assert.equal(puts.length, 0)
+      await click(within(picker, 'Done'))
+      assert.ok(!doc.querySelector('.companion-editor-picker'))
+      await typeInto(view, card(doc, 'Gamma').querySelector('[data-field="start"]'), '23:00')
+      await typeInto(view, card(doc, 'Gamma').querySelector('[data-field="end"]'), '00:15')
+      await click(within(card(doc, 'Alpha b2b Beta'), wide ? 'Start at 12:15 AM' : 'Start when the last one ends, 12:15 AM'))
+      await submit(view)
+      assert.deepEqual(puts[0].items.map(({ label, entry_id, stage, starts_at, ends_at }) => [label, entry_id, stage, starts_at, ends_at]), [
+        ['Gamma', 'l4', 'Pier Tent', '2027-06-13T03:00:00.000Z', '2027-06-13T04:15:00.000Z'], ['Alpha b2b Beta', 'l2', 'Pier Tent', '2027-06-13T04:15:00.000Z', null],
+      ])
+    } })
+  }
+})
+
+test('a set moves to another stage from a list; a new stage counts only once it is typed whole, and one written in other capitals is the same stage', async (t) => {
+  const puts = []
+  await mountEditor(t, { puts, run: async ({ view, doc, click }) => {
+    await click(within(card(doc, 'Opener'), 'More'))
+    const stage = () => [...card(doc, 'Opener').querySelectorAll('select')].find((select) => [...select.options].some((option) => option.textContent === 'New stage…'))
+    assert.deepEqual([...stage().options].map((option) => option.textContent), ['No stage', 'Harbor Stage', 'Pier Tent', 'New stage…'])
+    await choose(view, stage(), stage().options[3].value)
+    const typed = () => [...card(doc, 'Opener').querySelectorAll('input')].find((input) => input.placeholder === 'Stage name')
+    await typeInto(view, typed(), 'pier')
+    assert.ok(card(doc, 'Opener'), 'still here while it is typed')
+    await typeInto(view, typed(), 'pier tent')
+    typed().focus()
+    await enter(view)
+    assert.ok(!card(doc, 'Opener'), 'now on the other stage')
+    assert.match(doc.activeElement.className, /companion-editor-remove/, 'the keyboard stays in the list')
+    assert.deepEqual(chips(doc).slice(0, 2), ['Pier Tent2', 'Harbor Stage1'])
+    await submit(view)
+    assert.equal(puts[0].items.find((row) => row.label === 'Opener').stage, 'Pier Tent')
+  } })
+})
+
+test('a stage is renamed once for all its sets', async (t) => {
+  const puts = []
+  await mountEditor(t, { puts, run: async ({ view, doc, click, button }) => {
+    await click(button('Rename Harbor Stage'))
+    const input = doc.querySelector('input[aria-label="New name for Harbor Stage"]')
+    await typeInto(view, input, 'Harbour Main')
+    await click(button('Rename stage'))
+    assert.ok(chips(doc).includes('Harbour Main2'))
+    assert.deepEqual(names(doc), ['Gates open', 'Opener', 'Headliner'])
+    await submit(view)
+    assert.deepEqual(puts[0].items.map((row) => row.stage), [null, 'Harbour Main', 'Pier Tent', 'Harbour Main'])
+    assert.deepEqual(puts[0].items.map((row) => row.id), ['i1', 'i2', 'i4', 'i3'], 'the same entries, so plans stay')
+  } })
+})
+
+test('a start that moves offers its end and the later sets of the stage; nothing moves until it is pressed, and an overlap is told and saved', async (t) => {
+  const puts = []
+  await mountEditor(t, { puts, run: async ({ view, doc, click }) => {
+    await typeInto(view, card(doc, 'Opener').querySelector('[data-field="start"]'), '19:20')
+    assert.equal(card(doc, 'Opener').querySelector('[data-field="end"]').value, '20:00')
+    await click(within(card(doc, 'Opener'), 'Move the later set on Harbor Stage 20 min later'))
+    assert.deepEqual(['start', 'end'].map((field) => card(doc, 'Headliner').querySelector(`[data-field="${field}"]`).value), ['21:20', '22:50'])
+    await click(within(card(doc, 'Opener'), 'End at 8:20 PM too'))
+    assert.equal(card(doc, 'Opener').querySelector('[data-field="end"]').value, '20:20')
+    assert.ok(!card(doc, 'Opener').querySelector('.companion-editor-follow'))
+    await typeInto(view, card(doc, 'Opener').querySelector('[data-field="end"]'), '21:30')
+    assert.match(card(doc, 'Opener').textContent, /Overlaps Headliner on Harbor Stage, 9:20 PM to 9:30 PM\./)
+    assert.match(doc.querySelector('.companion-editor-overlaps').textContent, /Sets overlap on Harbor Stage\. That can be right/)
+    await submit(view)
+    assert.equal(puts.length, 1)
+    assert.equal(puts[0].items.find((row) => row.label === 'Tent Act').starts_at, '2027-06-12T23:30:00.000Z', 'the other stage did not move')
+  } })
+})
+
+test('a row renamed to somebody else can be unlinked from the lineup act', async (t) => {
+  const puts = []
+  await mountEditor(t, { puts, lineup: FEST_LINEUP, schedule: [{ ...items[1], label: 'Gamma', entry_id: 'l4' }], run: async ({ view, doc, click }) => {
+    await typeInto(view, card(doc, 'Gamma').querySelector('input'), 'Someone Else')
+    assert.match(card(doc, 'Someone Else').textContent, /Still linked to Gamma/)
+    await click(within(card(doc, 'Someone Else'), 'Unlink'))
+    await submit(view)
+    assert.equal(puts[0].items[0].entry_id, null)
   } })
 })

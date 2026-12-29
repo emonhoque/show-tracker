@@ -480,6 +480,14 @@
 .companion-editor-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .companion-editor-more svg { transition: none; } }
 
+.companion-editor-follow { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.companion-editor-follow > button { height: auto; min-height: 44px; max-width: 100%; padding-block: 6px; white-space: normal; text-align: start; }
+.companion-editor-warning[data-kind="overlap"] svg, .companion-editor-overlaps svg { color: var(--muted-foreground); }
+.companion-editor-overlaps { margin-bottom: 12px; }
+.companion-editor-unlink { min-height: 24px; padding: 0 4px; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.companion-editor-picker { display: grid; gap: 10px; min-width: 0; margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.companion-editor-picker h3 { margin: 0; font-size: 0.9375rem; font-weight: 700; overflow-wrap: anywhere; }
+.companion-editor-picker .companion-editor-artists { max-height: 15rem; overflow-y: auto; }
 .companion-editor-artists { display: flex; flex-wrap: wrap; gap: 6px; }
 .companion-editor-artist { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--foreground); font: inherit; font-size: 0.9375rem; font-weight: 600; }
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowDownUp, ChevronDown, DoorOpen, Mic, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowDownUp, ChevronDown, DoorOpen, Info, ListPlus, Mic, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
@@ -10,13 +10,14 @@ import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { NativeSelect } from '@/components/ui/select'
+import { LineupPicker, StageField, stageNamed } from '@/components/companion/ScheduleEditorParts'
 import {
   SCHEDULE_KIND_LABELS, SCHEDULE_LABEL_MAX, SCHEDULE_MAX_ITEMS, SCHEDULE_STAGE_MAX, clockOf, editorDays, stagesOf, toEditorTime,
   type LineupEntry, type ScheduleItem, type ScheduleKind,
 } from '@/lib/companion/schedule'
 import {
-  blankSet, dayForClock, dayNote, doorsStart, isEmptyRow, lengthText, lineupMatch, newRowKey, openingRows, unplacedArtists, rowInstants, rowMinutes, rowWarnings, suggestedStart,
-  type EditorRow,
+  blankSet, dayForClock, dayNote, doorsStart, followers, isEmptyRow, lengthText, lineupActs, lineupMatch, newRowKey, openingRows, rowInstants, rowMinutes, rowNotes, shiftRow, strayLink,
+  suggestedStart, unplacedActs, type EditorRow, type LineupAct,
 } from '@/lib/companion/schedule-editor'
 import { formatInTimeZone } from 'date-fns-tz'
 import { failureText } from '@/lib/failure-text'
@@ -33,7 +34,14 @@ import { zoneName } from '@/lib/time'
  * Two arrangements of the same fields (FT-0366). A phone or tablet has one card per entry. From 900px the entries are the rows of one
  * table (act, starts, ends, length, stage) under a single header, for typing a whole timetable from a poster: Tab goes along the row,
  * Enter goes to the next act and adds one after the last. The stage choice stays above the scrolling rows and Add set below them.
+ *
+ * A festival day has a hundred sets on six stages, so what repeats is offered instead of typed: the festival's stages (also those only
+ * its other days have so far), the lineup's acts one press each onto the open stage, a back-to-back or labelled set as the one act it
+ * is, and, when a start is changed, the end and the stage's later sets to go with it. Sets at the same time are pointed out, not refused.
  */
+
+/** Names offered on a blank row; a longer lineup is added from the searchable list (LineupPicker). */
+const NAMES_ON_A_ROW = 12
 
 /** Room for the table: not a phone on its side. */
 const WIDE = '(min-width: 900px) and (min-height: 520px)'
@@ -56,13 +64,15 @@ export function ScheduleEditorDialog(props: {
   items: readonly ScheduleItem[]
   /** A festival day: the stage is shown on every row, not tucked under More. */
   festival?: boolean
+  /** The stages the festival's other days name, offered on this one. */
+  festivalStages?: readonly string[]
   onSaved: () => void
 }) {
   // Remounted on every opening, so the form always starts from the stored timetable.
   return props.open ? <ScheduleEditor {...props} /> : null
 }
 
-function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, showStart, zone, lineup, items, festival = false, onSaved }: Parameters<typeof ScheduleEditorDialog>[0]) {
+function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, showStart, zone, lineup, items, festival = false, festivalStages = [], onSaved }: Parameters<typeof ScheduleEditorDialog>[0]) {
   const stageListId = useId()
   const artistListId = useId()
   // Fixed when the editor opens: a reload or a day change behind the dialog never makes it save to another show or delete
@@ -85,17 +95,24 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const list = useRef<HTMLOListElement>(null)
   // The row just added gets the keyboard, so adding an act is: Add set, type its name, set its times.
   const [freshKey, setFreshKey] = useState<string | null>(null)
-  const warnings = rowWarnings(rows, zone)
+  /** The rows as they were stored, to tell what a changed start leaves behind. */
+  const [savedRows] = useState<ReadonlyMap<string, EditorRow>>(() => new Map(rows.filter((row) => row.id).map((row) => [row.key, row])))
+  const notes = rowNotes(rows, zone, festival)
+  const acts = lineupActs(lineup)
+  const [picking, setPicking] = useState(false)
   const stages = stagesOf(rows.map((row) => ({ kind: row.kind, starts_at: rowInstants(row, zone).start ?? showStart, stage: row.stage.trim() || null, label: row.label })))
   // A festival day can be filled in one stage at a time: pick a stage, add its sets (they take that stage), and the Stage field and the
   // suggested start both follow it. A stage named here exists only for this session until a set is saved on it.
-  const [view, setView] = useState<'all' | 'stage'>(() => (festival && stages.length > 0 ? 'stage' : 'all'))
+  const [view, setView] = useState<'all' | 'stage'>(() => (festival && (stages.length > 0 || (items.length === 0 && festivalStages.length > 0)) ? 'stage' : 'all'))
   const [extraStages, setExtraStages] = useState<readonly string[]>([])
-  const [pickedStage, setPickedStage] = useState<string | null>(null)
+  // Fixed from the start: the stages are listed by first set, so an edited time would otherwise open another stage by itself.
+  const [pickedStage, setPickedStage] = useState<string | null>(() => stages[0] ?? festivalStages[0] ?? null)
   const [namingStage, setNamingStage] = useState(false)
   const [stageDraft, setStageDraft] = useState('')
+  /** The new name being typed for the open stage, null when it is not being renamed. */
+  const [renaming, setRenaming] = useState<string | null>(null)
   const hasUnstaged = rows.some((row) => row.kind !== 'doors' && !row.stage.trim() && !isEmptyRow(row))
-  const stageTabs = [...stages, ...extraStages.filter((name) => !stages.includes(name))]
+  const stageTabs = [...stages, ...[...extraStages, ...festivalStages].filter((name, index, all) => all.indexOf(name) === index && !stages.some((stage) => stage.toLowerCase() === name.toLowerCase()))]
   const NO_STAGE = ''
   const tabs = hasUnstaged ? [...stageTabs, NO_STAGE] : stageTabs
   const byStage = festival && view === 'stage'
@@ -107,7 +124,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const stageColumn = festival ? !byStage : concertStages
   const stageCount = (name: string) => rows.filter((row) => row.kind === 'set' && row.stage.trim() === name && !isEmptyRow(row)).length
   const addStage = () => {
-    const name = stageDraft.trim().slice(0, SCHEDULE_STAGE_MAX)
+    const name = stageNamed(stageDraft, stageTabs)
     if (!name) return
     if (!tabs.includes(name)) setExtraStages((current) => [...current, name])
     setPickedStage(name)
@@ -115,6 +132,16 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     setNamingStage(false)
     // In the table a new stage is ready for its first act.
     if (wide && !tabs.includes(name)) add('set', name)
+  }
+
+  /** The open stage's new name goes on every set it has: a stage is written once, not on each row. A name another stage has joins the two. */
+  const renameStage = () => {
+    const name = stageNamed(renaming ?? '', stageTabs.filter((stage) => stage !== activeStage))
+    setRenaming(null)
+    if (!name || name === activeStage) return
+    setRows((current) => current.map((row) => (row.kind !== 'doors' && row.stage.trim() === activeStage ? { ...row, stage: name } : row)))
+    setExtraStages((current) => [...current.filter((stage) => stage !== activeStage), name])
+    setPickedStage(name)
   }
 
   /** A name typed: it keeps the row's artist link unless it now names another lineup artist exactly. */
@@ -135,11 +162,19 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     afterRemoval.current = null
     ;(next ?? addSet.current)?.focus()
   }, [rows])
-  const removeRow = (row: EditorRow) => {
+  const leaveRow = (row: EditorRow) => {
     const index = visible.indexOf(row)
     afterRemoval.current = (visible[index + 1] ?? visible[index - 1])?.key ?? ''
+  }
+  const removeRow = (row: EditorRow) => {
+    leaveRow(row)
     if (faulty?.key === row.key) { setFaulty(null); setError('') }
     setRows((current) => current.filter((candidate) => candidate.key !== row.key))
+  }
+  /** A set moved to another stage leaves the list of the stage that is open, like a removed one. */
+  const setStage = (row: EditorRow, stage: string) => {
+    if (byStage && stage.trim() !== activeStage) leaveRow(row)
+    update(row.key, { stage })
   }
   /** A start typed or picked: the day follows it unless the member chose a day for this row. */
   const setStart = (row: EditorRow, start: string) => update(row.key, { start, ...(row.dayAuto ? { day: dayForClock(showStart, start, zone) ?? row.day } : {}) })
@@ -157,6 +192,13 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
       return doors && wide ? [row, ...current] : [...current, row]
     })
   }
+  /** An act from the lineup, added to the end of the open stage; its times are typed next. The first one takes the blank row a new day opens with. */
+  const addAct = (act: LineupAct) => setRows((current) => {
+    const stage = byStage ? activeStage : (current.at(-1)?.stage ?? '')
+    const row: EditorRow = { ...blankSet(showStart, zone), label: act.name, entryId: act.id, stage }
+    const blank = current.length === 1 && isEmptyRow(current[0]) && !current[0].label.trim()
+    return blank ? [row] : [...current, row]
+  })
   /** Enter in the table: the next act, or a new one after the last. It never saves a half-typed timetable. */
   const onRowEnter = (event: React.KeyboardEvent, row: EditorRow) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing || (event.target as HTMLElement).tagName !== 'INPUT') return
@@ -170,7 +212,9 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const outOfOrder = visibleStarts.some((start, index) => index > 0 && start < visibleStarts[index - 1])
   const sortByTime = () => setRows((current) => [...current].sort((a, b) => (startOf(a) ?? '~').localeCompare(startOf(b) ?? '~')))
 
-  const artistChoices = unplacedArtists(lineup, rows)
+  const actChoices = unplacedActs(acts, rows)
+  // Said once for the whole day, because the stage they are on may not be the one that is open.
+  const overlapStages = festival ? stagesOf(rows.filter((row) => notes.get(row.key)?.some((note) => note.kind === 'overlap')).map((row) => ({ kind: row.kind, starts_at: rowInstants(row, zone).start ?? showStart, stage: row.stage.trim() || null, label: row.label }))) : []
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -231,12 +275,22 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
       {byStage && (
         <ChipGroup label="Stage" scroll>
           {tabs.map((name) => (
-            <FilterChip key={name || 'none'} selected={name === activeStage} count={stageCount(name)} onClick={() => setPickedStage(name)}>
+            <FilterChip key={name || 'none'} selected={name === activeStage} count={stageCount(name)} onClick={() => { setPickedStage(name); setRenaming(null) }}>
               {name || 'No stage'}
             </FilterChip>
           ))}
-          <FilterChip selected={false} onClick={() => setNamingStage(true)}><Plus aria-hidden="true" />New stage</FilterChip>
+          <FilterChip selected={false} onClick={() => { setRenaming(null); setNamingStage(true) }}><Plus aria-hidden="true" />New stage</FilterChip>
+          {activeStage && stageCount(activeStage) > 0 && (
+            <FilterChip selected={renaming !== null} onClick={() => { setNamingStage(false); setRenaming(renaming === null ? activeStage : null) }}><Pencil aria-hidden="true" />Rename {activeStage}</FilterChip>
+          )}
         </ChipGroup>
+      )}
+      {byStage && renaming !== null && (
+        <div className="companion-editor-newstage">
+          <Input value={renaming} maxLength={SCHEDULE_STAGE_MAX} aria-label={`New name for ${activeStage}`} autoFocus onChange={(event) => setRenaming(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); renameStage() } }} />
+          <Button type="button" variant="outline" onClick={renameStage} disabled={!renaming.trim()}>Rename stage</Button>
+        </div>
       )}
       {byStage && (namingStage || tabs.length === 0) && (
         <div className="companion-editor-newstage">
@@ -259,9 +313,12 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
         </DialogHeader>
         <form onSubmit={save} className="contents" noValidate>
           <DialogBody className={wide ? 'companion-editor-sheet' : undefined}>
-            <datalist id={artistListId}>{lineup.map((entry) => <option key={entry.id} value={entry.billed_name} />)}</datalist>
-            <datalist id={stageListId}>{stages.map((stage) => <option key={stage} value={stage} />)}</datalist>
+            <datalist id={artistListId}>{acts.map((act) => <option key={act.id} value={act.name} />)}</datalist>
+            <datalist id={stageListId}>{stageTabs.map((stage) => <option key={stage} value={stage} />)}</datalist>
             {!wide && viewControls}
+            {overlapStages.length > 0 && (
+              <p className="companion-editor-warning companion-editor-overlaps"><Info aria-hidden="true" />Sets overlap on {overlapStages.join(', ')}. That can be right, and it saves as it is.</p>
+            )}
             {rows.length === 0 && <p className="text-sm text-muted-foreground">No entries yet. Add the doors time or a set.</p>}
             {byStage && tabs.length > 0 && !visible.some((row) => row.kind !== 'doors') && (
               <p className="text-sm text-muted-foreground">Nothing on {activeStage || 'this stage'} yet. Add its first set below.</p>
@@ -279,11 +336,15 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                 const endInstant = rowInstants(row, zone).end
                 const endsNextDay = endInstant !== null && toEditorTime(endInstant, zone).day !== row.day
                 const suggestion = !row.start ? suggestedStart(visible, index, zone) : null
-                const rowWarningList = warnings.get(row.key) ?? []
+                const rowNoteList = notes.get(row.key) ?? []
+                const follow = followers(rows, savedRows, row, zone)
+                const stray = strayLink(lineup, row)
                 const opened = more.has(row.key)
                 const detailsId = `${row.key}-more`
                 const entry = `entry ${index + 1}${title ? ` (${title})` : ''}`
-                const stageField = (
+                const stageField = festival ? (
+                  <StageField value={row.stage} stages={stageTabs} hideLabel={wide && stageColumn} onChange={(stage) => setStage(row, stage)} />
+                ) : (
                   <Field label="Stage" hideLabel={wide && stageColumn}>
                     <Input value={row.stage} maxLength={SCHEDULE_STAGE_MAX} list={stageListId} placeholder="Optional"
                       onChange={(event) => update(row.key, { stage: event.target.value })} />
@@ -319,14 +380,34 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                     </NativeSelect>
                   </Field>
                 )
-                const warningNotes = rowWarningList.map((text) => <p key={text} className="companion-editor-warning" role="status"><TriangleAlert aria-hidden="true" />{text}</p>)
+                const rowNotices = rowNoteList.map(({ kind, text }) => (
+                  <p key={text} className="companion-editor-warning" data-kind={kind} role="status">{kind === 'slip' ? <TriangleAlert aria-hidden="true" /> : <Info aria-hidden="true" />}{text}</p>
+                ))
+                // What a changed start leaves behind is offered, never moved by itself.
+                const move = follow && `${lengthText(Math.abs(follow.minutes))} ${follow.minutes > 0 ? 'later' : 'earlier'}`
+                const followOffers = follow && (
+                  <div className="companion-editor-follow" role="group" aria-label={`After the new start of ${title || `entry ${index + 1}`}`}>
+                    {follow.end && <Button type="button" variant="outline" size="sm" onClick={() => update(row.key, { end: follow.end! })}>End at {clockOf(rowInstants({ day: row.day, start: follow.end, end: '' }, zone).start ?? showStart, zone)} too</Button>}
+                    {follow.later.length > 0 && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => {
+                        const moving = new Set(follow.later.map((other) => other.key))
+                        setRows((current) => current.map((other) => (moving.has(other.key) ? shiftRow(other, follow.minutes, showStart, zone) : other)))
+                      }}>
+                        Move the {follow.later.length === 1 ? 'later set' : `${follow.later.length} later sets`}{row.stage.trim() ? ` on ${row.stage.trim()}` : ''} {move}
+                      </Button>
+                    )}
+                  </div>
+                )
+                const strayNote = stray && (
+                  <p className="companion-editor-warning"><Info aria-hidden="true" /><span>Still linked to {stray.name} on the lineup. <button type="button" className="companion-editor-unlink" onClick={() => update(row.key, { entryId: '' })}>Unlink<span className="sr-only"> {title}</span></button></span></p>
+                )
                 // A name or start taken with a click leaves its button behind, so in the table the keyboard moves on to the next field.
                 const moveTo = (field: 'start' | 'end') => { if (wide) list.current?.querySelector<HTMLInputElement>(`[data-row="${row.key}"] [data-field="${field}"]`)?.focus() }
-                const lineupNames = row.kind === 'set' && !row.label.trim() && artistChoices.length > 0 && (
+                const lineupNames = row.kind === 'set' && !row.label.trim() && actChoices.length > 0 && !picking && (
                   <div className="companion-editor-artists" role="group" aria-label="Lineup artists">
-                    {artistChoices.map((choice) => (
-                      <button key={choice.id} type="button" className="companion-editor-artist" onClick={() => { moveTo('start'); update(row.key, { label: choice.billed_name, entryId: choice.id }) }}>
-                        {choice.billed_name}
+                    {actChoices.slice(0, NAMES_ON_A_ROW).map((choice) => (
+                      <button key={choice.id} type="button" className="companion-editor-artist" onClick={() => { moveTo('start'); update(row.key, { label: choice.name, entryId: choice.id }) }}>
+                        {choice.name}
                       </button>
                     ))}
                   </div>
@@ -366,9 +447,11 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                           </IconButton>
                           {removeButton}
                         </div>
-                        {(rowWarningList.length > 0 || lineupNames || opened) && (
+                        {(rowNoteList.length > 0 || follow || stray || lineupNames || opened) && (
                           <div className="companion-editor-under">
-                            {warningNotes}
+                            {rowNotices}
+                            {strayNote}
+                            {followOffers}
                             {lineupNames}
                             {opened && <div id={detailsId} className="companion-editor-extra">{typeField}{!stageInRow && row.kind !== 'doors' && stageField}{dayField}</div>}
                           </div>
@@ -408,7 +491,9 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                           {dayText && <span>{dayText}</span>}
                         </p>
                       )}
-                      {warningNotes}
+                      {followOffers}
+                      {rowNotices}
+                      {strayNote}
                       {festival && !byStage && row.kind !== 'doors' && stageField}
                       <button type="button" className="companion-editor-more" aria-expanded={opened} aria-controls={detailsId} onClick={() => toggleMore(row.key)}>
                         More<ChevronDown aria-hidden="true" />
@@ -425,13 +510,15 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                 )
               })}
             </ol>
+            {picking && <LineupPicker acts={actChoices} stage={byStage ? activeStage || null : null} onAdd={addAct} onClose={() => { setPicking(false); addSet.current?.focus() }} />}
             <div className="companion-editor-add">
               <Button ref={addSet} type="button" variant="outline" onClick={() => add('set')} disabled={!canAddSet}><Mic aria-hidden="true" />Add set{byStage && activeStage ? ` on ${activeStage}` : ''}</Button>
+              {acts.length > 1 && canAddSet && !picking && <Button type="button" variant="outline" onClick={() => setPicking(true)}><ListPlus aria-hidden="true" />Add from lineup</Button>}
               <Button type="button" variant="outline" onClick={() => add('doors')} disabled={rows.some((row) => row.kind === 'doors')}><DoorOpen aria-hidden="true" />Add doors</Button>
               <Button type="button" variant="ghost" onClick={() => add('other')}><Plus aria-hidden="true" />Add other</Button>
-              {wide && (outOfOrder
+              {outOfOrder
                 ? <Button type="button" variant="ghost" className="companion-editor-sort" onClick={sortByTime}><ArrowDownUp aria-hidden="true" />Sort by time</Button>
-                : <p className="companion-editor-keys">Enter goes to the next act</p>)}
+                : wide && <p className="companion-editor-keys">Enter goes to the next act</p>}
             </div>
           </DialogBody>
           <DialogFooter error={error}>
