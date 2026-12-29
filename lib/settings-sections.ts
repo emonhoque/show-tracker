@@ -1,5 +1,7 @@
 // Canonical Settings paths are shared by the persistent workspace, links and legacy redirects.
 
+import { mayWith, type AdminAccess, type Permission } from '@/lib/permissions'
+
 export const settingsPath = '/profile/settings'
 
 export const settingsSections = [
@@ -11,8 +13,8 @@ export const settingsSections = [
   /** The id and address stay from when it was only about offline use. */
   { id: 'offline', label: 'This app', summary: 'Offline use, installing and updates' },
   { id: 'features', label: 'Features', summary: 'What you use, and what you hide' },
-  /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
-  { id: 'administration', label: 'Administration', summary: 'Shows, members, integrations and more', adminOnly: true },
+  /** Listed for whoever may administer something. Visibility is not authorization: every destination checks on the server. */
+  { id: 'administration', label: 'Administration', summary: 'Shows, members, integrations and more' },
 ] as const
 
 /** MAINT-22 (22E): the Administration categories, in order. Their headings are labels, never collapsible. */
@@ -24,6 +26,8 @@ export const administrationGroups = [
 export type AdministrationGroup = (typeof administrationGroups)[number]['id']
 
 // Navigation labels are short (MAINT-22, 22E); each page keeps its full title. Ids and URLs never change with a label.
+// `permission`: whoever holds it may open the entry too (V2.3.6, FT-0408). Without one it is for full administrators. The list, the check of the page
+// (lib/settings-admin.server.ts) and the frame all read this line, so they cannot disagree.
 export const administrationSections = [
   { id: 'show-management', group: 'content', label: 'Shows', summary: 'Find, review and edit every show.', href: '/profile/settings/admin/shows' },
   { id: 'artist-management', group: 'content', label: 'Artists', summary: 'Link, tidy and track artists.', href: '/profile/settings/admin/artists' },
@@ -35,7 +39,7 @@ export const administrationSections = [
   { id: 'explore', group: 'community', label: 'Explore Show Tracker', summary: 'Guide revisions and how many members explored them.', href: '/profile/settings/admin/explore' },
   { id: 'journal', group: 'community', label: 'Journal', summary: 'Turn it on, photo limits and storage.', href: '/profile/settings/admin/journal' },
   { id: 'studio', group: 'community', label: 'Studio', summary: 'Turn ticket stubs and dream festivals on.', href: '/profile/settings/admin/studio' },
-  { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Secret artist badges.', href: '/profile/settings/admin/badges' },
+  { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Secret artist badges.', href: '/profile/settings/admin/badges', permission: 'badges.manage' },
   { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'Spotify, Apple Music, Discord and background jobs.', href: '/profile/settings/admin/integrations' },
   { id: 'data-management', group: 'system', label: 'Data Management', summary: 'Check the health of your catalog.', href: '/profile/settings/admin/data' },
   { id: 'audit-log', group: 'system', label: 'Audit Log', summary: 'Who changed what, and when.', href: '/profile/settings/admin/audit' },
@@ -43,9 +47,26 @@ export const administrationSections = [
 
 export type AdministrationSection = (typeof administrationSections)[number]['id']
 
-/** The destinations of each category, in order. */
-export function administrationByGroup() {
-  return administrationGroups.map((group) => ({ ...group, sections: administrationSections.filter((section) => section.group === group.id) }))
+/** The permission that opens an entry besides being a full administrator; null when none does. */
+export function sectionPermission(section: AdministrationSection): Permission | null {
+  const entry = administrationSections.find(({ id }) => id === section)
+  return entry && 'permission' in entry ? entry.permission : null
+}
+
+/** Whether this person may open the entry. */
+export function mayOpenSection(access: AdminAccess | null | undefined, section: AdministrationSection): boolean {
+  if (access?.administrator) return true
+  const permission = sectionPermission(section)
+  return permission !== null && mayWith(access, permission)
+}
+
+/** The entries this person may open, in order. */
+export const administrationFor = (access: AdminAccess | null | undefined) => administrationSections.filter(({ id }) => mayOpenSection(access, id))
+
+/** The destinations of each category this person may open, in order, without a category that has none. */
+export function administrationByGroup(access: AdminAccess | null | undefined) {
+  const sections = administrationFor(access)
+  return administrationGroups.map((group) => ({ ...group, sections: sections.filter((section) => section.group === group.id) })).filter((group) => group.sections.length > 0)
 }
 export type SettingsSection = (typeof settingsSections)[number]['id'] | AdministrationSection
 
@@ -59,8 +80,8 @@ export function isSettingsSection(value: unknown): value is SettingsSection {
   return settingsSections.some((section) => section.id === value) || isAdministrationSection(value)
 }
 
-/** Where Administration opens beside its sidebar. */
-export const firstAdministrationSection = 'show-management' satisfies AdministrationSection
+/** Where Administration opens beside its sidebar: this person's first entry. */
+export const firstAdministrationSection = (access: AdminAccess | null | undefined): AdministrationSection => administrationFor(access)[0]?.id ?? 'show-management'
 
 export function settingsHref(section: SettingsSection | null) {
   const admin = administrationSections.find(({ id }) => id === section)

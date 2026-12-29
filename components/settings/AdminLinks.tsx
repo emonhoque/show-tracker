@@ -1,14 +1,15 @@
 import Link from '@/components/PressLink'
 import { ChevronRight } from 'lucide-react'
 import { administrationIcons } from '@/components/settings/admin-icons'
+import type { AdminAccess } from '@/lib/permissions'
 import { administrationByGroup } from '@/lib/settings-sections'
 
 // Administrative destinations, grouped by category (MAINT-22, 22E). Each is also protected server-side; this list only
-// decides what an administrator sees, and the page renders it for administrators only.
-export function AdminLinks() {
+// decides what is offered: everything to a full administrator, and to a member with permissions the entries these open (V2.3.6).
+export function AdminLinks({ access }: { access: AdminAccess | null }) {
   return (
     <div className="settings-admin-directory">
-      {administrationByGroup().map((group) => (
+      {administrationByGroup(access).map((group) => (
         <section key={group.id} aria-labelledby={`settings-admin-directory-${group.id}`}>
           <h3 id={`settings-admin-directory-${group.id}`} className="settings-admin-group-label">{group.label}</h3>
           <ul className="settings-rows">

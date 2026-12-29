@@ -9,7 +9,8 @@ import { readOwnAccount, type OwnAccount } from '@/lib/own-account'
 import { featureChoices, type FeatureChoices } from '@/lib/features'
 import { linkServices, type LinkServices } from '@/lib/link-services'
 import { signedInMember } from '@/lib/auth/signed-in-member'
-import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { readAdminAccess } from '@/lib/admin-access.server'
+import type { AdminAccess } from '@/lib/permissions'
 import { normalizeThemePreferences, type ThemePreferences } from '@/lib/theme-registry'
 import { exploreGuidesFor } from '@/lib/explore/load'
 import { readExploreEnabled } from '@/lib/explore/enabled.server'
@@ -37,8 +38,8 @@ export interface AccountShell {
   companion: CompanionNavEvent[]
   /** When the shell was read (epoch ms): the server's clock for the first, hydration-safe companion decision. */
   readAt: number
-  /** Whether the account is an administrator, for drawing controls only (components/account/AccountStatus.tsx); null when unknown. */
-  isAdmin: boolean | null
+  /** What the account may administer, for drawing controls only (components/account/AccountStatus.tsx); null when unknown. */
+  access: AdminAccess | null
   /** Whether an administrator has made Explore Show Tracker available (off by default; false when unknown or without a session). */
   exploreEnabled: boolean
   /** The optional features the member shows or hides (FT-0384). Display only: unknown hides nothing. */
@@ -122,18 +123,20 @@ export async function getAccountIdentity(): Promise<AccountIdentity | null> {
 }
 
 /**
- * Whether the account is an administrator. app_admins has no authenticated grant, so it is read with the admin client, for this
- * one verified account and this one column (as GET /api/profile does). It only decides which controls are drawn; every
- * administrator route checks again on the server. Any failure is "unknown" (null), and the page then asks the server itself.
+ * What the account may administer, asked on its own session (lib/admin-access.server.ts) once per render. It only decides which controls are drawn;
+ * every administrative page, request and database function checks again. Any failure is "unknown" (null), and the page then asks the server itself.
  */
-export const readAdminStatus = cache(async (userId: string): Promise<boolean | null> => {
+export const readAccessOnce = cache(async (userId: string): Promise<AdminAccess | null> => {
   try {
-    const { data, error } = await createSupabaseAdminClient().from('app_admins').select('user_id').eq('user_id', userId).maybeSingle()
-    return error ? null : Boolean(data)
+    const session = await signedInMember()
+    return session?.userId === userId ? await readAdminAccess(session.supabase) : null
   } catch {
     return null
   }
 })
+
+/** Whether the account is a full administrator; null when unknown. */
+export const readAdminStatus = async (userId: string): Promise<boolean | null> => (await readAccessOnce(userId))?.administrator ?? null
 
 /**
  * The member's companion navigation entries, read once per request: the shell and the companion hub page ask for the same
@@ -157,18 +160,18 @@ export async function getAccountShell(): Promise<AccountShell> {
   const readAt = Date.now()
   try {
     const session = await signedInMember()
-    if (!session) return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: linkServices(null) }
-    const [[member, introduction, features, links], companion, admin, exploreEnabled, journal, studio] = await Promise.all([
+    if (!session) return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: linkServices(null) }
+    const [[member, introduction, features, links], companion, access, exploreEnabled, journal, studio] = await Promise.all([
       readIdentityAndIntroduction(session.supabase, session.userId),
       readSharedCompanionNav(),
-      readAdminStatus(session.userId),
+      readAccessOnce(session.userId),
       readExploreEnabledOnce(session.userId),
       readJournalAccess(session.supabase),
       readStudioAccess(session.supabase),
     ])
     // Row-level security answers the profile read only for an active member (SEC-041 (c)): without that row the status is not used.
-    return { member, introduction, companion, readAt, isAdmin: member?.preferences ? admin : null, exploreEnabled, features, journal: journal !== 'off', studio: studio !== 'off', links }
+    return { member, introduction, companion, readAt, access: member?.preferences ? access : null, exploreEnabled, features, journal: journal !== 'off', studio: studio !== 'off', links }
   } catch {
-    return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: linkServices(null) }
+    return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: linkServices(null) }
   }
 }

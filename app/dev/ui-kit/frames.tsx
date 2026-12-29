@@ -599,6 +599,7 @@ function ThemeWorkshopContent() {
   )
 }
 
+const KIT_ACCESS = { administrator: true, permissions: [] }
 const KIT_PROFILE = { display_name: 'Sample Member', avatar_url: null, pronouns: null, is_admin: true, username: 'sample', bio: 'Front left, every time.' }
 const KIT_CALENDAR = {
   state: { kind: 'ready', status: { available: true, active: false, last_fetched_at: null } }, busy: false, error: '', clearError: () => {}, run: async () => false,
@@ -616,15 +617,15 @@ function SettingsFrame() {
           <span className="profile-back-narrow"><BackToParent {...parent} onSelect={() => setSection('administration')} /></span>
           <span className="profile-back-wide"><BackToParent {...wide.parent} onSelect={() => setSection(null)} /></span>
         </> : <BackToParent {...parent} onSelect={() => setSection(null)} />)} />
-      <SettingsLayout section={section} showAdministration onNavigate={setSection}
-        board={<SettingsBoard profile={KIT_PROFILE} showAdministration unsaved={['account']} calendar={KIT_CALENDAR} onNavigate={setSection}
+      <SettingsLayout section={section} access={KIT_ACCESS} onNavigate={setSection}
+        board={<SettingsBoard profile={KIT_PROFILE} access={KIT_ACCESS} unsaved={['account']} calendar={KIT_CALENDAR} onNavigate={setSection}
           facts={{ notifications: { inApp: 6, push: 4, quiet: { start: '22:00', end: '08:00' } }, spendingShown: false, nameShared: true }} />}>
         {shown === 'appearance' ? (
           <Card className="settings-card settings-appearance"><AppearancePicker headingId="appearance-heading" /></Card>
         ) : (
           <SettingsPanel section={shown} title={[...settingsSections, ...administrationSections].find(({ id }) => id === shown)!.label}
             description={shown === 'administration' ? 'Manage who can join and the secret badges, and review changes.' : 'This preview has no account, so the category has no controls.'}>
-            {shown === 'administration' && <AdminLinks />}
+            {shown === 'administration' && <AdminLinks access={KIT_ACCESS} />}
             {shown === 'privacy' && <LegalSettingsLinks />}
           </SettingsPanel>
         )}

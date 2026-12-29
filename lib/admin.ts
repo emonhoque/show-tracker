@@ -4,9 +4,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { readAdminAccess } from '@/lib/admin-access.server'
+import { mayWith, type AdminAccess, type Permission } from '@/lib/permissions'
 
 export type AdminCheckResult =
-  | { ok: true; userId: string; supabase: SupabaseClient }
+  | { ok: true; userId: string; supabase: SupabaseClient; access: AdminAccess }
   | { ok: false; response: NextResponse }
 
 /**
@@ -29,7 +31,22 @@ export async function requireAdmin(): Promise<AdminCheckResult> {
   if (!adminRow) {
     return { ok: false, response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
   }
-  return { ok: true, userId: user.id, supabase }
+  return { ok: true, userId: user.id, supabase, access: { administrator: true, permissions: [] } }
+}
+
+/**
+ * The gate of what a member with a permission may do too (V2.3.6, FT-0408): an active member who is a full administrator or holds `permission`; without
+ * one named, anybody who may administer anything. Asked of the database on the person's own session at every request, so a permission taken away ends
+ * with the next one. The work then runs on that session as well, where every function and table rule asks again: a route behind this gate never creates
+ * the secret-key client (tests/administration/delegated-routes.test.mjs).
+ */
+export async function requirePermission(permission: Permission | null): Promise<AdminCheckResult> {
+  const { supabase, user } = await getActiveMember()
+  if (!user) return { ok: false, response: signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
+  const access = await readAdminAccess(supabase)
+  if (!access) return { ok: false, response: NextResponse.json({ error: 'Your permissions could not be checked. Try again.' }, { status: 503 }) }
+  if (permission ? !mayWith(access, permission) : !access.administrator && !access.permissions.length) return { ok: false, response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
+  return { ok: true, userId: user.id, supabase, access }
 }
 
 /** Whether an active member already known to the caller is an administrator: for a route where only a part of the request needs one. */

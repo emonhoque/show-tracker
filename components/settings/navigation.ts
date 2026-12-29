@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { settingsSidebarQuery } from '@/components/settings/SettingsLayout'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
-import { firstAdministrationSection, isAdministrationSection, settingsHref, settingsPath, settingsSectionFromPath, type SettingsSection } from '@/lib/settings-sections'
+import type { AdminAccess } from '@/lib/permissions'
+import { administrationFor, firstAdministrationSection, isAdministrationSection, mayOpenSection, settingsHref, settingsPath, settingsSectionFromPath, type SettingsSection } from '@/lib/settings-sections'
 
 /** The path is authoritative. Next's nested layout keeps the workspace and editors mounted across these routes. */
-export function useSettingsSection(isAdmin: boolean | null) {
+export function useSettingsSection(access: AdminAccess | null) {
   const router = useRouter()
   const pathname = usePathname()
   const sidebar = useMediaQuery(settingsSidebarQuery)
@@ -18,18 +19,21 @@ export function useSettingsSection(isAdmin: boolean | null) {
       router.replace(settingsHref('appearance') + window.location.search)
       return
     }
-    if (isAdmin === false && (section === 'administration' || isAdministrationSection(section))) {
+    if (!access) return
+    const entries = administrationFor(access).length
+    if (section === 'administration' ? !entries : isAdministrationSection(section) && !mayOpenSection(access, section)) {
       router.replace(settingsPath)
-    } else if (isAdmin && section === 'administration' && sidebar) {
-      router.replace(settingsHref(firstAdministrationSection) + window.location.search)
+    } else if (section === 'administration' && (sidebar || entries === 1)) {
+      // Beside the sidebar the first entry is open at once; a directory with a single entry says nothing at any width.
+      router.replace(settingsHref(firstAdministrationSection(access)) + window.location.search)
     }
-  }, [pathname, section, isAdmin, sidebar, router])
+  }, [pathname, section, access, sidebar, router])
 
   const navigate = useCallback((target: SettingsSection | null) => {
     // Beside its sidebar Administration opens on its first page at once: the directory is the page for a phone.
-    const href = settingsHref(target === 'administration' && window.matchMedia(settingsSidebarQuery).matches ? firstAdministrationSection : target)
+    const href = settingsHref(target === 'administration' && window.matchMedia(settingsSidebarQuery).matches ? firstAdministrationSection(access) : target)
     if (href !== pathname) router.push(href)
-  }, [pathname, router])
+  }, [pathname, router, access])
 
   return { section, navigate }
 }
@@ -61,7 +65,8 @@ export function useSettingsFocus(section: SettingsSection | null) {
     if (besideSidebar(section) && !lost) return
     const target = section
       ? settingsHeading(section)
-      : document.querySelector<HTMLElement>(`.settings-nav-link[data-section="${isAdministrationSection(from) ? 'administration' : from}"]`)
+      // The tile of somebody with a single entry carries that entry, not Administration.
+      : document.querySelector<HTMLElement>(`.settings-nav-link[data-section="${from}"]${isAdministrationSection(from) ? ', .settings-nav-link[data-section="administration"]' : ''}`)
     target?.focus({ preventScroll: true })
   }, [section])
 }

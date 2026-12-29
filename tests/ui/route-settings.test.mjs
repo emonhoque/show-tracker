@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { act, createElement } from 'react'
-import { root, json, mount, failure, page, alertText, adminPage, memberProfile, adminProfile, type } from '../helpers/ui/route-harness.mjs'
+import { root, json, mount, failure, page, alertText, adminPage, memberProfile, adminProfile, delegateProfile, type } from '../helpers/ui/route-harness.mjs'
 
 const settingsPage = async () => { if (window.location.pathname === '/') window.history.replaceState(null, '', '/profile/settings'); return page('components/settings/SettingsWorkspace.tsx')() }
 
@@ -324,6 +324,28 @@ test('Settings: Administration is one entry that closes the Board for administra
       }
     })
   }
+})
+
+test('Settings: a member who may administer one thing has a tile of that name straight to it, and nothing of the rest (V2.3.6)', async (t) => {
+  await mount(t, settingsPage, settingsRoutes(delegateProfile('badges.manage')), async (view) => {
+    for (const width of [390, 1440]) {
+      await view.resize(width)
+      assert.equal(view.container.querySelectorAll(category('administration')).length, 0, `${width}px: no tile for a directory`)
+      assert.match(view.container.querySelector(`.settings-board-admin${category('secret-badges')}`).textContent, /^Secret Badges/)
+      await follow(view, category('secret-badges'))
+      assert.equal(view.window.location.pathname, '/profile/settings/admin/badges', `${width}px: straight there`)
+      assert.deepEqual(adminLinks(view).filter((href) => href !== '/profile/settings/admin/badges'), [], 'no other entry is named')
+      assert.equal(view.container.querySelector('a.profile-back')?.getAttribute('href'), '/profile/settings')
+      for (const other of ['/admin/shows', '/admin/audit', '/admin/registration']) {
+        await go(view, other)
+        assert.equal(view.window.location.pathname, '/profile/settings', `${other} leads back`)
+      }
+      await go(view, '/admin')
+      assert.equal(view.window.location.pathname, '/profile/settings/admin/badges', 'a directory of one entry says nothing')
+      await board(view)
+      assert.equal(view.window.document.activeElement, view.container.querySelector(category('secret-badges')), 'focus is back on the tile')
+    }
+  }, {}, 390)
 })
 
 test('Administration on a computer opens on its first page: the phone\'s directory is never on the way there', async (t) => {
