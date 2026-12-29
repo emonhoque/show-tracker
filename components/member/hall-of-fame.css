@@ -70,8 +70,11 @@
 .tp-text svg { display: inline; width: 0.875em; height: 0.875em; margin-inline-end: 0.3em; vertical-align: -0.09em; }
 .tp-rank { font-variant-numeric: tabular-nums; }
 .tp-group li:first-child .tp-text { font-size: 0.8125rem; }
-.tp-missing button, .tp-actions button { min-height: 44px; }
-.tp-missing { column-gap: 14px; display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; color: var(--muted-foreground); font-size: 0.8125rem; }
+.tp-actions button { min-height: 44px; }
+/* The owner's empty categories, quiet beside Edit; below this width Edit alone leads to them. */
+.tp-actions .tp-add { gap: 4px; padding-inline: 8px; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 500; }
+.tp-add svg { width: 14px; height: 14px; }
+@container tp (max-width: 699.98px) { .tp-actions .tp-add { display: none; } }
 
 /* A phone: the closed bar shows the first of each category. */
 @container tp (max-width: 559.98px) {

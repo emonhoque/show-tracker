@@ -2,8 +2,9 @@
 
 // Top Picks on a community profile (FT-0389): up to three favorite concerts, sets, festivals, artists, songs and albums, in the order the member chose.
 // One bar, closed until it is pressed, with a small picture of the choices; opened, each category with its first choice the largest. A category with
-// nothing chosen takes no space, and a member with nothing chosen shows no section, except to themselves, where the bar opens the editor. The
-// opened part is drawn when it is first opened, so its pictures are not loaded for someone who only passes by.
+// nothing chosen takes no space, and a member with nothing chosen shows no section, except to themselves, where the bar opens the editor. On a wide
+// screen the opened bar offers its owner the categories that are still empty, beside Edit; on a phone Edit alone reaches all six. The opened part
+// is drawn when it is first opened, so its pictures are not loaded for someone who only passes by.
 
 import { useId, useState, type ReactNode } from 'react'
 import Link from '@/components/PressLink'
@@ -80,7 +81,12 @@ export function HallOfFame({ hall, member, viewer, isOwner, onSaved }: Props) {
                 </span>
               ))}
             </span>
-            {isOwner && <span className="tp-actions"><Button type="button" variant="link" aria-haspopup="dialog" onClick={() => edit(chosen[0] ?? 'concerts')}>Edit</Button></span>}
+            {isOwner && <span className="tp-actions">
+              {missing.map((category) => (
+                <Button key={category} type="button" variant="ghost" className="tp-add" aria-haspopup="dialog" aria-label={`Add ${category}`} onClick={() => edit(category)}><Plus aria-hidden="true" />{HALL_CATEGORY_LABELS[category].title}</Button>
+              ))}
+              <Button type="button" variant="link" aria-haspopup="dialog" onClick={() => edit(chosen[0] ?? 'concerts')}>Edit</Button>
+            </span>}
             <span className="tp-chev" aria-hidden="true"><ChevronDown /></span>
           </div>
           <div className="tp-body" id={`${id}-picks`} data-open={open ? '' : undefined} inert={!open}>
@@ -89,11 +95,6 @@ export function HallOfFame({ hall, member, viewer, isOwner, onSaved }: Props) {
                 <div className="tp-inner">
                   {band(LIVE_CATEGORIES)}
                   {band(MUSIC_CATEGORIES)}
-                  {missing.length > 0 && (
-                    <p className="tp-missing"><span>Nothing yet:</span>{missing.map((category) => (
-                      <Button key={category} type="button" variant="link" aria-haspopup="dialog" onClick={() => edit(category)}>{HALL_CATEGORY_LABELS[category].title}</Button>
-                    ))}</p>
-                  )}
                   {hidden > 0 && <p className="member-quiet">{hidden === 1 ? 'One of your choices is' : `${hidden} of your choices are`} hidden for now. Edit shows why; only you see this.</p>}
                 </div>
               )}

@@ -254,7 +254,7 @@ test('Top Picks: closed until pressed, categories in the member\'s order, an emp
     assert.match(view.text(), /Alpha b2b BetaFame 2/, 'a set names its show')
     const song = [...view.container.querySelectorAll('.tp-group a')].at(-1)
     assert.deepEqual([song.getAttribute('href'), song.getAttribute('rel'), song.getAttribute('target')], ['https://open.spotify.com/track/1', 'noopener noreferrer', '_blank'])
-    assert.ok(![...view.container.querySelectorAll('button')].some((b) => b.textContent === 'Edit') && !/Nothing yet/.test(view.text()), 'another member cannot edit it')
+    assert.ok(![...view.container.querySelectorAll('button')].some((b) => b.textContent === 'Edit') && !view.has('.tp-add'), 'another member cannot edit it and is not told what is empty')
     await open(view)
     assert.ok(view.has('.tp-body[inert]'), 'pressed again it closes')
   })
@@ -268,7 +268,8 @@ test('Top Picks: closed until pressed, categories in the member\'s order, an emp
   await render(t, { hallOfFame: { ...fameHall, hidden: 2 } }, async (view) => {
     await open(view)
     assert.match(view.text(), /2 of your choices are hidden for now/)
-    assert.match(view.text(), /Nothing yet:FestivalsArtistsAlbums/)
+    assert.deepEqual([...view.container.querySelectorAll('.tp-bar .tp-add')].map((button) => button.getAttribute('aria-label')), ['Add festivals', 'Add artists', 'Add albums'], 'the empty categories are offered in the bar')
+    assert.doesNotMatch(view.text(), /Nothing yet/)
   }, { isOwner: true })
   await render(t, {}, async (view) => {
     assert.match(view.text(), /Choose your Top Picks/)
