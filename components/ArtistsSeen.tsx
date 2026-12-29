@@ -437,7 +437,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
                 <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-control bg-muted px-3 py-1.5 [@media(max-height:32rem)]:py-0.5">
                   <p className="min-w-0 flex-1 text-sm">
                     <strong className="font-label">{draft.custom ? 'Custom. ' : 'Default. '}</strong>
-                    {draft.custom ? `Only the ${asSets ? 'sets' : 'artists'} you select count. One added later is selected and marked New.` : `Every ${asSets ? 'set' : 'artist'} counts, including any added later.`}
+                    {draft.custom ? `Only the ${asSets ? 'sets' : 'artists'} you select count. One added later is selected and marked New, unless you had left it out.` : `Every ${asSets ? 'set' : 'artist'} counts, including any added later.`}
                   </p>
                   {draft.custom && (
                     <Button type="button" variant="link" size="sm" className="px-0" disabled={!editable}
@@ -476,7 +476,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
                   : `Choose the ${asSets ? 'sets' : 'artists'} you saw. Your selections update artist statistics, badges and cost-per-artist calculations without changing your show attendance.`}
               </DialogDescription>
               {sheet && !sheet.eligible && <Alert tone="info">Only a past show you marked Went can be customized.</Alert>}
-              {added.length > 0 && <Alert tone="warning">{addedText(added, asSets)}</Alert>}
+              {added.length > 0 && <Alert tone="warning">{addedLines(added, asSets).map((text) => <p key={text}>{text}</p>)}</Alert>}
             </div>
 
             {loadFailed && !data && (
@@ -593,14 +593,25 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
   )
 }
 
-/** What was added since the member last saved, and what to do about it. */
-function addedText(added: readonly AttendancePerformance[], asSets: boolean): string {
-  const counted = added.filter((row) => row.selected).length, one = added.length === 1
-  const what = one ? `1 ${asSets ? 'set' : 'artist'} was` : `${added.length} ${asSets ? 'sets' : 'artists'} were`
-  const now = counted === 0 ? `${one ? 'It is' : 'They are'} not selected.`
-    : counted < added.length ? `${counted} of them ${counted === 1 ? 'is' : 'are'} selected and already ${counted === 1 ? 'counts' : 'count'}. Deselect what you did not see, then save.`
-      : `${one ? 'It is selected and already counts. Deselect it if you did not see it' : 'They are selected and already count. Deselect what you did not see'}, then save.`
-  return `${what} added to this lineup after you made your selection. ${now}`
+/**
+ * What was added since the member last saved: what counts by now, what stays out because they had left it out (MIG-140), and what else is not
+ * selected. One is named; several are counted, and the list marks them New.
+ */
+export function addedLines(added: readonly AttendancePerformance[], asSets: boolean): string[] {
+  const line = (rows: readonly AttendancePerformance[], one: (name: string) => string, many: (count: string) => string) => (
+    rows.length === 0 ? [] : [rows.length === 1 ? one(`${rows[0].artists.join(' b2b ')}${rows[0].tag ? ` (${rows[0].tag})` : ''}`) : many(`${rows.length} ${asSets ? 'sets' : 'artists'}`)])
+  const lines = [
+    ...line(added.filter((row) => row.selected),
+      (name) => `${name} was added to this lineup and already counts for you. Deselect it if you did not see it.`,
+      (count) => `${count} were added to this lineup and already count for you. Deselect what you did not see.`),
+    ...line(added.filter((row) => !row.selected && row.leftOut),
+      (name) => `${name} was added to this lineup again. You had left it out, so it is not selected and does not count.`,
+      (count) => `${count} you had left out were added to this lineup again. They are not selected and do not count.`),
+    ...line(added.filter((row) => !row.selected && !row.leftOut),
+      (name) => `${name} was added to this lineup and is not selected. Select it if you saw it.`,
+      (count) => `${count} were added to this lineup and are not selected. Select what you saw.`),
+  ]
+  return [...lines, 'Save to confirm your selection.']
 }
 
 /** The sets by billing. The whole row toggles; filtering hides rows and never changes what is ticked. */

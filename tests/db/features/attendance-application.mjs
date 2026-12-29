@@ -248,6 +248,18 @@ export async function attendanceApplicationChecks(db, ok) {
     assert.equal((await pastCard(2)).artistsSeenReview, undefined)
     const confirmed = (await getSheet(2)).body
     assert.deepEqual([confirmed.artists.filter((a) => a.isNew), confirmed.artists.filter((a) => a.selected).length, [await chosenNow(), await held()]], [[], 2, kept])
+    // An artist the member left out, taken off and added again: not selected, and the sheet can say why (MIG-140). Nobody else is said to be left out.
+    const edited = async (list) => {
+      await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${BEA}', false)`)
+      try {
+        await db.query('select public.set_show_lineup($1, $2, $3)', [show(2), JSON.stringify(list), (await q('select lineup_revision r from shows where id = $1', [show(2)]))[0].r])
+      } finally { await db.exec('reset role') }
+    }
+    const listed = (await q('select id, billed_name, artist_id from show_lineup where show_id = $1 order by slot', [show(2)])).map((e) => ({ entry_id: e.id, name: e.billed_name, position: 'Support', artist_id: e.artist_id }))
+    const skipped = listed.find((e) => !confirmed.artists.find((a) => a.entryIds.includes(e.entry_id)).selected)
+    await edited(listed.filter((e) => e !== skipped))
+    await edited([...listed.filter((e) => e !== skipped), { name: skipped.name, position: 'Support', artist_id: skipped.artist_id }, { name: 'Later Still', position: 'Local' }])
+    assert.deepEqual((await getSheet(2)).body.performances.filter((row) => row.isNew).map((row) => [row.artists[0], row.selected, row.leftOut]), [[skipped.name, false, true], ['Later Still', true, false]])
     assert.equal((await put(2, { ...(await choose(2, [], false)), acknowledged: [] })).status, 200)
     assert.equal((await pastCard(2)).artistsSeenReview, undefined)
     ok('a later artist addition marks the owner action and sheet; default, other users and Reset have no marker', true)
