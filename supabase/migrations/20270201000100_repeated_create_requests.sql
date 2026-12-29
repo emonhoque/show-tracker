@@ -10,6 +10,7 @@
 -- Compatibility: additive. The previous application sends no key; the new one works without this file, only without the protection.
 -- Rollback: drop the six triggers `aa_created_once` and private.name_created_record().
 begin;
+set local lock_timeout = '5s';
 
 create function private.name_created_record()
 returns trigger
