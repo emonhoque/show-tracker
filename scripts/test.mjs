@@ -4,7 +4,7 @@
 //   npm run test:fast                    every test that needs no database
 //   npm run test:db                      the tests that run on PGlite, the in-process PostgreSQL
 //   npm run test:feature -- <name ...>   the tests of one folder or file: administration, auth/proxy-gates, tests/ui
-//   node scripts/test.mjs quick          the development loop: types, lint of the changed files, the tests that name them (never evidence)
+//   node scripts/test.mjs quick          the development loop: types, lint of the changed files, the tests that name them and the rules for the whole source (never evidence)
 //   npm run test:changed                 what this change needs, measured from the newest trustworthy verified checkpoint, else from main
 //     -- --plan                          only print the choice and why
 //     -- --only <step,...>               run just these steps (types lint fast db art build): a rerun while fixing, never evidence
@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { judge, reportOf, groupFiles } from './lib/ci-checks.mjs'
-import { sameExceptWording, selectForEvent, selectSuites, suiteFiles, testFiles } from './lib/test-selection.mjs'
+import { sameExceptWording, selectForEvent, selectSuites, sourceWideTests, suiteFiles, testFiles } from './lib/test-selection.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const [command, ...args] = process.argv.slice(2)
@@ -95,6 +95,18 @@ async function changes(base, head) {
   return { paths: [...new Set(paths)].sort(), wordingOnly }
 }
 
+/**
+ * The released code a change is measured from: `main`, or `origin/main` when that is newer. Nobody works on `main`, so the local branch
+ * falls behind, and a one-line change would then be measured with a whole release in it.
+ */
+function releasedRef() {
+  const base = (ref) => { try { return git('merge-base', ref, 'HEAD').trim() } catch { return null } }
+  const [local, remote] = [base('main'), base('origin/main')]
+  if (!remote || local === remote) return 'main'
+  if (!local) return 'origin/main'
+  try { git('merge-base', '--is-ancestor', local, remote); return 'origin/main' } catch { return 'main' }
+}
+
 function report({ level, reasons, suites }, { runs = false } = {}) {
   console.log(`Change level: ${level}`)
   for (const reason of reasons.slice(0, 40)) console.log(`  ${reason}`)
@@ -130,13 +142,30 @@ const stepRunners = {
 /** Where a result came from, in a few words. */
 const provenance = (info) => `${info.kind === 'ci' ? `CI run ${info.source?.run}` : `local ${info.kind}`}, ${ago(info.at)}${info.inherited ? `, carried from ${info.inherited.slice(0, 7)}` : ''}`
 
+/** The options each command knows. An unknown one is refused: `changed --help` once started the complete run. */
+const OPTIONS = {
+  changed: ['--plan', '--only', '--from', '--fresh', '--no-checkpoint', '--base', '--release'],
+  quick: ['--no-checkpoint', '--base'], evidence: ['--release', '--log'], record: [], 'trust-ci': [],
+}
+
 async function verification() {
+  const own = args.includes('--') ? args.slice(0, args.indexOf('--')) : args
+  const strange = own.filter((word) => word.startsWith('-') && !OPTIONS[command].includes(word))
+  if (strange.length) { console.error(`${command} does not know ${strange.join(', ')}; nothing was run. Options: ${OPTIONS[command].join(' ') || 'none'}`); return 2 }
   const V = await import('./lib/verification.mjs')
   const environment = V.fingerprint(root)
   const ledger = V.ledgerPath(root)
   const records = V.readLedger(ledger)
   const here = V.workTree(root)
   const release = args.includes('--release')
+  const released = releasedRef()
+  // CI runs everything but the demo check on a pull request and on main, so a commit that is already on GitHub need not be run again here.
+  const ciHint = (owed) => {
+    if (here.dirty || !owed.some((step) => V.CI_STEPS.includes(step))) return
+    try { if (!git('branch', '-r', '--contains', here.commit).trim()) return } catch { return }
+    console.log(`This commit is on GitHub. Once its CI run is green, \`node scripts/test.mjs trust-ci\` records ${V.CI_STEPS.join(', ')} for it: do not run those again here.`)
+  }
+  const keepStill = () => console.log('Leave this worktree unchanged until the run ends: any edit makes the result worthless.')
 
   if (command === 'evidence') {
     if (args.includes('--log')) {
@@ -146,7 +175,7 @@ async function verification() {
     }
     const have = V.coverage(records, here.tree, environment, Date.now(), 0, new Set(), !release)
     let selection
-    try { const main = await changes('main'); selection = selectSuites(main.paths, { release, wordingOnly: main.wordingOnly }) } catch { selection = selectSuites(null) }
+    try { const main = await changes(released); selection = selectSuites(main.paths, { release, wordingOnly: main.wordingOnly }) } catch { selection = selectSuites(null) }
     const owed = V.requiredSteps(selection)
     const names = new Set(have.keys())
     const missing = owed.filter((step) => !V.meets(names, step))
@@ -155,6 +184,7 @@ async function verification() {
     for (const [step, info] of have) console.log(`  ${step.padEnd(9)} passed  ${provenance(info)}${info.seconds ? `, ${Math.round(info.seconds)} s` : ''}`)
     if (!have.size) console.log('  nothing has passed on this exact tree (a change since the last run, or no run yet)')
     console.log(missing.length ? `INCOMPLETE: still owed ${missing.join(', ')}` : 'COMPLETE: every check the whole change owes has passed on this exact tree')
+    ciHint(missing)
     return missing.length ? 1 : 0
   }
 
@@ -190,6 +220,7 @@ async function verification() {
       console.error(`record ${name ?? ''}: the command must end in ${name === 'auth' ? '`npm run test:auth`' : name === 'demo' ? '`npm run demo:check` (with `-- --full` for the full check)' : 'a known check'}, so that what is recorded is what ran.${name === 'auth' && linked ? ' (show-tracker-test-auth tests the main checkout, so it is not accepted from a linked worktree.)' : ''}`)
       return 2
     }
+    keepStill()
     // On Windows the npm executable is npm.cmd; the recorded words stay `npm run ...` so the record names what ran.
     const result = await run(`${step} (${words.join(' ')})`, words[0] === 'npm' ? [npm, ...words.slice(1)] : words)
     const after = V.workTree(root)
@@ -210,7 +241,7 @@ async function verification() {
 
   let main = null
   let cumulative
-  try { main = await changes('main'); cumulative = selectSuites(main.paths, { release, wordingOnly: main.wordingOnly }) } catch (error) {
+  try { main = await changes(released); cumulative = selectSuites(main.paths, { release, wordingOnly: main.wordingOnly }) } catch (error) {
     console.log(`The change against main could not be read, so everything is owed (${String(error.message).split('\n')[0]}).`)
     cumulative = selectSuites(null)
   }
@@ -222,7 +253,7 @@ async function verification() {
       let found = V.candidates(root, records, environment)
       if (explicitBase) {
         const commit = git('rev-parse', `${explicitBase}^{commit}`).trim()
-        const onMain = (() => { try { git('merge-base', '--is-ancestor', commit, git('merge-base', 'main', 'HEAD').trim()); return true } catch { return false } })()
+        const onMain = (() => { try { git('merge-base', '--is-ancestor', commit, git('merge-base', released, 'HEAD').trim()); return true } catch { return false } })()
         found = found.filter((candidate) => candidate.commit === commit)
         if (onMain) fallback = `--base ${explicitBase} is on main's history, which the cumulative selection already measures`
         else if (!found.length) fallback = `--base ${explicitBase} has no usable verification evidence: it must be an ancestor of HEAD with a passing record for its exact content, in this environment, within ${V.MAX_AGE_DAYS} days`
@@ -240,6 +271,7 @@ async function verification() {
   // Print the decision.
   const used = choice.selection ?? { level: 'none', reasons: [], suites: {} }
   console.log(`Cumulative vs main: ${cumulative.level} (${main?.paths.length ?? 'unknown number of'} files)`)
+  if (released !== 'main') console.log(`Main is read from ${released}: the local main is an older release`)
   if (choice.checkpoint) {
     const c = choice.checkpoint
     const info = V.coverage(records, c.tree, environment)
@@ -266,7 +298,9 @@ async function verification() {
   console.log(`Runs now: ${todo.join(', ') || 'nothing'}${separate.length ? `. Also owed, run separately: ${separate.join(', ')}` : ''}`)
   if (only || from) console.log('A partial rerun for the fix loop: it does not complete the change. Evidence needs every owed step on the final tree.')
 
+  if (owed.length) ciHint(owed)
   if (args.includes('--plan')) return 0
+  if (todo.length) keepStill()
 
   // Run.
   const steps = []
@@ -313,10 +347,10 @@ async function verification() {
   return 0
 }
 
-/** The development loop: types, lint of the changed files and the tests that name them. A fast aid, never verification evidence. */
+/** The development loop: types, lint of the changed files, the tests that name them and the rules for the whole source. A fast aid, never verification evidence. */
 async function quick(V, here, environment, ledger, choice) {
   const base = choice.checkpoint?.commit ?? null
-  const delta = await changes(base ?? 'main')
+  const delta = await changes(base ?? releasedRef())
   const exists = (path) => existsSync(join(root, path))
   const lintable = delta.paths.filter((path) => /\.(tsx?|mjs|js)$/.test(path) && exists(path))
   const tests = testFiles(root)
@@ -328,7 +362,9 @@ async function quick(V, here, environment, ledger, choice) {
       if (readFileSync(join(root, file), 'utf8').includes(stem) || file.split('/').pop() === `${leaf}.test.mjs`) named.add(file)
     }
   }
-  console.log(`\nDevelopment loop against ${base ? `checkpoint ${base.slice(0, 7)}` : 'main'}: ${delta.paths.length} changed files, ${lintable.length} to lint, ${named.size} test files name them.`)
+  const byName = named.size
+  if (delta.paths.some((path) => /^(app|components|lib|supabase)\//.test(path))) for (const file of sourceWideTests(root)) named.add(file)
+  console.log(`\nDevelopment loop against ${base ? `checkpoint ${base.slice(0, 7)}` : 'main'}: ${delta.paths.length} changed files, ${lintable.length} to lint, ${byName} test files name them, ${named.size - byName} more check the whole source.`)
   const steps = []
   const types = await stepRunners.types()
   steps.push({ step: 'types', ok: types.status === 0, seconds: Math.round(types.seconds), whole: false })
@@ -344,7 +380,7 @@ async function quick(V, here, environment, ledger, choice) {
     steps.push({ step: 'lint', ok: lintOk, seconds: Math.round(lintSeconds), whole: false })
   }
   if (steps.every((step) => step.ok) && named.size) {
-    const result = await runTests('tests that name the changed files', [...named].sort())
+    const result = await runTests('tests of the changed files', [...named].sort())
     hintFailedFiles(result)
     steps.push({ step: 'tests', ok: result.status === 0, seconds: Math.round(result.seconds), whole: false, ...(result.tests != null ? { tests: result.tests } : {}) })
   } else if (!named.size) console.log('No test file names the changed files; run the feature that owns them: npm run test:feature -- <feature>')
