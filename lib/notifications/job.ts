@@ -13,7 +13,7 @@ import type { NotificationStore } from '@/lib/notifications/store'
  * in this order:
  *
  *   1. show changes      outbox events from show edits become notifications;
- *   2. show reminders    reminders due in the next 36 hours are created, scheduled;
+ *   2. show reminders    reminders due in the next 36 hours are created, scheduled, and those not sent yet follow the show and the answer;
  *   3. attendance review the post-show review prompt is created for members it is due for (FT-0074);
  *   4. festival          stage-change reminders for planned sets starting within 90 minutes are created (FT-0174);
  *   5. bucket list       members whose listed artist is on an upcoming show are told, once (FT-0140);
@@ -55,7 +55,7 @@ export async function runNotificationJob(store: NotificationStore, sender: PushS
   }
 
   await step('changes', async () => { const r = await processShowChanges(store, now); return { events: r.events, shows: r.shows, notified: r.notified, stale: r.stale } })
-  await step('reminders', async () => { const r = await generateShowReminders(store, now); return { candidates: r.candidates, created: r.created } })
+  await step('reminders', async () => { const r = await generateShowReminders(store, now); const found: Record<string, number> = { ...r }; delete found.scheduled; return found })
   await step('reviews', async () => { const r = await generateAttendanceReviews(store, now); return { candidates: r.candidates, prompts: r.prompts, created: r.created } })
   await step('festival', async () => { const r = await generateFestivalStageReminders(store, now); return { candidates: r.candidates, created: r.created } })
   await step('bucket', async () => { const r = await generateBucketListAlerts(store, now); return { candidates: r.candidates, created: r.created } })
