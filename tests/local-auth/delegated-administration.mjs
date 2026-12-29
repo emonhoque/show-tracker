@@ -6,9 +6,9 @@ const summaryOf = ({ status, json }) => `${status} ${json?.code ?? json?.status 
 
 export async function delegatedAdministration({ rec, psql, rows, rest, rpc, invited, admin }) {
   const dana = await invited('delegate-dana@example.test'), eric = await invited('delegate-eric@example.test')
-  const venue = (name) => psql(`insert into public.venues (name, city) values ('${name}', 'Lakeport') returning id`)
+  const venue = (name) => psql(`insert into public.venues (name, city) values ('${name}', 'Lakeport') returning id`).split('\n')[0]
   const [hall, spare, empty] = [venue('Delegate Hall'), venue('Delegate Hall Two'), venue('Delegate Empty')]
-  const artist = psql("insert into public.artists (artist_name, is_active) values ('Delegate Artist', false) returning id")
+  const artist = psql("insert into public.artists (artist_name, is_active) values ('Delegate Artist', false) returning id").split('\n')[0]
   const give = (permissions, expected, member = dana.id, token = admin) => rpc('set_admin_permissions', { p_member: member, p_permissions: permissions, p_expected: expected }, token)
   const refused = ({ json }) => json?.code === '42501'
   const alias = (name) => rpc('add_venue_alias', { p_venue_id: hall, p_alias: name }, dana.token)

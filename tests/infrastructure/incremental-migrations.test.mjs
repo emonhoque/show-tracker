@@ -198,6 +198,16 @@ const PINNED_INCREMENTAL = {
   // MIG-154 and MIG-155 (V2.3.5; FT-0390, FT-0395): final and tested locally.
   '20270121000000_studio.sql': '9073e855ab22466a7377c877a3f6b49ffb094c95a88dce1157c997e9a20a6484',
   '20270121000100_studio_switch_and_accounts.sql': '3cf67b19503c0a4ae1705562169e4a6d2da0056d46a1fff0540a28be0dafb045',
+  // MIG-156 to MIG-164 (V2.3.6; FT-0407 to FT-0409): final and tested locally.
+  '20270122000000_admin_permissions.sql': 'e76f9e68201207d0e9fe1d5bbb9fca86bd9f9ae131e574bbd264af8b7a422d41',
+  '20270122000100_secret_badge_permissions.sql': '2387928a7dacc99fffd1c35fc7c196f81e04d440e5b163ec7bd82feebf479063',
+  '20270122000200_feature_audience.sql': 'b5266a6d807e4ed12900aefd5e6fff4ea8f358d53172098bfff3d5cc85c8cde5',
+  '20270122000300_corrections.sql': 'febb4ff4fe5e9ca55bb168e70b309d470e7cd882ae03bf4efd443bf02db9d1bb',
+  '20270122000400_artist_permissions.sql': 'e0f272f1b4dbd686ab9d98a7991079740517e4319d76681c1fbf6d053b9cc30a',
+  '20270122000500_release_permissions.sql': '496316056c201bf1264b479181aa1bd0b70de418fdf49950feb63722bf5d5e9a',
+  '20270122000600_venue_permissions.sql': '70f406d7db0723c1e3eef5d57ac4542a42eb47925c02a35ea4b35b2ee12dc86f',
+  '20270122000700_group_permissions.sql': '81f3be081fb731a601ce1b9054c9541ee05fd70c10e6fd6030fe12db1e34a70b',
+  '20270122000800_show_permissions.sql': '8409c9be7a1c4b94b236edd2695f16b7de34a910cfaca78ceb22e4551fe0a8ab',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

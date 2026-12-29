@@ -4,6 +4,25 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.6] - Unreleased
+
+More hands for the shared records: a member can say that something is wrong, and an administrator can let members look after part of the catalog. No member data is removed or changed by the update.
+
+### Added
+- **Something wrong?** — On the page of a show, artist, venue, group or release you can report what is wrong and propose the right value. Whoever looks after that kind of record answers, and you get a notification. Your corrections stand in Settings, where you can also take one back.
+- **Your data, also without the feature** — If the Journal or Studio is not available to you, you can still download and delete what you made there, in Settings, Account.
+
+### Improved
+- **Personal export** — The corrections you sent and what you may administer are part of it.
+
+### For administrators and maintenance
+- **Access Management** — One place says who has a feature: nobody, selected members or everyone. The switches of the Journal, Studio, the venue guides and Explore moved here. A feature with required checks, such as the Journal, cannot be made available before they are recorded as passed.
+- **Permissions for members** — A full administrator can let a member look after secret badges, artists, releases, venues, groups or shows, each on its own. Merging, deleting and revoking need a second permission. Members, registration, imports, time zones, the audit log and deleting for good stay with full administrators.
+- **Corrections** — The reports of members in one list, with the value of today beside the proposed one. "Open in editor" fills it in; nothing changes until somebody saves.
+- **Audit log** — It names the permission somebody used, and also records changes of a festival's look and information, Concert Day details, another member's presale, permissions, and who is a full administrator.
+
+---
+
 ## [2.3.5] - Unreleased
 
 A place for what you make yourself: Studio. No member data is removed or changed by the update.

@@ -1081,7 +1081,7 @@ const lr = lineupRows()
 rec('LR-63', 'artist identities through the Data API: members create untracked identities with or without Spotify and identical names; tracked, default-tracked, malformed Spotify ID and untrusted artwork inserts are refused; a member cannot start tracking or delete; the lineup RPC stores billing, order and billed names in both forms, refuses a missing artist or billing atomically and anonymous calls; a rename keeps the billed history and the link; an administrator cannot delete a used identity but deletes an unused one',
   local1.status === 201 && local2.status === 201 && spare.status === 201 && a1 !== a2 &&
   trackedForge.status >= 400 && defaultTracked.status >= 400 && badSpotify.status >= 400 && badImage.status >= 400 &&
-  trackPatch.status >= 400 && memberDelete.status >= 400 && memberRpcDelete.status >= 400 && /administrator/i.test(message(memberRpcDelete)) &&
+  trackPatch.status >= 400 && memberDelete.status >= 400 && memberRpcDelete.status >= 400 && /permission/i.test(message(memberRpcDelete)) &&
   lineup.status === 200 && lr.length === 3 && lr.map((r) => r.billing).join() === 'Headliner,Support,Local' &&
   lr[0].artist_id === a1 && lr[1].artist_id === null && lr[2].artist_id === a2 && lr[0].billed_name === 'Fixture Local Act (Boston)' &&
   Array.isArray(showJson) && showJson.length === 3 && showJson[0].artist_id === a1 && !('artist_id' in showJson[1]) && showJson[2].position === 'Local' &&
