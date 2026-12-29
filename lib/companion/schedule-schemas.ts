@@ -23,6 +23,11 @@ export const scheduleSaveInput = z.strictObject({
   known_ids: z.array(z.uuid()).max(SCHEDULE_MAX_ITEMS).default([]),
   /** Stages of the festival edition that were renamed, on all its days; `join` combines two stages on purpose (MIG-147). */
   renames: z.array(z.strictObject({ from: trimmed(SCHEDULE_STAGE_MAX), to: trimmed(SCHEDULE_STAGE_MAX), join: z.boolean().optional() })).max(STAGE_COLORS_MAX).default([]),
+  /** The stages as the editor loaded them: of this day's entries, and every name of the festival edition. The save is refused when they changed (MIG-148). */
+  opened: z.strictObject({
+    items: z.array(z.strictObject({ id: z.uuid(), stage: z.string().max(SCHEDULE_STAGE_MAX).nullable() })).max(SCHEDULE_MAX_ITEMS),
+    stages: z.array(trimmed(SCHEDULE_STAGE_MAX)).max(1000),
+  }).optional(),
 })
 
 export const dayOfDetailsInput = z.strictObject({

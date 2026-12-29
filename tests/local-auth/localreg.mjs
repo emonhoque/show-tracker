@@ -326,6 +326,8 @@ const ROUTINES = {
     // MIG-146: the same save for a day on which stages were renamed, and the SECURITY DEFINER step inside it that moves their festival colours (members only).
     // MIG-147: the rename reaches every day of the festival edition, which the SECURITY INVOKER step festival_edition names.
     'public.save_show_schedule_renamed(uuid, jsonb, uuid[], jsonb)', 'private.carry_stage_colors(uuid, text[], jsonb)', 'private.festival_edition(uuid)',
+    // MIG-148: the same saves, refused when a stage the editor had loaded was renamed or changed meanwhile. SECURITY INVOKER, members only.
+    'public.save_show_schedule_opened(uuid, jsonb, uuid[], jsonb, jsonb)',
     // FT-0315: the member's own guest count. SECURITY DEFINER; takes the member from auth.uid() and requires a Going RSVP of their own.
     'public.set_my_guests(uuid, integer)',
     // FT-0053: a member's own calendar feed credential. Each is SECURITY DEFINER (the credential table has no API privilege), requires a member and acts on auth.uid() only.

@@ -346,6 +346,14 @@ test('saving a timetable sends validated entries and the loaded ids to the datab
   assert.deepEqual(await response.json(), { ok: true, count: 1 })
   assert.deepEqual(calls(), [{ rpc: 'save_show_schedule', args: { p_show_id: SHOW, p_items: [{ ...entry, stage: null, entry_id: null, ends_at: null }], p_known_ids: [ITEM] } }])
 
+  // MIG-148: what the editor had loaded goes along, and only then the save that compares it; a conflict is told as the database words it.
+  const opened = { items: [{ id: ITEM, stage: 'Harbor' }], stages: ['Harbor', 'Pier Tent'] }
+  reset({ answer: () => ({ data: 1, error: null }) })
+  assert.equal((await scheduleRoute.PUT(request('PUT', { items: [entry], known_ids: [ITEM], opened }), showContext())).status, 200)
+  assert.deepEqual([calls()[0].rpc, calls()[0].args.p_renames, calls()[0].args.p_opened], ['save_show_schedule_opened', [], opened])
+  for (const wrong of [{ items: [] }, { ...opened, stages: [''] }, { ...opened, items: [{ id: 'x', stage: null }] }, { ...opened, more: 1 }]) {
+    assert.equal((await scheduleRoute.PUT(request('PUT', { items: [entry], opened: wrong }), showContext())).status, 400)
+  }
   // MIG-146, MIG-147: a renamed stage is said, so every day of the edition and its colour follow; that function is asked only then.
   reset({ answer: () => ({ data: 1, error: null }) })
   assert.equal((await scheduleRoute.PUT(request('PUT', { items: [{ ...entry, stage: 'Harbor' }], known_ids: [], renames: [{ from: ' Harbor Stage ', to: 'Harbor' }] }), showContext())).status, 200)

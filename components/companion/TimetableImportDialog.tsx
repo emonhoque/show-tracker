@@ -112,7 +112,7 @@ export function TimetableImportDialog({ festival, days: given, openDay, onClose,
           throw new Error(`The times of ${dayName(day)} changed during the review. They are read again: check that day, then save.`)
         }
         // No known ids: the route then removes nothing. Entries that are not sent stay as they are.
-        const response = await fetch(`/api/shows/${day.showId}/schedule`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: entries, known_ids: [] }) })
+        const response = await fetch(`/api/shows/${day.showId}/schedule`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: entries, known_ids: [], opened: { items: items.map((item) => ({ id: item.id, stage: item.stage })), stages: festivalStages(current) } }) })
         const body = await response.json().catch(() => ({})) as { error?: string }
         if (!response.ok) throw new Error(`${dayName(day)}: ${body.error || 'the times could not be saved.'}`)
         saved.push(dayName(day))

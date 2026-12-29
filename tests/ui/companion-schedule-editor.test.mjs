@@ -17,7 +17,7 @@ const items = [
   item('i4', 'Tent Act', 'Pier Tent', '2027-06-12T23:30:00.000Z', '2027-06-13T00:30:00.000Z'),
 ]
 
-async function mountEditor(t, { festival = true, puts, run, schedule = items, wide = false, lineup = [], otherDays = [] }) {
+async function mountEditor(t, { festival = true, puts, run, schedule = items, wide = false, lineup = [], otherDays = [], answer = () => json({ ok: true }), onSaved = () => {} }) {
   const loadHost = async () => {
     const { ScheduleEditorDialog } = await import(new URL('components/companion/ScheduleEditorDialog.tsx', root).href)
     const { useState } = await import('react')
@@ -25,12 +25,12 @@ async function mountEditor(t, { festival = true, puts, run, schedule = items, wi
       const [open, setOpen] = useState(false)
       return createElement('div', null,
         createElement('button', { type: 'button', onClick: () => setOpen(true) }, 'Open editor'),
-        createElement(ScheduleEditorDialog, { open, onOpenChange: setOpen, showId: 'f1', showTitle: 'Test Fest', showStart: SHOW_START, lineup, items: schedule, festival, otherDays, onSaved: () => {} }))
+        createElement(ScheduleEditorDialog, { open, onOpenChange: setOpen, showId: 'f1', showTitle: 'Test Fest', showStart: SHOW_START, lineup, items: schedule, festival, otherDays, onSaved }))
     }
     return { default: Host }
   }
   await mount(t, loadHost, {
-    '/api/shows/f1/schedule': (init) => { puts.push(JSON.parse(init.body)); return json({ ok: true }) },
+    '/api/shows/f1/schedule': (init) => { puts.push(JSON.parse(init.body)); return answer() },
   }, async (view) => {
     const doc = view.window.document
     // The table needs room (FT-0366); without it the editor is the phone's cards.
@@ -363,6 +363,24 @@ test('a stage only another day has can be renamed from here, and closing then as
     await submit(view)
     assert.deepEqual(puts[0].renames, [{ from: 'Grove', to: 'The Grove' }])
     assert.deepEqual(puts[0].items.map((row) => row.stage), [null, 'Harbor Stage', 'Pier Tent', 'Harbor Stage'])
+  } })
+})
+
+test('the stages as they were loaded go with every save; when they changed meanwhile, what is typed stays in view and reloading takes the place of Save', async (t) => {
+  const puts = []
+  let reloads = 0
+  const message = 'Somebody renamed or changed a stage since you opened this schedule. Nothing was saved. Reload it, then make your changes again.'
+  await mountEditor(t, { puts, otherDays: [sunday(['Moss', 'Grove', '20:30', '21:30'])], answer: () => json({ error: message }, 409), onSaved: () => { reloads += 1 }, run: async ({ view, doc, click, button }) => {
+    await typeInto(view, card(doc, 'Opener').querySelector('input'), 'Opener, changed')
+    await submit(view)
+    assert.deepEqual(puts[0].opened, { items: [{ id: 'i1', stage: null }, { id: 'i2', stage: 'Harbor Stage' }, { id: 'i3', stage: 'Harbor Stage' }, { id: 'i4', stage: 'Pier Tent' }], stages: ['Harbor Stage', 'Pier Tent', 'Grove'] })
+    assert.ok(doc.body.textContent.includes(message))
+    assert.ok(names(doc).includes('Opener, changed'))
+    assert.equal(button('Save schedule'), undefined)
+    assert.equal(reloads, 0)
+    await click(button('Reload schedule'))
+    assert.equal(reloads, 1)
+    assert.equal(doc.querySelector('[role="dialog"]'), null)
   } })
 })
 

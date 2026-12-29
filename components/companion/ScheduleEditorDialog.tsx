@@ -84,6 +84,8 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const [more, setMore] = useState<ReadonlySet<string>>(() => new Set())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  /** Something changed behind this editor: what is typed cannot be saved any more, so reloading is offered beside the message. */
+  const [outdated, setOutdated] = useState(false)
   /** The field that stopped the last save: it is marked, and the keyboard goes there. */
   const [faulty, setFaulty] = useState<{ key: string; field: 'name' | 'start' | 'end' } | null>(null)
   const wide = useWide()
@@ -118,6 +120,8 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const [stageDraft, setStageDraft] = useState('')
   /** The new name being typed for the open stage, null when it is not being renamed. */
   const [renaming, setRenaming] = useState<string | null>(null)
+  /** Sent with the save, which is refused when somebody renamed or changed a stage meanwhile (MIG-148). */
+  const [openedStages] = useState(() => ({ items: items.map((item) => ({ id: item.id, stage: item.stage ?? null })), stages: storedStages }))
   /** The two stages a rename would make one, while the member is asked about it. */
   const [joining, setJoining] = useState<{ from: string; to: string } | null>(null)
   const hasUnstaged = rows.some((row) => row.kind !== 'doors' && !row.stage.trim() && !isEmptyRow(row))
@@ -267,9 +271,10 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     setSaving(true)
     try {
       const response = await fetch(`/api/shows/${showId}/schedule`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: payload, known_ids: knownIds, ...(renames.length > 0 ? { renames } : {}) }),
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: payload, known_ids: knownIds, opened: openedStages, ...(renames.length > 0 ? { renames } : {}) }),
       })
       const body = await response.json().catch(() => ({})) as { error?: string }
+      if (response.status === 409) setOutdated(true)
       if (!response.ok) throw new Error(body.error || 'Could not save the schedule.')
       onSaved()
       onOpenChange(false)
@@ -546,7 +551,9 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
           </DialogBody>
           <DialogFooter error={error}>
             <Button type="button" variant="outline" onClick={close} disabled={saving}>Cancel</Button>
-            <Button type="submit" loading={saving}>Save schedule</Button>
+            {outdated
+              ? <Button type="button" onClick={() => { onSaved(); onOpenChange(false) }}>Reload schedule</Button>
+              : <Button type="submit" loading={saving}>Save schedule</Button>}
           </DialogFooter>
         </form>
         <ConfirmDialog open={joining !== null} onOpenChange={(next) => { if (!next) setJoining(null) }} tone="default" title="Combine two stages?"

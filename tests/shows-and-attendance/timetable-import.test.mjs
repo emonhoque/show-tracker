@@ -207,6 +207,7 @@ test('review, then save: only the approved sets are sent, day by day, and the sa
     assert.ok(button('Save 2 sets'))
     await press('Save 2 sets')
     assert.deepEqual(server.puts.map(([day, body]) => [day, body.known_ids, body.items.map((saved) => saved.label)]), [['fri', [], ['Tiësto']], ['sat', [], ['Somebody']]])
+    assert.ok(server.puts.every(([, body]) => Array.isArray(body.opened.items) && Array.isArray(body.opened.stages)), 'each day says which stages it had loaded')
     assert.ok(server.items.fri.includes(kept))
     assert.equal(server.closed, true)
     assert.equal(server.reloads, 1)

@@ -207,6 +207,70 @@ export async function festivalBrandingChecks(db, ok) {
     const stranger = await failure(() => rename(id(77), alone, [{ from: 'Room 2', to: 'Room 3' }]))
     return ((await items(alone))[0].stage === 'Room 2' && stranger?.code === '42501') || { stranger: stranger?.code }
   })
+  // MIG-148: what an editor holds is saved only while the stages it had loaded are still true.
+  const editor = async (show) => ({ show, rows: await items(show), stages: [...new Set([...await items(one1), ...await items(two)].map((item) => item.stage).filter(Boolean))] })
+  const stored = (item) => ({ ...item, starts_at: new Date(item.starts_at).toISOString(), ends_at: item.ends_at && new Date(item.ends_at).toISOString() })
+  const saveOpened = (who, opened, { change = (rows) => rows, renames = [], known = true } = {}) => member(who, () => q('select public.save_show_schedule_opened($1, $2::jsonb, $3::uuid[], $4::jsonb, $5::jsonb) as kept',
+    [opened.show, JSON.stringify(change(opened.rows.map(stored))), known ? opened.rows.map((item) => item.id) : [], JSON.stringify(renames),
+      JSON.stringify({ items: opened.rows.map(({ id: item, stage }) => ({ id: item, stage })), stages: opened.stages })]))
+  const stagesAre = async (...want) => [...await items(one1), ...await items(two)].map((item) => item.stage).join() === want.join()
+  const later = (rows) => rows.map((item) => ({ ...item, ends_at: new Date(Date.parse(item.ends_at) + 5 * 60_000).toISOString() }))
+  const to = (from, name) => ({ renames: [{ from, to: name }], change: (rows) => rows.map((item) => ({ ...item, stage: item.stage === from ? name : item.stage })) })
+  const isStale = (error) => error?.code === 'PT409' && /Nothing was saved\. Reload it/.test(error.message)
+  await step('Opened schedule: an editor of another day that was open during a rename is refused, the new name and every time stay, and after reloading it saves', async () => {
+    await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Moss', 'Pier'], ['Fern', 'Grove']]); await colours({ Pier: BLUE, Grove: GREEN })
+    const old = await editor(two)
+    await saveOpened(BEN, await editor(one1), to('Pier', 'Quay'))
+    const before = [await items(one1), await items(two), await colours()]
+    const refused = await failure(() => saveOpened(ADA, old, { change: later }))
+    const untouched = JSON.stringify([await items(one1), await items(two), await colours()]) === JSON.stringify(before)
+    await saveOpened(ADA, await editor(two), { change: later })
+    return (isStale(refused) && untouched && await stagesAre('Quay', 'Quay', 'Grove') && (await items(two))[0].ends_at.getTime() === before[1][0].ends_at.getTime() + 300_000
+      && await colours() === same({ Quay: BLUE, Grove: GREEN })) || { refused, untouched, now: await items(two), colours: await colours() }
+  })
+  await step('Opened schedule: the same day, traded names and combined stages are noticed as well', async () => {
+    const results = []
+    for (const change of [to('Pier', 'Quay'),
+      { renames: [{ from: 'Pier', to: 'Grove' }, { from: 'Grove', to: 'Pier' }], change: (rows) => rows.map((item) => ({ ...item, stage: item.stage === 'Pier' ? 'Grove' : 'Pier' })) },
+      { renames: [{ from: 'Pier', to: 'Grove', join: true }], change: (rows) => rows.map((item) => ({ ...item, stage: 'Grove' })) }]) {
+      for (const show of [one1, two]) {
+        await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Moss', 'Pier'], ['Fern', 'Grove']])
+        const old = await editor(show)
+        await saveOpened(BEN, await editor(one1), change)
+        const before = JSON.stringify([await items(one1), await items(two)])
+        results.push(isStale(await failure(() => saveOpened(ADA, old))) && JSON.stringify([await items(one1), await items(two)]) === before)
+      }
+    }
+    return results.every(Boolean) || results
+  })
+  await step('Opened schedule: an old name is not brought back by a new set on it, nor by an old rename, on a day that never had it', async () => {
+    await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Fern', 'Grove']])
+    const old = await editor(two)
+    await saveOpened(BEN, await editor(one1), to('Pier', 'Quay'))
+    const added = await failure(() => saveOpened(ADA, old, { change: (rows) => [...rows, entry(2, 'Moss', 'Pier', 22)] }))
+    const renamed = await failure(() => saveOpened(ADA, old, { renames: [{ from: 'Pier', to: 'Pontoon' }] }))
+    const imported = await failure(() => saveOpened(ADA, old, { change: () => [entry(2, 'Moss', 'Pier', 22)], known: false }))
+    await saveOpened(ADA, old, { change: (rows) => [...rows, entry(2, 'Moss', 'Lawn', 22)] })
+    return ([added, renamed, imported].every(isStale) && await stagesAre('Quay', 'Grove', 'Lawn')) || { added, renamed, imported, now: await items(two) }
+  })
+  await step('Opened schedule: two members who edit different days, or one day without its stages, are not in each other\'s way; a rename takes the other\'s new set along', async () => {
+    await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Moss', 'Pier']])
+    const [ada, ben, adaToo] = [await editor(two), await editor(one1), await editor(two)]
+    await saveOpened(ADA, ada, { change: (rows) => [...later(rows), entry(2, 'Fern', 'Pier', 21)] })
+    await saveOpened(ADA, adaToo, { change: later })
+    await saveOpened(BEN, ben, to('Pier', 'Quay'))
+    return (await stagesAre('Quay', 'Quay', 'Quay') && (await items(two)).map((item) => item.label).join() === 'Moss,Fern') || { one: await items(one1), two: await items(two) }
+  })
+  await step('Opened schedule: rights and checks are those of the saves behind it; nobody signed out and no stranger gets in', async () => {
+    const opened = await editor(one1)
+    const stranger = await failure(() => saveOpened(id(77), opened))
+    const taken = await failure(() => saveOpened(BEN, { ...opened, stages: opened.stages }, { renames: [{ from: 'Quay', to: 'Quay' }], change: (rows) => rows.map((item) => ({ ...item, label: '' })) }))
+    const malformed = await failure(() => member(BEN, () => q(`select public.save_show_schedule_opened($1, '[]', '{}', '[]', '{"items": []}')`, [one1])))
+    const granted = await one(`select has_function_privilege('authenticated', f, 'execute') as member, has_function_privilege('anon', f, 'execute') as anon, has_function_privilege('service_role', f, 'execute') as service,
+      (select prosecdef from pg_proc where oid = f) as definer from (select 'public.save_show_schedule_opened(uuid,jsonb,uuid[],jsonb,jsonb)'::regprocedure as f) x`)
+    return (stranger?.code === '42501' && taken?.code === '22023' && malformed?.code === '22023' && JSON.stringify(granted) === JSON.stringify({ member: true, anon: false, service: false, definer: false }))
+      || { stranger: stranger?.code, taken: taken?.code, malformed: malformed?.code, granted }
+  })
   await step('Festival branding: removing the festival group removes its branding', async () => {
     await db.query('delete from public.show_series where id = $1', [festival])
     return (await q('select 1 from public.festival_branding where series_id = $1', [festival])).length === 0
