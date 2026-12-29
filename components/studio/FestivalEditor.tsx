@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Copy, Ellipsis, GripVertical, Share, Trash2 } from 'lucide-react'
+import { useSaveImage } from '@/components/journal/useSaveImage'
 import { ActDialog } from '@/components/studio/ActDialog'
 import { ArtistSearch } from '@/components/studio/ArtistSearch'
 import { DesignPicker } from '@/components/studio/DesignPicker'
@@ -43,8 +44,8 @@ export function FestivalPage({ id }: { id?: string }) {
 }
 
 function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean }) {
-  const { shelf, savingOf } = useShelf(), { store, go, named } = useStudioHost(), { showToast } = useToast(), { id, document } = festival, { acts, days, color, order } = document
-  const saving = savingOf(id), [page, setPage] = useState<'lineup' | 'poster'>('lineup'), [day, setDay] = useState(0), [asked, setAsked] = useState<number | null>(null), [making, setMaking] = useState(false), [said, setSaid] = useState('')
+  const { shelf, savingOf } = useShelf(), { store, go, named } = useStudioHost(), { showToast } = useToast(), { making, save } = useSaveImage(), { id, document } = festival, { acts, days, color, order } = document
+  const saving = savingOf(id), [page, setPage] = useState<'lineup' | 'poster'>('lineup'), [day, setDay] = useState(0), [asked, setAsked] = useState<number | null>(null), [said, setSaid] = useState('')
   const here = Math.min(day, days - 1), names = daysOf(document), onDay = actsOn(document, here), { shows, wanted } = shelf!.studio, seen = seenArtists(shows)
   const put = (next: FestivalDocument) => {
     if (next === document) return
@@ -63,12 +64,8 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
     (to) => { put(moveAct(document, to.id, to.tier, to.before)); setSaid(`${actName(acts.find((one) => one.id === to.id)!)}, ${TIERS[to.tier]}`) },
     (gone) => { const one = acts.find((here) => here.id === gone); if (one) takeOff(one) },
   )
-  async function image() {
-    setMaking(true)
-    // Also right after another design was chosen, while its lettering is still on the way.
-    try { await loadPosterWith(document.design, lettersOf(document)); if (await savePoster(document) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
-    setMaking(false)
-  }
+  // Also right after another design was chosen, while its lettering is still on the way.
+  const image = () => save(async () => { await loadPosterWith(document.design, lettersOf(document)); return savePoster(document) })
   function copy() {
     const next = crypto.randomUUID()
     store.put({ ...festival, id: next, revision: 0, createdAt: new Date().toISOString(), document: { ...document, name: `${document.name.trim() || 'Untitled'} copy`.slice(0, FESTIVAL_LIMITS.name) } }, true)

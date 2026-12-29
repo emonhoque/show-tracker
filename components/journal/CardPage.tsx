@@ -7,6 +7,7 @@ import { NotesDialog } from '@/components/journal/editor/NotesDialog'
 import { loadLettering } from '@/components/journal/fonts'
 import { useJournalHost } from '@/components/journal/JournalHost'
 import { JournalShell } from '@/components/journal/JournalShell'
+import { useSaveImage } from '@/components/journal/useSaveImage'
 import { Button, IconButton } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -51,8 +52,8 @@ export function CardPage({ cardId }: { cardId: string }) {
 }
 
 function Card({ card, pictures, unsaved, onChanged }: { card: Draft; pictures: Pictures; unsaved: boolean; onChanged: (card: Draft, unsaved: boolean) => void }) {
-  const { member, api, go } = useJournalHost(), { showToast } = useToast(), { cardId, facts, layout, showId, notes } = card, [paper] = layout.colors
-  const [turned, setTurned] = useState(false), [writing, setWriting] = useState<string | null>(null), [saving, setSaving] = useState(false), [error, setError] = useState(''), [leaving, setLeaving] = useState(false), [making, setMaking] = useState(false)
+  const { member, api, go } = useJournalHost(), { showToast } = useToast(), { making, save } = useSaveImage(), { cardId, facts, layout, showId, notes } = card, [paper] = layout.colors
+  const [turned, setTurned] = useState(false), [writing, setWriting] = useState<string | null>(null), [saving, setSaving] = useState(false), [error, setError] = useState(''), [leaving, setLeaving] = useState(false)
   const { long } = dayWords(facts.day), front = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     document.body.style.setProperty('--jv-tint', paper)
@@ -79,11 +80,7 @@ function Card({ card, pictures, unsaved, onChanged }: { card: Draft; pictures: P
     onChanged(card, true)
     setError(outcome.state === 'kept' ? savingProblem(outcome.why).replace('Tap Done again', 'Tap Save again').replace('Try Done again', 'Try Save again') : 'This card was changed elsewhere meanwhile. Your words are kept on this device. Choose Edit to finish them.')
   }
-  async function image() {
-    setMaking(true)
-    try { if (await saveImage({ layout, facts, photo: pictures.get }) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
-    setMaking(false)
-  }
+  const image = () => save(() => saveImage({ layout, facts, photo: pictures.get }))
   function remove() {
     const undo = removeLater({ id: cardId, revision: card.baseRevision }, api, (why) => showToast({ title: why === 'offline' ? 'The card is still there: there was no connection.' : why === 'revision' ? 'The card is still there: it was changed elsewhere meanwhile.' : 'The card could not be deleted. It is still there.', type: 'error' }))
     showToast({ title: 'Card deleted', type: 'info', duration: UNDO_MS - 300, action: { label: 'Undo', onPress: undo } })

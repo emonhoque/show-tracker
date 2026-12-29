@@ -1,5 +1,5 @@
 import { canvasFile } from '@/lib/artwork/canvas'
-import { shareOrDownload } from '@/lib/artwork/share'
+import { shareMade } from '@/lib/artwork/share'
 import { canvasOf, penOf } from '@/lib/journal/draw/canvas'
 import { mix } from '@/lib/journal/draw/color'
 import { imageName } from '@/lib/journal/image'
@@ -18,7 +18,7 @@ async function hand(canvas: HTMLCanvasElement, type: 'image/jpeg' | 'image/png',
   // A phone has little memory for pictures of this size.
   canvas.width = canvas.height = 0
   if (!file) throw new Error('This device could not make the picture.')
-  return shareOrDownload(file, name)
+  return shareMade(file, name)
 }
 export const savePoster = (festival: FestivalDocument) =>
   hand(posterPicture(festival, POSTER_WIDTH), 'image/jpeg', named(festival.name || 'dream festival', 'lineup', '.jpg'))
