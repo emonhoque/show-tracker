@@ -101,8 +101,8 @@ export async function GET(request?: Request) {
       supabase.from('artists').select('last_checked').eq('is_active', true).not('spotify_id', 'is', null).not('last_checked', 'is', null)
         .order('last_checked', { ascending: true }).limit(1).maybeSingle(),
       supabase.rpc('admin_apple_music_release_status'),
-      supabase.rpc('admin_audit_log', { p_filter: { record: 'badge_backfill' } }),
-      supabase.rpc('admin_audit_log', { p_filter: { record: 'show_import' } }),
+      supabase.rpc('admin_audit_log', { p_filter: { record: 'badge_backfill', compact: 'true', limit: '1' } }),
+      supabase.rpc('admin_audit_log', { p_filter: { record: 'show_import', compact: 'true', limit: '5' } }),
     ])
     const failure = newest.error ?? oldest.error ?? matching.error ?? backfill.error ?? imports.error
     if (failure) {

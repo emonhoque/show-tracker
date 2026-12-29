@@ -45,6 +45,42 @@ test('Audit log: an entry opens to its values, older pages append, and one recor
   }, {}, 1440)
 })
 
+test('Audit log: a long entry opens with its first changes and shows the others as they are asked for', async (t) => {
+  const venue = (n) => ({ entity_type: 'venue', entity_id: `venue-${n}`, entity_label: `Hall ${n}`, entity_detail: null, operation: 'updated', replaced: null, changes: { address: { from: `old ${n}`, to: `new ${n}` } } })
+  const long = {
+    id: 9, occurred_at: '2027-03-09T15:00:00+00:00', actor_kind: 'member', actor_id: 'p', actor_name: 'Alex Rivera', actor_username: 'alex', actor_is_admin: true, summary: null, changes: [venue(1), venue(2)],
+    counts: { total: 4, kinds: [['venue', 4]], history: 0, shows: 0, beside: 4, moved: 0, released: 0, purged: 0, recycled: 0 },
+  }
+  const asked = []
+  let fails = true
+  const rest = (_init, url) => {
+    asked.push(url.search)
+    if (fails) return json({ error: 'down' }, 500)
+    return json(url.searchParams.get('after') === '2' ? { changes: [venue(3)], more: true } : { changes: [venue(4)], more: false })
+  }
+  await mount(t, adminPage('components/audit/AuditLog.tsx'), { '/api/profile': json(adminProfile), '/api/audit/admin/changes': rest, '/api/audit/admin': json({ events: [long], more: false, actors: [] }) }, async (view) => {
+    const toggle = view.container.querySelector('.audit-summary')
+    assert.match(toggle.textContent, /Changed 4 venues/, 'the headline counts all of them')
+    await act(async () => toggle.click())
+    assert.match(view.text(), /Showing 2 of 4 changes/)
+    assert.doesNotMatch(view.text(), /old 3/)
+    await view.click('Show more changes')
+    await view.settle()
+    assert.match(alertText(view), /Could not load more changes/)
+    assert.match(view.text(), /old 1/, 'what is shown stays')
+    fails = false
+    await view.click('Show more changes')
+    await view.settle()
+    assert.match(view.text(), /Showing 3 of 4 changes/)
+    await view.click('Show more changes')
+    await view.settle()
+    assert.match(view.text(), /old 4/)
+    assert.match(view.text(), /Showing all 4 changes/)
+    assert.doesNotMatch(view.text(), /Show more changes/)
+    assert.deepEqual(asked, ['?event=9&after=2', '?event=9&after=2', '?event=9&after=3'])
+  }, {}, 1440)
+})
+
 test('Audit log: a filter replaces the list at once, a late answer for the old filter is dropped, and a failed page of older changes keeps the list', async (t) => {
   const change = (id, label) => ({
     id, occurred_at: `2027-03-0${id}T15:00:00+00:00`, actor_kind: 'member', actor_id: 'p', actor_name: 'Alex Rivera', actor_username: 'alex', actor_is_admin: false, summary: null,

@@ -48,7 +48,7 @@ export interface AuditChange {
   operation: AuditOperation
   changes: Record<string, unknown>
   replaced: { from: string; to: string }[] | null
-  /** Set by the read route (FT-0326): whether the record still exists and can be opened by this administrator. Unset when not checked. */
+  /** Set by the read (FT-0326): whether the record still exists and can be opened by this administrator. Unset when not checked. */
   entity_present?: boolean
 }
 export interface AuditEvent {
@@ -61,7 +61,15 @@ export interface AuditEvent {
   actor_is_admin: boolean
   summary: { label: string; counts: Record<string, Partial<Record<AuditOperation, number>>> } | null
   changes: AuditChange[]
+  /** Set on a long event that came with its first changes only. */
+  counts?: AuditCounts
 }
+/** What a headline needs to know of all the changes of an event, sent or not. `kinds`: records touched, by kind, in the order they were written. */
+export interface AuditCounts {
+  total: number; kinds: [string, number][]
+  history: number; shows: number; beside: number; moved: number; released: number; purged: number; recycled: number
+}
+export interface AuditChanges { changes: AuditChange[]; more: boolean }
 export interface AuditPage { events: AuditEvent[]; more: boolean; actors?: AuditPerson[] }
 
 // -- Filters ------------------------------------------------------------------------------------------------------
@@ -88,6 +96,14 @@ export const auditQuerySchema = z.object({
   before_at: z.string().datetime({ offset: true }).optional(),
   before_id: z.string().regex(/^\d{1,15}$/).optional(),
 }).strict().refine((q) => !q.before_at === !q.before_id, 'A page position needs both parts')
+
+/** The rest of one long event. `entity` and `search` are those the page was asked with: they decide which changes come first. */
+export const auditChangesSchema = z.object({
+  event: z.string().regex(/^\d{1,15}$/).transform(Number),
+  after: z.string().regex(/^\d{1,9}$/).transform(Number),
+  entity: z.string().uuid().optional(),
+  search: z.string().trim().max(100).optional(),
+}).strict()
 
 export type AuditQuery = z.infer<typeof auditQuerySchema>
 
@@ -201,6 +217,24 @@ const onlyFields = (change: AuditChange, field: string) => change.operation === 
 /** The record a change belongs to: a lineup and a timetable belong to their show. */
 export const recordKey = (change: AuditChange) => `${change.entity_type === 'lineup' || change.entity_type === 'timetable' ? 'show' : change.entity_type}:${change.entity_id}`
 
+/** `AuditCounts` of an event that came whole; the database counts the same way (`private.audit_event_counts`). */
+function countChanges(changes: readonly AuditChange[]): AuditCounts {
+  const shows = changes.filter((change) => change.entity_type === 'show')
+  const moves = shows.filter((change) => onlyFields(change, 'series_id'))
+  const kinds = new Map<string, number>()
+  for (const key of new Set(changes.map(recordKey))) {
+    const kind = key.slice(0, key.indexOf(':'))
+    kinds.set(kind, (kinds.get(kind) ?? 0) + 1)
+  }
+  return {
+    total: changes.length, kinds: [...kinds],
+    history: changes.filter((change) => change.entity_type === 'member_history').length,
+    shows: shows.length, beside: changes.filter((change) => change.entity_type !== 'lineup').length,
+    moved: moves.length, released: moves.filter((change) => !groupChange(change)?.to).length,
+    purged: shows.filter((change) => 'purged' in change.changes).length, recycled: shows.filter((change) => 'recycled' in change.changes).length,
+  }
+}
+
 export type AuditKind = 'created' | 'updated' | 'deleted' | 'import'
 export interface AuditHeadline { title: string; detail: string; kind: AuditKind }
 
@@ -210,6 +244,7 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     return { title: event.summary.label, detail: importCounts(event.summary), kind: 'import' }
   }
   const of = (type: AuditEntityType) => event.changes.filter((change) => change.entity_type === type)
+  const all = event.counts ?? countChanges(event.changes)
   const bulk = of('show_import')[0]
   if (bulk) {
     const count = (field: string) => Number((bulk.changes[field] as { to?: number } | undefined)?.to ?? 0)
@@ -238,7 +273,7 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
   const history = of('member_history')
   if (history.length) {
     const to = (history[0].changes.association as { to?: string }).to
-    const subject = `${quoted(history[0].entity_label)}${history.length > 1 ? ` and ${history.length - 1} more` : ''}`
+    const subject = `${quoted(history[0].entity_label)}${all.history > 1 ? ` and ${all.history - 1} more` : ''}`
     return to === undefined
       ? { title: `Released the historical records of ${subject} from a member`, detail: '', kind: 'updated' }
       : { title: `Associated the historical records of ${subject} with a member`, detail: to === 'invitation' ? 'Through an approved invitation' : '', kind: 'updated' }
@@ -246,26 +281,25 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
   if (of('account_consolidation').length) return { title: 'Consolidated two accounts belonging to one member', detail: '', kind: 'updated' }
   const shows = of('show')
   const lineups = of('lineup')
-  const records = new Set(event.changes.map(recordKey))
+  const records = all.kinds.reduce((sum, [, count]) => sum + count, 0)
   const group = of('group')[0]
   const moves = shows.filter((change) => onlyFields(change, 'series_id'))
 
   if (group) {
-    const released = moves.filter((change) => !groupChange(change)?.to).length
     return {
       title: `${VERB[group.operation]} group ${quoted(group.entity_label)}`,
-      detail: group.operation === 'deleted' && released ? `${plural(released, 'show')} removed from the group`
+      detail: group.operation === 'deleted' && all.released ? `${plural(all.released, 'show')} removed from the group`
         : group.operation === 'updated' ? fieldSummary(group) : '',
       kind: group.operation,
     }
   }
-  if (moves.length && moves.length === event.changes.length) {
+  if (moves.length && all.moved === all.total) {
     const from = refName(groupChange(moves[0])?.from)
     const to = refName(groupChange(moves[0])?.to)
-    const subject = moves.length === 1 ? quoted(moves[0].entity_label) : plural(moves.length, 'show')
+    const subject = all.moved === 1 ? quoted(moves[0].entity_label) : plural(all.moved, 'show')
     const title = to && from ? `Moved ${subject} from ${quoted(from)} to ${quoted(to)}`
       : to ? `Added ${subject} to ${quoted(to)}` : `Removed ${subject} from ${quoted(from ?? 'a group')}`
-    return { title, detail: moves.length > 1 ? 'One action' : '', kind: 'updated' }
+    return { title, detail: all.moved > 1 ? 'One action' : '', kind: 'updated' }
   }
   // MAINT-22: a venue merge is one event (the kept venue's note, each moved show, the removed venue): one headline.
   const merge = of('venue').find((change) => 'merged_venue' in change.changes)
@@ -275,16 +309,15 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     return { title: `Merged venue ${quoted(from)} into ${quoted(merge.entity_label)}`, detail: `${plural(moved, 'show')} moved`, kind: 'updated' }
   }
   // FT-0304 / FT-0310: moving shows to the recycling bin, restoring them, or deleting them for good: one headline for one or many.
-  const bin = (field: string) => shows.length > 0 && shows.every((change) => field in change.changes)
-  if (bin('purged') && shows.length === event.changes.filter((change) => change.entity_type !== 'lineup').length) {
-    return { title: shows.length === 1 ? `Permanently deleted show ${quoted(shows[0].entity_label)}` : `Permanently deleted ${plural(shows.length, 'show')}`, detail: 'From the recycling bin', kind: 'deleted' }
+  if (shows.length && all.purged === all.shows && all.shows === all.beside) {
+    return { title: all.shows === 1 ? `Permanently deleted show ${quoted(shows[0].entity_label)}` : `Permanently deleted ${plural(all.shows, 'show')}`, detail: 'From the recycling bin', kind: 'deleted' }
   }
-  if (bin('recycled') && shows.length === records.size) {
+  if (shows.length && all.recycled === all.shows && all.shows === records) {
     const restored = (shows[0].changes.recycled as { from?: unknown }).from !== undefined
-    const subject = shows.length === 1 ? `show ${quoted(shows[0].entity_label)}` : plural(shows.length, 'show')
+    const subject = all.shows === 1 ? `show ${quoted(shows[0].entity_label)}` : plural(all.shows, 'show')
     return {
       title: restored ? `Restored ${subject} from the recycling bin` : `Moved ${subject} to the recycling bin`,
-      detail: shows.length > 1 ? 'One action' : formatAuditShowDate(shows[0].entity_detail), kind: restored ? 'created' : 'deleted',
+      detail: all.shows > 1 ? 'One action' : formatAuditShowDate(shows[0].entity_detail), kind: restored ? 'created' : 'deleted',
     }
   }
   // FT-0138: an artist merge is one event (the kept artist's note and the removed artist): one headline.
@@ -297,14 +330,14 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
       detail: [plural(count('merged_shows'), 'show'), plural(count('merged_releases'), 'release')].join(', ') + ' moved', kind: 'updated',
     }
   }
-  if (records.size > 1) {
+  if (records > 1) {
     // One or two kinds are named ("Changed 3 shows and 1 venue"); more would be a list, which opens below.
     const kinds = new Map<string, number>()
-    for (const key of records) {
-      const kind = RECORD_WORDS[key.slice(0, key.indexOf(':')) as AuditEntityType] ?? 'record'
-      kinds.set(kind, (kinds.get(kind) ?? 0) + 1)
+    for (const [type, count] of all.kinds) {
+      const kind = RECORD_WORDS[type as AuditEntityType] ?? 'record'
+      kinds.set(kind, (kinds.get(kind) ?? 0) + count)
     }
-    const named = kinds.size <= 2 ? [...kinds].map(([kind, count]) => plural(count, kind)).join(' and ') : `${records.size} records`
+    const named = kinds.size <= 2 ? [...kinds].map(([kind, count]) => plural(count, kind)).join(' and ') : `${records} records`
     return { title: `Changed ${named}`, detail: '', kind: 'updated' }
   }
 

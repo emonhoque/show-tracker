@@ -35,6 +35,7 @@ registerHooks({
   },
 })
 const route = await import('../../app/api/audit/admin/route.ts')
+const rest = await import('../../app/api/audit/admin/changes/route.ts')
 const audit = await import('../../lib/audit.ts')
 
 const request = (query = '') => new NextRequest(`http://localhost/api/audit/admin${query}`)
@@ -84,6 +85,7 @@ test('audit route: filters are validated, and dates become whole Eastern days in
       search: 'nova', record: 'show', action: 'deleted', actor: PERSON, entity: SHOW,
       // 14 March 2027 is the start of daylight saving, so the exclusive end is 04:00 UTC, not 05:00.
       from: '2027-03-13T05:00:00.000Z', to: '2027-03-15T04:00:00.000Z',
+      compact: 'true',
     },
   }])
 
@@ -103,6 +105,31 @@ test('audit route: a database refusal is 403 and any other failure says nothing 
   assert.equal(failed.status, 500)
   assert.deepEqual(await failed.json(), { error: 'Could not load the audit log' })
   assert.equal(failed.headers.get('cache-control'), 'private, no-store')
+})
+
+test('audit route: the rest of a long event is read a part at a time, for administrators only', async () => {
+  const ask = (query) => rest.GET(new NextRequest(`http://localhost/api/audit/admin/changes${query}`))
+  reset()
+  answers.admin_audit_changes = { data: { changes: [], more: false }, error: null }
+  const good = await ask(`?event=12&after=50&entity=${SHOW}&search=%20nova%20`)
+  assert.equal(good.status, 200)
+  assert.equal(good.headers.get('cache-control'), 'private, no-store')
+  assert.deepEqual(await good.json(), { changes: [], more: false })
+  assert.deepEqual(calls, [['admin_audit_changes', { p_event: 12, p_after: 50, p_filter: { entity: SHOW, search: 'nova' } }]])
+
+  calls.length = 0
+  for (const query of ['', '?event=12', '?event=x&after=0', '?event=1&after=-1', '?event=1&after=0&record=show', '?event=1&after=0&entity=x']) assert.equal((await ask(query)).status, 400, query)
+  admin = false
+  assert.equal((await ask('?event=12&after=50')).status, 403)
+  assert.equal(calls.length, 0)
+  admin = true
+  answers.admin_audit_changes = { data: null, error: { code: '42501', message: 'no' } }
+  assert.equal((await ask('?event=12&after=50')).status, 403)
+  answers.admin_audit_changes = { data: null, error: { code: 'XX000', message: 'relation private.audit_changes is broken' } }
+  const failed = await ask('?event=12&after=50')
+  assert.equal(failed.status, 500)
+  assert.deepEqual(await failed.json(), { error: 'Could not load the changes' })
+  assert.deepEqual(Object.keys(rest).filter((name) => /^(POST|PUT|PATCH|DELETE)$/.test(name)), [])
 })
 
 const change = (entity_type, changes, extra = {}) =>

@@ -1,15 +1,17 @@
 'use client'
 
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useId, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from '@/components/PressLink'
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
   auditActorName, auditFieldRows, auditHeadline, auditImportRows, auditLineupLines, auditTimetableLines, formatAuditClock, recordKey,
-  type AuditChange, type AuditEvent, type AuditValue,
+  type AuditChange, type AuditChanges, type AuditEvent, type AuditValue,
 } from '@/lib/audit'
 import { auditEntityGone, auditEntityLink } from '@/lib/audit-links'
+import { readResponse } from '@/lib/read-response'
 import './audit.css'
 
 // One audit event: a sentence that opens into before-and-after values. Everything stored is rendered as plain text;
@@ -145,12 +147,39 @@ function Detail({ event, onShowRecord }: { event: AuditEvent; onShowRecord?: (re
   )
 }
 
-export function AuditEntry({ event, defaultOpen = false, onShowRecord }: {
+/** The changes of a long event that did not come with the page, a part at a time as they are asked for. */
+function useMoreChanges(event: AuditEvent, asked: Record<string, string | undefined>) {
+  const [read, setRead] = useState<{ of: AuditEvent; changes: AuditChange[] }>({ of: event, changes: [] })
+  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle')
+  const line = useRef<HTMLParagraphElement>(null)
+  const changes = read.of === event ? [...event.changes, ...read.changes] : event.changes
+  const left = (event.counts?.total ?? changes.length) - changes.length
+  const load = async () => {
+    setState('loading')
+    const params = new URLSearchParams({ event: String(event.id), after: String(changes.length) })
+    for (const [name, value] of Object.entries(asked)) if (value) params.set(name, value)
+    try {
+      const part = await readResponse<AuditChanges>(await fetch(`/api/audit/admin/changes?${params}`, { cache: 'no-store' }), 'Could not load the changes')
+      setRead((current) => ({ of: event, changes: [...(current.of === event ? current.changes : []), ...part.changes] }))
+      setState('idle')
+      // The button goes away with the last part; the line above it takes the focus.
+      if (!part.more) requestAnimationFrame(() => line.current?.focus())
+    } catch {
+      setState('failed')
+    }
+  }
+  return { changes, left, state, line, load }
+}
+
+/** `asked`: the record or text the list is narrowed to; a long event shows what matches it first. */
+export function AuditEntry({ event, defaultOpen = false, asked = {}, onShowRecord }: {
   event: AuditEvent
   defaultOpen?: boolean
+  asked?: { entity?: string; search?: string }
   onShowRecord?: (record: AuditRecordRef) => void
 }) {
   const [open, setOpen] = useState(defaultOpen)
+  const { changes, left, state, line, load } = useMoreChanges(event, asked)
   const panelId = useId()
   const { title, detail, kind } = auditHeadline(event) // the title already says what was done; no separate label
   const meta = [auditActorName(event), event.actor_is_admin ? 'Administrator' : null, detail || null].filter(Boolean).join(' · ')
@@ -165,7 +194,14 @@ export function AuditEntry({ event, defaultOpen = false, onShowRecord }: {
         <ChevronDown aria-hidden="true" className="audit-chevron" />
       </button>
       <div id={panelId} className="audit-detail" hidden={!open}>
-        {open && <Detail event={event} onShowRecord={onShowRecord} />}
+        {open && <Detail event={{ ...event, changes }} onShowRecord={onShowRecord} />}
+        {open && event.counts && (
+          <div className="mt-4 grid justify-items-center gap-2">
+            {state === 'failed' && <Alert tone="danger">Could not load more changes.</Alert>}
+            <p ref={line} tabIndex={-1} className="audit-record-line text-sm text-muted-foreground">Showing {left > 0 ? `${changes.length} of` : 'all'} {event.counts.total} changes</p>
+            {left > 0 && <Button variant="outline" size="sm" loading={state === 'loading'} onClick={load}>Show more changes</Button>}
+          </div>
+        )}
       </div>
     </li>
   )

@@ -1,4 +1,8 @@
 import { dbSession } from '../../helpers/database/db-session.mjs'
+import '../../helpers/app/load-app-typescript.mjs'
+
+const { auditHeadline } = await import('../../../lib/audit.ts')
+
 // MAINT-11 administrative audit log (MIG-039) on PostgreSQL, inside the canonical database suite. All data is
 // synthetic. The secret-key actor header and the real request roles are also exercised by the local real-Auth suite.
 
@@ -50,8 +54,8 @@ export async function auditLogChecks(db, ok) {
   const executable = await q(`select p.oid::regprocedure::text f, r.role from pg_proc p, (values ('anon'), ('authenticated'), ('service_role')) r(role)
     where p.proname like '%audit%' and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
       and p.proname <> 'change_registration_policy' and has_function_privilege(r.role, p.oid, 'execute') order by 1, 2`)
-  ok('only the two checked read functions are executable, and only by signed-in requests',
-    JSON.stringify(executable.map((r) => `${r.f} ${r.role}`)) === JSON.stringify(['admin_audit_actors() authenticated', 'admin_audit_log(jsonb) authenticated']),
+  ok('only the three checked read functions are executable, and only by signed-in requests',
+    JSON.stringify(executable.map((r) => `${r.f} ${r.role}`)) === JSON.stringify(['admin_audit_actors() authenticated', 'admin_audit_changes(bigint,integer,jsonb) authenticated', 'admin_audit_log(jsonb) authenticated']),
     JSON.stringify(executable))
   ok('the only foreign key on the audit tables is change to event, so history survives deleted records and people',
     JSON.stringify(await q(`select conrelid::regclass::text t, confrelid::regclass::text r from pg_constraint
@@ -353,6 +357,81 @@ export async function auditLogChecks(db, ok) {
   const actors = (await member(ADMIN, () => one('select public.admin_audit_actors() r'))).r
   ok('the person filter lists each recorded actor once', actors.map((a) => `${a.name}:${a.username}`).join() === 'Admin Audit:null,Alex Audit:alex_audit,Bea Audit:null', JSON.stringify(actors))
   ok('registration history stays in its own table, untouched', (await one('select count(*)::int c from private.registration_policy_audit')).c === 0)
+
+  // -- Long events (MIG-162) -------------------------------------------------------------------------------------------
+  // The page asks for them short. Whatever is left out, the headline, the order of the events and the sum of the parts stay those of the whole event.
+  const compact = (filter = {}) => read({ ...filter, compact: 'true' })
+  const rest = async (id, after, filter = {}) => (await member(ADMIN, () => one('select public.admin_audit_changes($1, $2, $3) r', [id, after, JSON.stringify(filter)]))).r
+  const plain = await read()
+  const short = await compact()
+  ok('a page asked for short holds the same events, and short ones whole', short.more === plain.more && short.events.every((e, i) => {
+    const whole = plain.events[i]
+    return e.id === whole.id && (whole.changes.length > 10 || (!e.counts && JSON.stringify(e.changes.map((c) => c.entity_id)) === JSON.stringify(whole.changes.map((c) => c.entity_id))))
+  }))
+  ok('it says of each record that has a page whether it still exists; the whole page says nothing of it, as before',
+    plain.events.every((e) => e.changes.every((c) => !('entity_present' in c))) && (await Promise.all((await compact({ record: 'show' })).events.flatMap((e) => e.changes)
+      .filter((c) => c.entity_type === 'show').map(async (c) => (c.operation === 'deleted' ? c.entity_present === undefined
+        : c.entity_present === ((await one('select count(*)::int n from shows where id = $1 and recycled_at is null', [c.entity_id])).n === 1))))).every(Boolean))
+  ok('fewer than 25 events can be asked for, never more', (await read({ limit: '3' })).events.length === 3 && (await read({ limit: '3' })).more === true && (await read({ limit: '900' })).events.length === 25)
+
+  const uuid = (n) => `c${String(n).padStart(7, '0')}-0000-4000-8000-000000000000`
+  const times = (n, make) => Array.from({ length: n }, (_, i) => make(i))
+  const show1 = (i, changes, operation = 'updated') => ['show', uuid(i), `Synthetic Night ${i}`, operation, changes]
+  const lineup1 = (i) => ['lineup', uuid(i), `Synthetic Night ${i}`, 'updated', { from: [], to: [] }]
+  const toGroup = { series_id: { from: { id: 'a', name: 'Old Group' }, to: { id: 'b', name: 'New Group' } } }
+  const long = {
+    'an AI import': [...times(60, (i) => show1(i, { title: { to: 'x' } }, 'created')), ...times(60, lineup1), ...times(5, (i) => ['venue', uuid(900 + i), `Hall ${i}`, 'created', { name: { to: 'x' } }]),
+      ['show_import', uuid(999), 'AI import', 'created', { shows: { to: 60 }, venues: { to: 5 } }]],
+    'a file import': [...times(300, (i) => ['venue', uuid(i), `Synthetic Hall ${i}`, 'updated', { address: { from: 'a', to: 'b'.repeat(1500) } }]), ['data_import', uuid(999), 'Venues', 'updated', { rows: { to: 300 }, changed: { to: 300 } }]],
+    'a deleted group': [...times(70, (i) => show1(i, { series_id: { from: { id: 'a', name: 'Old Group' } } })), ['group', uuid(999), 'Old Group', 'deleted', { name: { from: 'Old Group' } }]],
+    'shows moved to a group': times(70, (i) => show1(i, toGroup)),
+    'shows deleted for good': times(70, (i) => show1(i, { purged: { to: true } }, 'deleted')).flatMap((c, i) => [c, lineup1(i)]),
+    'shows recycled': times(70, (i) => show1(i, { recycled: { to: true } })),
+    'a merged venue': [...times(70, (i) => show1(i, { venue: { from: 'a', to: 'b' } })), ['venue', uuid(998), 'Kept Hall', 'updated', { merged_venue: { to: 'Old Hall' }, shows_moved: { to: 70 } }], ['venue', uuid(999), 'Old Hall', 'deleted', {}]],
+    'historical records': times(70, (i) => ['member_history', uuid(i), `Old Name ${i}`, 'updated', { association: { to: 'member' } }]),
+    'shows and venues': [...times(55, (i) => ['venue', uuid(500 + i), `Hall ${i}`, 'updated', { city: { from: 'a', to: 'b' } }]), ...times(30, (i) => show1(i, { city: { from: 'a', to: 'b' } })), ...times(30, lineup1)],
+    'three kinds': [...times(55, (i) => ['venue', uuid(500 + i), `Hall ${i}`, 'updated', { city: { from: 'a', to: 'b' } }]), show1(1, { city: { from: 'a', to: 'b' } }), ['artist', uuid(2), 'Act', 'updated', { artist_name: { from: 'a', to: 'b' } }]],
+  }
+  // Written past the triggers that close a lineup and an import, as this is only about reading.
+  await db.query('begin')
+  await db.query('set local session_replication_role = replica')
+  const written = {}
+  for (const [name, changes] of Object.entries(long)) {
+    const { id } = await one("insert into private.audit_events (actor_kind, actor_id, actor_name) values ('member', $1, 'Admin Audit') returning id::int", [ADMIN])
+    written[name] = id
+    await db.query(`insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, operation, changes)
+      select $1, x ->> 0, (x ->> 1)::uuid, x ->> 2, x ->> 3, x -> 4 from jsonb_array_elements($2::jsonb) with ordinality t(x, n) order by n`, [id, JSON.stringify(changes)])
+  }
+  await db.query('commit')
+  const wholes = new Map((await read()).events.map((e) => [e.id, e]))
+  const shorts = new Map((await compact()).events.map((e) => [e.id, e]))
+  const wrong = []
+  for (const [name, id] of Object.entries(written)) {
+    const whole = wholes.get(id)
+    const first = shorts.get(id)
+    if (first.counts?.total !== long[name].length || first.changes.length > 50 || whole.counts) wrong.push(`${name}: counts`)
+    if (JSON.stringify(auditHeadline(whole)) !== JSON.stringify(auditHeadline(first))) wrong.push(`${name}: ${auditHeadline(whole).title} / ${auditHeadline(first).title}`)
+    const seen = [...first.changes]
+    for (let part, calls = 0; calls < 20; calls++) { part = await rest(id, seen.length); seen.push(...part.changes); if (!part.more) break }
+    const key = (c) => `${c.entity_type}:${c.entity_id}:${JSON.stringify(c.changes)}`
+    if (seen.length !== whole.changes.length || seen.map(key).sort().join() !== whole.changes.map(key).sort().join()) wrong.push(`${name}: parts ${seen.length}`)
+  }
+  ok('a long event comes in parts that add up to the whole, each change once, under the same headline', wrong.length === 0, wrong.join(' | '))
+  ok('a part stays small when its values are large, and the file import leads with what it counted',
+    shorts.get(written['a file import']).changes.length < 50 && shorts.get(written['a file import']).changes[0].entity_type === 'data_import')
+  const hit = (await compact({ search: 'synthetic hall 299' })).events[0]
+  const one299 = (await compact({ entity: uuid(299) })).events[0]
+  ok('the record or the text that was asked for comes first after that, and the other parts follow the same order',
+    hit.changes[1].entity_label === 'Synthetic Hall 299' && one299.changes[1].entity_id === uuid(299) &&
+    (await rest(hit.id, hit.changes.length, { search: 'synthetic hall 299' })).changes.every((c) => c.entity_id !== uuid(299)))
+  ok('past the end there is nothing, and an unknown event has no changes', JSON.stringify([await rest(hit.id, 5000), await rest(987654321, 0)]) === JSON.stringify(Array(2).fill({ more: false, changes: [] })))
+  ok('the parts are for administrators only', (await failure(() => member(ALEX, () => db.query('select public.admin_audit_changes($1, 0)', [hit.id])))) !== null &&
+    (await failure(() => as('anon', null, () => db.query('select public.admin_audit_changes($1, 0)', [hit.id])))) !== null)
+  await db.query('begin')
+  await db.query('set local session_replication_role = replica')
+  await db.query('delete from private.audit_changes where event_id = any($1)', [Object.values(written)])
+  await db.query('delete from private.audit_events where id = any($1)', [Object.values(written)])
+  await db.query('commit')
 
   // -- Recovery ----------------------------------------------------------------------------------------------------
   // The documented recovery drops the triggers and keeps the tables. The replaced lineup function must still work.

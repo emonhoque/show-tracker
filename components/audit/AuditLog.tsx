@@ -205,7 +205,7 @@ function AuditLog({ importId }: { importId?: string }) {
               <section key={day.day} aria-labelledby={`audit-day-${day.day}`}>
                 <h3 id={`audit-day-${day.day}`} className="audit-day">{day.label}</h3>
                 <ul className="audit-events">
-                  {day.events.map((event) => <AuditEntry key={event.id} event={event} onShowRecord={showRecord} />)}
+                  {day.events.map((event) => <AuditEntry key={event.id} event={event} asked={{ entity, search }} onShowRecord={showRecord} />)}
                 </ul>
               </section>
             ))}
