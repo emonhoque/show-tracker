@@ -186,3 +186,58 @@ test('when the member signs out nothing of theirs stays, and nothing more is sen
   await wait(60_000)
   assert.deepEqual([store.read(), log.length], [null, 0])
 })
+
+test('a tear is undone at once: the ticket is whole with everything it had, and can be torn again', async () => {
+  const { store, log, kept, wait } = await open()
+  store.put(stub('t', 's1', 'Row C'), true)
+  await wait(0)
+  store.untear('t', assert.fail)
+  assert.deepEqual([store.find('t'), store.untornShow('t'), store.wholeAs('s1')], [undefined, 's1', { format: 1, design: 'club', color: 0, note: 'Row C' }])
+  store.put(stub('u', 's1', 'again'), true)
+  await wait(0)
+  await wait(0)
+  assert.deepEqual([log, [...kept.keys()], store.savingOf('u').state], [['t Row C', 'remove t', 'u again'], ['u'], 'saved'])
+})
+
+test('a tear undone while its save is on the way, or after its answer got lost, leaves nothing on the server', async () => {
+  for (const lost of [false, true]) {
+    const { store, api, fail, kept, wait } = await open(), keep = api.keep
+    if (lost) fail.push({ code: 'offline', after: true })
+    let arrive
+    api.keep = async (request) => { await new Promise((resolve) => { arrive = resolve }); return keep(request) }
+    store.put(stub('t', 's1'), true)
+    await wait(0)
+    store.untear('t', assert.fail)
+    await wait(0)
+    arrive()
+    await settle(); await settle()
+    assert.deepEqual([[...kept.keys()], store.find('t'), store.untornShow('t')], [[], undefined, 's1'], `answer lost: ${lost}`)
+  }
+})
+
+test('a tear that could not be undone leaves the stub as it was, saved or still to be saved', async () => {
+  for (const saved of [true, false]) {
+    const { store, api, fail, kept, wait } = await open(), said = [], { remove } = api
+    if (!saved) fail.push({ code: 'offline', after: true })
+    store.put(stub('t', 's1', 'Row C'), true)
+    await wait(0)
+    api.remove = async () => { throw new StudioError('offline') }
+    store.untear('t', (why) => said.push(why))
+    await wait(0); await settle()
+    assert.deepEqual([said, store.find('t').document.note, store.untornShow('t')], [['offline'], 'Row C', undefined])
+    api.remove = remove
+    await wait(900)
+    assert.deepEqual([store.savingOf('t').state, store.find('t').revision, kept.size], ['saved', 1, 1])
+  }
+})
+
+test('an answer from before the tear was undone does not bring the stub back', async () => {
+  const { store, api, wait } = await open()
+  store.put(stub('t', 's1'), true)
+  await wait(0)
+  const early = await api.studio()
+  store.untear('t', assert.fail)
+  await wait(0); await settle()
+  store.stock(early)
+  assert.equal(store.find('t'), undefined)
+})

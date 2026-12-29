@@ -1,4 +1,5 @@
 import { problemOf, StudioError, type Creation, type KeepRequest, type KeepResult, type KeptFestival, type KeptStub, type Studio, type StudioApi, type StudioProblem } from './client'
+import type { StubDocument } from './stub'
 
 // What the member has made, while the pages are open. A change is shown at once and sent a moment later by itself; there is no Save to forget. Until the
 // server has confirmed it, the change stays here and is sent again. Nothing is written to the device, so nothing of a member is left on it.
@@ -15,7 +16,7 @@ export const SAVED: Saving = { state: 'saved' }
 /** Problems that pass. Anything else is the member's to solve. */
 const PASSES = new Set<StudioProblem>(['offline', 'failed'])
 
-interface Work { timer?: ReturnType<typeof setTimeout>; sending: boolean; dirty: boolean; /** What has to be done before it is sent. */ after?: Promise<void>; /** The attempt whose answer has not arrived. */ attempt?: { saveId: string; document: Creation['document'] }; lastSave?: string }
+interface Work { timer?: ReturnType<typeof setTimeout>; sending: boolean; dirty: boolean; /** What has to be done before it is sent. */ after?: Promise<void>; /** The attempt whose answer has not arrived. */ attempt?: { saveId: string; document: Creation['document'] }; lastSave?: string; /** Settles when the answer to it is here, whatever it says. */ answer?: Promise<void>; /** The last revision the server confirmed. */ known?: number }
 
 export class StudioStore {
   private now: Shelf | null = null
@@ -53,7 +54,7 @@ export class StudioStore {
   private take(answer: Studio, turn: number) {
     if (this.left) return
     const here = this.now?.studio, late = here && turn !== this.turn, open = here ? [...here.stubs, ...here.festivals].filter(({ id }) => this.unsent(id)) : []
-    const studio = late ? { ...answer, stubs: here.stubs, festivals: here.festivals } : [...this.leaving.keys()].reduce(without, open.reduce(withCreation, answer))
+    const studio = late ? { ...answer, stubs: here.stubs, festivals: here.festivals } : [...this.leaving.keys(), ...this.untorn.keys()].reduce(without, open.reduce(withCreation, answer))
     this.at = late ? 0 : Date.now()
     this.tell({ studio, saving: this.now?.saving ?? new Map() })
   }
@@ -65,6 +66,8 @@ export class StudioStore {
     for (const { timer } of this.work.values()) clearTimeout(timer)
     this.work.clear()
     this.leaving.clear()
+    this.untorn.clear()
+    this.wholes.clear()
     this.now = null
   }
   private left = false
@@ -123,9 +126,10 @@ export class StudioStore {
     work.attempt = attempt
     this.mark(id, { state: 'saving' })
     try {
-      const { revision, stub } = await this.api.keep(requestOf(creation, attempt.saveId))
+      const asked = this.api.keep(requestOf(creation, attempt.saveId))
+      work.answer = asked.then((answer) => { work.known = answer.revision; work.attempt = undefined }, (error) => { if (!PASSES.has(problemOf(error)) && problemOf(error) !== 'revision') work.attempt = undefined })
+      const { revision, stub } = await asked
       if (this.work.get(id) !== work) return
-      work.attempt = undefined
       work.lastSave = attempt.saveId
       this.settle(id, revision, stub)
     } catch (error) {
@@ -177,20 +181,52 @@ export class StudioStore {
     clearTimeout(work?.timer)
     this.work.delete(id)
     this.mark(id, SAVED)
-    const back = () => { if (this.now) this.tell({ ...this.now, studio: withCreation(this.now.studio, creation) }) }
-    let open = true
-    const run = async () => {
-      if (!open) return
-      open = false
+    const back = () => {
+      const again = { ...creation, revision: Math.max(creation.revision, work?.known ?? 0) }
+      // What the server had not confirmed is sent again, under the number it had.
+      if (work && (work.dirty || work.attempt)) { this.work.set(id, { ...work, sending: false }); this.put(again) } else if (this.now) this.tell({ ...this.now, studio: withCreation(this.now.studio, again) })
+    }
+    let open = true, going: Promise<void> | undefined
+    // Whoever asks while it is already on its way waits for the same answer.
+    const run = () => { if (open) { open = false; going = carryOut() } return going ?? Promise.resolve() }
+    const carryOut = async () => {
       clearTimeout(timer)
-      try { if (creation.revision) await this.api.remove(id, creation.revision) } catch (error) { if (problemOf(error) !== 'not_found' && !this.left) { back(); failed(problemOf(error)) } }
+      try { await this.erase(creation, work) } catch (error) { if (problemOf(error) !== 'not_found' && !this.left) { back(); failed(problemOf(error)) } }
       this.leaving.delete(id)
       this.turn++
     }
     const timer = setTimeout(() => void run(), ms)
     this.leaving.set(id, { was: creation, run })
-    return () => { if (!open) return; open = false; clearTimeout(timer); this.leaving.delete(id); this.turn++; back(); if (work && (work.dirty || work.sending || !creation.revision)) this.put(creation) }
+    return () => { if (!open) return; open = false; clearTimeout(timer); this.leaving.delete(id); this.turn++; back() }
   }
+  /** Deletes it on the server, also where its last save is still on the way, or was carried out and only the answer got lost. */
+  private async erase({ id, revision }: Creation, work?: Work) {
+    await work?.answer
+    const at = Math.max(revision, work?.known ?? 0), lost = work?.attempt
+    if (!at && !lost) return
+    try { await this.api.remove(id, at || 1) } catch (error) {
+      const now = lost && error instanceof StudioError && error.code === 'revision' && error.detail.lastSave === lost.saveId ? error.detail.revision : undefined
+      if (!now) throw error
+      await this.api.remove(id, now)
+    }
+  }
+
+  /** Takes a tear back: the stub is gone, and the ticket of its show is whole again, with its design, its colors and what was written on it. */
+  untear(id: string, failed: (why: StudioProblem) => void) {
+    const stub = this.find(id)
+    if (stub?.kind !== 'stub' || !stub.showId) return
+    const { format, design, color, note } = stub.document
+    this.wholes.set(stub.showId, { format, design, color, note })
+    this.untorn.set(id, stub.showId)
+    this.remove(id, 0, (why) => { this.untorn.delete(id); failed(why) })
+  }
+  /** Which show's ticket a stub went back to. */
+  untornShow(id: string): string | undefined { return this.untorn.get(id) }
+  /** How a ticket looked before its tear was undone. */
+  wholeAs(showId: string): StubDocument | undefined { return this.wholes.get(showId) }
+  private readonly untorn = new Map<string, string>()
+  private readonly wholes = new Map<string, StubDocument>()
+
   /** Deleted here, and not yet on the server. */
   private readonly leaving = new Map<string, { was: Creation; run: () => Promise<void> }>()
   /** The page is closed: deletions that still wait for Undo are carried out, and changes are sent. */

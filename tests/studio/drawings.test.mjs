@@ -39,6 +39,13 @@ const POSTER_MARKS = { dusk: '4d21fd610db83b50', lights: 'bee2acf919ca7927', mea
 const TOGETHER = { dusk: 'eeace0f814ee26de', lights: '9cafaf970df77e7c', meadow: '1561ae6058661249', tide: '8ca28c63eeae3fdd', print: '51610e949c839d58', midnight: '93fce8545358023d', warehouse: '01d0823b3c8285cd',
   acid: '1cf905ab65dc3e8c', desert: '75558ae8926d07a6', gloss: '00bee69d295d242a', psychedelic: '71c92cadd578ae31', blueprint: 'e260e8f68d2d0f9b', underground: '6c8fb0ddd8a27637', swiss: '240f83d42a4d4eee',
   retrofuture: '68b859ba69d8f625', botanical: '6f44dc2a86ae527d', brutalist: '483c52fa0cd18ccb', chrome: '9393fdf60c138bca', celestial: '36d3aee0677f415f', riso: '6b263fa727180260' }
+/** One artist alone, and 36 entries on three days. */
+const ALONE = { dusk: '7ba9b915a4e4fc4d', lights: 'e4edd3d0bb1b376e', meadow: '6f31c530351c37b1', tide: '53200f274cf59fc9', print: '0df0a8fdabd8ccb9', midnight: 'cc012fa490cb70a8', warehouse: '46120c5d983a917b',
+  acid: '23b8cb08343878e7', desert: '2db4512d3ea302a4', gloss: 'b713f11fc41bb465', psychedelic: 'b6f6ddab0fccf038', blueprint: '57d232c3d9548521', underground: '54e2a709d05f93dc', swiss: 'b987efcdf2467e3a',
+  retrofuture: '924f7a1cd065d378', botanical: '6c96068a7c83dd49', brutalist: '8bebcf17fa25a0ff', chrome: '8039519204c6d0f0', celestial: '5a2d12be2dd63e67', riso: '819ca57f2c37537a' }
+const THREE = { dusk: '9f3e7578c964822c', lights: '3723d322da3d694e', meadow: '0e59aeb41ebd34d1', tide: '1538e694d57b91ce', print: '24c9d6e5bf496390', midnight: 'c09586129065bcaf', warehouse: '854df7db993a539d',
+  acid: '674674044de3c198', desert: '50f1548785d71aa6', gloss: '169904038bc614ce', psychedelic: 'b564b735107f4f30', blueprint: '96f2fcb3f7190ed9', underground: '425f2a023d350832', swiss: '24e11377edb1ed6a',
+  retrofuture: 'dc9a36a58288cc31', botanical: '2b4860cb3c92b248', brutalist: '97bf8a1fce1e8e34', chrome: '488aad2438357efa', celestial: 'ce5ad764e074b623', riso: 'f408ba1e43685c13' }
 /** A crowded bill: 120 entries on four days. */
 const FULL = { dusk: '85e06213f34a9c6f', lights: '130f253d6107235a', meadow: '4e01f3862204165b', tide: '3e39841a32600626', print: '04b6f778f88e424b', midnight: '279947da86bb5563', warehouse: 'f8f34e6d96cdb1f5',
   acid: '96cab067ff49e4d0', desert: '345c7cfe159dea73', gloss: '6ab47417ec980a21', psychedelic: 'ca07122b84fea00e', blueprint: '18b0380de0f3681a', underground: '709932bccabe8be1', swiss: '577c28babcb3314d',
@@ -118,6 +125,12 @@ const billOf = (n, days, names = ['Night Bureau', 'Paper Comet and Friends', 'Lo
 }
 const LONG = ['The Extraordinarily Long Orchestra of Northern Testville Band', 'Donaudampfschifffahrtsgesellschaftskapitaenspatent', 'Fen', 'Low Tide', 'Glass Harbor']
 const undercard = (rows) => rows.filter(({ tone, day }) => tone === 2 && !day).map(({ size }) => size)
+test('one artist alone is drawn as it was released', () => {
+  same(ALONE, Object.fromEntries(POSTER_DESIGNS.map((design) => [design, drawn((x) => { drawPoster(x, { ...billOf(1, 1), design, color: 1 }, 600) }).mark])))
+})
+test('three days are drawn as they were released', () => {
+  same(THREE, Object.fromEntries(POSTER_DESIGNS.map((design) => [design, drawn((x) => { drawPoster(x, { ...billOf(36, 3), design, color: 2 }, 600) }).mark])))
+})
 test('a crowded poster is drawn as it was released, with the painting out of the way', () => {
   same(FULL, Object.fromEntries(POSTER_DESIGNS.map((design) => [design, drawn((x) => drawPoster(x, { ...billOf(120, 4), design }, 600)).mark])))
 })

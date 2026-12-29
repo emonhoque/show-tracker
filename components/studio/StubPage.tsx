@@ -1,8 +1,9 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Ellipsis, ImageDown, Share, Ticket, Trash2 } from 'lucide-react'
 import { RailSteps, useRail } from '@/components/journal/Rail'
+import { useSaveImage } from '@/components/journal/useSaveImage'
 import { SavingProblem, SavingWord } from '@/components/studio/SavingState'
 import { TicketPicture } from '@/components/studio/Drawn'
 import { loadTicketWith } from '@/components/studio/lettering'
@@ -24,26 +25,24 @@ import { ordinal, STUB_NOTE } from '@/lib/studio/stub'
 
 /** One stub: the thing itself, as it was when it was torn, and the note on it, which is kept as it is written. */
 export function StubPage({ id }: { id: string }) {
-  const { shelf, problem, again } = useShelf(), stub = shelf?.studio.stubs.find((one) => one.id === id)
+  const { shelf, problem, again } = useShelf(), { store, go } = useStudioHost(), stub = shelf?.studio.stubs.find((one) => one.id === id), whole = shelf && !stub ? store.untornShow(id) : undefined
+  // The tear was undone: this page is the ticket again.
+  useEffect(() => { if (whole) go({ at: 'ticket', showId: whole }, true) }, [go, whole])
   if (problem) return <StudioShell title="Ticket stub" from="stubs"><ErrorState title="Studio could not be opened" description={openingProblem(problem)} onRetry={again} /></StudioShell>
-  if (!shelf) return <StudioShell title="Ticket stub" from="stubs"><div role="status" aria-label="Opening the stub"><Skeleton className="aspect-[2.2] w-full rounded-md" /></div></StudioShell>
+  if (!shelf || whole) return <StudioShell title="Ticket stub" from="stubs"><div role="status" aria-label="Opening the stub"><Skeleton className="aspect-[2.2] w-full rounded-md" /></div></StudioShell>
   if (!stub) return <StudioShell title="Ticket stub" from="stubs"><ErrorState title="There is no such stub" description="It may have been deleted on another device." /></StudioShell>
   return <Stub key={id} stub={stub} all={shelf.studio.stubs} />
 }
 
 function Stub({ stub, all }: { stub: KeptStub; all: readonly KeptStub[] }) {
-  const { store, go } = useStudioHost(), { savingOf } = useShelf(), { showToast } = useToast(), { id, document, facts, posterUrl, showId } = stub, saving = savingOf(id), [making, setMaking] = useState(false)
+  const { store, go } = useStudioHost(), { savingOf } = useShelf(), { showToast } = useToast(), { id, document, facts, posterUrl, showId } = stub, saving = savingOf(id), { making, save } = useSaveImage()
   const same = useMemo(() => (facts.venue ? all.filter((one) => one.facts.venue === facts.venue && one.facts.city === facts.city).reverse() : []), [all, facts]), { hold, ...rail } = useRail(same)
   const write = (note: string) => store.put({ ...stub, document: { ...document, note } })
 
-  async function image(cutOut: boolean) {
-    setMaking(true)
-    try { await loadTicketWith(document, facts); if (await saveStub({ document, facts, poster: posterUrl && document.design === 'poster' ? await posterOf(posterUrl) : null }, cutOut) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
-    setMaking(false)
-  }
+  const image = (cutOut: boolean) => save(async () => { await loadTicketWith(document, facts); return saveStub({ document, facts, poster: posterUrl && document.design === 'poster' ? await posterOf(posterUrl) : null }, cutOut) })
   function remove() {
     const undo = store.remove(id, UNDO_MS, () => showToast({ title: 'The stub could not be deleted. It is still there.', type: 'error' }))
-    showToast({ title: 'Stub deleted', type: 'info', duration: UNDO_MS - 300, action: { label: 'Undo', onPress: undo } })
+    showToast({ title: 'Stub deleted', about: id, type: 'info', duration: UNDO_MS - 300, action: { label: 'Undo', onPress: undo } })
     go({ at: 'studio', shown: 'stubs' }, true)
   }
   return (
