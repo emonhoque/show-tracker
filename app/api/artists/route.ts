@@ -114,7 +114,7 @@ export async function POST(request: NextRequest) {
     if (result.kind === 'forbidden') return NextResponse.json({ error: 'Only administrators can link an artist to a Spotify profile.' }, { status: 403 })
     if (result.kind === 'failed') {
       const mapped = entityWriteError(result.error)
-      if (mapped.status === 429) return NextResponse.json({ error: mapped.message }, { status: 429 })
+      if (mapped.status === 429 || mapped.status === 503) return NextResponse.json({ error: mapped.message }, { status: mapped.status })
       console.error('Error creating artist:', result.error)
       return NextResponse.json({ error: 'Could not create artist' }, { status: 500 })
     }

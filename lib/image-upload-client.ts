@@ -204,7 +204,7 @@ function failureFor(status: number, serverMessage: unknown): ImageUploadError {
   if (status === 403) return new ImageUploadError('forbidden')
   if (status === 413) return new ImageUploadError('too-large')
   if (status === 429) return new ImageUploadError('rate-limited', serverMessage === UPLOAD_SERVER_MESSAGES.tooMany ? serverMessage : undefined)
-  if (status >= 500) return new ImageUploadError('server')
+  if (status >= 500) return new ImageUploadError('server', serverMessage === UPLOAD_SERVER_MESSAGES.notCounted ? serverMessage : undefined)
   // Another refusal: our own route's validation messages are fixed strings and safe to show. Nothing else is.
   if (typeof serverMessage === 'string' && KNOWN_SERVER_MESSAGES.has(serverMessage)) return new ImageUploadError('rejected', serverMessage)
   return new ImageUploadError('rejected')

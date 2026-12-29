@@ -285,7 +285,7 @@ const ROUTINES = {
     // V2.2.5 (FT-0250): a member's own export, only the signed-in member; it notes a time and answers how long to wait.
     'public.begin_personal_export()',
     // MIG-163: counts one picture for the signed-in member; the counting itself and its tables are reachable by no role.
-    'public.begin_upload()',
+    'public.begin_upload(uuid)',
     // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
     'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
     'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
@@ -374,6 +374,8 @@ const ROUTINES = {
     'public.badge_holds_of(uuid)', 'public.goal_terms_of(uuid)',
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
+    // MIG-163: the hourly check of the counting, which undoes what it tries, and the note that an upload went uncounted. Neither names a member or turns a limit on.
+    'public.check_usage_counting(boolean, boolean)', 'public.note_uncounted_upload()',
     // FT-0396 (MIG-119): the daily artist picture job: which artists are due, and what Spotify answered for one of them.
     'public.artist_pictures_due()', 'public.record_artist_picture(uuid, text, text, text)',
     'public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
@@ -561,7 +563,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.data_transfers', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.show_creators', 'private.show_imports', 'private.usage_limits', 'private.usage_marks', 'private.usage_notes']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.data_transfers', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.show_creators', 'private.show_imports', 'private.usage_health', 'private.usage_limits', 'private.usage_marks', 'private.usage_notes']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -2379,6 +2381,52 @@ rec('LR-138', 'calendar feed: revoking ends the feed at once; a frozen account g
   cfRemoved.json === null && rows(`select 1 from private.calendar_feed_credentials where user_id = '${cfBen.id}'`).length === 0,
   `revoked ${cfAfterRevoke.json}, frozen ${cfFrozen.json}, thawed ${cfThawed.json?.length}, removed ${cfRemoved.json}`)
 psql(`delete from public.shows where title like 'CF %'`)
+
+// How much a member adds (MIG-163), through the real Data API: one upload counts once even when its answer is lost or it is sent many times at once,
+// the hourly check works with the service role and leaves nothing, and a counting that fails is refused with 503 only once the limits are on.
+const usUploads = () => Number(psql(`select coalesce(sum(amount), 0) from private.usage_marks where user_id = '${cfAda.id}' and kind = 'upload'`))
+const usOperation = () => psql('select gen_random_uuid()')
+const usSame = usOperation()
+const usBefore = usUploads()
+const usTogether = await Promise.all(Array.from({ length: 12 }, () => rpc('begin_upload', { p_operation: usSame }, cfAda.token)))
+const usApart = await Promise.all(Array.from({ length: 12 }, () => rpc('begin_upload', { p_operation: usOperation() }, cfAda.token)))
+rec('LR-168', 'counting uploads: 12 simultaneous requests with one number count once, 12 with their own count 12 times, and all of them may go on',
+  [...usTogether, ...usApart].every((r) => r.status === 200 && r.json === 0) && usUploads() === usBefore + 13, `counted ${usUploads() - usBefore}`)
+
+// The first request waits behind a held table, its caller gives up, and the database finishes it all the same.
+const usLost = usOperation()
+const usHeld = psqlAsync('begin; lock table private.usage_marks in access exclusive mode; select pg_sleep(1.2); commit;')
+await new Promise((resolve) => setTimeout(resolve, 500))
+const usGivenUp = await fetch(API + '/rest/v1/rpc/begin_upload', { method: 'POST', headers: { apikey: PUB, Authorization: 'Bearer ' + cfAda.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_operation: usLost }), signal: AbortSignal.timeout(300) })
+  .then(() => 'answered', (error) => error.name)
+const usAgain = await rpc('begin_upload', { p_operation: usLost }, cfAda.token)
+await usHeld
+await new Promise((resolve) => setTimeout(resolve, 500))
+rec('LR-169', 'counting uploads: a request whose answer is lost and that is sent again with its number counts once', usGivenUp === 'TimeoutError' && usAgain.status === 200 && usAgain.json === 0 && usUploads() === usBefore + 14, `${usGivenUp}, counted ${usUploads() - usBefore - 13}`)
+
+const usState = () => psql(`select (select count(*) from public.shows), (select count(*) from public.venues), (select count(*) from public.artists), (select count(*) from public.show_series), (select count(*) from private.audit_events), (select count(*) from private.usage_marks), (select count(*) from private.usage_notes)`)
+const usUntouched = usState()
+const usCheck = await serverRpc('check_usage_counting', { p_production: true, p_refuses: true })
+const usDay = one('select production, unhealthy, problems from private.usage_health order by day desc limit 1')
+const usRefused = [await rpc('check_usage_counting', { p_production: true, p_refuses: true }, cfAda.token), await rpc('note_uncounted_upload', {}, cfAda.token), await rest('/rpc/check_usage_counting', { method: 'POST', body: { p_production: true, p_refuses: true } })]
+rec('LR-170', 'the hourly check of the counting works for the service role alone, finds every counter working, leaves no trace, and is no production day in this database',
+  usCheck.status === 200 && usCheck.json?.healthy === true && usCheck.json?.production === false && usDay?.production === false && usState() === usUntouched && usRefused.every((r) => r.status === 401 || r.status === 403 || r.status === 404),
+  `${JSON.stringify(usCheck.json)} ${usRefused.map((r) => r.status)}`)
+
+psql(`update private.usage_limits set since = now() - interval '16 days';
+  insert into private.usage_health (day, production, checks, quarters, app_refuses, checked_at) select (now() at time zone 'utc')::date - n, true, 24, 15, true, now() - make_interval(days => n) from generate_series(1, 15) n;
+  create function private.zz_fail() returns trigger language plpgsql set search_path to '' as 'begin raise exception ''made to fail''; end';
+  create trigger zz_fail before insert on private.usage_marks for each row execute function private.zz_fail();`)
+const usVenue = (name) => rest('/venues', { method: 'POST', body: { name, city: 'Boston' }, token: cfAda.token })
+const usObserving = await usVenue('Counting Hall 1')
+psql(`delete from private.usage_health where failures > 0; update private.usage_limits set upload_mode = 'on', records_mode = 'on', artists_mode = 'on', approved = (now() at time zone 'utc')::date`)
+const usOn = [await usVenue('Counting Hall 2'), await rpc('begin_upload', { p_operation: usOperation() }, cfAda.token)]
+psql(`drop trigger zz_fail on private.usage_marks; drop function private.zz_fail()`)
+const usMended = await usVenue('Counting Hall 3')
+psql(`update private.usage_limits set upload_mode = 'watch', records_mode = 'watch', artists_mode = 'watch'; delete from private.usage_health; delete from private.usage_notes`)
+rec('LR-171', 'when counting fails: while the limits observe a new venue is saved, once they are on it and an upload are refused with 503 and words for the member, and both go on when it works again',
+  usObserving.status === 201 && usOn.every((r) => r.status === 503 && r.json?.code === 'PT503' && /Try again in a moment/.test(r.json?.message)) && usMended.status === 201, `${usObserving.status}, ${usOn.map((r) => r.status)}, ${usMended.status}`)
+psql(`delete from public.venues where name like 'Counting Hall %'`)
 
 // A second connection holds the row every claim has to update. Auth's confirmation must not wait for it beyond the bound.
 setModeRow('open')

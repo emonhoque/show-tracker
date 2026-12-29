@@ -71,6 +71,7 @@ const REVIEWED_WITHOUT_FILTER = {
   'public.bot_create_presale': 'bot service; creates a presale without a show',
   'public.bot_set_presale_code': 'bot service; acts on a presale by number',
   'public.cancel_show_presale': 'member action on a presale; a recycled show presale is already cancelled',
+  'public.check_usage_counting': 'service role, hourly (MIG-163): inserts one show of its own and undoes it; reads no other show',
   'public.claimed_duplicate_rsvps': 'historical claim review for the administrator',
   'public.delete_unused_artist': 'deliberately counts recycled lineup entries: an artist a recycled show uses is not unused',
   'public.finish_presale_delivery': 'bot service; finishes a delivery it claimed',

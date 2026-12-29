@@ -64,8 +64,9 @@ export default function PrivacyPolicy() {
           pages and the Journal.</p>
         <p><strong>How much you add.</strong> To notice misuse we count the posters and merchandise photos you upload and the shows,
           artists, venues and groups you add. What administrators add is not counted. With your account we store the time, how many,
-          whether it was an image, an artist or another shared record, and whether it was over a limit, but not which record or image. Such an
-          entry counts for 24 hours. It is deleted when the next addition by any member is counted after that, or with your account.</p>
+          whether it was an image, an artist or another shared record, and whether it was over a limit, but not which record or image. For an
+          image we also keep a random number, so that a repeated request is not counted twice. Such an entry counts for 24 hours. It is deleted
+          when the next addition by any member is counted after that, or with your account.</p>
         <p>When a count reaches half of a limit we have set for an hour or a day, we also note the day, the limit and how high the count was,
           without your name or account. We keep these notes for at least 60 days.</p>
       </section>

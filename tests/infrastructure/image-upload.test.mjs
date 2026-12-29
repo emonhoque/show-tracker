@@ -18,7 +18,8 @@ registerHooks({
     const stubbed = stubResolution({
       // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
-      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user, supabase: { rpc: async (...args) => globalThis.uploadTest.count(...args) } })',
+      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user, supabase: { rpc: (...args) => ({ abortSignal: () => globalThis.uploadTest.count(...args) }) } })',
+      '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { if (globalThis.uploadTest.noteFails) throw new Error("no key"); return { rpc: () => ({ abortSignal: async () => { globalThis.uploadTest.noted += 1; return { error: null } } }) } }',
       '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options)',
       'server-only': '',
     }, specifier)
@@ -462,31 +463,83 @@ test('every poster and merchandise dialog uses the shared upload; none keeps its
 
 // ---- How much a member uploads (MIG-163) ------------------------------------------------------------------------------
 
-test('an upload is counted once, just before it is stored, and only a limit that is on refuses it', async () => {
+/** Runs `work` with the counting answered in turn by `answers` (the last one again and again), and says what was asked. */
+async function counted(answers, work) {
   const store = globalThis.uploadTest
   const wrong = console.error
-  const calls = []
-  const answering = (answer) => { store.count = async (...args) => { calls.push([args, store.puts.length]); return answer } }
+  const asked = []
+  store.count = async (name, args) => { asked.push({ name, operation: args?.p_operation, stored: store.puts.length }); return answers[Math.min(asked.filter((one) => one.name === name).length, answers.length) - 1] }
+  store.noted = 0
+  store.puts.length = 0
+  console.error = () => {}
+  try { return { result: await work(), asked, noted: store.noted, stored: store.puts.length } } finally {
+    console.error = wrong
+    store.count = async () => ({ data: 0, error: null })
+    delete process.env.USAGE_LIMITS_ENFORCED
+  }
+}
+const lostAnswer = { data: null, error: { code: '', message: 'AbortError' } }
+const place = { data: 0, error: null }
+const picture = () => form(file(sized(2000)))
+
+test('an upload is counted once, just before it is stored, and a file that is refused anyway takes no place', async () => {
+  const good = await counted([place], () => uploadPoster(picture()))
+  assert.equal(good.result.status, 200)
+  assert.deepEqual(good.asked.map(({ name, stored }) => [name, stored]), [['begin_upload', 0]])
+  assert.match(good.asked[0].operation, /^[0-9a-f-]{36}$/)
+  const bad = await counted([place], () => uploadPoster(form(file(Buffer.from('not an image')))))
+  assert.deepEqual([bad.result.status, bad.asked.length], [400, 0])
+})
+
+test('an answer that got lost is asked for again with the same number, and the next upload has another', async () => {
+  const lost = await counted([lostAnswer, place], () => uploadPoster(picture()))
+  assert.deepEqual([lost.result.status, lost.asked.length, lost.noted, lost.stored], [200, 2, 0, 1])
+  assert.equal(lost.asked[0].operation, lost.asked[1].operation)
+  const next = await counted([place], () => uploadPoster(picture()))
+  assert.notEqual(next.asked[0].operation, lost.asked[0].operation)
+})
+
+test('while the limits observe, an upload that cannot be counted is stored, and the day is told', async () => {
+  for (const answer of [lostAnswer, { data: null, error: { code: 'PGRST202' } }, { data: null, error: null }]) {
+    const { result, asked, noted, stored } = await counted([answer], () => uploadMerch(picture()))
+    assert.deepEqual([result.status, asked.length, noted, stored], [200, 2, 1, 1])
+  }
+  globalThis.uploadTest.noteFails = true
+  try { assert.equal((await counted([lostAnswer], () => uploadMerch(picture()))).result.status, 200, 'also when that cannot be told either') } finally { globalThis.uploadTest.noteFails = false }
+  const left = await counted([{ data: null, error: { code: '42501' } }], () => uploadMerch(picture()))
+  assert.deepEqual([left.result.status, left.asked.length, left.noted], [200, 1, 0], 'somebody who is no active member is an answer, not a failure of the counting')
+})
+
+test('once the limits are on, an upload over them waits, and one that cannot be counted is refused for the moment, in words for the member', async () => {
+  const over = await counted([{ data: 1200, error: null }], () => uploadPoster(picture()))
+  assert.deepEqual([over.result.status, over.result.headers.get('retry-after'), over.stored], [429, '1200', 0])
+  const failed = await counted([{ data: null, error: { code: 'PT503' } }], () => uploadPoster(picture()))
+  assert.deepEqual([failed.result.status, failed.asked.length, failed.stored], [503, 1, 0], 'the database has tried twice itself')
+  const silent = await counted([lostAnswer], () => { process.env.USAGE_LIMITS_ENFORCED = '1'; return uploadPoster(picture()) })
+  assert.deepEqual([silent.result.status, silent.asked.length, silent.stored, silent.noted], [503, 2, 0, 0])
+  const back = await counted([lostAnswer, place], () => { process.env.USAGE_LIMITS_ENFORCED = '1'; return uploadPoster(picture()) })
+  assert.deepEqual([back.result.status, back.stored], [200, 1])
+
+  const answer = (status, body) => async () => new Response(JSON.stringify(body), { status })
+  const [waits, later] = [(await over.result.json()).error, (await silent.result.json()).error]
+  assert.match(later, /Nothing was uploaded\. Try again in a moment\./)
+  await assert.rejects(client.uploadImage('poster', file(sized(2000)), answer(429, { error: waits })), { code: 'rate-limited', message: waits })
+  await assert.rejects(client.uploadImage('poster', file(sized(2000)), answer(503, { error: later })), { code: 'server', message: later })
+  await assert.rejects(client.uploadImage('poster', file(sized(2000)), answer(503, { error: 'Anything else' })), { code: 'server', message: 'The upload could not be completed right now. Try again in a moment.' })
+})
+
+test('the hourly check tells the database where it runs and what the application does, and a problem fails the run', async () => {
+  const { checkUsageCounting } = await import('../../lib/usage-limits.server.ts')
+  const asked = []
+  const db = (answer) => ({ rpc: async (name, args) => { asked.push([name, args]); return answer } })
+  const before = process.env.VERCEL_ENV
   try {
-    console.error = () => {}
-    store.puts.length = 0
-    answering({ data: 0, error: null })
-    assert.equal((await uploadPoster(form(file(sized(2000))))).status, 200)
-    assert.deepEqual(calls, [[['begin_upload'], 0]], 'asked once, with no argument, before anything is stored')
-    assert.equal((await uploadPoster(form(file(Buffer.from('not an image'))))).status, 400)
-    assert.equal(calls.length, 1, 'a file that is refused anyway takes no place')
-
-    answering({ data: null, error: { code: 'PGRST202' } })
-    assert.equal((await uploadMerch(form(file(sized(2000))))).status, 200, 'an upload that could not be counted is stored all the same')
-    assert.equal(store.puts.length, 2)
-
-    answering({ data: 1200, error: null })
-    const refused = await uploadPoster(form(file(sized(2000))))
-    assert.deepEqual([refused.status, refused.headers.get('retry-after')], [429, '1200'])
-    assert.equal(store.puts.length, 2, 'nothing is stored')
-    const { error } = await refused.json()
-    const answer = (body) => async () => new Response(JSON.stringify(body), { status: 429 })
-    await assert.rejects(client.uploadImage('poster', file(sized(2000)), answer({ error })), { code: 'rate-limited', message: error })
-    await assert.rejects(client.uploadImage('poster', file(sized(2000)), answer({ error: 'Anything else' })), { code: 'rate-limited', message: 'Too many uploads. Wait a moment, then try again.' })
-  } finally { console.error = wrong; store.count = async () => ({ data: 0, error: null }) }
+    process.env.VERCEL_ENV = 'preview'
+    assert.deepEqual(await checkUsageCounting(db({ data: { healthy: true, verified_days: 3 }, error: null })), { healthy: 1, verified_days: 3 })
+    process.env.VERCEL_ENV = 'production'; process.env.USAGE_LIMITS_ENFORCED = '1'
+    assert.deepEqual(await checkUsageCounting(db({ data: { busy: true }, error: null })), { busy: 1 })
+    assert.deepEqual(asked, [['check_usage_counting', { p_production: false, p_refuses: false }], ['check_usage_counting', { p_production: true, p_refuses: true }]])
+    await assert.rejects(checkUsageCounting(db({ data: { healthy: false, problems: ['trigger_off'] }, error: null })), /found a problem/)
+    await assert.rejects(checkUsageCounting(db({ data: null, error: { code: 'PGRST202' } })), /unavailable/)
+  } finally { delete process.env.USAGE_LIMITS_ENFORCED; if (before === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = before }
 })

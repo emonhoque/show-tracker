@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     const { data: series, error } = await supabase.from('show_series').insert(parsed.data).select(SERIES_COLUMNS).single()
     if (error || !series) {
       const mapped = entityWriteError(error)
-      if (mapped.status === 429) return NextResponse.json({ error: mapped.message }, { status: 429 })
+      if (mapped.status === 429 || mapped.status === 503) return NextResponse.json({ error: mapped.message }, { status: mapped.status })
       console.error('Database error:', error)
       return NextResponse.json({ error: 'Could not create the group' }, { status: 500 })
     }

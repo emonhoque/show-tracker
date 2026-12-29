@@ -339,6 +339,20 @@ test('retention runs once in the quiet small hours (four times a day) and not on
   assert.equal(store.state.maintenanceRuns, 2)
 })
 
+test('the counting is checked once an hour, after everything else, and a problem fails that step alone', async () => {
+  const store = memoryStore({})
+  let checks = 0
+  const run = (when, check) => job.runNotificationJob(store, null, at(when), undefined, check)
+  for (const when of ['2027-07-09T03:02:00Z', '2027-07-09T03:07:00Z', '2027-07-09T03:57:00Z', '2027-07-09T04:01:00Z']) await run(when, async () => { checks += 1; return { healthy: 1, verified_days: 2 } })
+  assert.equal(checks, 2)
+  const logged = console.error
+  console.error = () => {}
+  try {
+    const outcome = await run('2027-07-09T05:00:00Z', async () => { throw new Error('found a problem') })
+    assert.deepEqual([outcome.status, outcome.failedSteps], ['failed', ['counting']])
+  } finally { console.error = logged }
+})
+
 // ---- the member's own test --------------------------------------------------------------------------------------------
 
 test('a test notification reaches only the member who asked, once every thirty seconds, and removes a device the push service dropped', async () => {
