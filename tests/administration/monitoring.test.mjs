@@ -12,7 +12,7 @@ registerHooks({
   resolve(specifier, context, next) {
     return stubResolution({
       'server-only': 'export {}',
-      '@/lib/supabase/project-guard': 'export const isDemoMode = () => globalThis.monitoringTest.demo',
+      '@/lib/supabase/project-guard': 'export const isDemoMode = () => globalThis.monitoringTest.demo; export const assertV2SupabaseEnv = () => {}',
       '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { throw new Error("not before an alert is on") }',
       '@/lib/after-answer': 'export const afterAnswer = (label, work) => { globalThis.monitoringTest.after.push(work) }',
       '@supabase/supabase-js': `export const createClient = (url, key, options) => ({ rpc: (name, args) => {
@@ -22,7 +22,7 @@ registerHooks({
 })
 const { createHeartbeat, readPingKey } = await import('../../lib/monitoring/heartbeat.server.ts')
 const { jobOfPath, runEnded } = await import('../../lib/monitoring/scheduled-runs.server.ts')
-const { createDatabaseCheck, healthChecksOn } = await import('../../lib/monitoring/health.server.ts')
+const { createDatabaseCheck, healthAnswer, healthChecksOn } = await import('../../lib/monitoring/health.server.ts')
 const { cronRoute } = await import('../../lib/cron-route.server.ts')
 const { JOB_NAMES } = await import('../../lib/job-runs.ts')
 const application = await import('../../app/api/health/route.ts')
@@ -66,7 +66,7 @@ test('a failed run is told once: by the alert if it is on, else by the heartbeat
     return said.join()
   }
   for (const outcome of [{ status: 'delivered' }, { status: 'quiet', reason: 'threshold' }, { status: 'quiet', reason: 'told' }]) assert.equal(await run('failed', outcome), 'failure,ran')
-  for (const outcome of [{ status: 'disabled', reason: 'reserved' }, { status: 'disabled', reason: 'category' }, { status: 'failed', failure: 'rejected' }, { status: 'quiet', reason: 'paused' }, { status: 'quiet', reason: 'retry' }, { status: 'invalid' }]) assert.equal(await run('failed', outcome), 'failure,failed')
+  for (const outcome of [{ status: 'disabled', reason: 'reserved' }, { status: 'disabled', reason: 'category' }, { status: 'failed', failure: 'rejected' }, { status: 'quiet', reason: 'paused' }, { status: 'quiet', reason: 'limit' }, { status: 'quiet', reason: 'retry' }, { status: 'invalid' }]) assert.equal(await run('failed', outcome), 'failure,failed')
   assert.equal(await run('failed', { status: 'failed', failure: 'store' }), 'failure')
   for (const outcome of [{ status: 'quiet', reason: 'nothing' }, { status: 'failed', failure: 'store' }]) assert.equal(await run('worked', outcome), 'works,ran')
 })
@@ -119,25 +119,27 @@ test('the health addresses are not there until they are turned on, and never in 
   assert.deepEqual(lab.rpc, [])
 })
 
-test('turned on they say "ok" or "unavailable" and nothing else, never stored on the way', async () => {
+test('turned on they say "ok" or "unavailable" and nothing else; only a good answer is kept, by the network alone, for a minute', async () => {
   process.env.HEALTH_CHECKS_ENABLED = '1'
   const alive = application.GET()
-  assert.deepEqual([alive.status, await alive.text(), alive.headers.get('cache-control'), lab.rpc.length], [200, '{"status":"ok"}', 'no-store', 0])
+  assert.deepEqual([alive.status, await alive.text(), alive.headers.get('cache-control'), alive.headers.get('vercel-cdn-cache-control'), lab.rpc.length], [200, '{"status":"ok"}', 'public, max-age=0, must-revalidate', 'max-age=60', 0])
+  const away = healthAnswer('unavailable')
+  assert.deepEqual([away.status, await away.text(), away.headers.get('cache-control'), away.headers.get('vercel-cdn-cache-control')], [503, '{"status":"unavailable"}', 'no-store', null])
   const fine = await database.GET()
   assert.deepEqual([fine.status, await fine.text()], [200, '{"status":"ok"}'])
   assert.deepEqual(lab.rpc.map(({ key, name, args, options }) => [key, name, args, options.auth.persistSession]), [['sb_publishable_fixturefixturefixture', 'get_registration_mode', undefined, false]], 'the public key, no session, one function a visitor may run')
   assert.ok(!(await (await database.GET()).text()).includes('closed'), 'what the database answered is not passed on')
 })
 
-test('the database is asked once for all callers of twenty seconds, sooner after a failure, and every failure is only "unavailable"', async () => {
+test('the database is asked once for all callers of thirty seconds, sooner after a failure, and every failure is only "unavailable"', async () => {
   let now = 0, asked = 0, answer = async () => true
   const check = createDatabaseCheck(() => { asked += 1; return answer() }, () => now)
   assert.deepEqual([await Promise.all([check(), check(), check()]), asked], [[true, true, true], 1])
-  now = 19_999; await check(); assert.equal(asked, 1)
+  now = 29_999; await check(); assert.equal(asked, 1)
   answer = async () => { throw new Error('connection to 10.0.0.1 refused') }
-  now = 20_000; assert.deepEqual([await check(), asked], [false, 2])
-  now = 24_000; assert.deepEqual([await check(), asked], [false, 2])
+  now = 30_000; assert.deepEqual([await check(), asked], [false, 2])
+  now = 34_000; assert.deepEqual([await check(), asked], [false, 2])
   answer = async () => true
-  now = 25_001; assert.deepEqual([await check(), asked], [true, 3])
+  now = 35_001; assert.deepEqual([await check(), asked], [true, 3])
   assert.ok(logged.length === 1 && !logged[0].includes('10.0.0.1'))
 })

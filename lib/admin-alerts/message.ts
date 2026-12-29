@@ -15,6 +15,9 @@ export type SendOutcome = { status: 'sent'; request: string | null } | { status:
 /** A channel for administrator alerts. Another one would be another function of this shape. */
 export type AlertSender = (message: AlertMessage) => Promise<SendOutcome>
 
+/** In front of every title: the same phone also hears about other things of the owner's. */
+export const TITLE_PREFIX = 'Show Tracker · '
+
 /** What Pushover takes, in characters. */
 export const MESSAGE_LIMITS = { title: 250, message: 1024, url: 512, linkTitle: 100 } as const
 const ADMINISTRATION = /^\/profile\/settings\/admin(?:[/?]|$)/
@@ -28,6 +31,8 @@ export function lasting(minutes: number): string {
   return said(Math.round(minutes / (24 * 60)), 'day')
 }
 
+const ESCALATED = { info: 'warning', warning: 'critical', critical: 'critical' } as const satisfies Record<AlertSeverity, AlertSeverity>
+
 export interface ClaimedAlert { stage: AlertStage; subject: string; reports: number; minutes: number; facts: unknown }
 
 /** The message, or null when the stored report no longer fits its category: it is then dropped, never sent half understood. */
@@ -38,10 +43,11 @@ export function alertMessage(definition: AlertDefinition, claim: ClaimedAlert, o
   const words = claim.stage === 'recovery'
     ? { title: `${subject}: working again`, message: `The problem lasted ${lasting(claim.minutes)}.` }
     : definition.words({ subject, facts: facts.data, count: claim.reports, lasting: lasting(claim.minutes) })
+  const urgent = claim.stage === 'reminder' && definition.rule.kind === 'failure' && definition.rule.escalate
   return {
-    title: clip(claim.stage === 'reminder' ? `Still: ${words.title}` : words.title, MESSAGE_LIMITS.title),
+    title: clip(`${TITLE_PREFIX}${claim.stage === 'reminder' ? 'Still: ' : ''}${words.title}`, MESSAGE_LIMITS.title),
     message: clip(words.message, MESSAGE_LIMITS.message),
-    severity: claim.stage === 'recovery' ? 'info' : definition.severity,
+    severity: claim.stage === 'recovery' ? 'info' : urgent ? ESCALATED[definition.severity] : definition.severity,
     link: adminLink(origin, definition.path),
   }
 }

@@ -34,7 +34,7 @@ export async function runEnded(job: JobName, how: 'worked' | 'failed', { report,
   if (!send) return
   if (how === 'worked') { await send(job, 'ran'); return }
   if (told.status === 'failed' && told.failure === 'store') return
-  // `retry` and `paused`: the alert is on, but Pushover is not taking its messages, so it cannot tell.
-  const tells = told.status === 'delivered' || (told.status === 'quiet' && told.reason !== 'retry' && told.reason !== 'paused')
+  // The alert is on, but its message does not get out: Pushover is not taking it, or the most for an hour or a day is reached.
+  const tells = told.status === 'delivered' || (told.status === 'quiet' && !['retry', 'paused', 'limit'].includes(told.reason))
   await send(job, tells ? 'ran' : 'failed')
 }

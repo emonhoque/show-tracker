@@ -2,7 +2,7 @@ import 'server-only'
 import { createAdminAlerts } from '@/lib/admin-alerts/alerts'
 import { ADMIN_ALERTS } from '@/lib/admin-alerts/categories'
 import { readPushover } from '@/lib/admin-alerts/config.server'
-import type { SendOutcome } from '@/lib/admin-alerts/message'
+import { TITLE_PREFIX, type SendOutcome } from '@/lib/admin-alerts/message'
 import { createPushoverSender } from '@/lib/admin-alerts/pushover.server'
 import { createAlertStore } from '@/lib/admin-alerts/supabase-store.server'
 import { readEmailSettings } from '@/lib/email/config.server'
@@ -42,7 +42,7 @@ export async function sendAdminAlertTest(delivery: number, environment: string):
   const { credentials } = readPushover()
   if (!credentials) return null
   const outcome = await createPushoverSender(credentials)({
-    title: 'Show Tracker test', message: `Alerts to this device work. Sent from ${environment === 'production' ? 'Administration' : `the ${environment} deployment`}.`, severity: 'warning', link: null,
+    title: `${TITLE_PREFIX}Test`, message: `Alerts to this device work. Sent from ${environment === 'production' ? 'Administration' : `the ${environment} deployment`}.`, severity: 'warning', link: null,
   })
   try { await createAlertStore(createSupabaseAdminClient()).finish(delivery, outcome) } catch (error) {
     console.error('Administrator alert: the outcome of a test was not recorded:', error instanceof Error ? error.name : 'unexpected')

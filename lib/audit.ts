@@ -151,7 +151,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
-  feature_setting: { enabled: 'Available to members', alerts: 'Alerts to administrators' },
+  feature_setting: { enabled: 'Available to members', alerts: 'Alerts to administrators', alert_test: 'Test message' },
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
   member_history: { association: 'Historical records' },
   account_consolidation: { basis: 'Common ownership verified by' },
@@ -361,6 +361,7 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     return { title: `${change.operation === 'created' ? 'Set' : 'Changed'} the ${change.entity_label}`, detail: fieldSummary(change), kind: change.operation }
   }
   if (change.entity_type === 'feature_setting') {
+    if (change.changes.alert_test) return { title: `Sent a test of ${change.entity_label}`, detail: '', kind: 'updated' }
     const on = ((change.changes.alerts ?? change.changes.enabled) as { to?: boolean } | undefined)?.to === true
     return { title: `Turned ${on ? 'on' : 'off'} ${change.entity_label}`, detail: '', kind: 'updated' }
   }

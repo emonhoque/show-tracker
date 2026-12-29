@@ -19,6 +19,8 @@ export interface FailureRule {
   /** While it lasts, said again after this time. Null: never. */
   remindAfterHours: number | null
   tellRecovery: boolean
+  /** Escalation: a reminder is one step more urgent than the first message. For what must not stay broken for days. */
+  escalate?: boolean
   /** Without another report for this long it is taken as over, and nothing is said. */
   forgetAfterHours: number
 }
@@ -45,7 +47,10 @@ export interface AlertDefinition<Subject extends string = string, Facts extends 
   description: string
   /** `reserved`: the contract stands, nothing reports it yet, so no switch is shown and a report is ignored. `active`: the switch appears by itself. */
   status: 'reserved' | 'active'
-  /** A new category starts off. Only a recorded decision of the owner can make one start on. */
+  /**
+   * A new category starts off. Only a recorded decision of the owner can make one start on, and "on" still means nothing until Pushover's keys are
+   * there and an administrator turned the channel on.
+   */
   onByDefault: false | { decision: string }
   severity: AlertSeverity
   rule: Rule

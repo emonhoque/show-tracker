@@ -19,7 +19,7 @@ One failure should be one message, so each kind has one part that tells it:
 | The application or the database is away | HetrixTools | The alerts keep their record in the database, so they cannot send either |
 | A job is not called, or hangs | Healthchecks.io | The application does not run then |
 | A job runs and fails | The application's alert, if `scheduled_jobs` is on; the heartbeat then says only that the job ran | |
-| The same, with that alert off, or while Pushover refuses it | Healthchecks.io: the heartbeat says "failed" | |
+| The same, with that alert off, or while its message does not get out (Pushover refuses it, or the most for a day is reached) | Healthchecks.io: the heartbeat says "failed" | |
 | An outside service, a limit, a data check, news | The application's alert | Nobody else is told |
 
 A database that is away for longer than a check's grace time is told twice, by HetrixTools and by Healthchecks.io, because the jobs cannot run either.
@@ -35,4 +35,10 @@ Another service would be another function of the type `Heartbeat`.
 ## Health addresses
 
 `GET /api/health` answers without asking anything. `GET /api/health/database` sends one small question through the API into Postgres, as a visitor may. Both are public and answer
-`200 {"status":"ok"}` or `503 {"status":"unavailable"}` and nothing else; off, they answer 404. One answer of the database serves every caller of a server for 20 seconds (5 after a failure).
+`200 {"status":"ok"}` or `503 {"status":"unavailable"}` and nothing else; off, they answer 404.
+
+**Meant to be asked every 10 minutes from two places.** How often, and from where, is set at the monitor alone; nothing here depends on it as long as it is more than a minute.
+
+**Asked too often,** they cost little and refuse nobody, so the monitor is never locked out: they pass the proxy by, Vercel's network gives out a good answer for 60 seconds without running anything, and one
+answer of the database serves every caller of a server for 30 seconds (5 after a failure). "Unavailable" is never kept by the network. The question to the database only reads, and ends after 5 seconds;
+the address itself after 10.

@@ -3,7 +3,8 @@
 Operational problems, told to the one person who runs Show Tracker, even while the app is closed. Not member notifications: those stay with
 [lib/notifications](../notifications/README.md), and neither knows the other. How this fits with outside monitors is in [lib/monitoring](../monitoring/README.md).
 
-**State: prepared, off.** Every category is `reserved`, no feature reports news, no page shows the switches, and without the two keys nothing is recorded or sent.
+**State: prepared, off.** Without the two keys nothing is recorded or sent, and with them nothing until a full administrator turns the channel on. Only the scheduled jobs are
+reported (`active`); the other categories are `reserved` until the code that reports them exists. No page shows the switches yet.
 
 ```
 a feature or job ──► index.server.ts ──► alerts.ts ──► the database: is a message due? (MIG-180)
@@ -55,6 +56,13 @@ numbers, and the words of the message are in `categories.ts`.
 | The same subject again | Not before `cooldownMinutes` have passed | The same |
 | No report for `forgetAfterHours` | Taken as over, silently | What still waits is dropped |
 
+**A failure that lasts,** with the scheduled jobs as the example (called every five minutes): two failures in a row say nothing. The third, or for a rare job the second after an hour, sends
+"Notifications job is failing". Further failures are counted in silence. After 24 hours a reminder follows, "Still: ...", and again every 24 hours. When the job works once, "working again" with how
+long it lasted. If it fails and recovers by turns, two alerts about it are at least an hour apart, and a new failure before "working again" went out continues the old one.
+
+**Escalation** is one step: with `escalate: true` a reminder is more urgent than the first message (`warning`, the normal priority, becomes `critical`, the high one, which passes the phone's quiet hours).
+The scheduled jobs do so. Nothing uses Pushover's emergency priority, which repeats until somebody confirms.
+
 For all categories together: one attempt at a time, at most 10 in an hour and 40 in a day. What did not arrive is tried again after 5, 15, 45 and then every 60 minutes. After Pushover
 refused a message (wrong key, used-up quota) nothing is tried for an hour. Another try happens with the next report, or in `sendHeldAdminAlerts()`, one step
 for the notification job.
@@ -90,10 +98,10 @@ Example: tell the administrator when a member's import of shows stops halfway.
    afterAnswer('Administrator alert', () => reportAdminAlert({ category: 'show_imports', subject: 'shows', facts: { saved }, event: importId }))
    ```
 
-That is all. The switch appears in `GET /api/admin/monitoring`, off; the database, the sender and the settings stay as they are. `tests/administration/admin-alerts.test.mjs` goes through the
+That is all. The switch appears in `GET /api/admin/monitoring`, off; every title gets "Show Tracker · " in front, so that it stands apart from the owner's other messages; the database, the sender and the settings stay as they are. `tests/administration/admin-alerts.test.mjs` goes through the
 list and fails on a category that starts on without a decision, takes free text, or links outside Administration.
 
-`onByDefault: { decision: 'DEC-…' }` is for a category the owner approved to start on. `status: 'reserved'` keeps a category whose reports are not written yet out of sight.
+`onByDefault: { decision: 'DEC-…' }` is for a category the owner approved to start on; the test names those. It still needs the keys and the channel. `status: 'reserved'` keeps a category whose reports are not written yet out of sight.
 
 **Another channel** is another function of the type `AlertSender` in `message.ts`.
 
@@ -103,4 +111,7 @@ list and fails on a category that starts on without a decision, takes free text,
 whether they are there. Production sends alerts. Any other deployment with keys of its own sends nothing but the administrator's test. Demo Mode refuses to start with them.
 
 `/api/admin/monitoring` (full administrators): `GET` for state, switches and the newest attempts; `PATCH { enabled }` for the channel, `PATCH { category, enabled }` for one kind;
-`POST /api/admin/monitoring/test` for a test, once a minute, also while alerts are off.
+`POST /api/admin/monitoring/test` for a test, once a minute, also while alerts are off. Every change and every test is in the Audit Log with who made it.
+
+**Who:** the routes ask `adminSession`, the three functions ask `private.is_admin()` again. Both mean a full administrator. A permission for one area of Administration (2.3.6) opens none of it, and none is to
+be made for it.

@@ -15,7 +15,7 @@
 -- public.finish_admin_alert(...)      service role: how the attempt ended. What did not arrive stays owed, later each time.
 -- public.admin_alert_status()         administrators: switches, newest attempts and totals.
 -- public.set_admin_alert_switch(...)  administrators, audited.
--- public.claim_admin_alert_test()     administrators: one test a minute, also while the channel is off.
+-- public.claim_admin_alert_test()     administrators, audited: one test a minute, also while the channel is off.
 -- No role can read or write the three tables. "Administrators" is private.is_admin(): somebody with single permissions only is none.
 --
 -- Against floods: a category names the reports it takes and the pause between two messages about one subject; the channel has at most 10 attempts in an hour and
@@ -375,7 +375,7 @@ begin
   insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, operation, changes)
     values (private.audit_event(), 'feature_setting', md5('admin_alerts:' || p_name)::uuid,
             case when p_name = 'pushover' then 'Pushover alerts' else 'Pushover alerts: ' || replace(p_name, '_', ' ') end, 'updated',
-            jsonb_build_object('alerts', jsonb_build_object('from', coalesce(v_before, false), 'to', p_enabled)));
+            jsonb_build_object('alerts', jsonb_build_object('from', v_before, 'to', p_enabled)));
   return jsonb_build_object('status', 'updated', 'enabled', p_enabled);
 end;
 $$;
@@ -401,11 +401,13 @@ begin
     return jsonb_build_object('status', 'held', 'retry_after', greatest(1, ceil(extract(epoch from v_last + interval '1 minute' - now())))::integer);
   end if;
   insert into private.admin_alert_deliveries (stage) values ('test') returning id into v_id;
+  insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, operation, changes)
+    values (private.audit_event(), 'feature_setting', md5('admin_alerts:pushover')::uuid, 'Pushover alerts', 'updated', '{"alert_test": {"from": null, "to": true}}');
   return jsonb_build_object('status', 'send', 'delivery', v_id);
 end;
 $$;
 comment on function public.claim_admin_alert_test() is
-  'Administrators: claims one test message, at most one a minute for all together. It works while the channel is off, so that it can be tried before.';
+  'Administrators: claims one test message, at most one a minute for all together, with an entry in the audit log. It works while the channel is off, so that it can be tried before.';
 
 revoke all on function private.lock_admin_alerts(), private.admin_alerts_on(text, boolean), private.settle_admin_alert(bigint, text, text, text), private.take_admin_alert(text, text),
   public.report_admin_alert(text, text, text, text, jsonb, jsonb, boolean), public.claim_admin_alert(text[], text[]),

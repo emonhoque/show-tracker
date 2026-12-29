@@ -63,7 +63,7 @@ export async function adminAlertChecks(db, ok) {
     const first = await turn('pushover', true), again = await turn('pushover', true)
     const rows = await q("select c.entity_label, c.changes, e.actor_id from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = 'feature_setting' and c.changes ? 'alerts'")
     return first.status === 'updated' && again.status === 'unchanged' && rows.length === 1 && rows[0].entity_label === 'Pushover alerts' && rows[0].actor_id === ADMIN
-      && JSON.stringify(rows[0].changes) === '{"alerts": {"to": true, "from": false}}'.replace(/: /g, ':').replace(/, /g, ',')
+      && JSON.stringify(rows[0].changes) === '{"alerts": {"to": true, "from": null}}'.replace(/: /g, ':').replace(/, /g, ',')
   })
   await step('a category has its own switch; without a choice the default of the application counts, and a choice is stronger', async () => {
     const off = await report('notifications'), byDefault = await report('notifications', 'failing', { on: true })
@@ -224,10 +224,14 @@ export async function adminAlertChecks(db, ok) {
   await empty()
 
   // ---- The test, the overview, and what is refused ----
-  await step('a test works while alerts are off, once a minute for all together, and counts against no limit', async () => {
+  await step('a test works while alerts are off, once a minute for all together, stands in the audit log under who sent it, and counts against no limit', async () => {
     await turn('pushover', false)
     const test = () => member(ADMIN, () => one('select public.claim_admin_alert_test() r')).then((r) => r.r)
+    const logged = () => q("select e.actor_id, c.entity_label from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.changes ? 'alert_test'")
+    const before = (await logged()).length
     const first = await test(), second = await test()
+    const after = await logged()
+    if (after.length !== before + 1 || after.some((r) => r.actor_id !== ADMIN || r.entity_label !== 'Pushover alerts')) return after
     await finish(first.delivery); await turn('pushover', true)
     return first.status === 'send' && second.status === 'held' && second.retry_after > 0 && second.retry_after <= 60 && (await down()).status === 'send'
   })

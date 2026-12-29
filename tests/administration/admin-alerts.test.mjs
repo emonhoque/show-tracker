@@ -20,7 +20,7 @@ registerHooks({
   resolve(specifier, context, next) {
     return stubResolution({
       'server-only': 'export {}',
-      '@/lib/supabase/project-guard': 'export const isDemoMode = () => globalThis.alertsTest.demo',
+      '@/lib/supabase/project-guard': 'export const isDemoMode = () => globalThis.alertsTest.demo; export const assertV2SupabaseEnv = () => {}',
       '@/lib/supabase/admin': `export const createSupabaseAdminClient = () => ({ rpc: ${rpc('server')} })`,
       '@/lib/admin-session.server': `export const adminReply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
         export const adminSession = async () => { const { admin } = globalThis.alertsTest; return admin.ok ? { ok: true, userId: 'x', supabase: { rpc: ${rpc('calls')} } } : { ok: false, response: adminReply({ error: 'no' }, admin.status) } }`,
@@ -30,7 +30,7 @@ registerHooks({
 const { ADMIN_ALERTS } = await import('../../lib/admin-alerts/categories.ts')
 const { defineAlert } = await import('../../lib/admin-alerts/define.ts')
 const { createAdminAlerts, storedRule } = await import('../../lib/admin-alerts/alerts.ts')
-const { alertMessage, lasting, MESSAGE_LIMITS } = await import('../../lib/admin-alerts/message.ts')
+const { alertMessage, lasting, MESSAGE_LIMITS, TITLE_PREFIX } = await import('../../lib/admin-alerts/message.ts')
 const { readPushover } = await import('../../lib/admin-alerts/config.server.ts')
 const { createPushoverSender } = await import('../../lib/admin-alerts/pushover.server.ts')
 const { alertSettings } = await import('../../lib/admin-alerts/settings.ts')
@@ -67,10 +67,13 @@ function sampleFacts(schema, category) {
   return values.reduce((all, options) => all.flatMap((facts) => options.map(([key, value]) => ({ ...facts, [key]: value }))), [{}])
 }
 
-test('each category starts off, takes only fixed words and numbers, and says something that fits and leads into Administration', () => {
+// The owner's decision of 2026-12-29. Another category that starts on needs a decision of its own, here and in the list.
+const START_ON = ['correction_requests', 'scheduled_jobs', 'integrations', 'administrator_access', 'operations']
+
+test('a category starts on only by the decision named here, takes only fixed words and numbers, and says something that fits and leads into Administration', () => {
   for (const [category, definition] of Object.entries(ADMIN_ALERTS)) {
     assert.match(category, /^[a-z][a-z_]{1,39}$/)
-    assert.equal(definition.onByDefault, false, `${category} starts on; that needs the owner's decision and its number here`)
+    assert.deepEqual(definition.onByDefault, START_ON.includes(category) ? { decision: 'owner 2026-12-29' } : false, `${category}: starts on without the owner's decision, or against it`)
     assert.ok(definition.label && definition.description)
     const rule = storedRule(definition.rule)
     assert.ok(rule.cooldown >= 5 && rule.forget >= 60 && rule.reports >= 1 && (rule.remind === null || rule.remind >= 60), `${category}: the database accepts its rule`)
@@ -79,6 +82,7 @@ test('each category starts off, takes only fixed words and numbers, and says som
       for (const facts of sampleFacts(definition.facts, category)) for (const [stage, reports] of [['alert', 1], ['reminder', 12], ['recovery', 4]]) {
         const message = alertMessage(definition, { stage, subject, reports, minutes: 95, facts }, 'https://tracker.example.org')
         assert.ok(message.title.length > 5 && message.title.length <= MESSAGE_LIMITS.title && message.message.length > 5 && message.message.length <= MESSAGE_LIMITS.message, category)
+        assert.ok(message.title.startsWith('Show Tracker · '), `${category}: the phone also hears about other things`)
         assert.doesNotMatch(message.title + message.message, /undefined|null|NaN|\[object/, category)
         assert.match(message.link.url, /^https:\/\/tracker\.example\.org\/profile\/settings\/admin/, category)
       }
@@ -86,10 +90,10 @@ test('each category starts off, takes only fixed words and numbers, and says som
   }
 })
 
-test('nothing in the list is about Pushover itself, and nothing is reported yet', () => {
+test('nothing in the list is about Pushover itself, and only what is reported is active', () => {
   for (const [category, { subjects, status }] of Object.entries(ADMIN_ALERTS)) {
     assert.ok(!/pushover/i.test(category + Object.keys(subjects)), category)
-    assert.equal(status, 'reserved', `${category}: turned active with the code that reports it`)
+    assert.equal(status, category === 'scheduled_jobs' ? 'active' : 'reserved', `${category}: turned active with the code that reports it`)
   }
 })
 
@@ -144,7 +148,7 @@ test('a report that is due is sent with its words and its link, and the attempt 
   assert.deepEqual(await alerts.report(imported), { status: 'delivered' })
   assert.deepEqual(seen.reports, [{ category: 'show_imports', subject: 'shows', kind: 'news', event: 'import-1', facts: { saved: 4 }, onByDefault: false,
     rule: { reports: 1, minutes: null, cooldown: 60, remind: null, forget: 1440, recovery: false } }])
-  assert.deepEqual(seen.messages, [{ title: 'An import stopped', message: 'The last one had saved 4 shows.', severity: 'warning', link: { url: 'https://tracker.example.org/profile/settings/admin/bulk-importer', title: 'Open Administration' } }])
+  assert.deepEqual(seen.messages, [{ title: `${TITLE_PREFIX}An import stopped`, message: 'The last one had saved 4 shows.', severity: 'warning', link: { url: 'https://tracker.example.org/profile/settings/admin/bulk-importer', title: 'Open Administration' } }])
   assert.deepEqual(seen.finished, [[7, { status: 'sent', request: 'r' }]])
   assert.deepEqual(seen.claims, [[['show_imports', 'jobs'], ['jobs']]], 'then what else is waiting, for active categories only')
 })
@@ -193,9 +197,11 @@ test('a failure, its reminder and its end read differently, and the end is only 
   for (const [stage, title, severity] of [['alert', 'Nightly job is failing', 'critical'], ['reminder', 'Still: Nightly job is failing', 'critical'], ['recovery', 'Nightly job: working again', 'info']]) {
     const { alerts, seen } = failing({ stage })
     await (stage === 'recovery' ? alerts.over({ category: 'jobs', subject: 'nightly' }) : alerts.report({ category: 'jobs', subject: 'nightly', facts: {} }))
-    assert.deepEqual([seen.messages[0].title, seen.messages[0].severity, seen.reports[0].kind], [title, severity, stage === 'recovery' ? 'over' : 'failing'])
+    assert.deepEqual([seen.messages[0].title, seen.messages[0].severity, seen.reports[0].kind], [`Show Tracker · ${title}`, severity, stage === 'recovery' ? 'over' : 'failing'])
     if (stage === 'recovery') assert.equal(seen.messages[0].message, 'The problem lasted about 3 hours.')
   }
+  const urgency = (rule, stage) => alertMessage({ ...example.jobs, severity: 'warning', rule: { ...example.jobs.rule, ...rule } }, { stage, subject: 'nightly', reports: 4, minutes: 1500, facts: {} }, null).severity
+  assert.deepEqual(['alert', 'reminder', 'recovery'].map((stage) => [urgency({ escalate: true }, stage), urgency({}, stage)]), [['warning', 'warning'], ['critical', 'warning'], ['info', 'info']], 'only a reminder escalates, and only where the category says so')
   assert.deepEqual([0, 7, 61, 60 * 30, 60 * 72].map(lasting), ['a few minutes', 'about 5 minutes', 'about 1 hour', 'about 30 hours', 'about 3 days'])
 })
 
@@ -268,15 +274,20 @@ test('the keys count only together and well formed; only production sends alerts
   assert.deepEqual(readPushover({ ...both, VERCEL_ENV: 'production' }), { setup: 'demo', credentials: null })
 })
 
-test('in the application a report asks neither the database nor Pushover today, with or without keys', async () => {
+test('in the application a report asks neither the database nor Pushover until the keys are there, and sends nothing until the channel is on', async () => {
   globalThis.fetch = () => assert.fail('no request')
-  for (const environment of [null, 'production']) {
+  const failing = () => product.reportAdminAlert({ category: 'scheduled_jobs', subject: 'notifications', facts: {} })
+  for (const [environment, reason] of [[null, 'not_configured'], ['preview', 'tests_only']]) {
     if (environment) setUp(environment)
-    assert.deepEqual(await product.reportAdminAlert({ category: 'scheduled_jobs', subject: 'notifications', facts: {} }), { status: 'disabled', reason: 'reserved' })
-    assert.deepEqual(await product.adminAlertOver({ category: 'scheduled_jobs', subject: 'notifications' }), { status: 'disabled', reason: 'reserved' })
+    assert.deepEqual([await failing(), await product.adminAlertOver({ category: 'scheduled_jobs', subject: 'notifications' })], [{ status: 'disabled', reason }, { status: 'disabled', reason }])
     assert.deepEqual(await product.sendHeldAdminAlerts(), { sent: 0, failed: 0 })
   }
+  setUp()
+  assert.deepEqual(await product.reportAdminAlert({ category: 'usage_limits', subject: 'uploads', facts: { percent: 90 } }), { status: 'disabled', reason: 'reserved' })
   assert.deepEqual(web.server, [])
+  web.answer = () => ({ data: { status: 'off', reason: 'channel' }, error: null })
+  assert.deepEqual(await failing(), { status: 'disabled', reason: 'channel' })
+  assert.deepEqual(web.server.map(({ name, args }) => [name, args.p_category, args.p_default]), [['report_admin_alert', 'scheduled_jobs', true]])
 })
 
 // ---- The settings and the routes ------------------------------------------------------------------------------------------------
@@ -292,7 +303,7 @@ test('the settings list the active categories by themselves, with the choice or 
   assert.deepEqual(shown.attempts.map(({ subject }) => subject), ['Jobs: Nightly job', 'An earlier category', 'Test'])
   assert.ok(!JSON.stringify(shown).includes(TOKEN) && !JSON.stringify(shown).includes('facts'))
   const empty = alertSettings('not_configured', null)
-  assert.deepEqual([empty.enabled, empty.categories, empty.attempts], [false, [], []])
+  assert.deepEqual([empty.enabled, empty.categories.map(({ id, enabled }) => [id, enabled]), empty.attempts], [false, [['scheduled_jobs', true]], []], 'reserved ones are not offered')
 })
 
 const patch = (body) => route.PATCH(new Request('http://localhost/api/admin/monitoring', { method: 'PATCH', body: typeof body === 'string' ? body : JSON.stringify(body) }))
@@ -323,8 +334,9 @@ test('a switch takes on or off for the channel or a known kind of alert, and the
   assert.equal((await patch({ enabled: false })).status, 200, 'off is always possible')
   setUp()
   assert.equal((await patch({ enabled: true })).status, 200)
-  for (const bad of ['', '{', {}, { enabled: 'yes' }, { enabled: true, category: 'nope' }, { enabled: true, category: 'pushover' }, { enabled: true, category: 'scheduled_jobs' }, { enabled: true, token: TOKEN }]) assert.equal((await patch(bad)).status, 400, JSON.stringify(bad))
-  assert.deepEqual(web.calls.filter(({ name }) => name === 'set_admin_alert_switch').map(({ args }) => args), [{ p_name: 'pushover', p_enabled: false }, { p_name: 'pushover', p_enabled: true }])
+  for (const bad of ['', '{', {}, { enabled: 'yes' }, { enabled: true, category: 'nope' }, { enabled: true, category: 'pushover' }, { enabled: true, category: 'usage_limits' }, { enabled: true, token: TOKEN }]) assert.equal((await patch(bad)).status, 400, JSON.stringify(bad))
+  assert.equal((await patch({ enabled: false, category: 'scheduled_jobs' })).status, 200)
+  assert.deepEqual(web.calls.filter(({ name }) => name === 'set_admin_alert_switch').map(({ args }) => args), [{ p_name: 'pushover', p_enabled: false }, { p_name: 'pushover', p_enabled: true }, { p_name: 'scheduled_jobs', p_enabled: false }])
 })
 
 test('the test goes to the one recipient with fixed words, once it was claimed, also from a Preview, and its failure is told in words', async () => {
@@ -333,7 +345,7 @@ test('the test goes to the one recipient with fixed words, once it was claimed, 
   globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return accepted() }
   web.answer = ({ name }) => ({ data: name === 'claim_admin_alert_test' ? { status: 'send', delivery: 3 } : true, error: null })
   assert.deepEqual(await (await testRoute.POST()).json(), { status: 'sent' })
-  assert.deepEqual([sent.length, sent[0].user, sent[0].message, 'url' in sent[0]], [1, RECIPIENT, 'Alerts to this device work. Sent from the preview deployment.', false])
+  assert.deepEqual([sent.length, sent[0].user, sent[0].title, sent[0].message, 'url' in sent[0]], [1, RECIPIENT, 'Show Tracker · Test', 'Alerts to this device work. Sent from the preview deployment.', false])
   assert.deepEqual(web.server, [{ name: 'finish_admin_alert', args: { p_delivery: 3, p_status: 'sent', p_failure: null, p_request: '647d2300-702c-4b38-8b2f-d56326ae460b' } }])
   globalThis.fetch = async () => Response.json({ status: 0 }, { status: 400 })
   const refused = await testRoute.POST()
