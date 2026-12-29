@@ -9,7 +9,7 @@
 import { useEffect, useId, useMemo, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import Link from '@/components/PressLink'
-import { Lock, Route, Tent } from 'lucide-react'
+import { Route, Tent } from 'lucide-react'
 import type { MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
@@ -178,7 +178,6 @@ export function ShowOverview({
             <section className="show-hero-bill" aria-labelledby={lineupId}>
               <h2 id={lineupId} className="sr-only">{hasLineup ? 'Lineup' : 'Notes'}</h2>
               {hasLineup && <ShowLineup artists={artists} seen={seen?.entries} />}
-              {hasLineup && seen && <p className="show-hero-private"><Lock aria-hidden="true" />Only you can see which artists you saw.</p>}
               {/* Set of the Night (FT-0391): past shows only; read again when the lineup, or which sets the member saw, changes. */}
               {hasLineup && isPast && <SetOfTheNight showId={show.id} lineupRevision={show.lineup_revision} onNewerLineup={onNewerLineup}
                 refresh={`${show.lineup_revision ?? 0}:${userStatus ?? ''}:${seen ? [...seen.entries].sort().join() : ''}`} />}
