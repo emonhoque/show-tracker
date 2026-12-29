@@ -62,6 +62,8 @@ interface ShowOverviewProps {
   onAddMerch?: (show: Show) => void
   onTicketUpdate?: (ticket: MyTicket) => void | Promise<void>
   onGuestsUpdate?: (guests: number) => void | Promise<void>
+  /** Something on the page is for a newer lineup than `show`: the show should be read again. */
+  onNewerLineup?: () => void
   /** Every show of this festival day's festival: undefined while it is read, null when it could not be (the page then knows this day alone). */
   festivalDays?: readonly FestivalDay[] | null
   /** The sections under the header: presales and the member's expenses. */
@@ -69,7 +71,7 @@ interface ShowOverviewProps {
 }
 
 export function ShowOverview({
-  show, rsvps, isPast, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, festivalDays, children,
+  show, rsvps, isPast, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, onNewerLineup, festivalDays, children,
 }: ShowOverviewProps) {
   const {
     loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, communityRef,
@@ -92,6 +94,8 @@ export function ShowOverview({
   const canRecordArtists = isPast && userStatus === 'going' && hasLineup
   const journal = useFeature('journal'), member = usePageMember()
   const { seen, reload: reloadSeen } = useSeenArtists(show.id, canRecordArtists, show.lineup_revision)
+  // After a lineup change the count of the old lineup is not shown while the new one is read.
+  const seenProgress = seen && seen.lineupRevision >= (show.lineup_revision ?? 0) ? seen : null
 
   const festival = show.series?.type === 'festival' ? show.series : null
   const edition = useMemo(() => (festival && festivalDays ? editionOfShow(festivalDays, show.id) : []), [festival, festivalDays, show.id])
@@ -150,7 +154,7 @@ export function ShowOverview({
             <h2 id={planId} className="sr-only">{isPast ? 'Your night' : 'Your plan'}</h2>
             <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} onChange={(status) => void handleRSVP(status)}
               actions={canRecordArtists && (
-                <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} progress={seen} onSaved={reloadSeen} />
+                <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} progress={seenProgress} onSaved={reloadSeen} />
               )}>
               {!isPast && (
                 <div className="show-ticket" aria-live="polite">
@@ -175,8 +179,9 @@ export function ShowOverview({
               <h2 id={lineupId} className="sr-only">{hasLineup ? 'Lineup' : 'Notes'}</h2>
               {hasLineup && <ShowLineup artists={artists} seen={seen?.entries} />}
               {hasLineup && seen && <p className="show-hero-private"><Lock aria-hidden="true" />Only you can see which artists you saw.</p>}
-              {/* Set of the Night (FT-0391): past shows only; read again when Artists Seen changes which sets the member saw. */}
-              {hasLineup && isPast && <SetOfTheNight showId={show.id} refresh={`${show.lineup_revision ?? 0}:${userStatus ?? ''}:${seen ? [...seen.entries].sort().join() : ''}`} />}
+              {/* Set of the Night (FT-0391): past shows only; read again when the lineup, or which sets the member saw, changes. */}
+              {hasLineup && isPast && <SetOfTheNight showId={show.id} lineupRevision={show.lineup_revision} onNewerLineup={onNewerLineup}
+                refresh={`${show.lineup_revision ?? 0}:${userStatus ?? ''}:${seen ? [...seen.entries].sort().join() : ''}`} />}
               {show.notes && <p className="show-hero-notes">{show.notes}</p>}
             </section>
           )}

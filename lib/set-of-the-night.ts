@@ -28,6 +28,8 @@ export interface SetOfTheNightSet {
 export interface SetOfTheNightMember { id: string; name: string; username: string | null; avatarUrl: string | null; you: boolean }
 
 export interface SetOfTheNightBoard {
+  /** The lineup it was made for (shows.lineup_revision): the page shows no board of an earlier one beside the lineup it has. */
+  lineupRevision: number
   /** The member can choose now: a past show they are Going to, with at least one set they saw. */
   eligible: boolean
   /** The sets the member may choose, in lineup order: only those they saw. Empty when not eligible. */

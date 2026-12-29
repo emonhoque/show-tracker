@@ -45,6 +45,7 @@ export async function readSetOfTheNight(supabase: SupabaseClient, userId: string
   }
   const choices = sheet.eligible ? sheet.performances.filter((performance) => performance.selected).map(asSet) : []
   return {
+    lineupRevision: sheet.lineupRevision,
     eligible: choices.length > 0,
     choices,
     mine: own && {

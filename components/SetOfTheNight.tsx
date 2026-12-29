@@ -9,22 +9,19 @@
 //
 // `SetOfTheNightDialog` is the choice on its own, so another surface (for example the post-show review) could open it later.
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { MemberIdentity } from '@/components/MemberIdentity'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/toast'
+import { overNetwork, useSetOfTheNight, type SetOfTheNightRequest } from '@/lib/hooks/use-set-of-the-night'
 import { tagLabel } from '@/lib/lineup-display'
 import { dormantNote, entryKey, type SetOfTheNightBoard, type SetOfTheNightSet } from '@/lib/set-of-the-night'
 
 /** This many sets first; the rest on request. */
 const SETS_FIRST = 3
-
-/** How the section reaches its route. The UI Kit or a test passes a stand-in. */
-export type SetOfTheNightRequest = (url: string, init?: RequestInit) => Promise<Response>
-const overNetwork: SetOfTheNightRequest = (url, init) => fetch(url, init)
 
 /** One set as the lineup writes it: the names joined by "b2b", and its label as a badge. */
 function SetName({ set }: { set: Pick<SetOfTheNightSet, 'artists' | 'tag'> }) {
@@ -38,36 +35,40 @@ function SetName({ set }: { set: Pick<SetOfTheNightSet, 'artists' | 'tag'> }) {
 
 /**
  * The section, for a past show with a lineup. `refresh` changes when something it depends on was saved elsewhere on the page (Artists
- * Seen decides which sets the member may choose), and the board is read again.
+ * Seen decides which sets the member may choose), and the board is read again. A board made for an earlier lineup than `lineupRevision` is
+ * not shown: one quiet line stands there until the new one has come (lib/hooks/use-set-of-the-night.ts).
  */
-export function SetOfTheNight({ showId, refresh, request = overNetwork }: { showId: string; refresh?: unknown; request?: SetOfTheNightRequest }) {
+export function SetOfTheNight({ showId, lineupRevision, refresh, onNewerLineup, request = overNetwork }: {
+  showId: string
+  lineupRevision?: number
+  refresh?: unknown
+  /** The board is for a newer lineup than the page: the page should read the show again. */
+  onNewerLineup?: () => void
+  request?: SetOfTheNightRequest
+}) {
   const { showToast } = useToast()
   const titleId = useId()
   const url = `/api/shows/${showId}/set-of-the-night`
-  const [held, setHeld] = useState<{ showId: string; board: SetOfTheNightBoard } | null>(null)
   const [open, setOpen] = useState(false)
   const [all, setAll] = useState(false)
   const [removing, setRemoving] = useState(false)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    request(url, { cache: 'no-store', signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('load failed')
-        const board = await response.json() as SetOfTheNightBoard
-        if (!Array.isArray(board?.picks) || !Array.isArray(board?.choices)) throw new Error('not a board')
-        if (!controller.signal.aborted) setHeld({ showId, board })
-      })
-      // Optional context: a failed read leaves the page as it was without the feature.
-      .catch(() => { if (!controller.signal.aborted) setHeld(null) })
-    return () => controller.abort()
-  }, [url, showId, refresh, request])
-
-  const board = held?.showId === showId ? held.board : null
-  const update = useCallback((next: SetOfTheNightBoard) => setHeld({ showId, board: next }), [showId])
+  const { board, outdated, failed, retry, update } = useSetOfTheNight({ showId, lineupRevision, refresh, request, onNewerLineup })
   if (!board) return null
   const { mine, picks, eligible } = board
   if (!eligible && !mine && picks.length === 0) return null
+
+  if (outdated) {
+    return (
+      <section className="show-sotn" aria-labelledby={titleId} aria-busy={!failed}>
+        <div className="show-sotn-head">
+          <h3 id={titleId} className="show-sotn-title"><Sparkles aria-hidden="true" />Set of the Night</h3>
+          {failed && <Button type="button" variant="outline" size="sm" onClick={retry}>Try again</Button>}
+        </div>
+        <p role="status">{failed ? 'Couldn’t update these for the new lineup.' : 'Updating to the new lineup…'}</p>
+      </section>
+    )
+  }
 
   const current = mine?.state === 'current'
   const note = mine ? dormantNote(mine.state) : null
