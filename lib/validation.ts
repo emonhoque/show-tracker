@@ -1,4 +1,5 @@
 // Input validation and sanitization utilities
+import { isDemoArtworkPath } from '@/lib/demo/presentation'
 
 export interface ValidationResult {
   isValid: boolean
@@ -107,6 +108,11 @@ export function validateUrl(url: string): ValidationResult {
   } catch {
     return { isValid: false, error: 'Enter a valid URL' }
   }
+}
+
+/** A show's poster: a link, or in demo builds one of the demo's own pictures (`isDemoArtworkPath`, which is always false elsewhere). */
+export function validatePosterUrl(url: string): ValidationResult {
+  return isDemoArtworkPath(url) ? { isValid: true, sanitizedValue: url } : validateUrl(url)
 }
 
 // Validate and sanitize notes

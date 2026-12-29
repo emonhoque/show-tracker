@@ -62,6 +62,9 @@ export const CAPTURE_SQL = `
  * accepts artist artwork only from Spotify's image host and the application's Blob store (artists_image_url_trusted);
  * the demo database alone also accepts these local paths. The production rule is read from the migrated schema and
  * kept as it is, so it cannot drift from the migrations. Venue, group and other artwork rules are unchanged.
+ *
+ * The same for a show's poster (/demo-art/posters): private.check_show_fields asks for an http(s) link, and in the demo database alone it
+ * skips a poster that is exactly such a path. Every other link, and every other poster, is held to the production rule.
  */
 export const ARTWORK_SQL = `
   do $$ declare v_def text; begin
@@ -71,6 +74,14 @@ export const ARTWORK_SQL = `
     alter table public.artists drop constraint artists_image_url_trusted;
     execute format('alter table public.artists add constraint artists_image_url_trusted check ((%s) or (image_url ~ %L))',
       substring(v_def from '^CHECK \\((.*)\\)$'), '^/demo-art/artists/[a-z0-9-]{1,60}\\.webp$');
+  end $$;
+  do $$ declare
+    v_def text := pg_get_functiondef('private.check_show_fields()'::regprocedure);
+    v_rule constant text := 'case when v_new or new.poster_url is distinct from old.poster_url then new.poster_url end';
+  begin
+    if array_length(string_to_array(v_def, v_rule), 1) is distinct from 2 then raise exception 'the poster rule of private.check_show_fields not found'; end if;
+    execute replace(v_def, v_rule, format(
+      'case when (v_new or new.poster_url is distinct from old.poster_url) and new.poster_url !~ %L then new.poster_url end', '^/demo-art/posters/[a-z0-9-]{1,60}\\.webp$'));
   end $$;
 `
 

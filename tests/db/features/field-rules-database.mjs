@@ -40,6 +40,7 @@ export async function fieldRulesChecks(db, ok) {
     ['title', 'x'.repeat(101)], ['title', '   '], ['venue', 'x'.repeat(201)], ['venue', ''], ['city', 'x'.repeat(101)], ['notes', 'x'.repeat(501)],
     ['time_local', 'abc'], ['time_local', '24:00'], ['date_time', 'infinity'], ['date_time', '-infinity'], ['date_time', '9999-01-01'], ['date_time', '1999-01-01'],
     ['ticket_url', 'javascript:alert(1)'], ['ticket_url', 'tickets.example.test'], ['poster_url', `https://a.example.test/${'x'.repeat(500)}`],
+    ['poster_url', '/demo-art/posters/p01.webp'], ['poster_url', '//a.example.test/p01.webp'], // only the demo's own database takes its pictures (demo/database.mjs)
     ['google_photos_url', 'https://a.example.test/\nb'], ['spotify_url', 'data:text/plain,x'], ['apple_music_url', 'ftp://a.example.test/'],
   ]) {
     const error = await set(NOW, column, value)
