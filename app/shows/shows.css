@@ -670,6 +670,26 @@
 .show-journal-wait { min-height: 76px; margin-block-start: 10px; }
 .show-hero-notes { margin-block-start: 6px; font-size: 0.875rem; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* ---- Set of the Night (FT-0391): under the lineup of a past show, quiet, in lineup order, never counted ---- */
+.show-sotn { display: grid; gap: 6px; min-width: 0; margin-block-start: 10px; padding-block-start: 10px; border-top: 1px solid var(--show-line, var(--border)); font-size: 0.8125rem; color: var(--muted-foreground); }
+.show-sotn-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-width: 0; }
+.show-sotn-title { display: inline-flex; align-items: center; gap: 6px; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+.show-sotn-title > svg { flex: none; width: 13px; height: 13px; }
+.show-sotn-set { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; color: var(--foreground); font-weight: 600; overflow-wrap: anywhere; }
+.show-sotn-list { display: grid; gap: 6px; min-width: 0; }
+.show-sotn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; min-width: 0; }
+.show-sotn-members { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; min-width: 0; }
+.show-sotn-members > li { max-width: 100%; min-width: 0; }
+.show-sotn-you { white-space: nowrap; }
+.show-sotn-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.show-sotn-mine .show-sotn-set { display: inline; font-weight: 600; }
+.show-sotn-more { justify-self: start; margin-inline-start: -12px; }
+.show-sotn-choices { display: grid; gap: 2px; min-width: 0; }
+.show-sotn-choice { display: flex; align-items: center; gap: 12px; min-height: var(--control-height); padding-inline: 8px; border-radius: var(--radius-control, 8px); cursor: pointer; }
+.show-sotn-choice:hover { background: var(--accent); }
+.show-sotn-choice input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--primary); cursor: inherit; outline: none; }
+.show-sotn-choice .show-sotn-set { font-size: 0.875rem; font-weight: 500; }
+
 /* ---- The names: along the foot of the header, or in a section of their own on a phone ---- */
 .show-overview .show-attendance[data-variant="detailed"] { border: 0; padding: 0; }
 .show-attendance-more { justify-self: start; margin-inline-start: -12px; }

@@ -185,7 +185,9 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   attendance_reviews: 'r',
   // V2.3.0 (MIG-135): a member's own Journal cards and photos, read by their member only (not by administrators, not by the server role) and
   // written only through the functions below.
-  journal_cards: 'r', journal_photos: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
+  journal_cards: 'r', journal_photos: 'r',
+  // V2.3.3 (MIG-149): a member's own Set of the Night. Other members' picks come from show_sets_of_the_night, which decides what may be seen.
+  sets_of_the_night: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 // FT-0226, FT-0227, FT-0295: the notification job (service role) reads choices, writes the history and the delivery ledger and runs
 // the job ledger. The show-change outbox (a private table) is granted to no role; the job reaches it through three SECURITY DEFINER functions.
 allow('rel', 'public.push_subscriptions', 'authenticated', 'd') // a member removes their own device; every readable column is granted individually below
@@ -370,6 +372,8 @@ const ROUTINES = {
     // rule for adding a file to the private store.
     'public.my_journal_storage()', 'public.reserve_journal_photo(uuid, uuid, text, integer)', 'public.confirm_journal_photo(uuid)',
     'public.save_journal_card(uuid, uuid, uuid, integer, jsonb, jsonb, text, uuid, uuid[])', 'public.delete_journal_card(uuid, integer)',
+    // V2.3.3 (MIG-149): the member's own Set of the Night, and which picks of a show may be seen. Written only through these.
+    'public.save_set_of_the_night(uuid, uuid[])', 'public.clear_set_of_the_night(uuid)', 'public.show_sets_of_the_night(uuid)',
     'public.journal_access(boolean)', 'public.set_my_journal_view(text)', 'private.journal_open()', 'public.admin_journal_store()', 'public.set_journal_limits(integer, integer)',
     // FT-0296 (MIG-128): where a venue is and its guide. An invoker function that requires an administrator, over the checked directory change.
     'public.save_venue_guide(uuid, jsonb, jsonb)'],

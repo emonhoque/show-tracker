@@ -319,7 +319,7 @@ export async function showSelfDeletionChecks(db, ok) {
       discord_rsvps: 'retired (MIG-054): nothing writes it and no function may read it',
     }
     const READ = ['rsvps', 'rsvp_guests', 'show_costs', 'show_ticket_status', 'show_ticket_private', 'show_attendance_selections', 'show_attendance_entries', 'attendance_reviews',
-      'companion_arrivals', 'companion_checklist_items', 'companion_set_picks', 'merch_items', 'presales', 'show_schedule_edits']
+      'companion_arrivals', 'companion_checklist_items', 'companion_set_picks', 'merch_items', 'presales', 'show_schedule_edits', 'sets_of_the_night']
     const src = (await one("select prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = 'show_has_other_member_records'")).prosrc
     const missing = READ.filter((t) => !new RegExp(`public\\.${t}\\b`).test(src))
     const found = (await q("select table_name from information_schema.columns where table_schema = 'public' and column_name = 'show_id' group by 1 order by 1")).map((r) => r.table_name)

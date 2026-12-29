@@ -55,6 +55,7 @@ export async function personalExportChecks(db, ok) {
     await q('insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, $3)', [user, DAY, `${mark} earplugs`])
     await q('insert into public.companion_set_picks (user_id, item_id) values ($1, $2)', [user, planned])
     await q('insert into public.companion_arrivals (user_id, show_id, arrived_at) values ($1, $2, $3)', [user, DAY, `2026-07-04T18:0${n}:00Z`])
+    await q('insert into public.sets_of_the_night (user_id, show_id, entry_ids, label) values ($1, $2, $3, $4)', [user, DAY, [lineup[DAY][0]], n === 5 ? 'CALMARK set' : 'Nova Lane'])
     await q(`insert into public.notification_settings (user_id, timezone, quiet_start) values ($1, $2, $3)`, [user, n === 5 ? 'Europe/Berlin' : 'America/Denver', n === 5 ? '21:15' : '23:30'])
     await q(`insert into public.notification_preferences (user_id, category, in_app, push) values ($1, 'show_changes', false, false)`, [user])
     await q('insert into public.member_preferences (user_id, show_expenses_by_default, feature_visibility) values ($1, true, $2) on conflict (user_id) do update set show_expenses_by_default = true, feature_visibility = excluded.feature_visibility', [user, JSON.stringify({ merch: false })])
@@ -86,6 +87,7 @@ export async function personalExportChecks(db, ok) {
       json.show_tracker_personal_export.version === 2, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio',
       json.shows.length === 3, night.date === '2026-03-01' && night.time === '22:00' && night.guests === 2 && night.ticket === 'Secured' && night.ticket_access === 'Physical ticket' && night.attended === true,
       night.artists_seen.join() === 'Nova Lane,Low Tide', day.artists_seen.join() === 'Nova Lane' && day.arrived_at.startsWith('2026-07-04T18:02') && Boolean(day.reviewed_at),
+      day.set_of_the_night === 'Nova Lane' && night.set_of_the_night === null,
       ahead.answer === 'Maybe' && ahead.attended === false,
       json.planned_sets.length === 1 && json.planned_sets[0].time === '15:30' && json.planned_sets[0].stage === 'Main', json.checklists[0].item === 'BENMARK earplugs',
       json.artists_seen.map((row) => `${row.artist} ${row.shows}`).join() === 'Nova Lane 2,Low Tide 1', json.artists_followed.map((row) => row.artist).join() === 'Nova Lane',

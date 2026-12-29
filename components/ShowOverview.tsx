@@ -20,6 +20,7 @@ import { ShowLineup } from '@/components/ShowLineup'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp } from '@/components/ShowRsvp'
 import { ShowWeatherLine } from '@/components/ShowWeatherLine'
+import { SetOfTheNight } from '@/components/SetOfTheNight'
 import { useFeature } from '@/components/features/FeatureVisibility'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
@@ -174,6 +175,8 @@ export function ShowOverview({
               <h2 id={lineupId} className="sr-only">{hasLineup ? 'Lineup' : 'Notes'}</h2>
               {hasLineup && <ShowLineup artists={artists} seen={seen?.entries} />}
               {hasLineup && seen && <p className="show-hero-private"><Lock aria-hidden="true" />Only you can see which artists you saw.</p>}
+              {/* Set of the Night (FT-0391): past shows only; read again when Artists Seen changes which sets the member saw. */}
+              {hasLineup && isPast && <SetOfTheNight showId={show.id} refresh={`${show.lineup_revision ?? 0}:${userStatus ?? ''}:${seen ? [...seen.entries].sort().join() : ''}`} />}
               {show.notes && <p className="show-hero-notes">{show.notes}</p>}
             </section>
           )}

@@ -12,7 +12,7 @@ const ANSWERS: Record<string, string> = { going: 'Going', maybe: 'Maybe', not_go
 
 export const readShowsSection: ReadSection = async (own) => {
   const ofShow = <T extends object>(table: string, columns: string) => readOwn<T & OfShow>(own, table, `show_id, ${columns}, ${SHOW}`, ['show_id'])
-  const [answers, guests, tickets, details, reviews, arrivals, plans, checklist, attended] = await Promise.all([
+  const [answers, guests, tickets, details, reviews, arrivals, plans, checklist, favorites, attended] = await Promise.all([
     ofShow<{ status: string | null; updated_at: string | null }>('rsvps', 'status, updated_at'),
     readOwn<{ show_id: string; guests: number }>(own, 'rsvp_guests', 'show_id, guests', ['show_id']),
     ofShow<{ status: string }>('show_ticket_status', 'status'),
@@ -22,6 +22,8 @@ export const readShowsSection: ReadSection = async (own) => {
     readOwn<{ item_id: string; item: { label: string; stage: string | null; starts_at: string; show: JoinedShow | null } | null }>(own, 'companion_set_picks',
       `item_id, item:show_schedule_items(label, stage, starts_at, ${SHOW})`, ['item_id']),
     readOwn<{ id: string; builtin: ChecklistBuiltin | null; label: string | null; done: boolean } & OfShow>(own, 'companion_checklist_items', `id, builtin, label, done, ${SHOW}`, ['id']),
+    // Set of the Night (FT-0391): the set as it read when chosen, whether or not it is still on the lineup.
+    ofShow<{ label: string }>('sets_of_the_night', 'label'),
     own.attended,
   ])
 
@@ -40,6 +42,7 @@ export const readShowsSection: ReadSection = async (own) => {
   }))
   add(reviews, (row) => ({ reviewed_at: row.reviewed_at }))
   add(arrivals, (row) => ({ arrived_at: row.arrived_at }))
+  add(favorites, (row) => ({ set_of_the_night: row.label }))
   const seen = new Map(attended.map((fact) => [fact.id, (fact.people ?? []).map((artist) => artist.name)]))
 
   return {
@@ -48,7 +51,7 @@ export const readShowsSection: ReadSection = async (own) => {
       {
         key: 'shows', title: 'Your shows',
         columns: [{ key: 'show_id', label: 'Show id', id: true }, { key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'show', label: 'Show' }, { key: 'venue', label: 'Venue' }, { key: 'city', label: 'City' },
-          { key: 'answer', label: 'Your answer' }, { key: 'answered_at', label: 'Answered', kind: 'moment' }, { key: 'guests', label: 'Guests' }, { key: 'attended', label: 'Attended' }, { key: 'artists_seen', label: 'Artists you saw' },
+          { key: 'answer', label: 'Your answer' }, { key: 'answered_at', label: 'Answered', kind: 'moment' }, { key: 'guests', label: 'Guests' }, { key: 'attended', label: 'Attended' }, { key: 'artists_seen', label: 'Artists you saw' }, { key: 'set_of_the_night', label: 'Your Set of the Night' },
           { key: 'reviewed_at', label: 'Confirmed after the show', kind: 'moment' }, { key: 'arrived_at', label: 'Arrived', kind: 'moment' },
           { key: 'ticket', label: 'Ticket' }, { key: 'ticket_provider', label: 'Ticket from' }, { key: 'ticket_access', label: 'Ticket held as' }],
         rows: byDate([...shows].map(([id, { show, more }]) => ({ ...showWords(show), time: clockOf(show).time, venue: show.venue, city: show.city, attended: false, artists_seen: seen.get(id) ?? [], ...more }))),
