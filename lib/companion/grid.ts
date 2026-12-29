@@ -40,6 +40,13 @@ export interface Grid {
   at: (instant: number) => number | null
 }
 
+/** The database takes entries from 24 hours before a show to 36 after it, each up to 24 hours long: no day has more whole hours than this. */
+const MAX_HOURS = 24 + 36 + 24
+/** The whole hours of the axis. Entries left behind on another date (the show was moved) stretch the axis, but not without end. */
+function hoursBetween(from: number, to: number): number[] {
+  return Array.from({ length: Math.min(MAX_HOURS + 1, Math.max(0, Math.ceil((to - from) / HOUR))) }, (_, index) => from + index * HOUR)
+}
+
 export const PX_PER_MINUTE = 2.4
 export const MIN_CELL_WIDTH = 96
 
@@ -79,8 +86,7 @@ export function layoutGrid(items: readonly ScheduleItem[], stages: ReadonlyArray
   const from = starts.length ? Math.floor(Math.min(...starts) / HOUR) * HOUR : 0
   const to = ends.length ? Math.ceil(Math.max(...ends) / HOUR) * HOUR : from
   const px = (instant: number) => ((instant - from) / MINUTE) * pxPerMinute
-  const hours: number[] = []
-  for (let hour = from; hour < to; hour += HOUR) hours.push(hour)
+  const hours = hoursBetween(from, to)
 
   const lanes: GridLane[] = stages.map((stage) => {
     const own = sortSchedule(timed.filter((item) => (item.stage ?? null) === stage))
@@ -158,8 +164,7 @@ export function layoutTallGrid(items: readonly ScheduleItem[], stages: ReadonlyA
   const from = starts.length ? Math.floor(Math.min(...starts) / HOUR) * HOUR : 0
   const to = ends.length ? Math.ceil(Math.max(...ends) / HOUR) * HOUR : from
   const px = (instant: number) => ((instant - from) / MINUTE) * pxPerMinute
-  const hours: number[] = []
-  for (let hour = from; hour < to; hour += HOUR) hours.push(hour)
+  const hours = hoursBetween(from, to)
 
   const lanes: TallLane[] = stages.map((stage) => {
     const own = sortSchedule(timed.filter((item) => (item.stage ?? null) === stage))

@@ -93,3 +93,15 @@ test('a set names its stage when there is room for it: a name on two lines or a 
   assert.equal(grid.stageFits(grid.MIN_CELL_HEIGHT, 2, true), false)
   assert.equal(grid.stageFits(minutes(15), 1, false), false, 'a squeezed short set keeps its name and time')
 })
+
+test('an entry left behind on a far date stretches the axis but not the number of hour marks', () => {
+  const near = item('a', '20:00', '21:00', 'Main')
+  const far = { ...item('b', '20:00', '21:00', 'Main'), starts_at: '2099-01-01T20:00:00.000Z', ends_at: '2099-01-01T21:00:00.000Z' }
+  for (const layout of [grid.layoutGrid, grid.layoutTallGrid]) {
+    const g = layout([near, far], ['Main'])
+    assert.ok(g.hours.length <= 85, `${g.hours.length} hour marks`)
+    assert.deepEqual(g.lanes[0].cells.map((cell) => cell.item.id), ['a', 'b'], 'both entries are still drawn')
+  }
+  const day = grid.layoutGrid([near, item('c', '22:30', '23:30', 'Main')], ['Main'])
+  assert.deepEqual(day.hours, [20, 21, 22, 23].map((hour) => Date.parse(at(`${hour}:00`))), 'an ordinary day keeps every hour')
+})

@@ -34,10 +34,17 @@ export interface LineupEntry { id: string; slot: number; billed_name: string; bi
 
 const time = (value: string) => new Date(value).getTime()
 
-/** Time order; doors first among equal starts, then by stage and name, so every surface lists the same order. */
-export function sortSchedule<T extends Pick<ScheduleItem, 'kind' | 'starts_at' | 'stage' | 'label'>>(items: readonly T[]): T[] {
+/** Whether an entry's times are instants a clock can show. */
+const hasRealTimes = (item: { starts_at: string; ends_at?: string | null }) =>
+  Number.isFinite(time(item.starts_at)) && (!item.ends_at || Number.isFinite(time(item.ends_at)))
+
+/**
+ * Time order; doors first among equal starts, then by stage and name, so every surface lists the same order. An entry whose time is not
+ * an instant cannot be shown on any clock and is left out, so it never takes the page with it.
+ */
+export function sortSchedule<T extends Pick<ScheduleItem, 'kind' | 'starts_at' | 'stage' | 'label'> & { ends_at?: string | null }>(items: readonly T[]): T[] {
   const kindRank = (kind: ScheduleKind) => (kind === 'doors' ? 0 : 1)
-  return [...items].sort((a, b) => time(a.starts_at) - time(b.starts_at) || kindRank(a.kind) - kindRank(b.kind)
+  return items.filter(hasRealTimes).sort((a, b) => time(a.starts_at) - time(b.starts_at) || kindRank(a.kind) - kindRank(b.kind)
     || (a.stage ?? '').localeCompare(b.stage ?? '') || a.label.localeCompare(b.label))
 }
 

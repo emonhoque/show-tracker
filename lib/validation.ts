@@ -6,8 +6,9 @@ export interface ValidationResult {
   sanitizedValue?: string
 }
 
-// Sanitize text input (remove dangerous characters)
+// Sanitize text input (remove dangerous characters). A value that is not text (a number or a list in a request) reads as empty.
 export function sanitizeText(input: string): string {
+  if (typeof input !== 'string') return ''
   return input
     .trim()
     .replace(/[<>]/g, '') // Remove angle brackets
@@ -90,6 +91,11 @@ export function validateUrl(url: string): ValidationResult {
     return { isValid: false, error: 'URL must be 500 characters or fewer' }
   }
   
+  // The URL parser would skip a line break or a tab inside the address, but the address is stored and shown as it was sent.
+  if (/\p{Cc}/u.test(sanitized)) {
+    return { isValid: false, error: 'Enter a valid URL' }
+  }
+  
   // Basic URL validation
   try {
     const urlObj = new URL(sanitized)
@@ -125,6 +131,9 @@ export const FIRST_SHOW_YEAR = 2000
 export function validateDate(date: string): ValidationResult {
   if (!date) {
     return { isValid: false, error: 'Date is required' }
+  }
+  if (typeof date !== 'string') {
+    return { isValid: false, error: 'Enter a valid date' }
   }
   
   const dateObj = new Date(date)
