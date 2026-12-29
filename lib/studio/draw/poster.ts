@@ -75,8 +75,8 @@ function widest(look: Look, acts: readonly Act[], print: (name: string) => strin
   return Math.max(...acts.flatMap(({ artists }) => artists.map(({ name }, i) => widthOf(print(name), font, true, italic) + (i ? lead : 0))))
 }
 
-/** The days below each other, each as wide as `w`, with letters of `k` times the usual size. */
-function flow(look: Look, days: readonly { day: string; acts: Act[] }[], w: number, k: number, az: boolean, single?: boolean) {
+/** The days below each other, each as wide as `w`, with letters of `k` times the usual size. The names of days `beside` each other are of one size. */
+function flow(look: Look, days: readonly { day: string; acts: Act[] }[], w: number, k: number, az: boolean, single?: boolean, beside = days) {
   const { head, body, between, sizes, fill } = look, [first, second, third] = sizes ?? [1, 1, 1], print = printer(look), rows: Row[] = []
   let y = 0, most = Infinity
   const add = (acts: readonly Act[], font: string, wanted: number, lead: number, tone: Row['tone'], under?: boolean, italic?: boolean) => {
@@ -94,7 +94,7 @@ function flow(look: Look, days: readonly { day: string; acts: Act[] }[], w: numb
   }
   days.forEach(({ day, acts }, i) => {
     if (i) y += 26 * k + 10
-    if (day) { const size = Math.round(Math.min(Math.max(28, 44 * k), w / widthOf(print(day), look.day?.font ?? body, true))), room = size * (look.day?.room ?? 0); y += size + room; rows.push({ y, size, font: look.day?.font ?? body, line: [{ names: [print(day)] }], tone: 3, day: true }); y += size * 0.12 + room }
+    if (day) { const size = Math.round(Math.min(Math.max(28, 44 * k), ...beside.map((one) => w / widthOf(print(one.day), look.day?.font ?? body, true)))), room = size * (look.day?.room ?? 0); y += size + room; rows.push({ y, size, font: look.day?.font ?? body, line: [{ names: [print(day)] }], tone: 3, day: true }); y += size * 0.12 + room }
     if (az) { add([...acts].sort(byName), body, 60 * k, 1.28, 2); return }
     const of = (tier: Tier) => acts.filter((act) => act.tier === tier), large = Math.max(128 * k, 98 * k ** (sizes ? 0.78 : 0.85)) * first, lead = faceOf(head).cap + 0.26
     most = Infinity
@@ -129,7 +129,7 @@ export function planBill(festival: FestivalDocument): BillPlan {
   for (const [columns, single] of [[true, true], [true, false], [false, true]] as const) {
     if ((columns && !beside) || (single && !look.single)) continue
     for (let k = 1.7; k > 0.1; k *= 0.965) {
-      const all = columns ? days.map((one, i) => { const { rows, h: high } = flow(look, [one], column, k, az, single); return { h: high, rows: rows.map((row) => ({ ...row, left: i * (column + BESIDE_GAP), w: column })) } }) : [flow(look, days, w, k, az, single)]
+      const all = columns ? days.map((one, i) => { const { rows, h: high } = flow(look, [one], column, k, az, single, days); return { h: high, rows: rows.map((row) => ({ ...row, left: i * (column + BESIDE_GAP), w: column })) } }) : [flow(look, days, w, k, az, single)]
       const rows = all.flatMap((one) => one.rows), high = Math.max(0, ...all.map((one) => one.h))
       if (least(rows) < (single ? LEAST_SINGLE : LEAST_BESIDE)) break
       if (high <= h) return { rows, columns: null, size: 0, daySize: 0, h: high }
