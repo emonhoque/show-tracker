@@ -493,6 +493,9 @@ test('E3: secret-key use is confined to the documented files', () => {
     // check of its route, and saves through one service-role function with the administrator as the audited actor. The dry run only reads
     // and is started by the operator (scripts/venue-dates-dry-run.mjs), never by a request.
     'lib/venue-dates/correction.server.ts', 'lib/venue-dates/dry-run.server.ts',
+    // V2.3.3 (FT-0389, MIG-165): keeps what Spotify answered about a pasted link, never the browser's words, through one service-role function that
+    // names no member. Its one caller, the save of a member's own Top Picks, runs after the session check.
+    'lib/music-picks.server.ts',
     // V2.3.1 (FT-0406, MIG-139): before an import changes shows, what that does to the figures, goals and badges of the members Going there.
     // Created after the administrator check of its one route (app/api/data-transfer/admin/run); it only reads.
     'lib/data-transfer/effects.server.ts',
