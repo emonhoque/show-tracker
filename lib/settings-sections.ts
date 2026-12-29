@@ -35,7 +35,7 @@ export const administrationSections = [
   { id: 'show-management', group: 'content', label: 'Shows', summary: 'Find, review and edit every show.', href: '/profile/settings/admin/shows' },
   { id: 'artist-management', group: 'content', label: 'Artists', summary: 'Link, tidy and track artists.', href: '/profile/settings/admin/artists', permission: 'artists.manage' },
   { id: 'release-management', group: 'content', label: 'Releases', summary: 'Tracked releases and Apple Music links.', href: '/profile/settings/admin/releases', permission: 'releases.manage' },
-  { id: 'venue-management', group: 'content', label: 'Venues', summary: 'Edit venues and review duplicates.', href: '/profile/settings/admin/venues' },
+  { id: 'venue-management', group: 'content', label: 'Venues', summary: 'Edit venues and review duplicates.', href: '/profile/settings/admin/venues', permission: 'venues.manage' },
   { id: 'group-management', group: 'content', label: 'Groups', summary: 'Tours, festivals and other groups.', href: '/profile/settings/admin/groups' },
   { id: 'bulk-import', group: 'content', label: 'Import & Export', summary: 'Import shows, and edit lists outside the app.', href: '/profile/settings/admin/bulk-importer' },
   { id: 'registration', group: 'community', label: 'Registration & Members', summary: 'Who can join, invitations and members.', href: '/profile/settings/admin/registration' },

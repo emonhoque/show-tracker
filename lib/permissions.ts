@@ -69,6 +69,12 @@ export const PERMISSION_AREAS: readonly PermissionArea[] = [
     not: 'Automatic matching stays with full administrators.',
   },
   {
+    id: 'venues', label: 'Venues',
+    manage: { permission: 'venues.manage', label: 'Manage venues', can: 'change the other names, region and country of venues, how to get there and get in, and their Passport stamps' },
+    stronger: { permission: 'venues.merge', label: 'Merge venues', can: 'merge two venues into one for good, and delete a venue no show uses' },
+    not: 'Time zones, which move the times of past shows, and who is shown the guides stay with full administrators.',
+  },
+  {
     id: 'badges', label: 'Secret badges',
     manage: { permission: 'badges.manage', label: 'Manage secret badges', can: 'create secret badges, change, archive and restore them, and delete one nobody was awarded', sees: 'all secret badges, also those they have not earned' },
     stronger: { permission: 'badges.revoke', label: 'Revoke secret badges', can: 'take a secret badge away from everybody who has it, and reactivate it' },

@@ -217,6 +217,9 @@ const VenueDatesDialog = dynamic(() => import('@/components/admin/VenueDatesDial
 const StampPanel = dynamic(() => import('@/components/passport/StampPicker').then((module) => module.StampPanel), { ssr: false })
 
 interface VenueEditProps extends DialogProps<VenueIdentity> {
+  /** Region, country and stamp: whoever may manage venues. */
+  mayManage?: boolean
+  /** Full administrators: it moves the times of past shows. */
   canSetTimeZone?: boolean
   /** The field to start on, when the form was opened to fill it in. */
   startOn?: VenueField
@@ -239,7 +242,7 @@ export function VenueEditDialog(props: VenueEditProps) {
   return <VenueEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false, startOn, proposed }: VenueEditProps) {
+function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false, mayManage = canSetTimeZone, startOn, proposed }: VenueEditProps) {
   const [name, setName] = useState(value.name)
   const [city, setCity] = useState(value.city)
   const [address, setAddress] = useState(value.address ?? '')
@@ -268,7 +271,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
   }, [canSetTimeZone, creating, value.id, value.time_zone])
   const zoneValue = normalizeTimeZoneInput(zone)
   const zoneChanged = canSetTimeZone && savedZone !== undefined && zoneValue !== undefined && zoneValue !== savedZone
-  // The venue's region and country (WS-J, FT-0202): administrators only, read with the venue when the form opens, never inferred.
+  // The venue's region and country (WS-J, FT-0202): whoever may manage venues, read with the venue when the form opens, never inferred.
   const [savedPlace, setSavedPlace] = useState<{ region: string | null; country: string | null } | undefined>(creating ? { region: null, country: null } : value.region !== undefined ? { region: value.region ?? null, country: value.country ?? null } : undefined)
   const place = proposed?.country ? proposed : value
   const [region, setRegion] = useState(place.region ?? '')
@@ -288,7 +291,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
     }
   }
   useEffect(() => {
-    if (!canSetTimeZone || creating || value.region !== undefined) return
+    if (!mayManage || creating || value.region !== undefined) return
     let live = true
     fetch(`/api/venues/${value.id}`).then((response) => (response.ok ? response.json() : null)).then((data) => {
       if (!live || !data?.venue) return
@@ -296,13 +299,13 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
       if (!placeTouched.current) { setRegion(data.venue.region ?? ''); setCountry(countryName(data.venue.country) ?? data.venue.country ?? '') }
     }).catch(() => {})
     return () => { live = false }
-  }, [canSetTimeZone, creating, value.id, value.region])
+  }, [mayManage, creating, value.id, value.region])
   const countryValue = normalizeCountryInput(country)
   const regionValue = region.trim() || null
-  const placeChanged = canSetTimeZone && savedPlace !== undefined && countryValue !== undefined && (regionValue !== savedPlace.region || countryValue !== savedPlace.country)
+  const placeChanged = mayManage && savedPlace !== undefined && countryValue !== undefined && (regionValue !== savedPlace.region || countryValue !== savedPlace.country)
 
-  // The venue's Passport stamp (FT-0382): administrators only, read with who has which one. A placeholder ("TBA") gets no stamp.
-  const hasStamp = canSetTimeZone && !creating && !isPlaceholderVenueText(value.name)
+  // The venue's Passport stamp (FT-0382): whoever may manage venues, read with who has which one. A placeholder ("TBA") gets no stamp.
+  const hasStamp = mayManage && !creating && !isPlaceholderVenueText(value.name)
   const [stamps, setStamps] = useState<StampVenue[] | 'failed' | null>(null)
   const [stamp, setStamp] = useState<StampChoice | null>(null)
   const [stampStep, setStampStep] = useState<'form' | 'open' | 'returned'>('form')
@@ -349,12 +352,12 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
       setError('Choose a time zone from the list, or leave it empty.')
       return
     }
-    const countryProblem = canSetTimeZone ? countryInputProblem(country) : null
+    const countryProblem = mayManage ? countryInputProblem(country) : null
     if (countryProblem) {
       setError(countryProblem)
       return
     }
-    if (canSetTimeZone && regionValue && !countryValue) {
+    if (mayManage && regionValue && !countryValue) {
       setError('Choose a country as well as a region.')
       return
     }
@@ -373,7 +376,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
           if (!zoneResponse.ok) throw new Error('The venue was added, but its time zone could not be saved. Edit the venue to set it.')
           data.venue.time_zone = zoneValue
         }
-        if (canSetTimeZone && (regionValue || countryValue)) {
+        if (mayManage && (regionValue || countryValue)) {
           const placeResponse = await fetch(`/api/venues/${data.venue.id}/region`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ region: regionValue, country: countryValue }) })
           if (!placeResponse.ok) throw new Error('The venue was added, but its region could not be saved. Edit the venue to set it.')
           data.venue.region = regionValue
@@ -477,7 +480,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
                 </Field>
               )}
               {canSetTimeZone && <ZoneSuggestionNote suggestion={zoneFound} disabled={saving} onChoose={(chosen) => { zoneTouched.current = true; setZone(chosen); setZoneFound(null) }} />}
-              {canSetTimeZone && (
+              {mayManage && (
                 <>
                   <Field label="Region" description="Optional. State, province or similar, for example MA or Ontario. Empty means not set; it is never filled in for you.">
                     <SuggestInput data-field="region" value={region} maxLength={60} placeholder="For example MA" busy={saving}

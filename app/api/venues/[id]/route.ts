@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
@@ -13,9 +14,8 @@ import { readVenueStamp } from '@/lib/passport.server'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { readGuideAccess, venueAsShown } from '@/lib/venue-guide-access.server'
 
-// One venue identity (DEC-137), always through the member's session. Editing is open to members. Deleting is decided by
-// the database: RLS lets only administrators delete, and the shows foreign key (RESTRICT) refuses a venue any show
-// uses, so this route only translates the outcome.
+// One venue identity (DEC-137), always through the member's session. Editing is open to members. Deleting is for
+// whoever may merge venues: public.delete_unused_venue (MIG-162) asks for the permission again and refuses a venue any show uses.
 
 async function readId(params: Promise<{ id: string }>) {
   const parsed = uuidParam.safeParse((await params).id)
@@ -123,24 +123,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const session = await permissionSession('venues.merge')
+    if (!session.ok) return session.response
     const id = await readId(params)
-    if (!id) return NextResponse.json({ error: 'Invalid venue ID' }, { status: 400 })
-
-    const { data: venue } = await supabase.from('venues').select('id').eq('id', id).maybeSingle()
-    if (!venue) return NextResponse.json({ error: 'Venue not found' }, { status: 404 })
-
-    const { data, error } = await supabase.from('venues').delete().eq('id', id).select('id')
+    if (!id) return adminReply({ error: 'Invalid venue ID' }, 400)
+    const { data: status, error } = await session.supabase.rpc('delete_unused_venue', { p_id: id })
     if (error) {
-      if (error.code === '23503' || error.code === '23001') return NextResponse.json({ error: 'A show uses this venue, perhaps one in the recycling bin, so it cannot be deleted.' }, { status: 409 })
-      const mapped = entityWriteError(error)
-      if (mapped.status === 500) console.error('Error deleting venue:', error)
-      return NextResponse.json({ error: mapped.message }, { status: mapped.status })
+      if (error.code === '42501') return adminReply({ error: 'You may not delete venues.' }, 403)
+      console.error('Error deleting venue:', error.code ?? 'unexpected')
+      return adminReply({ error: 'Could not delete the venue.' }, 500)
     }
-    // Row-level security hides the row from a member's delete: nothing removed means not permitted.
-    if (!data || data.length === 0) return NextResponse.json({ error: 'Only administrators can delete a venue.' }, { status: 403 })
-    return NextResponse.json({ message: 'Venue deleted' })
+    if (status === 'not_found') return adminReply({ error: 'Venue not found' }, 404)
+    if (status !== 'deleted') return adminReply({ error: 'A show uses this venue, perhaps one in the recycling bin, so it cannot be deleted.' }, 409)
+    return adminReply({ message: 'Venue deleted' })
   } catch (error) {
     console.error('Error in DELETE /api/venues/[id]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

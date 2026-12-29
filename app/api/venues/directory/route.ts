@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { DIRECTORY_PAGE_SIZE, queryObject, venueDirectoryQuery, type DirectoryVenue, type VenueDirectoryPage } from '@/lib/admin-directories'
 import { readAll } from '@/lib/statistics-read'
 import { coordinateDoubt } from '@/lib/venue-guide'
 import { missingPage, venueMissingQuery } from '@/lib/venue-details'
 
-// MAINT-22 (22B): Venue Management reads. Administrators only, checked here and again inside the database functions
-// (MIG-052), which run on the administrator's own session (SECURITY INVOKER).
+// MAINT-22 (22B): Venue Management reads. For whoever may manage venues (MIG-162), checked here and again inside the
+// database functions, which run on the person's own session (SECURITY INVOKER).
 //   GET                       one page of venues with show counts and alternative names
 //   GET ?view=missing         the venues that lack a detail, with the count of each quick filter (lib/venue-details.ts)
 //   GET ?view=duplicates      the duplicate suggestions (same city only; suggestions, never identity)
@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('venues.manage')
     if (!session.ok) return session.response
     const params = new URL(request.url).searchParams
     if (params.get('view') === 'duplicates') {
@@ -77,7 +77,7 @@ async function missingDetails(db: SupabaseClient, params: URLSearchParams) {
 }
 
 function failure(error: { code?: string }) {
-  if (error.code === '42501') return adminReply({ error: 'Only administrators can manage venues.' }, 403)
+  if (error.code === '42501') return adminReply({ error: 'You may not manage venues.' }, 403)
   if (error.code === '22023') return adminReply({ error: 'Invalid directory request' }, 400)
   console.error('Error reading the venue directory:', error.code ?? 'unexpected')
   return adminReply({ error: 'Could not load venues' }, 500)

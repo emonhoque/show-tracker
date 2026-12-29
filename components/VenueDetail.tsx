@@ -20,6 +20,7 @@ import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHist
 import { VenueArt } from '@/components/detail/VenueArt'
 import { CorrectionDialog, reportItem } from '@/components/corrections/ReportCorrection'
 import { VenueEditDialog } from '@/components/EntityDialogs'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { useLinkServices } from '@/components/links/LinkServices'
 import { VenueWays } from '@/components/venue/VenueWays'
 import {
@@ -90,6 +91,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
     }
   }
 
+  const access = profileAccess(profile), mayManage = mayWith(access, 'venues.manage')
   const { state } = page
   let content
   let dialogs = null
@@ -129,9 +131,9 @@ export function VenueDetail({ venueId }: { venueId: string }) {
               menu={[
                 { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${placeLabel(venue)}`, path: venuePath(venue) }) },
                 { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
-                profile?.is_admin && { label: 'Edit getting there', icon: <Navigation aria-hidden="true" />, onSelect: () => setGuiding(true) },
+                mayManage && { label: 'Edit getting there', icon: <Navigation aria-hidden="true" />, onSelect: () => setGuiding(true) },
                 reportItem(() => setReporting(true)),
-                profile?.is_admin && {
+                mayWith(access, 'venues.merge') && {
                   label: 'Delete venue',
                   icon: <Trash2 aria-hidden="true" />,
                   danger: true,
@@ -170,7 +172,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
     )
     dialogs = (
       <>
-        <VenueEditDialog canSetTimeZone={profile?.is_admin ?? false} open={editing} onOpenChange={setEditing} value={venue}
+        <VenueEditDialog mayManage={mayManage} canSetTimeZone={profile?.is_admin ?? false} open={editing} onOpenChange={setEditing} value={venue}
           onSaved={(saved) => {
             // The shows below write their place from the same record, so they follow a changed region or country at once.
             const venue_place = { region: saved.region ?? null, country: saved.country ?? null }

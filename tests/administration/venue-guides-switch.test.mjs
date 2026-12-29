@@ -27,8 +27,8 @@ test('whatever goes wrong while asking counts as off', async () => {
 
 test('every read that hands a guide to a member asks first; administration does not depend on the switch', () => {
   for (const path of ['app/api/venues/[id]/route.ts', 'lib/companion/read.server.ts']) assert.match(read(path), /readGuideAccess\(supabase\)[\s\S]*venueAsShown\(/, path)
-  for (const path of ['app/api/venues/[id]/guide/route.ts', 'app/api/admin/nearby-places/route.ts', 'app/api/admin/venue-guides/route.ts']) {
-    assert.match(read(path), /adminSession\(\)/, path)
+  for (const [path, gate] of [['app/api/venues/[id]/guide/route.ts', /permissionSession\('venues\.manage'\)/], ['app/api/admin/nearby-places/route.ts', /permissionSession\('venues\.manage'\)/], ['app/api/admin/venue-guides/route.ts', /adminSession\(\)/]]) {
+    assert.match(read(path), gate, path)
     assert.doesNotMatch(read(path), /readGuideAccess/, path)
   }
 })

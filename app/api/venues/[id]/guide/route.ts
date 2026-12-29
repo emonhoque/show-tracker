@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
 import { KINDS, isEmpty, type Value } from '@/lib/data-transfer/kinds'
 import { VENUE_FULL_COLUMNS, type VenueIdentity } from '@/lib/entities'
 import { GUIDE_FIELDS, type GuideField } from '@/lib/venue-guide'
 
-// Where a venue is and its practical guide (FT-0296, FT-0146, MIG-128). Administrators only. The values are read by the same rules as in an
+// Where a venue is and its practical guide (FT-0296, FT-0146, MIG-128). For whoever may manage venues (MIG-162). The values are read by the same rules as in an
 // import file (lib/data-transfer/kinds.ts), and saved only when nobody changed them since the form was opened.
 const field = z.enum(GUIDE_FIELDS)
 const bodySchema = z.strictObject({
@@ -24,7 +24,7 @@ async function readFull(db: SupabaseClient, id: string): Promise<VenueIdentity |
 /** The venue with its guide, for the form: whether or not members are shown the guides. */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('venues.manage')
     if (!session.ok) return session.response
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return adminReply({ error: 'Invalid venue ID' }, 400)
@@ -40,7 +40,7 @@ const RULES = new Map(KINDS.venues.fields.flatMap((entry) => (entry.column ? [[e
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('venues.manage')
     if (!session.ok) return session.response
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return adminReply({ error: 'Invalid venue ID' }, 400)
@@ -58,8 +58,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const { data, error } = await session.supabase.rpc('save_venue_guide', { p_venue_id: id.data, p_expected: expected, p_set: set })
     if (error) {
       if (error.code === 'PT409') return adminReply({ error: 'Somebody changed this guide while you were editing. Open it again to see their version.' }, 409)
-      if (error.code === '22023') return adminReply({ error: 'One of these values is not allowed.' }, 400)
-      if (error.code === '42501') return adminReply({ error: 'Only an administrator can change this.' }, 403)
+      if (error.code === '22023') return adminReply({ error: error.hint === 'https' ? 'A web address must start with https://.' : 'One of these values is not allowed.' }, 400)
+      if (error.code === '42501') return adminReply({ error: 'You may not change this.' }, 403)
       throw error
     }
     if (!data) return adminReply({ error: 'Venue not found' }, 404)

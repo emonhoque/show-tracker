@@ -34,6 +34,7 @@ import {
 import type { GuideTopic } from '@/lib/corrections'
 import { isTrustedArtworkUrl, venuePath, type VenueIdentity } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
+import { useAdminStatus, useMay } from '@/lib/hooks/use-admin-status'
 import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
@@ -49,7 +50,7 @@ import '@/components/settings/admin-directory.css'
 // MAINT-22 (22B): Venue Management over the canonical venues table. The server pages, searches, filters and counts
 // (GET /api/venues/directory → public.admin_venue_directory). Adding and editing use the existing venue form and routes;
 // deleting uses the existing route, which refuses a venue any show uses. Alternative names and merging go through the
-// MIG-052 functions, which check administrator rights, refuse ambiguity and write the audit log. Duplicate suggestions
+// database functions, which ask for the permission (MIG-162), refuse ambiguity and write the audit log. Duplicate suggestions
 // are only suggestions: nothing is merged without a preview and an explicit confirmation.
 
 type Load<T> = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; data: T }
@@ -75,6 +76,9 @@ const VenueStamps = dynamic(() => import('@/components/admin/VenueStamps').then(
 
 const VenueGuides = dynamic(() => import('@/components/admin/VenueGuides').then((module) => module.VenueGuides), { ssr: false, loading: () => <AdminRecordsLoading label="Loading guides" /> })
 
+/** Time zones, held badges and who is shown the guides are for full administrators (MIG-162). */
+const useFullAdministrator = () => useAdminStatus().profile?.is_admin ?? false
+
 const EMPTY_VENUE: VenueIdentity = { id: '', name: '', city: '', address: null, image_url: null }
 
 export default function VenueManagement() {
@@ -96,7 +100,9 @@ function Workspace() {
 function VenueWorkspace() {
   const address = useStartAddress()
   const [start] = useState(() => venueStart(address()))
-  const [view, setView] = useState<VenueView>(start.view)
+  const administrator = useFullAdministrator(), mayMerge = useMay('venues.merge')
+  const [chosen, setView] = useState<VenueView>(start.view)
+  const view = chosen === 'guides' && !administrator ? 'directory' : chosen
   const [missing, setMissing] = useState<MissingFilter>(start.missing)
   const [adding, setAdding] = useState(false)
   const [merge, setMerge] = useState<{ source: MergeVenue; target: MergeVenue | null; pair: boolean } | null>(null)
@@ -121,21 +127,21 @@ function VenueWorkspace() {
           options={[{ value: 'directory', ariaLabel: 'All venues', label: <>All<span className="max-[22.4rem]:hidden"> venues</span></> }, { value: 'missing', ariaLabel: 'Missing details', label: <>Missing<span className="max-[26rem]:hidden"> details</span></> }, {
             value: 'duplicates', ariaLabel: 'Possible duplicates',
             label: <><span className="max-[26rem]:hidden">Possible duplicates</span><span className="min-[26rem]:hidden">Duplicates</span></>,
-          }, { value: 'stamps', label: 'Stamps' }, { value: 'guides', label: 'Guides' }]} />
+          }, { value: 'stamps', label: 'Stamps' }, ...(administrator ? [{ value: 'guides' as const, label: 'Guides' }] : [])]} />
       </AdminPageViews>
       <AdminPageActions>
         <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
       </AdminPageActions>
       <VenueCorrection work={work} onMerge={(source, target) => setMerge({ source, target, pair: target !== null })} onSaved={() => { setSaved((value) => value + 1); setVersion((value) => value + 1) }} />
-      <HeldBadges key={`h${saved}`} />
+      {administrator && <HeldBadges key={`h${saved}`} />}
       {view === 'stamps' && <VenueStamps key={`s${version}`} />}
       {view === 'guides' && <VenueGuides onMissing={() => { setMissing('coordinates'); setView('missing') }} />}
       {view === 'directory' || view === 'missing'
         ? <Directory key={`${view}${version}`} missing={view === 'missing' ? missing : null} onMissing={setMissing} onVenueSaved={() => setSaved((value) => value + 1)}
-            onAdd={() => setAdding(true)} onMerge={(source) => setMerge({ source, target: null, pair: false })} />
-        : view === 'duplicates' && <Duplicates key={`p${version}`} onMerge={(a, b) => setMerge({ source: a, target: b, pair: true })} />}
+            onAdd={() => setAdding(true)} onMerge={mayMerge ? (source) => setMerge({ source, target: null, pair: false }) : undefined} />
+        : view === 'duplicates' && <Duplicates key={`p${version}`} onMerge={mayMerge ? (a, b) => setMerge({ source: a, target: b, pair: true }) : undefined} />}
       {adding && (
-        <VenueEditDialog canSetTimeZone open value={EMPTY_VENUE} onOpenChange={(open) => { if (!open) setAdding(false) }}
+        <VenueEditDialog mayManage canSetTimeZone={administrator} open value={EMPTY_VENUE} onOpenChange={(open) => { if (!open) setAdding(false) }}
           onSaved={(saved) => {
             showToast({ title: 'Venue added', description: `${saved.name}, ${placeLabel(saved)}`, type: 'success', duration: 4000 })
             setView('directory')
@@ -164,8 +170,10 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
   onMissing: (filter: MissingFilter) => void
   onVenueSaved: () => void
   onAdd: () => void
-  onMerge: (venue: MergeVenue) => void
+  /** Without it the person may neither merge nor delete. */
+  onMerge?: (venue: MergeVenue) => void
 }) {
+  const administrator = useFullAdministrator(), maySeeShows = useMay('shows.manage')
   const { showToast } = useToast()
   const memory = useReturnMemory(`admin:venues:${missing ? 'missing' : 'all'}`)
   const address = useStartAddress()
@@ -300,12 +308,12 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
         <>
           <IdentityList className="admin-directory">
             {page.venues.map((venue) => (
-              <VenueRow key={venue.id} venue={venue} missing={listed}
+              <VenueRow key={venue.id} venue={venue} missing={listed} maySeeShows={maySeeShows}
                 onEdit={() => setEditing({ venue: { id: venue.id, name: venue.name, city: venue.city, address: venue.address, image_url: venue.image_url, region: venue.region ?? null, country: venue.country ?? null, time_zone: venue.time_zone }, startOn: listed ? firstMissingField(venue, listed) : undefined })}
                 onGuide={() => setGuideOf(venue)}
                 onAliases={() => setAliasesOf(venue)}
-                onMerge={() => onMerge(venue)}
-                onDelete={() => { setDeleteError(''); setDeleting(venue) }} />
+                onMerge={onMerge && (() => onMerge(venue))}
+                onDelete={onMerge && (() => { setDeleteError(''); setDeleting(venue) })} />
             ))}
           </IdentityList>
           <DirectoryPager offset={page.offset} limit={page.limit} total={page.total} noun="Venue"
@@ -314,7 +322,7 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
       )}
 
       {editing && (
-        <VenueEditDialog canSetTimeZone open value={editing.venue} startOn={editing.startOn} onOpenChange={(open) => { if (!open) setEditing(null) }}
+        <VenueEditDialog mayManage canSetTimeZone={administrator} open value={editing.venue} startOn={editing.startOn} onOpenChange={(open) => { if (!open) setEditing(null) }}
           onSaved={(saved) => {
             showToast({ title: 'Venue saved', description: `${saved.name}, ${placeLabel(saved)}`, type: 'success', duration: 4000 })
             onVenueSaved()
@@ -340,14 +348,15 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
   )
 }
 
-function VenueRow({ venue, missing, onEdit, onGuide, onAliases, onMerge, onDelete }: {
+function VenueRow({ venue, missing, maySeeShows, onEdit, onGuide, onAliases, onMerge, onDelete }: {
   venue: DirectoryVenue
   missing: MissingFilter | null
+  maySeeShows: boolean
   onEdit: () => void
   onGuide: () => void
   onAliases: () => void
-  onMerge: () => void
-  onDelete: () => void
+  onMerge?: () => void
+  onDelete?: () => void
 }) {
   const art = venue.image_url && isTrustedArtworkUrl(venue.image_url) ? venue.image_url : null
   // All venues says only that the address is missing. Artwork and coordinates are optional, so they are named where they were asked for.
@@ -381,13 +390,13 @@ function VenueRow({ venue, missing, onEdit, onGuide, onAliases, onMerge, onDelet
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-w-72">
               <DropdownMenuItem asChild><Link href={venuePath(venue)}><ExternalLink aria-hidden="true" />Open venue page</Link></DropdownMenuItem>
-              {venue.show_count > 0 && <DropdownMenuItem asChild><Link href={showsHref}><CalendarDays aria-hidden="true" />View its shows</Link></DropdownMenuItem>}
+              {maySeeShows && venue.show_count > 0 && <DropdownMenuItem asChild><Link href={showsHref}><CalendarDays aria-hidden="true" />View its shows</Link></DropdownMenuItem>}
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit venue</DropdownMenuItem>
               <DropdownMenuItem onSelect={onGuide}><Navigation aria-hidden="true" />Getting there</DropdownMenuItem>
               <DropdownMenuItem onSelect={onAliases}><Tags aria-hidden="true" />Other names</DropdownMenuItem>
-              <DropdownMenuItem onSelect={onMerge}><GitMerge aria-hidden="true" />Merge into another venue</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              {venue.show_count === 0
+              {onMerge && <DropdownMenuItem onSelect={onMerge}><GitMerge aria-hidden="true" />Merge into another venue</DropdownMenuItem>}
+              {onDelete && <DropdownMenuSeparator />}
+              {!onDelete ? null : venue.show_count === 0
                 ? <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 aria-hidden="true" />Delete venue</DropdownMenuItem>
                 : <DropdownMenuItem disabled><Trash2 aria-hidden="true" />Used by shows: merge instead of deleting</DropdownMenuItem>}
             </DropdownMenuContent>
@@ -470,7 +479,7 @@ function AliasDialog({ venue, proposed, onClose, onChanged }: { venue: Directory
 
 // ---- Possible duplicates -------------------------------------------------------------------------------------------
 
-function Duplicates({ onMerge }: { onMerge: (source: MergeVenue, target: MergeVenue) => void }) {
+function Duplicates({ onMerge }: { onMerge?: (source: MergeVenue, target: MergeVenue) => void }) {
   const [load, setLoad] = useState<Load<{ total: number; pairs: DuplicatePair[] }>>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
@@ -515,7 +524,7 @@ function Duplicates({ onMerge }: { onMerge: (source: MergeVenue, target: MergeVe
             </div>
             <div className="admin-pair-actions">
               <span className="admin-directory-count">Review the pair to choose which venue to keep.</span>
-              <Button variant="outline" onClick={() => onMerge(pair.a, pair.b)}><GitMerge aria-hidden="true" />Review merge</Button>
+              {onMerge && <Button variant="outline" onClick={() => onMerge(pair.a, pair.b)}><GitMerge aria-hidden="true" />Review merge</Button>}
             </div>
           </li>
         ))}
@@ -662,13 +671,17 @@ async function readVenue(id: string, name: string): Promise<DirectoryVenue | nul
 function VenueCorrection({ work, onMerge, onSaved }: { work: CorrectionWork; onMerge: (source: MergeVenue, target: MergeVenue | null) => void; onSaved: () => void }) {
   const { correction, state } = work
   const { showToast } = useToast()
+  const administrator = useFullAdministrator(), mayMerge = useMay('venues.merge')
   const [venue, setVenue] = useState<DirectoryVenue | null>(null)
   const [reading, setReading] = useState(false)
   const [error, setError] = useState('')
   const merge = useRef(onMerge)
   useEffect(() => { merge.current = onMerge })
+  // What the correction asks for beyond managing venues.
+  const beyond = correction?.topic === 'duplicate' && !mayMerge ? 'Merging venues needs a permission you do not have.'
+    : correction?.topic === 'time_zone' && !administrator ? 'Only a full administrator can change a time zone: it moves the times of past shows.' : null
   const open = useCallback(async () => {
-    if (!correction?.record) return
+    if (!correction?.record || beyond) return
     setReading(true)
     setError('')
     try {
@@ -678,7 +691,7 @@ function VenueCorrection({ work, onMerge, onSaved }: { work: CorrectionWork; onM
       if (topic === 'duplicate') merge.current(found, second)
       else setVenue(found)
     } catch (caught) { setError(failureText(caught, 'This venue could not be read. Try again.')) } finally { setReading(false) }
-  }, [correction])
+  }, [correction, beyond])
   const opened = useRef(false)
   useEffect(() => {
     if (opened.current || state !== 'open') return
@@ -690,14 +703,15 @@ function VenueCorrection({ work, onMerge, onSaved }: { work: CorrectionWork; onM
   return (
     <>
       <CorrectionWorkCard work={{ ...work, error: work.error || error }} automatic={Boolean(proposed)}>
-        {correction?.record && <Button type="button" variant="outline" loading={reading} onClick={() => void open()}>Open the window</Button>}
+        {beyond && <p className="admin-card-lede">{beyond}</p>}
+        {correction?.record && !beyond && <Button type="button" variant="outline" loading={reading} onClick={() => void open()}>Open the window</Button>}
       </CorrectionWorkCard>
       {venue && topic === 'alias' && <AliasDialog venue={venue} proposed={proposed?.value} onClose={() => setVenue(null)} onChanged={() => done('Other names saved')} />}
       {venue && topic === 'arrival' && (
         <VenueGuideDialog venue={venue} proposed={proposed?.field ? { field: proposed.field as GuideTopic, value: proposed.value ?? '' } : null} onClose={() => setVenue(null)} onSaved={() => { setVenue(null); done('Guide saved') }} />
       )}
       {venue && (topic === 'region' || topic === 'time_zone') && (
-        <VenueEditDialog canSetTimeZone open value={{ id: venue.id, name: venue.name, city: venue.city, address: venue.address, image_url: venue.image_url }} startOn={topic}
+        <VenueEditDialog mayManage canSetTimeZone={administrator} open value={{ id: venue.id, name: venue.name, city: venue.city, address: venue.address, image_url: venue.image_url }} startOn={topic}
           proposed={topic === 'region' ? { country: proposed?.country, region: proposed?.region } : { time_zone: proposed?.value }}
           onOpenChange={(next) => { if (!next) setVenue(null) }} onSaved={() => done('Venue saved')} />
       )}

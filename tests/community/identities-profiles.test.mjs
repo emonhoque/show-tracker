@@ -320,14 +320,23 @@ test('identity, venue and lineup writes use the member session; only stopping tr
   }
 })
 
-test('venue deletion: a member is told only administrators may delete; a used venue is refused by the database', async () => {
-  let deleteReply = () => Response.json([])
-  handleRequest = (url, init) => (init.method === 'DELETE' ? deleteReply() : Response.json({ id: VENUE }))
-  let response = await venueOne.DELETE(new Request('http://x', { method: 'DELETE' }), ctx({ id: VENUE }))
-  assert.equal(response.status, 403)
-  deleteReply = () => pgError('23503', 'update or delete on table "venues" violates foreign key constraint', 409)
-  response = await venueOne.DELETE(new Request('http://x', { method: 'DELETE' }), ctx({ id: VENUE }))
-  assert.equal(response.status, 409)
+test('venue deletion: only for whoever may merge venues, and the database refuses a used venue', async () => {
+  let access = { administrator: false, permissions: ['venues.manage'] }, status = 'deleted'
+  const deleted = []
+  handleRequest = (url, init) => {
+    if (url.pathname.endsWith('/rpc/my_admin_access')) return Response.json(access)
+    if (url.pathname.endsWith('/rpc/delete_unused_venue')) { deleted.push(body(init)); return Response.json(status) }
+    return Response.json([])
+  }
+  const remove = async () => (await venueOne.DELETE(new Request('http://x', { method: 'DELETE' }), ctx({ id: VENUE }))).status
+  assert.equal(await remove(), 403, 'managing venues is not enough')
+  assert.deepEqual(deleted, [], 'and nothing is asked of the database')
+  for (const may of [{ administrator: false, permissions: ['venues.manage', 'venues.merge'] }, { administrator: true, permissions: [] }]) {
+    access = may
+    for (const [answer, expected] of [['deleted', 200], ['in_use', 409], ['not_found', 404]]) { status = answer; assert.equal(await remove(), expected, answer) }
+  }
+  assert.equal(deleted.length, 6)
+  assert.deepEqual(deleted[0], { p_id: VENUE })
 })
 
 test('identity search treats LIKE wildcards as text', async () => {

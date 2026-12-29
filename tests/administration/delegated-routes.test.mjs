@@ -63,6 +63,9 @@ const OPENED_BY = {
   'artists/apple-music/apply': { POST: 'artists.manage' }, 'artists/apple-music/search': { GET: 'artists.manage' }, 'artists/merge': { GET: 'artists.merge', POST: 'artists.merge' },
   'releases/directory': { GET: 'releases.manage' }, 'releases/apple-music': { GET: 'releases.manage' }, 'releases/[id]/apple-music': { GET: 'releases.manage', POST: 'releases.manage' },
   'releases/[id]/apple-music/search': { GET: 'releases.manage' },
+  'venues/directory': { GET: 'venues.manage' }, 'venues/stamps': { GET: 'venues.manage' }, 'admin/nearby-places': { POST: 'venues.manage' },
+  'venues/[id]/aliases': { POST: 'venues.manage', DELETE: 'venues.manage' }, 'venues/[id]/guide': { GET: 'venues.manage', PUT: 'venues.manage' }, 'venues/[id]/region': { PUT: 'venues.manage' },
+  'venues/[id]/stamp': { PUT: 'venues.manage' }, 'venues/[id]': { DELETE: 'venues.merge' }, 'venues/merge': { POST: 'venues.merge' },
 }
 test('every delegated handler asks for exactly the right it is listed with', () => {
   const found = {}

@@ -303,3 +303,74 @@ export async function releasePermissionsChecks(db, ok) {
     && (await code(() => member(manager, () => q('select public.admin_apple_music_release_status()')))) === '42501')
   for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
 }
+
+/** Venues by a delegate, on their own session (MIG-162). */
+export async function venuePermissionsChecks(db, ok) {
+  const { one, q, member, server, failure } = dbSession(db, { headers: true })
+  const check = (title, cond, detail) => ok(`venues by permission: ${title}`, cond, cond ? '' : JSON.stringify(detail))
+  await seedAccessRoles(db)
+  const { admin, member: plain, suspended, manager, stronger, other } = ACCESS
+  const code = async (fn) => (await failure(fn))?.code ?? null
+  const venue = async (name, city = 'Permission City') => (await db.query('insert into public.venues (name, city) values ($1, $2) returning id', [name, city])).rows[0].id
+  const hall = await venue('Permission Hall'), copy = await venue('Permission Hall Annex'), empty = await venue('Never Used')
+  await holdPermissions(db, manager, ['venues.manage']); await holdPermissions(db, stronger, ['venues.manage', 'venues.merge']); await holdPermissions(db, suspended, ['venues.manage', 'venues.merge'])
+  await holdPermissions(db, other, ['badges.manage', 'badges.revoke', 'artists.manage', 'artists.merge', 'releases.manage', 'groups.manage', 'groups.delete', 'shows.manage', 'shows.recycle'])
+  const event = (id, field) => one("select e.actor_id, e.actor_is_admin, e.permission from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = 'venue' and c.entity_id = $1 and ($2::text is null or c.changes ? $2) order by c.id desc limit 1", [id, field ?? null])
+
+  // The ordinary work
+  const alias = (who) => member(who, async () => (await one("select public.add_venue_alias($1, 'The Permission') r", [hall])).r)
+  const region = (who) => member(who, async () => (await one("select public.set_venue_region($1, 'MA', 'US') r", [hall])).r)
+  check('a delegate sees the list, adds another name and sets the region', (await member(manager, async () => (await one("select public.admin_venue_directory('{}') l")).l)).total >= 3 && (await alias(manager)).status === 'added' && (await region(manager)).region === 'MA')
+  const named = await event(hall, 'region')
+  check('the audit log names the delegate and the permission', named?.actor_id === manager && !named.actor_is_admin && named.permission === 'venues.manage', named)
+  for (const [who, name] of [[plain, 'a member'], [suspended, 'a suspended member who still holds the permissions'], [other, 'a delegate of every other area']]) {
+    check(`${name} does neither`, (await code(() => alias(who))) === '42501' && (await code(() => region(who))) === '42501' && (await code(() => guide(who, { entry_note: 'x' }))) === '42501')
+  }
+
+  // The guide goes through the function the import uses, which lets a delegate do this and nothing else
+  function guide(who, set, id = hall, expected = {}) {
+    return member(who, async () => (await one('select public.save_venue_guide($1, $2, $3) r', [id, JSON.stringify({ ...Object.fromEntries(Object.keys(set).map((key) => [key, null])), ...expected }), JSON.stringify(set)])).r)
+  }
+  await guide(manager, { entry_note: 'Side door', website_url: 'https://hall.example/' })
+  const written = await one('select entry_note, website_url, time_zone from public.venues where id = $1', [hall]), saved = await event(hall, 'entry_note')
+  check('a delegate saves the guide, and the audit log says by which permission', written.entry_note === 'Side door' && written.website_url === 'https://hall.example/' && saved?.actor_id === manager && saved.permission === 'venues.manage', [written, saved])
+  const plainLink = await failure(() => guide(manager, { directions_url: 'http://hall.example/way' }))
+  check('a web address of a delegate must start with https://', plainLink?.code === '22023' && /https/.test(plainLink.message) && (await code(() => guide(manager, { website_url: 'javascript:alert(1)' }, hall, { website_url: 'https://hall.example/' }))) === '22023', plainLink?.message)
+  await guide(admin, { directions_url: 'http://hall.example/way' })
+  check('a full administrator saves as before', (await one('select directions_url d from public.venues where id = $1', [hall])).d === 'http://hall.example/way')
+  const signature = (await one("select oidvectortypes(p.proargtypes) a, pg_get_function_arguments(p.oid) named from pg_proc p where p.oid = 'private.apply_directory_change'::regproc")).named
+  const apply = (who, kind, id, set) => code(() => member(who, () => q(`select private.apply_directory_change(${signature.split(', ').map((arg) => {
+    const [name, type] = arg.split(' ')
+    const value = { p_kind: kind, p_id: id, p_set: set === null ? null : JSON.stringify(set), p_expected: '{}' }[name]
+    return value === undefined || value === null ? `${name} => null::${type}` : `${name} => '${value}'::${type}`
+  }).join(', ')})`)))
+  const refused = []
+  for (const [what, ...args] of [['a new venue', 'venues', null, { name: 'New', city: 'X' }], ['the name', 'venues', hall, { name: 'Renamed' }], ['the time zone', 'venues', hall, { time_zone: 'America/Chicago' }], ['a guide field with the time zone', 'venues', hall, { entry_note: 'y', time_zone: 'America/Chicago' }],
+    ['the region', 'venues', hall, { region: 'NY' }], ['an artist', 'artists', hall, { entry_note: 'y' }], ['no fields at all', 'venues', hall, null]]) {
+    for (const who of [manager, stronger, plain, other]) { const answer = await apply(who, ...args); if (answer !== '42501') refused.push([what, answer]) }
+  }
+  check('called directly, the import function takes nothing but guide fields from a delegate', refused.length === 0, refused)
+  check('nothing of it was written', same(await one('select name, time_zone, region, entry_note from public.venues where id = $1', [hall]), { name: 'Permission Hall', time_zone: null, region: 'MA', entry_note: 'Side door' }))
+  const direct = []
+  for (const column of ['time_zone', 'region', 'entry_note', 'website_url', 'stamp_design']) if ((await code(() => member(stronger, () => q(`update public.venues set ${column} = ${column} where id = $1`, [hall])))) !== '42501') direct.push(column)
+  check('the columns themselves stay closed: the only way is through the functions', direct.length === 0, direct)
+  check('time zones, held badges and starting an import stay with full administrators', (await code(() => member(stronger, () => q("select public.set_venue_time_zone($1, 'America/Chicago')", [empty])))) === '42501'
+    && (await code(() => member(stronger, () => q('select public.admin_badge_holds()')))) === '42501' && (await code(() => member(stronger, () => q("select public.venue_guide_access()")))) !== '42501')
+
+  // Merging and deleting
+  const bin = 'efac0000-0000-4000-8000-00000000b002'
+  await db.query("insert into public.shows (id, title, date_time, time_local, venue, city, venue_id, recycled_at) values ($1, 'Private Rehearsal', now() + interval '20 days', '20:00', 'Permission Hall Annex', 'Permission City', $2, now())", [bin, copy])
+  const drop = (who, id) => member(who, async () => (await one('select public.delete_unused_venue($1) r', [id])).r)
+  const merge = (who, shows) => member(who, async () => (await one('select public.merge_venues($1, $2, $3) r', [copy, hall, shows])).r)
+  for (const [who, name] of [[manager, 'managing venues'], [other, 'every other permission'], [plain, 'no permission'], [suspended, 'a suspended account']])
+    check(`${name} is not enough to merge or delete`, (await code(() => drop(who, empty))) === '42501' && (await code(() => merge(who, 1))) === '42501')
+  check('the server’s key cannot delete one through the function either', (await code(() => server(() => q('select public.delete_unused_venue($1)', [empty])))) === '42501')
+  check('a venue that only a show in the recycling bin uses is kept', await drop(stronger, copy) === 'in_use' && await drop(admin, copy) === 'in_use')
+  check('the table itself lets no delegate delete', (await member(stronger, () => q('delete from public.venues where id = $1 returning id', [empty]))).length === 0)
+  check('one that nothing uses is deleted, and a second time it is gone', await drop(stronger, empty) === 'deleted' && await drop(stronger, empty) === 'not_found')
+  const dropped = await event(empty)
+  check('the audit log says by which permission it was deleted', dropped?.actor_id === stronger && dropped.permission === 'venues.merge', dropped)
+  const stale = await merge(stronger, 7), done = await merge(stronger, 0)
+  check('merging checks the number of shows, takes one in the recycling bin along and names none', !JSON.stringify([stale, done]).includes('Rehearsal') && stale.status === 'stale' && done.status === 'merged' && (await one('select venue_id v from public.shows where id = $1', [bin])).v === hall, [stale, done])
+  for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
+}

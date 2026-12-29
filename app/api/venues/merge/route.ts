@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { mergeBody } from '@/lib/admin-directories'
 
-// MAINT-22 (22B, B6): controlled venue consolidation. Administrators only, checked here and inside public.merge_venues
-// (MIG-052). The body names the source (removed), the destination (kept) and the number of shows the administrator saw in
+// MAINT-22 (22B, B6): controlled venue consolidation. For whoever may merge venues, checked here and inside public.merge_venues
+// (MIG-162). The body names the source (removed), the destination (kept) and the number of shows the person saw in
 // the preview; if that number changed meanwhile nothing happens (409). Everything happens in one transaction: the shows
 // move (their own venue and city text is kept), the alternative names move, old links of the source open the
 // destination, the source is deleted, and the audit log records one event. Never called automatically.
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('venues.merge')
     if (!session.ok) return session.response
     const body = mergeBody.safeParse(await request.json().catch(() => null))
     if (!body.success) return adminReply({ error: 'Choose two venues to merge.' }, 400)
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
       p_source: body.data.source_id, p_target: body.data.target_id, p_expected_shows: body.data.expected_shows,
     })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'Only administrators can merge venues.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You may not merge venues.' }, 403)
       console.error('Error merging venues:', error.code ?? 'unexpected')
       return adminReply({ error: 'The venues could not be merged. Nothing was changed.' }, 500)
     }
