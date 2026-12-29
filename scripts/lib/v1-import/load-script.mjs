@@ -51,6 +51,8 @@ export const TRIGGER_KEEP = [
   // Show recycling bin (MIG-077). The importer only inserts live shows and writes children of shows in the same transaction, so the
   // refuse-recycled-show checks pass (recycled_at is null); the removal guard and the recycle/restore sync never fire on an insert.
   ['shows', 'shows_guard_removal'], ['shows', 'shows_sync_recycling'],
+  // The id of a record a form creates (MIG-171): only for a member's own session with a key; the importer has neither, so its ids stay.
+  ['shows', 'aa_created_once'], ['venues', 'aa_created_once'], ['merch_items', 'aa_created_once'],
   // Who added a show (MIG-088): records a creator only for a member's own session; the importer has none, so it records nothing.
   ['shows', 'shows_record_creator'],
   // Venue time zone (MIG-090): validates a zone name when one is set; the importer never writes one.

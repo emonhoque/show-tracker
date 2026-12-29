@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { entityWriteError, type LineupEntry } from '@/lib/entities'
 import { lineupSchema } from '@/lib/entity-schemas'
+import { madeBefore, once, type CreateRequest } from '@/lib/create-once.server'
 
 // Show writes and the Phase 6 identities (DEC-137, DEC-141). Add, Edit and Duplicate Show save the show row and its
 // lineup through public.save_show, one transaction on the member's session (the lineup part is set_show_lineup, which
@@ -106,17 +107,20 @@ export function showSaveError(error: { code?: string; message?: string }): { sta
  * conflict and nothing is saved. `details` adds set times and a presale to the same transaction. Runs on the member's session; the shows grants and RLS apply as for a direct write.
  */
 export async function saveShow(supabase: SupabaseClient, showId: string | null, show: ShowFields, lineup: LineupEntry[] | null, lineupRevision: number | null = null,
-  expected?: Partial<Pick<ShowFields, 'ticket_url' | 'ticket_provider' | 'poster_url'>>, details: SaveDetails | null = null, seen: SeenEffect | null = null) {
+  expected?: Partial<Pick<ShowFields, 'ticket_url' | 'ticket_provider' | 'poster_url'>>, details: SaveDetails | null = null, seen: SeenEffect | null = null, create: CreateRequest | null = null) {
   // A new show has no stored entries, so ids copied from another show's lineup are dropped.
   const entries = showId === null && lineup ? lineup.map((entry) => ({ ...entry, entry_id: undefined, same_act: undefined })) : lineup
   const args = { p_show_id: showId, p_show: show, p_lineup: entries, p_lineup_revision: lineupRevision }
-  const { data, error } = seen
+  let { data, error } = seen
     ? await supabase.rpc('save_show_correction', { ...args, p_expected: expected ?? null, p_set_times: details?.setTimes ?? [], p_holds: seen.holds, p_badge_epoch: seen.epoch })
     : details
-    ? await supabase.rpc('save_show_details', { ...args, p_expected: expected ?? null, p_set_times: details.setTimes, p_presale: details.presale })
+    ? await once(supabase.rpc('save_show_details', { ...args, p_expected: expected ?? null, p_set_times: details.setTimes, p_presale: details.presale }), create)
     : expected === undefined
-    ? await supabase.rpc('save_show', args)
+    ? await once(supabase.rpc('save_show', args), create)
     : await supabase.rpc('save_show_checked', { ...args, p_expected: expected })
+  // The same request again: the show, its lineup and its presale were saved the first time, together.
+  const made = madeBefore('shows', error, create)
+  if (made) ({ data, error } = await supabase.from('shows').select('*').eq('id', made).single())
   if (error || !data) {
     const mapped = error ? showSaveError(error) : { status: 500, message: 'Something went wrong. Try again.' }
     if (mapped.status === 500) console.error('Error saving show:', error)

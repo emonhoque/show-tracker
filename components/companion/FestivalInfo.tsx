@@ -15,6 +15,7 @@ import {
 } from '@/lib/companion/festival-info-items'
 import { failureText } from '@/lib/failure-text'
 import { savedAtText } from '@/lib/offline/snapshot'
+import { fetchNew } from '@/lib/create-once'
 
 /*
  * Festival information (FT-0174, D-06): the administrator's reference entries for the festival, readable by every member and by the
@@ -217,8 +218,8 @@ function EntryForm({ festivalId, item, kind, onBusy, onDirty, onBack, onSaved }:
   const [error, setError] = useState('')
   const base = `/api/series/${festivalId}/festival/info`
 
-  const call = async (url: string, init: RequestInit) => {
-    const response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json' } })
+  const call = async (url: string, init: { method: string; body?: string }) => {
+    const response = await (init.method === 'POST' ? fetchNew : fetch)(url, { ...init, headers: { 'Content-Type': 'application/json' } })
     const body = await response.json().catch(() => ({})) as { error?: string }
     if (!response.ok) throw new Error(body.error || 'Could not save this entry.')
   }

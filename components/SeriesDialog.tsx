@@ -13,6 +13,7 @@ import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 import { SERIES_DESCRIPTION_MAX, SERIES_NAME_MAX, SERIES_TYPE_LABELS } from '@/lib/series'
 import { SERIES_TYPES, type SeriesRef } from '@/lib/types'
+import { fetchNew } from '@/lib/create-once'
 
 
 interface SeriesDialogProps {
@@ -91,7 +92,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
       if (selectedFile) {
         artwork = await uploadImage('poster', selectedFile)
       }
-      const response = await fetch(series ? `/api/series/${series.id}` : '/api/series', {
+      const response = await (series ? fetch : fetchNew)(series ? `/api/series/${series.id}` : '/api/series', {
         method: series ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, type: type !== (series?.type ?? '') ? type : undefined, description, artwork_url: artwork }),

@@ -13,6 +13,7 @@ import { failureText } from '@/lib/failure-text'
 import { emptyPresaleDraft, presaleDraftEntered, presaleRequest } from '@/lib/presale-draft'
 import { NO_VENUE, changedSets, toEditorArtist, toShowArtists, type ShowDraft } from '@/lib/show-editor/draft'
 import type { Show } from '@/lib/types'
+import { fetchNew } from '@/lib/create-once'
 
 const CHECK = { tickets: true, presale: !DEMO_UI, photos: false }
 
@@ -50,7 +51,7 @@ export function AddShowDialog({ open, onOpenChange, onShowAdded, startFrom, seri
       const poster_url = await form.storePoster(draft.poster_url)
       form.setWork('saving')
       const sets = changedSets(draft.lineup, [], false)
-      const response = await fetch('/api/shows', {
+      const response = await fetchNew('/api/shows', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

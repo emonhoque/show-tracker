@@ -16,6 +16,7 @@ import { parsePriceToMinor } from '@/lib/merch'
 import { parsePagination, uuidParam } from '@/lib/api-schemas'
 import { readJsonObject, optionalUuid, containsPattern } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { createRequest, madeBefore, once } from '@/lib/create-once.server'
 
 // GET /api/merch — List the signed-in member's own merch items
 export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
@@ -234,7 +235,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Insert merch item
-    const { data, error } = await supabase
+    const create = createRequest(request, user.id)
+    let { data, error } = await once(supabase
       .from('merch_items')
       .insert([
         {
@@ -257,7 +259,19 @@ export async function POST(request: NextRequest) {
         },
       ])
       .select()
-      .single()
+      .single(), create)
+    // The same request again: the item is there already, with its pictures unless those are what failed the first time.
+    let picturesMissing = Array.isArray(image_urls) && image_urls.length > 0
+    const made = madeBefore('merch_items', error, create)
+    if (made) {
+      const again = await supabase.from('merch_items').select('*, merch_item_images(id)').eq('id', made).single()
+      error = again.error
+      if (again.data) {
+        const { merch_item_images: pictures, ...item } = again.data
+        picturesMissing &&= pictures.length === 0
+        data = item
+      }
+    }
 
     if (error) {
       console.error('Database error:', error)
@@ -265,7 +279,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Insert images if provided
-    if (data && image_urls && Array.isArray(image_urls) && image_urls.length > 0) {
+    if (picturesMissing) {
       const imageRows = image_urls.map((url: string, index: number) => ({
         merch_item_id: data.id,
         image_url: url,
@@ -278,7 +292,7 @@ export async function POST(request: NextRequest) {
 
       if (imgError) {
         console.error('Image insert error:', imgError)
-        // Don't fail the whole request, item was created
+        return NextResponse.json({ error: 'The item was added, but its pictures were not. Try again to add them.' }, { status: 500 })
       }
     }
 

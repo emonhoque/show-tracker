@@ -11,6 +11,7 @@ import {
 import { requestAchievementCheck } from '@/lib/achievements/client'
 import { failureText } from '@/lib/failure-text'
 import { showDay } from '@/lib/show-calendar'
+import { fetchNew } from '@/lib/create-once'
 
 interface AddMerchModalProps {
   open: boolean
@@ -158,7 +159,7 @@ export function AddMerchModal({
         }
       }
 
-      const res = await fetch('/api/merch', {
+      const res = await fetchNew('/api/merch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(merchRequestBody(formData, selectedArtistId, selectedShowId, imageUrls)),
