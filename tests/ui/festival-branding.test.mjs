@@ -41,6 +41,25 @@ test('every stage colour is fitted to light and dark cards: readable as text, so
   }
 })
 
+test('the surface a stage\'s sets stand on keeps every text on it readable, and is not the card itself', () => {
+  // Card, text and quiet text of light and dark themes, down to a theme whose quiet text only just reads on its card.
+  const themes = [
+    [[255, 255, 255], [23, 23, 23], [96, 96, 96]], [[250, 244, 235], [48, 36, 24], [104, 90, 74]], [[255, 255, 255], [23, 23, 23], [112, 112, 112]],
+    [[30, 30, 30], [240, 240, 240], [168, 168, 168]], [[24, 28, 40], [235, 238, 245], [160, 168, 190]],
+  ]
+  const sources = { Yellow: '#ffff00', Navy: '#000080', Grey: '#808080', Pink: '#ff69b4', Green: '#2f9e6f', Black: '#000000', White: '#ffffff', Blue: '#2f6fed' }
+  const rgb = (hex) => accent.parseColor(hex)
+  for (const [card, ...inks] of themes) {
+    for (const [stage, role] of colours.fitStageColors(sources, card, inks)) {
+      const soft = rgb(role.soft)
+      for (const ink of inks) assert.ok(accent.contrastOf(ink, soft) >= 4.5, `${ink} on ${stage}'s surface on ${card}`)
+      assert.ok(accent.contrastOf(rgb(role.text), soft) >= 4.5, `${stage}'s name on its surface on ${card}`)
+      assert.ok(accent.contrastOf(rgb(role.text), card) >= 4.5, `${stage}'s name on ${card}`)
+      assert.ok(accent.contrastOf(rgb(role.fill), soft) > accent.contrastOf(soft, card), `a planned or marked set stands out more than the surface: ${stage} on ${card}`)
+    }
+  }
+})
+
 test('a stage with no colour gets no variables; the colourable stages are every day\'s, then any coloured stage no day uses any more', () => {
   const fitted = colours.fitStageColors({ Main: '#e03e52' }, [255, 255, 255])
   assert.ok(colours.stageVariables(fitted, 'Main')['--stage-fill'])
@@ -94,6 +113,7 @@ test('Festival Mode: a coloured stage is marked on the timetable and its filter,
     const mainChip = chips.find((chip) => chip.textContent.includes('Main'))
     const tentChip = chips.find((chip) => chip.textContent.includes('Tent'))
     assert.ok(mainChip.querySelector('.companion-stage-dot[aria-hidden="true"]'), 'the coloured stage has a dot beside its name')
+    assert.ok(mainChip.hasAttribute('data-stage-colour') && !tentChip.hasAttribute('data-stage-colour'))
     assert.equal(mainChip.textContent.trim(), 'Main', 'the dot adds no words; the name is the label')
     assert.equal(tentChip.querySelector('.companion-stage-dot'), null)
     // My day names each planned set's stage, with its colour beside it.
@@ -102,7 +122,29 @@ test('Festival Mode: a coloured stage is marked on the timetable and its filter,
     const meta = view.container.querySelector('.companion-itinerary .companion-slot-meta')
     assert.ok(meta, 'the plan lists the set')
     assert.equal(meta.textContent, 'Main')
-    assert.ok(meta.querySelector('.companion-stage-dot'))
+    assert.ok(meta.querySelector('.companion-stage-tag'), 'the name stands on the stage\'s surface')
+    assert.match(view.container.querySelector('.companion-itinerary-set[data-stage-colour]').getAttribute('style'), /--stage-soft/)
+  })
+})
+
+test('Festival Mode: a long break is drawn short with its real length in words, and Full timeline draws every hour', async (t) => {
+  const data = festival({ accent: null, stage_colors: {} })
+  data.days[0].schedule.push({ id: 'm2', show_id: DAY, kind: 'set', label: 'Late Act', entry_id: null, stage: 'Main', starts_at: minutes(850), ends_at: minutes(910) })
+  await mount(t, festivalPage, routes(data), async (view) => {
+    const band = () => view.container.querySelector('.companion-grid-gap')
+    const height = () => parseFloat(view.container.querySelector('.companion-tall-lane-track').style.height)
+    assert.match(band()?.textContent ?? '', /^Nothing on 2 h 30 min, from \d/, 'the length is exact, and its times are read out')
+    const button = [...view.container.querySelectorAll('.companion-festival-tools button')].find((entry) => entry.textContent === 'Full timeline')
+    assert.equal(button.getAttribute('aria-pressed'), 'false')
+    const short = height()
+    await act(async () => { button.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+    await view.settle()
+    assert.equal(button.getAttribute('aria-pressed'), 'true')
+    assert.equal(band(), null)
+    assert.ok(height() > short + 100, 'every hour has its room again')
+  })
+  await mount(t, festivalPage, routes(festival(null)), async (view) => {
+    assert.equal(view.container.querySelector('.companion-grid-breaks'), null, 'a day without a long break has no button for it')
   })
 })
 

@@ -259,7 +259,22 @@
 .companion-lane-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 8px 8px 12px; font-size: 0.875rem; }
 .companion-lane-label b, .companion-tall-lane-label b { hyphens: auto; overflow-wrap: anywhere; }
 .companion-lane-label span { font-size: 0.75rem; color: var(--muted-foreground); }
-.companion-lane-track { position: relative; list-style: none; margin: 0; padding: 0; min-height: calc(var(--rows, 1) * var(--row-height)); background-image: linear-gradient(to right, var(--border) 1px, transparent 1px); background-size: calc(60px * var(--px-min, 2.4)) 100%; /* one hour at the scale the grid is drawn in */ }
+.companion-lane-track { position: relative; list-style: none; margin: 0; padding: 0; min-height: calc(var(--rows, 1) * var(--row-height)); }
+/* The hour lines, drawn where the axis puts each hour: a shortened stretch (V2.3.2) makes the hours unequal, so they cannot repeat. */
+.companion-grid-lines { position: absolute; inset: 34px 0 0 var(--lane-label); pointer-events: none; }
+.companion-grid-lines i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.companion-tall-grid-lines { grid-row: 2; position: absolute; inset: 0 0 0 var(--hours-col); pointer-events: none; }
+.companion-tall-grid-lines i { position: absolute; left: 0; right: 0; height: 1px; background: var(--border); }
+/* A long empty stretch drawn short: a quiet band across every stage that says how long it is. */
+.companion-grid-gap { position: absolute; top: 34px; bottom: 0; display: grid; place-items: center; margin: 0; padding: 0 4px; background: var(--muted); color: var(--muted-foreground); font-size: 0.75rem; line-height: 1.35; text-align: center; }
+.companion-grid-gap b { display: block; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.companion-tall-grid .companion-grid-gap { grid-row: 2; left: var(--hours-col); right: 0; bottom: auto; justify-items: start; padding: 0; }
+.companion-tall-grid .companion-grid-gap > span { position: sticky; left: calc(var(--hours-col) + 10px); margin-left: 10px; }
+.companion-tall-grid .companion-grid-gap b { display: inline; margin-left: 4px; }
+.companion-grid-breaks { margin-left: auto; padding-inline: 8px; }
+.companion-grid-breaks[aria-pressed="true"] { background: var(--accent); color: var(--selected-foreground); }
+@media (max-width: 1023px) { .companion-grid-breaks svg { transform: rotate(90deg); } .companion-grid-breaks + [data-slot="chip-group"] { flex-basis: 100%; } }
+@media (min-width: 1024px) { .companion-grid-breaks { order: 1; } }
 /* The clock line runs across a set's tile and behind what is written on it (DR-499): over the words it would strike them out,
    under the tile it could not be seen while the set is on. */
 .companion-tile > :not(.sr-only, .companion-tile-mark) { position: relative; z-index: 2; width: fit-content; max-width: 100%; background: inherit; }
@@ -508,7 +523,7 @@
 .companion-tall-lane-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--border); border-left: 1px solid var(--border); font-size: 0.875rem; min-width: 0; }
 .companion-tall-lane-label b { overflow-wrap: anywhere; line-height: 1.2; }
 .companion-tall-lane-label span { font-size: 0.75rem; color: var(--muted-foreground); }
-.companion-tall-lane-track { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% calc(60px * var(--px-min, 1.8)); /* one hour at PX_PER_MINUTE (lib/companion/grid.ts) */ }
+.companion-tall-lane-track { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); }
 .companion-tall-cell { position: absolute; padding: 3px; }
 /* A phone's stage column is narrow: a tighter tile, and a squeezed short set shows its name and time only. */
 .companion-tall-cell { padding: 2px; }
@@ -565,15 +580,29 @@
 .companion-editor-keys { font-size: 0.8125rem; color: var(--muted-foreground); }
 @media (prefers-reduced-motion: reduce) { .companion-editor-toggle svg { transition: none; } }
 
-/* Stage colours (FT-0174 extension, MIG-145). Each colour is fitted to the member's theme (--stage text, --stage-fill solid,
-   both readable on the card) and only ever marks: a stripe on the stage's sets and lane name, and a dot beside its name. The stage's name
-   is always written next to it, so colour is never the only way to tell stages apart. A stage with no colour has none of these. */
+/* Stage colours (FT-0174 extension, MIG-145). Each colour is fitted to the member's theme: --stage as text, --stage-fill solid with
+   --stage-ink on it, and --stage-soft, the quiet surface a stage's label, sets and filter stand on (V2.3.2), on which the theme's own
+   text stays readable (lib/companion/stage-colors.ts). A planned set keeps the festival's solid colour and its check, so a stage never
+   looks like a choice. The stage's name is always written next to it: colour is never the only way to tell stages apart. A stage with
+   no colour has none of these. */
 .companion-lane[data-stage-colour] .companion-lane-label,
-.companion-tall-lane-label[data-stage-colour] { box-shadow: inset 0 -3px 0 var(--stage-fill); }
+.companion-tall-lane-label[data-stage-colour] { background: var(--stage-soft); box-shadow: inset 0 -3px 0 var(--stage-fill); }
 .companion-lane[data-stage-colour] .companion-lane-label { box-shadow: inset 4px 0 0 var(--stage-fill); }
 .companion-lane[data-stage-colour] .companion-lane-label b,
 .companion-tall-lane-label[data-stage-colour] b { color: var(--stage); }
-.companion-lane[data-stage-colour] .companion-tile,
-.companion-tall-lane-track[data-stage-colour] .companion-tile { box-shadow: inset 4px 0 0 var(--stage-fill); padding-left: 12px; }
+.companion-lane[data-stage-colour] .companion-lane-label span,
+.companion-tall-lane-label[data-stage-colour] span { color: var(--foreground); }
+:is(.companion-lane, .companion-tall-lane-track)[data-stage-colour] .companion-tile { box-shadow: inset 4px 0 0 var(--stage-fill); padding-left: 12px; }
 .companion-tall-lane-track[data-stage-colour] .companion-tile { padding-left: 9px; }
+:is(.companion-lane, .companion-tall-lane-track)[data-stage-colour] .companion-tile:not([aria-pressed="true"], [data-planned], [data-kind="other"]) { background: var(--stage-soft); }
+:is(.companion-lane, .companion-tall-lane-track)[data-stage-colour] .companion-tile:not([aria-pressed="true"], [data-planned], [data-kind="other"], [data-state]) { border-color: color-mix(in srgb, var(--stage-fill) 45%, var(--border)); }
+:is(.companion-lane, .companion-tall-lane-track)[data-stage-colour] .companion-tile:not([aria-pressed="true"], [data-planned], [data-kind="other"]) .companion-tile-time { opacity: 1; }
+:is(.companion-lane, .companion-tall-lane-track)[data-stage-colour] .companion-tile:not([data-kind="other"]) [data-slot="badge"] { background: var(--card); }
+@media (hover: hover) { :is(.companion-lane, .companion-tall-lane-track)[data-stage-colour] .companion-tile:not([aria-pressed="true"], [data-planned], [data-kind="other"], [data-readonly], [data-state]):hover { border-color: var(--stage-fill); } }
+[data-slot="filter-chip"][data-stage-colour] { border-color: color-mix(in srgb, var(--stage-fill) 45%, var(--border)); background: var(--stage-soft); color: var(--foreground); }
+[data-slot="filter-chip"][data-stage-colour][aria-pressed="true"] { border-color: var(--stage-fill); background: var(--stage-fill); color: var(--stage-ink); }
+[data-slot="filter-chip"][data-stage-colour][aria-pressed="true"] .companion-stage-dot { background: var(--stage-ink); box-shadow: none; }
+[data-slot="filter-chip"] .companion-stage-dot { margin-right: 0; }
+.companion-itinerary-set[data-stage-colour] { box-shadow: inset 4px 0 0 var(--stage-fill); }
+.companion-stage-tag { display: inline-block; max-width: 100%; padding: 1px 8px; border-radius: var(--radius-chip); background: var(--stage-soft); color: var(--stage); font-weight: 700; overflow-wrap: anywhere; }
 .companion-stage-dot { display: inline-block; flex: none; width: 0.625rem; height: 0.625rem; margin-right: 0.375rem; border-radius: 999px; background: var(--stage-fill); box-shadow: 0 0 0 1px var(--border); vertical-align: 0.05em; }

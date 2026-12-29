@@ -1,4 +1,4 @@
-import { fitRole, parseColor, type AccentRole, type RGB } from '@/lib/companion/accent'
+import { contrastOf, fitRole, parseColor, toHex, type AccentRole, type RGB } from '@/lib/companion/accent'
 
 /*
  * Stage colours of a festival (FT-0174 extension, MIG-145). An administrator may give each stage a colour; every timetable
@@ -26,14 +26,29 @@ export function stageColorsOf(value: unknown): Record<string, string> {
   return kept
 }
 
-export type FittedStageColors = ReadonlyMap<string, AccentRole>
+/** A stage's colour in one theme: as text, as a solid fill with its ink, and as the quiet surface its sets, label and filter stand on. */
+export interface StageRole extends AccentRole { soft: string }
+export type FittedStageColors = ReadonlyMap<string, StageRole>
 
-/** Each stage's colour fitted to the card colour of the member's theme. */
-export function fitStageColors(colours: Record<string, string> | null | undefined, card: RGB): FittedStageColors {
-  const fitted = new Map<string, AccentRole>()
+/** How much of the solid colour the surface takes: the strongest of these on which everything written there stays readable. */
+const SOFT_STEPS = [0.22, 0.18, 0.14, 0.1, 0.06]
+const mix = (base: RGB, colour: RGB, amount: number) => base.map((value, at) => Math.round(value + (colour[at] - value) * amount)) as unknown as RGB
+
+function fitStage(source: RGB, card: RGB, inks: readonly RGB[]): StageRole {
+  const role = fitRole(source, card)
+  const fill = parseColor(role.fill)!
+  const soft = SOFT_STEPS.map((amount) => mix(card, fill, amount)).find((surface) => inks.every((ink) => contrastOf(ink, surface) >= 4.5)) ?? card
+  // The name in the stage's colour is read on the surface as well as on the card. The surface lies towards the colour, so what
+  // reads on it reads on the card too.
+  return { ...role, text: fitRole(parseColor(role.text)!, soft).text, soft: toHex(soft) }
+}
+
+/** Each stage's colour fitted to the card colour of the member's theme, and to the text colours (`inks`) that are written on its surface. */
+export function fitStageColors(colours: Record<string, string> | null | undefined, card: RGB, inks: readonly RGB[] = []): FittedStageColors {
+  const fitted = new Map<string, StageRole>()
   for (const [stage, colour] of Object.entries(stageColorsOf(colours))) {
     const rgb = parseColor(colour)
-    if (rgb) fitted.set(stage, fitRole(rgb, card))
+    if (rgb) fitted.set(stage, fitStage(rgb, card, inks))
   }
   return fitted
 }
@@ -42,7 +57,7 @@ export function fitStageColors(colours: Record<string, string> | null | undefine
 export function stageVariables(fitted: FittedStageColors | null | undefined, stage: string | null | undefined): Record<string, string> | undefined {
   const role = stage ? fitted?.get(stage.trim()) : undefined
   if (!role) return undefined
-  return { '--stage': role.text, '--stage-fill': role.fill, '--stage-ink': role.ink }
+  return { '--stage': role.text, '--stage-fill': role.fill, '--stage-ink': role.ink, '--stage-soft': role.soft }
 }
 
 /**

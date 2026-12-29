@@ -12,11 +12,11 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { NativeSelect } from '@/components/ui/select'
 import { LineupPicker, StageField, stageNamed } from '@/components/companion/ScheduleEditorParts'
 import {
-  SCHEDULE_KIND_LABELS, SCHEDULE_LABEL_MAX, SCHEDULE_MAX_ITEMS, SCHEDULE_STAGE_MAX, clockOf, editorDays, stagesOf, toEditorTime,
+  SCHEDULE_KIND_LABELS, SCHEDULE_LABEL_MAX, SCHEDULE_MAX_ITEMS, SCHEDULE_STAGE_MAX, clockOf, editorDays, lengthText, stagesOf, toEditorTime,
   type LineupEntry, type ScheduleItem, type ScheduleKind,
 } from '@/lib/companion/schedule'
 import {
-  blankSet, dayForClock, dayNote, doorsStart, followers, isEmptyRow, lengthText, lineupActs, lineupMatch, newRowKey, noteRename, openingRows, rowInstants, rowMinutes, rowNotes, shiftRow, strayLink,
+  blankSet, dayForClock, dayNote, doorsStart, followers, isEmptyRow, lineupActs, lineupMatch, newRowKey, noteRename, openingRows, rowInstants, rowMinutes, rowNotes, shiftRow, strayLink,
   suggestedStart, unplacedActs, type EditorRow, type LineupAct, type StageRename,
 } from '@/lib/companion/schedule-editor'
 import { formatInTimeZone } from 'date-fns-tz'

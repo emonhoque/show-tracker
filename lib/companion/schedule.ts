@@ -168,3 +168,10 @@ export function endAfter(startIso: string, day: string, clock: string, zone: str
   const [year, month, date] = day.split('-').map(Number)
   return fromEditorTime(new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10), clock, zone)
 }
+
+/** "46 min", "1 h 15 min", "2 h": a length or a wait in words. Always exact. */
+export function lengthText(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`
+  const rest = minutes % 60
+  return rest ? `${Math.floor(minutes / 60)} h ${rest} min` : `${minutes / 60} h`
+}

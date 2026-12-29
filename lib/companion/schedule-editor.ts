@@ -68,13 +68,6 @@ export function rowMinutes(row: Pick<EditorRow, 'day' | 'start' | 'end'>, zone: 
   return start && end ? Math.round((time(end) - time(start)) / MINUTE) : null
 }
 
-/** "46 min", "75 min", "2 h 10 min": the length shown beside a row's times. Always exact. */
-export function lengthText(minutes: number): string {
-  if (minutes < 120) return `${minutes} min`
-  const rest = minutes % 60
-  return rest ? `${Math.floor(minutes / 60)} h ${rest} min` : `${minutes / 60} h`
-}
-
 /** "Next day" or "Day before" for a row not on the show's own day; null on the show day. */
 export function dayNote(showStart: string, day: string, zone: Zone): string | null {
   const [before, , after] = editorDays(showStart, zone)

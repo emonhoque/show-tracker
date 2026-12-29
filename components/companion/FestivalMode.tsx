@@ -35,6 +35,7 @@ import { FestivalAnnouncements, FestivalGuide, FestivalInfoDialog, FestivalSaved
 import { TimetableImportDialog } from '@/components/companion/TimetableImportDialog'
 import { TicketStrip } from '@/components/companion/TicketStrip'
 import { useCompanionAccent, useStageColors } from '@/components/companion/useCompanionAccent'
+import { stageVariables } from '@/lib/companion/stage-colors'
 import { useNow } from '@/components/companion/useCompanionNav'
 import { hasShowStarted } from '@/lib/attendance'
 import { companionPhase, isWindowOpen } from '@/lib/show-lifecycle'
@@ -280,7 +281,9 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     const scopeControl = (stages.length > 1 || plannedToday.length > 0) ? (
       <ChipGroup label="Follow" scroll>
         <FilterChip selected={scopeId === 'all'} onClick={() => setScope('all')}>All stages</FilterChip>
-        {stages.map((stage) => <FilterChip key={stage} selected={scopeId === `stage:${stage}`} onClick={() => setScope(`stage:${stage}`)}>{stage}</FilterChip>)}
+        {stages.map((stage) => <FilterChip key={stage} selected={scopeId === `stage:${stage}`} onClick={() => setScope(`stage:${stage}`)}
+          style={stageVariables(stageColors, stage) as React.CSSProperties | undefined} data-stage-colour={stageColors.has(stage) ? '' : undefined}>
+          {stageColors.has(stage) && <span className="companion-stage-dot" aria-hidden="true" />}{stage}</FilterChip>)}
         {plannedToday.length > 0 && <FilterChip selected={scopeId === 'mine'} count={plannedToday.length} onClick={() => setScope('mine')}>My plan</FilterChip>}
       </ChipGroup>
     ) : null
