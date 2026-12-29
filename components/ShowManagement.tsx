@@ -30,13 +30,13 @@ export interface ShowManagement {
   dialogs: ReactNode
 }
 
-export function useShowManagement({ onChanged, onDeleted, isAdmin = false, mayGroup = isAdmin }: {
+export function useShowManagement({ onChanged, onDeleted, mayRecycle = false, mayGroup = false }: {
   /** A show was edited: the host reloads what it shows. */
   onChanged: () => void
   /** A show was deleted. Defaults to `onChanged`. */
   onDeleted?: (showId: string) => void
-  /** Administrators keep their own wording and path even for a show they added. */
-  isAdmin?: boolean
+  /** Whoever may recycle any show keeps that wording and path even for a show they added. */
+  mayRecycle?: boolean
   /** Whoever may change which group an existing show is in. */
   mayGroup?: boolean
 }): ShowManagement {
@@ -87,7 +87,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false, mayGr
   const byCreator = deleteMode !== 'admin'
 
   const requestDelete = (show: NonNullable<typeof deleting>) => {
-    setDeleteMode(isAdmin || !show.selfDelete ? 'admin' : show.selfDelete.blocked ? 'blocked' : 'creator')
+    setDeleteMode(mayRecycle || !show.selfDelete ? 'admin' : show.selfDelete.blocked ? 'blocked' : 'creator')
     setDeleting(show)
   }
 

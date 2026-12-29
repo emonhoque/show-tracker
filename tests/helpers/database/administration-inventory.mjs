@@ -51,9 +51,10 @@ export const FUNCTIONS = {
   // Groups
   'private.require_group_administrator': 'internal',
   // Shows
-  'public.admin_show_directory': 'administrator', 'public.set_show_lifecycle': 'administrator', 'public.save_show_companion': 'administrator',
+  'public.admin_show_directory': 'shows.manage', 'public.set_show_lifecycle': 'administrator', 'public.save_show_companion': 'shows.manage',
+  'private.audit_day_of': 'internal',
   'public.list_show_presales': 'part', 'public.save_show_presale': 'part', 'public.cancel_show_presale': 'part',
-  'public.recycle_shows': 'administrator', 'public.restore_recycled_shows': 'administrator', 'public.admin_recycled_shows': 'administrator', 'public.admin_show_recycle_preview': 'administrator', 'public.purge_recycled_shows': 'administrator',
+  'public.recycle_shows': 'shows.recycle', 'public.restore_recycled_shows': 'shows.recycle', 'public.admin_recycled_shows': 'shows.recycle', 'public.admin_show_recycle_preview': 'shows.recycle', 'public.purge_recycled_shows': 'administrator',
   // Import, export and data checks
   'public.admin_data_overview': 'administrator', 'public.admin_data_transfers': 'administrator', 'public.record_data_export': 'administrator', 'public.run_data_import': 'administrator',
   'public.begin_mixed_show_import': 'administrator', 'public.begin_show_import': 'administrator', 'public.run_show_import': 'administrator', 'public.run_show_package': 'administrator', 'public.show_import_status': 'administrator',
@@ -81,7 +82,7 @@ export const POLICIES = {
   'festival_branding.festival_branding_insert_managers': 'groups.manage', 'festival_branding.festival_branding_update_managers': 'groups.manage', 'festival_branding.festival_branding_delete_managers': 'groups.manage',
   'festival_info_items.festival_info_items_insert_managers': 'groups.manage', 'festival_info_items.festival_info_items_update_managers': 'groups.manage', 'festival_info_items.festival_info_items_delete_managers': 'groups.manage',
   'show_series.show_series_delete_admins': 'administrator',
-  'show_companion.show_companion_insert_admins': 'administrator', 'show_companion.show_companion_update_admins': 'administrator',
+  'show_companion.show_companion_insert_managers': 'shows.manage', 'show_companion.show_companion_update_managers': 'shows.manage',
   'shows.shows_delete_admins': 'administrator', 'venues.venues_delete_admins': 'administrator',
   'job_runs.job_runs_select_admins': 'administrator', 'notification_deliveries.notification_deliveries_select_admins': 'administrator',
 }

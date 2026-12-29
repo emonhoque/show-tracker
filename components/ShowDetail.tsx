@@ -71,11 +71,12 @@ export function ShowDetail({ showId }: { showId: string }) {
   }, [festivalId, festivalUrl, festivalGiven, festivalReads])
   const readAgain = () => { reload(); setFestivalReads((count) => count + 1) }
 
+  const access = profileAccess(profile), mayRecycle = mayWith(access, 'shows.recycle')
   // Changing the show reloads it; deleting it leaves the page for the list.
-  const management = useShowManagement({ onChanged: readAgain, onDeleted: () => router.replace('/shows'), isAdmin: profile?.is_admin ?? false, mayGroup: mayWith(profileAccess(profile), 'groups.manage') })
+  const management = useShowManagement({ onChanged: readAgain, onDeleted: () => router.replace('/shows'), mayRecycle, mayGroup: mayWith(access, 'groups.manage') })
 
   // Opened from a correction, by whoever answers it.
-  const work = useCorrectionWork(profile?.is_admin ?? false)
+  const work = useCorrectionWork(mayWith(access, 'shows.manage'))
 
   const updates = showUpdates<LoadedShow>({
     patchShow: (_showId, change) => patchShow(change),
@@ -116,7 +117,7 @@ export function ShowDetail({ showId }: { showId: string }) {
         )}
         <ShowOverview
           show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)}
-          isAdmin={profile?.is_admin ?? false}
+          isAdmin={profile?.is_admin ?? false} mayRecycle={mayRecycle}
           festivalDays={festival?.id === festivalId ? festival?.days : undefined}
           onEdit={management.editShow}
           onDelete={() => management.requestDelete(show)}

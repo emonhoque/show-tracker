@@ -199,9 +199,9 @@ test('the shell: one verified session; identity and status fail independently; n
   globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: null, feature_visibility: { spending: false, merch: true, later: false, goals: 'no' } }, error: null }, sample)
   assert.deepEqual((await getShell()).features, { spending: false, merch: true })
   assert.deepEqual(asked, ['profiles'])
-  // Whether there is a Journal and a Studio is asked beside it (MIG-137), each on its own; an answer that cannot be read means no.
+  // Whether there is a Journal and a Studio is asked beside it (MIG-158), in one question; an answer that cannot be read means no.
   for (const on of ['journal', 'studio']) {
-    globalThis.introServerClient = { ...shellClient({ sub: USER }, { data: null, error: null }, sample), rpc: async (name) => ({ data: name === `${on}_access` ? 'on' : null, error: null }) }
+    globalThis.introServerClient = { ...shellClient({ sub: USER }, { data: null, error: null }, sample), rpc: async (name) => ({ data: name === 'my_features' ? { [on]: 'on' } : null, error: null }) }
     const { journal, studio } = await getShell()
     assert.deepEqual({ journal, studio }, { journal: on === 'journal', studio: on === 'studio' })
   }

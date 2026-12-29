@@ -536,7 +536,7 @@ async function showEditor(t, extraRoutes, run, listCopy = { ...persistedShow, ti
   const load = async () => {
     const { useShowManagement } = await import(new URL('components/ShowManagement.tsx', root).href)
     const Host = () => {
-      const management = useShowManagement({ onChanged() {}, isAdmin })
+      const management = useShowManagement({ onChanged() {}, mayGroup: isAdmin, mayRecycle: isAdmin })
       return createElement('div', null,
         createElement('button', { type: 'button', onClick: () => management.editShow(listCopy) }, 'Open editor'),
         management.dialogs)

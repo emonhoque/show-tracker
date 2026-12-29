@@ -216,7 +216,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const spending = useFeature('spending')
   const share = useShareLink()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
-  const access = profileAccess(profile), mayManage = mayWith(access, 'groups.manage')
+  const access = profileAccess(profile), mayManage = mayWith(access, 'groups.manage'), mayRecycle = mayWith(access, 'shows.recycle')
   const [isCompact] = useShowDensity()
   const { state, reload, retry, setData } = usePageLoad<GroupAnswer>(`/api/series/${seriesId}`, { subject: 'group' })
   const [editingSeries, setEditingSeries] = useState(false)
@@ -243,7 +243,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   // A festival's own color (FT-0174) runs through its page; every other group keeps the plain page.
   const brand = state.phase === 'ready' ? state.data.branding?.accent ?? null : null
   const brandAccent = useCompanionAccent(null, null, brand)
-  const management = useShowManagement({ onChanged: reload, isAdmin: access?.administrator, mayGroup: mayManage })
+  const management = useShowManagement({ onChanged: reload, mayRecycle, mayGroup: mayManage })
 
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
     setData(group => ({ ...group, shows: group.shows.map(show => show.id === showId ? change(show) : show) }))
@@ -345,7 +345,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         key={show.id}
         show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)} compact={compact} headingLevel={headingLevel} hideSeries
         attendanceSummary={history && show.rsvps.going.length > NAMES_IN_HISTORY}
-        isAdmin={profile?.is_admin ?? false}
+        isAdmin={profile?.is_admin ?? false} mayRecycle={mayRecycle}
         detailHref={showPath(show)}
         onEdit={management.editShow}
         onDelete={() => management.requestDelete(show)}

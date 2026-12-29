@@ -438,3 +438,63 @@ export async function groupPermissionsChecks(db, ok) {
   check('a full administrator deletes that festival as before', await drop(admin, fest) === 'deleted' && Number((await one('select count(*) n from public.festival_info_items where series_id = $1', [fest])).n) === 0)
   for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
 }
+
+/** Shows by a delegate, on their own session (MIG-164). */
+export async function showPermissionsChecks(db, ok) {
+  const { one, q, member, failure } = dbSession(db, { headers: true })
+  const check = (title, cond, detail) => ok(`shows by permission: ${title}`, cond, cond ? '' : JSON.stringify(detail))
+  await seedAccessRoles(db)
+  const { admin, member: plain, suspended, manager, stronger, other } = ACCESS
+  const code = async (fn) => (await failure(fn))?.code ?? null
+  const make = async (n) => (await db.query("insert into public.shows (title, date_time, time_local, venue, city) values ($1, now() + interval '20 days', '20:00', 'Hall', 'City') returning id", [`Managed Show ${n}`])).rows[0].id
+  const show = await make(1), second = await make(2)
+  await holdPermissions(db, manager, ['shows.manage']); await holdPermissions(db, stronger, ['shows.manage', 'shows.recycle']); await holdPermissions(db, suspended, ['shows.manage', 'shows.recycle'])
+  await holdPermissions(db, other, ['badges.manage', 'badges.revoke', 'artists.manage', 'artists.merge', 'releases.manage', 'venues.manage', 'venues.merge', 'groups.manage', 'groups.delete'])
+  const others = [[plain, 'a member'], [suspended, 'a suspended member who still holds the permissions'], [other, 'a delegate of every other area']]
+  const last = (id) => one("select e.actor_id, e.actor_is_admin, e.permission, c.changes from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = 'show' and c.entity_id = $1 order by c.id desc limit 1", [id])
+
+  // The list and Concert Day details
+  const list = (who) => member(who, async () => (await one("select public.admin_show_directory('{}') l")).l)
+  check('a delegate sees the list', (await list(manager)).total >= 2)
+  const details = (who, text) => member(who, () => q('select public.save_show_companion($1, $2, false)', [show, text]))
+  await details(manager, 'Bring cash')
+  const noted = await last(show)
+  check('and writes the Concert Day details; the log says that, by which permission, and not the text', noted?.actor_id === manager && noted.permission === 'shows.manage' && noted.changes.day_of?.to === 'Changed' && !JSON.stringify(noted).includes('cash'), noted)
+  const direct = (who) => member(who, () => q("update public.show_companion set details = 'x' where show_id = $1 returning show_id", [show]))
+  for (const [who, name] of others) check(`${name} does neither, nor past the function`, (await code(() => list(who))) === '42501' && (await code(() => details(who, 'x'))) === '42501' && (await direct(who)).length === 0
+    && (await code(() => member(who, () => q('insert into public.show_companion (show_id, details) values ($1, $2)', [second, 'x'])))) === '42501')
+  await details(admin, 'Bring a coat')
+  check('a full administrator writes them as before', (await last(show)).actor_id === admin && (await last(show)).permission === null)
+
+  // Presales: one's own as every member, those of others with the permission
+  const presale = (who, id, provider = 'Tickets') => member(who, async () => (await one("select public.save_show_presale($1, $2, 'artist', now() + interval '5 days', 'America/New_York', $3, null, null) id", [show, id, provider])).id)
+  const cancel = (who, id) => member(who, () => q('select public.cancel_show_presale($1)', [id]))
+  const manages = (who, id) => member(who, async () => (await q('select * from public.list_show_presales($1)', [show])).find((row) => row.id === id)?.can_manage)
+  const own = await presale(plain, null), before = await last(show)
+  check('a member adds a presale and may change it; that is not administration and in no log', await manages(plain, own) === true && await presale(plain, own, 'Box office') === own && same(await last(show), before))
+  check('another member, and a delegate of other areas, may not', await manages(other, own) === false && (await code(() => presale(other, own))) === '42501' && (await code(() => cancel(other, own))) === '42501')
+  check('a delegate for shows changes it, and the log says so', await manages(manager, own) === true && await presale(manager, own, 'Fan club') === own && (await last(show)).changes.presale?.to === 'Changed' && (await last(show)).actor_id === manager && (await last(show)).permission === 'shows.manage', await last(show))
+  await cancel(manager, own)
+  const cancelled = await last(show)
+  check('and cancels it, once', cancelled.changes.presale?.to === 'Cancelled' && (await one('select cancelled_at c from public.presales where id = $1', [own])).c !== null)
+
+  // The recycling bin
+  const recycle = (who, ids = [second]) => member(who, async () => (await one('select public.recycle_shows($1, null) r', [ids])).r)
+  const restore = (who) => member(who, async () => (await one('select public.restore_recycled_shows($1) r', [[second]])).r)
+  const bin = (who) => member(who, async () => (await one("select public.admin_recycled_shows('{}') r")).r)
+  const preview = (who) => member(who, async () => (await one('select public.admin_show_recycle_preview($1) r', [[second]])).r)
+  for (const [who, name] of [...others, [manager, 'managing shows alone']]) check(`${name} opens no recycling bin and moves nothing`, (await Promise.all([recycle, restore, bin, preview].map((call) => code(() => call(who))))).every((answer) => answer === '42501'))
+  await db.query("insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going')", [second, plain])
+  const held = await preview(stronger)
+  check('what a show holds is told in numbers, without names', held.shows[0].rsvps === 1 && !JSON.stringify(held).includes('Access member') && !JSON.stringify(held).includes(plain), held)
+  const moved = await recycle(stronger), note = await last(second)
+  check('a delegate with the stronger permission moves a show there, and the log says by which', moved.status === 'recycled' && note.actor_id === stronger && note.permission === 'shows.recycle', [moved, note])
+  const seen = await bin(stronger), listed = seen.shows.find((row) => row.id === second)
+  check('the bin names who moved it, and nobody with records in it', listed?.rsvps === 1 && !JSON.stringify({ ...listed, recycled_by: null }).includes('Access member'), listed)
+  check('members no longer see it', (await member(plain, () => q('select id from public.shows where id = $1', [second]))).length === 0)
+  check('deleting for good stays with full administrators', (await code(() => member(stronger, () => q('select public.purge_recycled_shows($1)', [[second]])))) === '42501' && (await member(stronger, () => q('delete from public.shows where id = $1 returning id', [show]))).length === 0)
+  check('and it comes back exactly as it was', (await restore(stronger)).status === 'restored' && Number((await one("select count(*) n from public.rsvps where show_id = $1 and status = 'going'", [second])).n) === 1)
+  const { n, a } = await one("select pronargs n, (select string_agg('null::' || format_type(t, null), ', ' order by o) from unnest(p.proargtypes) with ordinality x (t, o)) a from pg_proc p where p.oid = 'public.set_show_lifecycle'::regproc")
+  check('postponing and cancelling stay with full administrators', n > 0 && (await code(() => member(stronger, () => q(`select public.set_show_lifecycle(${a})`)))) === '42501')
+  for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
+}

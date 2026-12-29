@@ -114,7 +114,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
   const [openingEditor, setOpeningEditor] = useState(false)
   // What the live board follows: every stage, one stage or the member's own plan (V2.1.3). Chosen per visit; Back is the same visit.
   const [scope, setScope] = useRememberedIn(memory, 'scope', 'all')
-  const isAdmin = profile?.is_admin ?? false, mayManageGroup = mayWith(profileAccess(profile), 'groups.manage')
+  const access = profileAccess(profile), mayManageShows = mayWith(access, 'shows.manage'), mayManageGroup = mayWith(access, 'groups.manage')
 
   // What this page has just read or changed online also refreshes the device's offline copy of this festival (FT-0275).
   const fresh = !saved && state.phase === 'ready' ? state.data : null
@@ -354,7 +354,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
         {lines.length > 0 && <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>}
         {data.festival.description && <p className="companion-note">{data.festival.description}</p>}
         {lines.length === 0 && !data.festival.description && <p className="text-sm text-muted-foreground">{over ? 'Nothing was added for this festival.' : 'Nothing here yet. Check the festival’s bag, ID and re-entry rules before you go.'}</p>}
-        {live && isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing({ kind: 'details', day })}><Pencil aria-hidden="true" />Edit</Button>}
+        {live && mayManageShows && !readOnly && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing({ kind: 'details', day })}><Pencil aria-hidden="true" />Edit</Button>}
       </>
     )
 
@@ -430,7 +430,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
             <section className="show-detail-section companion-area-details" aria-labelledby="festival-details-title">
               <div className="show-detail-section-head">
                 <h2 id="festival-details-title" className="text-base font-bold">Know before you go</h2>
-                {isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'details', day })}><Pencil aria-hidden="true" />Edit</Button>}
+                {mayManageShows && !readOnly && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'details', day })}><Pencil aria-hidden="true" />Edit</Button>}
               </div>
               {detailsBody}
             </section>
@@ -467,7 +467,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
             showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} zone={editing.day.show.venue_time_zone} lineup={editing.lineup} items={editing.day.schedule} festival
             otherDays={data.days.filter((day) => day.show.id !== editing.day.show.id).map((day) => ({ label: dayLabel(day.show), schedule: day.schedule }))} onSaved={reload} />
         )}
-        {isAdmin && !readOnly && editing?.kind === 'details' && (
+        {mayManageShows && !readOnly && editing?.kind === 'details' && (
           <DayOfDetailsDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}
             showId={editing.day.show.id} showTitle={editing.day.show.title} details={editing.day.details} autoTab={editing.day.autoTab} tabLabel="Festival" onSaved={reload} />
         )}

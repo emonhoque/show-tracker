@@ -60,6 +60,7 @@ interface ShowOverviewProps {
   rsvps: RSVPSummary
   isPast: boolean
   isAdmin?: boolean
+  mayRecycle?: boolean
   onEdit?: (show: Show) => void
   onDelete?: (showId: string) => void
   onChangeStatus?: (show: Show) => void
@@ -75,7 +76,7 @@ interface ShowOverviewProps {
 }
 
 export function ShowOverview({
-  show, rsvps, isPast: started, isAdmin = false, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, festivalDays, children,
+  show, rsvps, isPast: started, isAdmin = false, mayRecycle = isAdmin, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, festivalDays, children,
 }: ShowOverviewProps) {
   // A postponed show is still to come, whatever its old date. `went`: it is over and took place (FT-0293).
   const isPast = started && show.lifecycle_status !== 'postponed'
@@ -110,7 +111,7 @@ export function ShowOverview({
   const door = companionDoor(edition.length > 0 ? edition : [show], now)
   const dayDoor = door && <DayDoor show={show} open={door.open} opensAt={door.opensAt} flush={wide} />
   const menu = {
-    show, isPast, isAdmin, loading,
+    show, isPast, isAdmin, mayRecycle, loading,
     onCopyInfo: handleCopyShowInfo,
     onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,

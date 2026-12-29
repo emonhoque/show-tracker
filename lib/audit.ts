@@ -123,6 +123,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
     apple_music_url: 'Apple Music link', google_photos_url: 'Photo album', poster_url: 'Poster', notes: 'Notes',
     // FT-0304: the recycling bin. A note only; the recycled columns themselves are not audited as values.
     recycled: 'Recycling bin', purged: 'Permanent deletion',
+    // MIG-164: that Concert Day details, or a presale somebody else added, were changed, without the text.
+    day_of: 'Concert Day details', presale: 'Presale of another member',
   },
   // MIG-163: that a festival's look or information was changed, without the text.
   group: { name: 'Name', type: 'Type', description: 'Description', artwork_url: 'Artwork', festival_look: 'Festival look', festival_information: 'Festival information' },

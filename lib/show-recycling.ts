@@ -91,6 +91,7 @@ export function sumDependencies(shows: ShowDependencyCounts[]): ShowDependencyCo
 /** Admin-facing messages for the stale and failure cases, shared by the routes and the interface. */
 export const RECYCLING_MESSAGES = {
   stale: 'One of the shows changed since you reviewed it. Nothing was changed. Review the list and try again.',
-  forbidden: 'Only administrators can manage the recycling bin.',
+  forbidden: 'You may not manage the recycling bin.',
+  purge: 'Only a full administrator can delete shows permanently.',
   failed: 'The shows could not be updated. Nothing was changed.',
 } as const

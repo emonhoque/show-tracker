@@ -58,6 +58,12 @@ export interface PermissionArea {
 /** The areas, in the order of Administration. */
 export const PERMISSION_AREAS: readonly PermissionArea[] = [
   {
+    id: 'shows', label: 'Shows',
+    manage: { permission: 'shows.manage', label: 'Manage shows', can: 'see the list of every show with what is missing, write the Concert Day details, and change or cancel presales other members added' },
+    stronger: { permission: 'shows.recycle', label: 'Recycle shows', can: 'move any show into the recycling bin, where members no longer see it, and put it back' },
+    not: 'Deleting for good, and postponing, cancelling or moving a show, stay with full administrators.',
+  },
+  {
     id: 'artists', label: 'Artists',
     manage: { permission: 'artists.manage', label: 'Manage artists', can: 'link artists to Spotify, Apple Music and SoundCloud, take a link away, say that an artist is not on a service, and answer questions about artists of the same name' },
     stronger: { permission: 'artists.merge', label: 'Merge artists', can: 'merge two artists into one for good, and delete an artist nothing uses' },

@@ -32,7 +32,7 @@ export type AdministrationGroup = (typeof administrationGroups)[number]['id']
 // (lib/settings-admin.server.ts) and the frame all read this line, so they cannot disagree.
 export const administrationSections = [
   { id: 'corrections', group: 'content', label: 'Corrections', summary: 'What members report as wrong.', href: '/profile/settings/admin/corrections', permission: CORRECTION_PERMISSIONS },
-  { id: 'show-management', group: 'content', label: 'Shows', summary: 'Find, review and edit every show.', href: '/profile/settings/admin/shows' },
+  { id: 'show-management', group: 'content', label: 'Shows', summary: 'Find, review and edit every show.', href: '/profile/settings/admin/shows', permission: 'shows.manage' },
   { id: 'artist-management', group: 'content', label: 'Artists', summary: 'Link, tidy and track artists.', href: '/profile/settings/admin/artists', permission: 'artists.manage' },
   { id: 'release-management', group: 'content', label: 'Releases', summary: 'Tracked releases and Apple Music links.', href: '/profile/settings/admin/releases', permission: 'releases.manage' },
   { id: 'venue-management', group: 'content', label: 'Venues', summary: 'Edit venues and review duplicates.', href: '/profile/settings/admin/venues', permission: 'venues.manage' },

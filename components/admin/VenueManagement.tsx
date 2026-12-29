@@ -100,9 +100,9 @@ function Workspace() {
 function VenueWorkspace() {
   const address = useStartAddress()
   const [start] = useState(() => venueStart(address()))
-  const administrator = useFullAdministrator(), mayMerge = useMay('venues.merge')
+  const { profile } = useAdminStatus(), administrator = profile?.is_admin ?? false, mayMerge = useMay('venues.merge')
   const [chosen, setView] = useState<VenueView>(start.view)
-  const view = chosen === 'guides' && !administrator ? 'directory' : chosen
+  const view = chosen === 'guides' && profile && !administrator ? 'directory' : chosen
   const [missing, setMissing] = useState<MissingFilter>(start.missing)
   const [adding, setAdding] = useState(false)
   const [merge, setMerge] = useState<{ source: MergeVenue; target: MergeVenue | null; pair: boolean } | null>(null)
@@ -135,7 +135,7 @@ function VenueWorkspace() {
       <VenueCorrection work={work} onMerge={(source, target) => setMerge({ source, target, pair: target !== null })} onSaved={() => { setSaved((value) => value + 1); setVersion((value) => value + 1) }} />
       {administrator && <HeldBadges key={`h${saved}`} />}
       {view === 'stamps' && <VenueStamps key={`s${version}`} />}
-      {view === 'guides' && <VenueGuides onMissing={() => { setMissing('coordinates'); setView('missing') }} />}
+      {view === 'guides' && administrator && <VenueGuides onMissing={() => { setMissing('coordinates'); setView('missing') }} />}
       {view === 'directory' || view === 'missing'
         ? <Directory key={`${view}${version}`} missing={view === 'missing' ? missing : null} onMissing={setMissing} onVenueSaved={() => setSaved((value) => value + 1)}
             onAdd={() => setAdding(true)} onMerge={mayMerge ? (source) => setMerge({ source, target: null, pair: false }) : undefined} />

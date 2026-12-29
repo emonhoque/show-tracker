@@ -105,7 +105,8 @@ function ShowsLists() {
   const [showAddModal, setShowAddModal] = useState(false)
   const addMounted = useOnceOpen(showAddModal)
   const isOffline = !useIsOnline()
-  const management = useShowManagement({ onChanged: lists.invalidate, isAdmin: profile?.is_admin ?? false, mayGroup: mayWith(profileAccess(profile), 'groups.manage') })
+  const access = profileAccess(profile), mayRecycle = mayWith(access, 'shows.recycle')
+  const management = useShowManagement({ onChanged: lists.invalidate, mayRecycle, mayGroup: mayWith(access, 'groups.manage') })
 
   const handleShowAdded = async () => {
     showToast({ title: 'Show added', type: 'success', duration: 4000 })
@@ -184,7 +185,7 @@ function ShowsLists() {
   }
   const renderCard = (show: Show, inSeries: boolean) => (
     <ListedShowCard key={show.id} show={show} isPast={viewingPast} rsvps={lists.rsvpsData[show.id] ?? emptyRsvps}
-      isAdmin={profile?.is_admin ?? false} compact={isCompact} inSeries={inSeries} wide={wide} actions={cardActions} />
+      isAdmin={profile?.is_admin ?? false} mayRecycle={mayRecycle} compact={isCompact} inSeries={inSeries} wide={wide} actions={cardActions} />
   )
 
   return (

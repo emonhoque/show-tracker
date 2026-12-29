@@ -67,6 +67,7 @@ const REVIEWED_WITHOUT_FILTER = {
   'private.account_lifecycle_hold': 'member lifecycle: acts on the member own rows, recycled shows included',
   'private.clear_rsvp_guests': 'member lifecycle: clears the guest count when a member stops going',
   'private.member_removal_plan': 'member removal: counts every record of the member, recycled shows included',
+  'public.delete_unused_venue': 'a venue that only a recycled show uses is in use, by design: a restored show needs its venue; the answer is one word for whoever manages venues (MIG-162)',
   'private.guard_venue_time_zone': 'refuses moving the clock of a venue with any show, recycled ones included: a restored show must keep its time',
   'public.admin_badge_holds': 'administrators only; names the shows whose corrected date holds a badge',
   'public.correct_venue_dates': 'corrects every show of a venue, recycled ones included, by design (a restored show has the right time)',
@@ -436,7 +437,8 @@ export async function showRecyclingChecks(db, ok) {
     // private.show_creators (MIG-088) records who added a show; it cascades with the show and holds no member-facing record.
     // private.bucket_list_alerts (MIG-109) says which alerts were sent, private.new_show_notices (MIG-131) when a show was announced; no member reads them.
     // private.departed_sets (MIG-149) says which artists a set that left the lineup had, while a member's choice waits for it; it names no member.
-    const unknown = fks.filter((f) => !['private.show_creators', 'private.bucket_list_alerts', 'private.new_show_notices', 'private.departed_sets'].includes(f.t) && !((f.t.replace('public.', '')) in SHOW_TABLES))
+    // private.correction_requests (MIG-159) names the show a member asked about and outlives it (set null); a recycled show is "gone" in its answers.
+    const unknown = fks.filter((f) => !['private.correction_requests', 'private.show_creators', 'private.bucket_list_alerts', 'private.new_show_notices', 'private.departed_sets'].includes(f.t) && !((f.t.replace('public.', '')) in SHOW_TABLES))
     return unknown.length === 0 || `a foreign key from an unclassified table: ${JSON.stringify(unknown)}`
   })
   await step('INTEGRATION GUARD: definer functions that read shows or their records without a recycled filter are the reviewed list, no more', async () => {

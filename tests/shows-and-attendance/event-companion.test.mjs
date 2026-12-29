@@ -33,6 +33,12 @@ const stubs = {
     }
     return { user: t.user, supabase }
   }`,
+  '@/lib/admin-session.server': `import { getAuthenticatedUser } from '@/lib/supabase/server'
+    export const permissionSession = async (permission) => {
+      const { user, supabase } = await getAuthenticatedUser()
+      const refuse = (status) => ({ ok: false, response: Response.json({ error: 'x' }, { status, headers: { 'Cache-Control': 'private, no-store' } }) })
+      return !user ? refuse(401) : (globalThis.companionRoutes.may ?? 'shows.manage') === permission ? { ok: true, supabase } : refuse(403)
+    }`,
   '@/lib/companion/read.server': `export const readCompanionNav = async () => globalThis.companionRoutes.nav ?? []
     export const readShowCompanion = async () => ({ status: 'missing' })
     export const readFestivalCompanion = async () => ({ status: 'missing' })`,
@@ -394,6 +400,10 @@ test('day-of information: the switch is stored as its opposite, hidden, and the 
   assert.deepEqual(calls(), [{ rpc: 'save_show_companion', args: { p_show_id: SHOW, p_details: 'Gate B', p_hidden: true } }])
   reset()
   assert.equal((await companionRoute.PUT(request('PUT', { details: null }), showContext())).status, 400)
+  globalThis.companionRoutes.may = 'groups.manage'
+  assert.equal((await companionRoute.PUT(request('PUT', { details: 'x', auto_tab: true }), showContext())).status, 403, 'only with the permission to manage shows')
+  delete globalThis.companionRoutes.may
+  assert.deepEqual(calls(), [])
   assert.equal((await companionRoute.GET(request('GET'), showContext())).status, 404)
 })
 

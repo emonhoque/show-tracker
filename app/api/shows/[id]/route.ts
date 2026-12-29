@@ -4,7 +4,6 @@ import { hasShowStarted } from '@/lib/attendance'
 import { z } from 'zod'
 import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
-import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { readBadgeInputEpoch } from '@/lib/badges'
 import { parseSaveDetails } from '@/lib/show-editor/details.server'
 import { editEffect } from '@/lib/show-editor/effect.server'
@@ -70,25 +69,19 @@ export async function DELETE(
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const id = parsedId.data
 
-    // Administrators delete here as before (DEC-014); anyone else is handled by deleteOwnShow below (FT-0058).
+    // Whoever may recycle shows deletes any here (MIG-164); anyone else is handled by deleteOwnShow below (FT-0058).
     // FT-0304: a show is never destroyed here. It moves to the recycling bin, where its RSVPs, expenses,
-    // tickets, attendance and every other record stay intact and the show is hidden from members everywhere. An administrator
-    // restores it, or deletes it for good from the bin with a typed confirmation. app_admins has no authenticated grant, so
-    // this check runs against the admin client, after the session above; public.recycle_shows then checks admin status again
-    // on the administrator's own session.
-    const admin = createSupabaseAdminClient()
-    const { data: adminRow } = await admin
-      .from('app_admins')
-      .select('user_id')
-      .eq('user_id', user.id)
-      .maybeSingle()
-
-    if (!adminRow) return deleteOwnShow(supabase, id)
+    // tickets, attendance and every other record stay intact and the show is hidden from members everywhere. Whoever may recycle
+    // restores it; a full administrator deletes it for good from the bin with a typed confirmation. The check runs on the person's own
+    // session, and public.recycle_shows asks again.
+    const access = await readAdminAccess(supabase)
+    if (!access) return NextResponse.json({ error: 'Your permissions could not be checked. Try again.' }, { status: 503 })
+    if (!mayWith(access, 'shows.recycle')) return deleteOwnShow(supabase, id)
 
     const { data, error } = await supabase.rpc('recycle_shows', { p_ids: [id], p_note: null })
 
     if (error) {
-      if (error.code === '42501') return NextResponse.json({ error: 'Only administrators can delete shows' }, { status: 403 })
+      if (error.code === '42501') return NextResponse.json({ error: 'You may not delete this show' }, { status: 403 })
       console.error('Database error:', error.code ?? 'unexpected')
       return NextResponse.json(
         { error: 'Could not delete show' },

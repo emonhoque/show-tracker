@@ -20,7 +20,10 @@ import type { Show } from '@/lib/types'
 interface ShowActionsProps {
   show: Show
   isPast: boolean
+  /** Full administrators: postponing and cancelling. */
   isAdmin?: boolean
+  /** Whoever may move any show into the recycling bin. */
+  mayRecycle?: boolean
   /** The show has a structured lineup (so the single Apple Music link is hidden). */
   hasLineup: boolean
   /** A past show with a lineup that the member marked Going: offers "Artists Seen" (MAINT-09). */
@@ -69,7 +72,7 @@ type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | '
  * Four groups with a line between them (FT-0370): your evening, share, change, remove. An empty group leaves no line.
  */
 export function ShowActionsMenu({
-  show, isPast, isAdmin = false, loading = false, placement = 'row',
+  show, isPast, isAdmin = false, mayRecycle = isAdmin, loading = false, placement = 'row',
   onCopyInfo, onCopyLineup, onCopyLink, onEdit, onChangeStatus, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries, onReport,
 }: ShowMenuProps) {
   const { DropdownMenuItem: Item } = DropdownMenu
@@ -99,11 +102,11 @@ export function ShowActionsMenu({
       onRemoveFromSeries && <Item key="group" onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</Item>,
       onReport && <Item key="report" onSelect={onReport}><MessageCircleWarning />Something wrong?</Item>,
     ] },
-    // Administrators always; the member who added the show only while the 60-minute window the server reported is open
+    // Whoever may recycle shows always; the member who added the show only while the 60-minute window the server reported is open
     // (FT-0058). Each reads what its own confirmation says: only an administrator can take a show back out of the bin.
     { name: 'Remove', items: [
-      onDelete && (isAdmin || offersSelfDelete(show)) && (
-        <Item key="delete" variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />{isAdmin ? 'Move to recycling bin' : 'Delete show'}</Item>
+      onDelete && (mayRecycle || offersSelfDelete(show)) && (
+        <Item key="delete" variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />{mayRecycle ? 'Move to recycling bin' : 'Delete show'}</Item>
       ),
     ] },
   ].filter((group) => group.items.some(Boolean))

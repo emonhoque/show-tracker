@@ -75,3 +75,50 @@ test('Group Management: removing groups, and choosing them for it, needs the per
     })
   }
 })
+
+const SHOW = {
+  id: 's1', slug: null, title: 'Fixture Show', date_time: '2027-03-01T01:00:00Z', time_local: null, venue: 'Hall', city: 'Lakeport', venue_id: null, venue_identity: null, poster_url: null, created_at: null, upcoming: true,
+  lifecycle_status: null, rescheduled_from: null, group: null, lineup: [], lineup_count: 0, headliner_count: 0, unlinked_count: 0, time_irregular: false, clock_differs: false,
+}
+const BIN = { ...SHOW, id: 's2', title: 'Recycled Show', recycled_at: '2026-12-01T00:00:00Z', recycle_note: null, recycled_by: null, possible_duplicate: false }
+const showPage = async (t, profile, query, run) => mount(t, async () => {
+  const loaded = await adminPage('components/admin/ShowManagementDirectory.tsx')()
+  window.history.replaceState(null, '', `/profile/settings/admin/shows${query}`)
+  return loaded
+}, {
+  '/api/profile': profile, '/api/shows/directory': () => json({ total: 1, offset: 0, limit: 25, shows: [SHOW], years: [2027] }),
+  '/api/shows/recycling': () => json({ total: 1, offset: 0, limit: 25, shows: [BIN] }),
+}, run)
+
+test('Show Management: each action is there only for whoever may do it', async (t) => {
+  const everything = ['Open show page', 'Edit show', 'Postpone or cancel', 'Move to recycling bin']
+  for (const [profile, items, bin, choose, importing] of [
+    [as('shows.manage'), ['Open show page', 'Edit show'], false, false, false],
+    [as('shows.manage', 'shows.recycle'), ['Open show page', 'Edit show', 'Move to recycling bin'], true, true, false],
+    [as('shows.manage', 'groups.manage'), ['Open show page', 'Edit show'], false, true, false],
+    [FULL, everything, true, true, true],
+  ]) {
+    await showPage(t, profile, '', async (view) => {
+      await view.until(() => view.text().includes('Fixture Show'))
+      assert.equal(view.window.document.body.textContent.includes('Recycling bin'), bin)
+      assert.equal(view.container.querySelector('input[type="checkbox"]') !== null, choose, 'choosing shows leads somewhere')
+      assert.equal(view.window.document.querySelector('a[title="Import & Export"]') !== null, importing)
+      assert.deepEqual(await openMenu(view, 'More actions for Fixture Show'), items)
+    })
+  }
+})
+test('the recycling bin: its address opens the list for whoever may not recycle, and only a full administrator deletes for good', async (t) => {
+  await showPage(t, as('shows.manage'), '?view=recycling', async (view) => {
+    await view.until(() => view.text().includes('Fixture Show'))
+    assert.ok(!view.requests.includes('/api/shows/recycling'))
+  })
+  for (const [profile, purges] of [[as('shows.manage', 'shows.recycle'), false], [FULL, true]]) {
+    await showPage(t, profile, '?view=recycling', async (view) => {
+      await view.until(() => view.text().includes('Recycled Show'))
+      assert.ok(!view.requests.includes('/api/shows/directory'))
+      const labels = [...view.container.querySelectorAll('button')].map((node) => node.getAttribute('aria-label'))
+      assert.ok(labels.includes('Restore Recycled Show'))
+      assert.equal(labels.includes('Delete Recycled Show permanently'), purges)
+    })
+  }
+})

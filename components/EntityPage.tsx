@@ -155,7 +155,7 @@ type EntityCardActions = {
 }
 
 /** One show of the page. It is drawn again only when it changes, not at every step in which a long history is filled in. */
-const EntityShowCard = memo(function EntityShowCard({ show, isPast, compact, headingLevel, hideVenue, billing, isAdmin, actions }: {
+const EntityShowCard = memo(function EntityShowCard({ show, isPast, compact, headingLevel, hideVenue, billing, isAdmin, mayRecycle, actions }: {
   show: LoadedShow
   isPast: boolean
   compact: boolean
@@ -163,6 +163,7 @@ const EntityShowCard = memo(function EntityShowCard({ show, isPast, compact, hea
   hideVenue: boolean
   billing: string | null
   isAdmin: boolean
+  mayRecycle: boolean
   /** The same functions on every render (`useStableActions`). */
   actions: EntityCardActions
 }) {
@@ -176,7 +177,7 @@ const EntityShowCard = memo(function EntityShowCard({ show, isPast, compact, hea
       hideVenue={hideVenue}
       headingLevel={headingLevel}
       billing={billing}
-      isAdmin={isAdmin}
+      isAdmin={isAdmin} mayRecycle={mayRecycle}
       detailHref={showPath(show)}
       onEdit={actions.edit}
       onDelete={() => actions.remove(show)}
@@ -231,8 +232,8 @@ export function EntityShowSections({
   const { showToast } = useToast()
   const mounted = useIsClient()
   const [isCompact] = useShowDensity()
-  const isAdmin = access?.administrator ?? false
-  const management = useShowManagement({ onChanged, isAdmin, mayGroup: mayWith(access, 'groups.manage') })
+  const isAdmin = access?.administrator ?? false, mayRecycle = mayWith(access, 'shows.recycle')
+  const management = useShowManagement({ onChanged, mayRecycle, mayGroup: mayWith(access, 'groups.manage') })
   const updates = showUpdates<LoadedShow>({
     patchShow,
     storeAttendance: (showId, rsvps) => patchShow(showId, (show) => ({ ...show, rsvps })),
@@ -266,7 +267,7 @@ export function EntityShowSections({
 
   const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4') => (
     <EntityShowCard key={show.id} show={show} isPast={hasShowStarted(show.date_time)} compact={compact} headingLevel={headingLevel}
-      hideVenue={hideVenue} billing={billingFor?.(show) ?? null} isAdmin={isAdmin} actions={actions} />
+      hideVenue={hideVenue} billing={billingFor?.(show) ?? null} isAdmin={isAdmin} mayRecycle={mayRecycle} actions={actions} />
   )
 
   return (

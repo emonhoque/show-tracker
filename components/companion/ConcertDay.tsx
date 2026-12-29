@@ -41,6 +41,7 @@ import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineShow } from '@/lib/offline/write-through'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { showUpdates } from '@/lib/show-client'
 import { showPlace } from '@/lib/place-label'
@@ -77,7 +78,7 @@ export function ConcertDay({ showId, saved }: {
   const { state, reload, retry, setData: patch } = usePageLoad<ShowCompanion>(`/api/shows/${showId}/companion`, { subject: 'the companion', saved })
   const [editing, setEditing] = useState<'schedule' | 'details' | null>(null)
   useReturnedScroll(useReturnMemory(`concert-day:${showId}`), state.phase === 'ready')
-  const isAdmin = profile?.is_admin ?? false
+  const mayManage = mayWith(profileAccess(profile), 'shows.manage')
   const loaded = state.phase === 'ready' ? state.data.show : null
   const accent = useCompanionAccent(loaded?.poster_url, loaded?.id ?? null)
 
@@ -189,7 +190,7 @@ export function ConcertDay({ showId, saved }: {
           ? <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>
           : <p className="text-sm text-muted-foreground">{ended ? 'Nothing was added for this show.' : 'Nothing here yet. Check the venue’s bag and ID policy before you leave.'}</p>}
         {show.notes && <p className="companion-note">{show.notes}</p>}
-        {live && isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
+        {live && mayManage && !readOnly && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
       </>
     )
     const whereBody = <GettingThere venue={data.venue} fallback={{ name: show.venue, city: showPlace(show) }} />
@@ -251,7 +252,7 @@ export function ConcertDay({ showId, saved }: {
             <section className="show-detail-section companion-area-details" aria-labelledby="companion-details-title">
               <div className="show-detail-section-head">
                 <h2 id="companion-details-title" className="text-base font-bold">Know before you go</h2>
-                {isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
+                {mayManage && !readOnly && <Button type="button" variant="outline" size="sm" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
               </div>
               {detailsBody}
             </section>
@@ -264,7 +265,7 @@ export function ConcertDay({ showId, saved }: {
 
         {!readOnly && <ScheduleEditorDialog open={editing === 'schedule'} onOpenChange={(open) => setEditing(open ? 'schedule' : null)}
           showId={show.id} showTitle={show.title} showStart={show.date_time} zone={zone} lineup={data.lineup} items={data.schedule} onSaved={reload} />}
-        {isAdmin && !readOnly && (
+        {mayManage && !readOnly && (
           <DayOfDetailsDialog open={editing === 'details'} onOpenChange={(open) => setEditing(open ? 'details' : null)}
             showId={show.id} showTitle={show.title} details={data.details} autoTab={data.autoTab} onSaved={reload} />
         )}
