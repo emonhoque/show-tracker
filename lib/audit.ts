@@ -413,6 +413,16 @@ function importCounts(summary: NonNullable<AuditEvent['summary']>): string {
   }).join(', ')
 }
 
+const COUNTED = new Set<AuditEntityType>(['badge_backfill', 'show_import', 'data_import', 'data_export'])
+/** What a run counted, in words and figures; null for a change of a record. What it did not do is not listed. */
+export function auditFigures(change: AuditChange): { label: string; value: string }[] | null {
+  if (!COUNTED.has(change.entity_type)) return null
+  return orderedFields(change).flatMap(([field, label]) => {
+    const to = Number((change.changes[field] as { to?: unknown } | undefined)?.to ?? 0)
+    return to > 0 || field === 'rows' ? [{ label, value: to.toLocaleString('en-US') }] : []
+  })
+}
+
 /** Rows of an import's counts table. */
 export function auditImportRows(summary: NonNullable<AuditEvent['summary']>) {
   const names: Record<string, string> = { shows: 'Shows', show_lineup: 'Lineup entries', show_series: 'Groups', artists: 'Artists', venues: 'Venues' }

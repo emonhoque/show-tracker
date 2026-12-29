@@ -140,6 +140,19 @@ const auditEvent = (id: number, hoursAgo: number, actor: string | null, changes:
 
 /** Invented audit events: an edit with a lineup, a bulk group change, a deletion and an import summary. */
 export const syntheticAuditEvents: AuditEvent[] = [
+  auditEvent(5, 0, 'Alex Rivera', [
+    { entity_type: 'data_import', entity_id: 'import-1', entity_label: 'Shows', entity_detail: 'corrections.json', operation: 'created', replaced: null, changes: { rows: { to: 14 }, changed: { to: 3 } } },
+    {
+      entity_type: 'show', entity_id: '0b000000-0000-4000-8000-000000000011', entity_label: 'Harbor Night One', entity_detail: '2019-06-12', operation: 'updated', replaced: null, entity_present: true,
+      changes: { date_time: { from: '2019-06-12T23:00:00Z', to: '2019-06-13T00:00:00Z' }, time_local: { from: '19:00', to: '20:00' } },
+    },
+    {
+      entity_type: 'lineup', entity_id: '0b000000-0000-4000-8000-000000000011', entity_label: 'Harbor Night One', entity_detail: '2019-06-12', operation: 'updated', replaced: [],
+      changes: { from: [lineupEntry('a', 'Mira Vale', 'Headliner')], to: [lineupEntry('a', 'Mira Vale', 'Headliner'), lineupEntry('b', 'Glass Harbor', 'Support'), lineupEntry('c', 'Neon Orchard', 'Local')] },
+    },
+    { entity_type: 'show', entity_id: '0b000000-0000-4000-8000-000000000012', entity_label: 'Old Wharf Opening', entity_detail: '2018-10-05', operation: 'updated', replaced: null, entity_present: true, changes: { venue: { from: 'Old Warf', to: 'Old Wharf' } } },
+    { entity_type: 'show', entity_id: '0b000000-0000-4000-8000-000000000013', entity_label: 'Night Signals', entity_detail: '2017-02-18', operation: 'updated', replaced: null, entity_present: true, changes: { title: { from: 'Night Signal', to: 'Night Signals' } } },
+  ]),
   auditEvent(4, 0, 'Alex Rivera', [
     {
       entity_type: 'show', entity_id: 'show-1', entity_label: 'Night Signals at Town Hall', entity_detail: '2027-03-05', operation: 'updated', replaced: null,
