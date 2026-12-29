@@ -1,4 +1,5 @@
 import 'server-only'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AttendedFact } from '@/lib/goals'
 import type { Row, Section } from '@/lib/personal-export/file'
@@ -24,9 +25,9 @@ export function readOwn<T>({ db, userId }: Own, table: string, columns: string, 
   }, (row) => order.map((column) => (row as Record<string, unknown>)[column]).join('|'))
 }
 
-export interface JoinedShow { id: string; title: string; date_time: string; venue: string | null; city: string | null; place: { time_zone: string | null } | null }
+export interface JoinedShow { id: string; title: string; date_time: string; lifecycle_status: LifecycleStatus | null; venue: string | null; city: string | null; place: { time_zone: string | null } | null }
 /** The show a row belongs to. It is null for a show in the recycling bin, whose rows nobody sees. */
-export const SHOW = 'show:shows(id, title, date_time, venue, city, place:venues(time_zone))'
+export const SHOW = 'show:shows(id, title, date_time, lifecycle_status, venue, city, place:venues(time_zone))'
 /** Day and time on the venue's own clock. */
 export const clockOf = (show: JoinedShow) => showClockOf(show.date_time, show.place?.time_zone)
 export const showWords = (show: JoinedShow | null): Row => ({ show_id: show?.id ?? null, date: show && clockOf(show).date, show: show?.title ?? null })

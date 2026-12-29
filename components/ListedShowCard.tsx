@@ -10,6 +10,7 @@ import type { RSVPSummary, Show } from '@/lib/types'
 export type ListedShowActions = {
   edit: (show: Show) => void
   remove: (show: Show) => void
+  changeStatus: (show: Show) => void
   updateRsvp: (showId: string, status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
   updateTicket: (showId: string, ticket: MyTicket) => void | Promise<void>
   updateGuests: (showId: string, guests: number) => void | Promise<void>
@@ -33,6 +34,7 @@ export const ListedShowCard = memo(function ListedShowCard({ show, rsvps, isPast
     <ShowCard show={show} isPast={isPast} rsvps={rsvps} isAdmin={isAdmin}
       onEdit={actions.edit}
       onDelete={() => actions.remove(show)}
+      onChangeStatus={actions.changeStatus}
       onRSVPUpdate={(status) => actions.updateRsvp(show.id, status)}
       onTicketUpdate={(ticket) => actions.updateTicket(show.id, ticket)}
       onGuestsUpdate={(guests) => actions.updateGuests(show.id, guests)}

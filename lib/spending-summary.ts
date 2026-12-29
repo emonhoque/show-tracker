@@ -65,7 +65,7 @@ export async function buildSpendingSummary(
   }
 
   // Spending per artist is attendance-dependent: attended spending over the artists at attended shows.
-  const attended = shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id), now))
+  const attended = shows.filter((show) => isAttended(show, statusByShow.get(show.id), now))
   const lineups = new Map(attended.map((show) => [show.id, [...(show.lineup ?? [])].sort(bySlot)]))
   const selected = await readOwnOverrides(supabase, userId, Promise.resolve(attended.map((show) => ({ id: show.id, date_time: show.date_time, lineup: lineups.get(show.id)!, picks: show.picks }))), now)
   // Credits are the artists the member saw. One credit is estimated only for a show with no recorded lineup; a show

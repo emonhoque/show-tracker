@@ -12,8 +12,9 @@ import './journal.css'
 
 interface Found { card?: CardSummary | null; draft?: Draft }
 
-/** On the page of a show the member went to, "Your night": their card for it, or the way to make one. Where the Journal cannot be read, nothing. */
-export function NightCard({ member, showId }: { member: string; showId: string }) {
+/** On the page of a show the member went to, "Your night": their card for it, or the way to make one. Where the Journal cannot be read, nothing.
+ * Without `offered` the show did not take place (yet): only a card that exists is shown, and a draft without one waits in the Journal. */
+export function NightCard({ member, showId, offered }: { member: string; showId: string; offered: boolean }) {
   const [found, setFound] = useState<Found | null | undefined>(() => { const card = shelved(member)?.cards.find((one) => one.showId === showId); return card && !mayHaveDrafts() ? { card } : undefined })
   const [asked, setAsked] = useState(0)
   useFollowsChanges()
@@ -32,6 +33,7 @@ export function NightCard({ member, showId }: { member: string; showId: string }
     return () => { left = true }
   }, [asked, member, showId])
 
+  if (!offered && !found?.card) return null
   if (found === undefined) return <div className="jg-night" role="status" aria-label="Looking for your card"><Skeleton className="h-15 w-12 rounded-sm" /><Skeleton className="h-4 w-32" /></div>
   if (!found) return null
   const { card, draft } = found

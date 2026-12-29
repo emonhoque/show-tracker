@@ -61,6 +61,8 @@ export const TRIGGER_KEEP = [
   ['shows', 'shows_record_change'],
   // Who may change the group of an existing show (MIG-143): before UPDATE OF series_id only, so the importer's inserts never fire it.
   ['shows', 'shows_group_administrators'],
+  // Postponed and cancelled shows (FT-0293): fires on a change of status only, and the import never writes one.
+  ['shows', 'shows_sync_lifecycle'],
   ['venues', 'audit_delete'], ['venues', 'audit_write'], ['venues', 'badge_input_changed'], ['venues', 'venues_assign_stamp'], ['venues', 'zz_entity_slug'],
   ['user_artists', 'badge_input_changed'], ['user_badges', 'badge_input_changed'], ['user_badges', 'refuse_revoked_secret_award'], ['user_badges', 'stamp_secret_first_award'],
   ['legacy_identities', 'badge_input_changed'],

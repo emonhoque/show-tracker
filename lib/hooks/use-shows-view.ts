@@ -4,6 +4,8 @@
 // series cards and counted. Pure derivation from `useShowsFilters` and `useShowLists`; it holds no state of its own.
 
 import { useMemo } from 'react'
+import { goesAhead } from '@/lib/show-lifecycle'
+import { offWords, showCounts } from '@/lib/show-lifecycle-text'
 import { matchesAttendance, memberIdentityKey } from '@/lib/rsvp-attendance'
 import { filterBySearch, matchesMyRsvp, matchesTicketFilter } from '@/lib/show-list-filters'
 import { countMonths, monthsAfterAnswers, type MonthCount } from '@/lib/show-months'
@@ -44,7 +46,10 @@ export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: b
     ? [...pastShows, ...pastSeriesExtras.filter(show => !pageIds.has(show.id))]
     : pastShows
   const shows = viewingPast ? pastSource : filteredUpcomingShows
-  const displayShows = filterBySearch(shows, searchQuery).filter(show => matchesMyRsvp(show, myRsvpFilter))
+  const found = filterBySearch(shows, searchQuery).filter(show => matchesMyRsvp(show, myRsvpFilter))
+  // Upcoming lists the shows that take place; postponed and cancelled ones come after them, apart and uncounted (FT-0293).
+  const displayShows = viewingPast ? found : found.filter(goesAhead)
+  const pending = viewingPast ? [] : found.filter(show => !goesAhead(show)).sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
   // Date order, then id (the server's own tie-break), so a series date fetched early sits where it belongs.
   const direction = sort === 'soonest' ? 1 : -1
   if (!viewingPast || groupingActive) {
@@ -64,18 +69,23 @@ export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: b
   const shownCount = items.reduce((total, item) => total + (item.kind === 'series' ? item.shows.length : 1), 0)
   const moreToLoad = viewingPast && pastShowsPagination.hasNext
   // The whole list's total where its months are known; otherwise what is loaded, and it says so.
-  const total = viewingPast && months && shownCount > 0 ? months.reduce((sum, month) => sum + month.shows, 0) : shownCount
+  // Postponed and cancelled shows are on the list, marked, and named apart in its count: the number and what is listed agree (FT-0293).
+  const counts = !viewingPast ? { ...showCounts(pending), shows: shownCount }
+    : months && shownCount > 0 ? { shows: months.reduce((sum, month) => sum + month.shows, 0), cancelled: months.reduce((sum, month) => sum + (month.cancelled ?? 0), 0) }
+    : showCounts(items.flatMap(item => (item.kind === 'series' ? item.shows : [item.show])))
+  const total = counts.shows, off = offWords(counts), andOff = off && `, ${off}`
   // In parts, because the tab's name is left out where the line is short (the selected tab says it).
   const countText = shownCount === 0
-    ? { start: moreToLoad ? `No ${activeTab} shows match your search and filters. Load more to look through older shows.` : `No ${activeTab} shows`, tab: '', end: '' }
-    : { start: String(total), tab: ` ${activeTab}`, end: ` show${total === 1 ? '' : 's'}${moreToLoad && !months ? ' loaded' : ''}` }
+    ? { start: moreToLoad ? `No ${activeTab} shows match your search and filters. Load more to look through older shows.` : `No ${activeTab} shows${andOff}`, tab: '', end: '' }
+    : total === 0 ? { start: off, tab: ` ${activeTab}`, end: ` show${shownCount === 1 ? '' : 's'}` }
+    : { start: String(total), tab: ` ${activeTab}`, end: ` show${total === 1 ? '' : 's'}${moreToLoad && !months ? ' loaded' : ''}${andOff}` }
   // A festival in progress has days on both tabs; its cards then make no claim about the whole festival.
   const otherTabSeries = new Set((viewingPast ? upcomingShows : [...pastShows, ...pastSeriesExtras]).map(show => show.series_id))
   const hasGroupFilters = !selectedStatusFilters.has('all') || selectedPeopleFilters.size > 0
   const filtersActive = myRsvpFilter !== 'all' || (!viewingPast && (hasGroupFilters || ticketFilter !== 'all'))
 
   return {
-    viewingPast, searchQuery, sort, items, countText, otherTabSeries, hasGroupFilters, filtersActive,
+    viewingPast, searchQuery, sort, items, pending, countText, otherTabSeries, hasGroupFilters, filtersActive,
     availableAttendees, groupingActive, emptyRsvps, months,
   }
 }

@@ -19,6 +19,7 @@ import { ShowGuests } from '@/components/ShowGuests'
 import { ShowLineup } from '@/components/ShowLineup'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp } from '@/components/ShowRsvp'
+import { ReconfirmAnswer, ShowStatusBadge, ShowStatusNotice } from '@/components/ShowStatus'
 import { ShowWeatherLine } from '@/components/ShowWeatherLine'
 import { SetOfTheNight } from '@/components/SetOfTheNight'
 import { useFeature } from '@/components/features/FeatureVisibility'
@@ -37,6 +38,8 @@ import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { usePageMember } from '@/lib/page-answers'
 import { showPlace } from '@/lib/place-label'
+import { goesAhead, wasRescheduled } from '@/lib/show-lifecycle'
+import { dateInstead, STATUS_LABELS, statusSentence } from '@/lib/show-lifecycle-text'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatFestivalDay, formatOpening, formatShowClock, formatUserTime } from '@/lib/time'
 import { canHaveForecast } from '@/lib/weather/show-weather'
@@ -45,7 +48,7 @@ import { canHaveForecast } from '@/lib/weather/show-weather'
 const NAMES_FIRST = 12
 
 /** What the page needs of a festival's other days. */
-export type FestivalDay = Pick<Show, 'id' | 'slug' | 'title' | 'date_time' | 'time_local' | 'venue_time_zone'>
+export type FestivalDay = Pick<Show, 'id' | 'slug' | 'title' | 'date_time' | 'time_local' | 'venue_time_zone' | 'lifecycle_status'>
 
 /** Its code comes only for members with a Journal; its room is kept meanwhile. */
 const NightCard = dynamic(() => import('@/components/journal/NightCard').then((module) => module.NightCard), { ssr: false, loading: () => <div className="show-journal-wait" /> })
@@ -57,6 +60,7 @@ interface ShowOverviewProps {
   isAdmin?: boolean
   onEdit?: (show: Show) => void
   onDelete?: (showId: string) => void
+  onChangeStatus?: (show: Show) => void
   onRSVPUpdate?: (status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
   onDuplicate?: (show: Show) => void
   onAddMerch?: (show: Show) => void
@@ -69,11 +73,14 @@ interface ShowOverviewProps {
 }
 
 export function ShowOverview({
-  show, rsvps, isPast, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, festivalDays, children,
+  show, rsvps, isPast: started, isAdmin = false, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, festivalDays, children,
 }: ShowOverviewProps) {
+  // A postponed show is still to come, whatever its old date. `went`: it is over and took place (FT-0293).
+  const isPast = started && show.lifecycle_status !== 'postponed'
+  const goes = goesAhead(show), went = isPast && goes, cancelled = show.lifecycle_status === 'cancelled'
   const {
     loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
+    handleRSVP, confirmAnswer, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
   const accent = useCompanionAccent(show.poster_url, show.id)
@@ -87,15 +94,16 @@ export function ShowOverview({
 
   const artists = show.show_artists ?? []
   const hasLineup = artists.length > 0
-  const countdown = isPast ? null : formatDaysUntilShow(show.date_time, now, show.venue_time_zone)
+  const countdown = isPast || !goes ? null : formatDaysUntilShow(show.date_time, now, show.venue_time_zone)
   const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
-  const canRecordArtists = isPast && userStatus === 'going' && hasLineup
+  const canRecordArtists = went && userStatus === 'going' && hasLineup
   const journal = useFeature('journal'), member = usePageMember()
   const { seen, reload: reloadSeen } = useSeenArtists(show.id, canRecordArtists, show.lineup_revision)
 
   const festival = show.series?.type === 'festival' ? show.series : null
   const edition = useMemo(() => (festival && festivalDays ? editionOfShow(festivalDays, show.id) : []), [festival, festivalDays, show.id])
   // A festival day's doorway is its whole edition's: Festival Mode opens with the first day, from every day's page.
+  // On a day that is off the doorway only stays where it leads to the festival's other days.
   const door = companionDoor(edition.length > 0 ? edition : [show], now)
   const dayDoor = door && <DayDoor show={show} open={door.open} opensAt={door.opensAt} flush={wide} />
   const menu = {
@@ -104,6 +112,7 @@ export function ShowOverview({
     onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,
     onEdit,
+    onChangeStatus,
     onDuplicate: onDuplicate ? duplicate.request : undefined,
     onAddMerch,
     onDelete,
@@ -112,8 +121,8 @@ export function ShowOverview({
 
   const people = (headingHidden: boolean) => (
     <>
-      <h2 id={goingId} className={headingHidden ? 'sr-only' : 'show-panel-title'}>{isPast ? 'Who went' : 'Who’s going'}</h2>
-      <ShowAttendance rsvps={rsvps} isPast={isPast} variant="detailed" limit={NAMES_FIRST} />
+      <h2 id={goingId} className={headingHidden ? 'sr-only' : 'show-panel-title'}>{went ? 'Who went' : cancelled ? 'Who answered' : 'Who’s going'}</h2>
+      <ShowAttendance rsvps={rsvps} isPast={went} variant="detailed" limit={NAMES_FIRST} />
     </>
   )
 
@@ -133,8 +142,9 @@ export function ShowOverview({
             {show.series && !festival && <Link href={seriesPath(show.series)} className="show-hero-series"><Route aria-hidden="true" /><span>{show.series.name}</span></Link>}
             <h1 id={titleId} className="show-hero-title">{show.title}</h1>
             <p className="show-hero-fact">
-              <time dateTime={show.date_time}>{formatUserTime(show.date_time, '', show.venue_time_zone)}{time && <>, <span className="whitespace-nowrap">{time}</span></>}</time>
-              {' '}{isPast ? <Badge variant="neutral">Past</Badge> : countdown && <Badge variant="info">{countdown}</Badge>}
+              {goes ? <time dateTime={show.date_time}>{formatUserTime(show.date_time, '', show.venue_time_zone)}{time && <>, <span className="whitespace-nowrap">{time}</span></>}</time> : dateInstead(show)}
+              {' '}{went ? <Badge variant="neutral">Past</Badge> : countdown && <Badge variant="info">{countdown}</Badge>}
+              {' '}<ShowStatusBadge show={show} />
             </p>
             <p className="show-hero-fact" data-place="">
               {show.venue_id
@@ -142,27 +152,31 @@ export function ShowOverview({
                 : show.venue} · {showPlace(show)}
             </p>
           </div>
-          {!isPast && show.forecast_place && canHaveForecast(show.date_time, now) && (
+          <ShowStatusNotice show={show} className="show-hero-status" />
+          {!isPast && wasRescheduled(show) && <p className="show-hero-fact">{statusSentence(show)}</p>}
+          {!isPast && goes && show.forecast_place && canHaveForecast(show.date_time, now) && (
             <ShowWeatherLine key={`${show.date_time} ${show.venue_id}`} showId={show.id} now={now} />
           )}
 
           <section className="show-hero-you show-plan" aria-labelledby={planId} ref={communityRef}>
-            <h2 id={planId} className="sr-only">{isPast ? 'Your night' : 'Your plan'}</h2>
-            <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} onChange={(status) => void handleRSVP(status)}
+            <h2 id={planId} className="sr-only">{went ? 'Your night' : 'Your plan'}</h2>
+            <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} closed={cancelled} onChange={(status) => void handleRSVP(status)}
               actions={canRecordArtists && (
                 <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} progress={seen} onSaved={reloadSeen} />
               )}>
+              {!isPast && show.reconfirm && (userStatus === 'going' || userStatus === 'maybe') && <ReconfirmAnswer status={userStatus} loading={loading} onConfirm={() => void confirmAnswer()} />}
               {!isPast && (
                 <div className="show-ticket" aria-live="polite">
                   {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
                   {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
-                  {!showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
+                  {!showQuestion && (!cancelled || ticket.status) && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
                 </div>
               )}
               {guests && userStatus === 'going' && <ShowGuests title={show.title} {...guests} />}
-              {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
+              {went && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
             </ShowRsvp>
-            {journal && member && isPast && userStatus === 'going' && <NightCard key={show.id} member={member} showId={show.id} />}
+            {/* A card is made for a show that took place. One that exists stays in reach, whatever became of its show since. */}
+            {journal && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <NightCard key={show.id} member={member} showId={show.id} offered={went} />}
           </section>
 
           <ShowActions {...menu} hasLineup={hasLineup} />
@@ -215,6 +229,7 @@ function FestivalDays({ name, days, showId }: { name: string; days: readonly Fes
       {days.map((day, index) => (
         <Link key={day.id} href={showPath(day)} title={day.title} aria-current={day.id === showId ? 'page' : undefined}>
           {labels[index]}
+          {day.lifecycle_status && <small>{STATUS_LABELS[day.lifecycle_status]}</small>}
           {labels.indexOf(labels[index]) !== labels.lastIndexOf(labels[index]) && <small>{formatShowClock(day.date_time, day.time_local, day.venue_time_zone)}</small>}
         </Link>
       ))}

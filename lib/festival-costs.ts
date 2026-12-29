@@ -1,5 +1,6 @@
 import type { FestivalCost } from '@/lib/costs'
 import { showYear } from '@/lib/show-calendar'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 
 /**
  * Festival-wide expenses (FT-0097, DEC-573): one expense recorded for a whole festival (a pass, lodging, travel) next to the
@@ -14,7 +15,7 @@ import { showYear } from '@/lib/show-calendar'
  * day left (all removed from the group or recycled) has no year: it is counted in All time only, and shows again in its
  * year when a day returns.
  */
-export interface FestivalDay { id: string; date_time: string; venue_time_zone?: string | null }
+export interface FestivalDay { id: string; date_time: string; lifecycle_status?: LifecycleStatus | null; venue_time_zone?: string | null }
 export interface FestivalGroup {
   series: { id: string; slug: string | null; name: string }
   /** Every live day of the festival, whoever attended: the member's own attendance is read against these. */

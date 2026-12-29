@@ -7,9 +7,12 @@
 import Link from '@/components/PressLink'
 import { Check } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { hasShowStarted } from '@/lib/attendance'
+import { ShowStatusBadge } from '@/components/ShowStatus'
+import { tookPlace } from '@/lib/attendance'
 import { dayText } from '@/lib/day-text'
 import { showPlace } from '@/lib/place-label'
+import { goesAhead } from '@/lib/show-lifecycle'
+import { countWords, showCounts } from '@/lib/show-lifecycle-text'
 import { showPath } from '@/lib/show-share'
 import { formatShowClock } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -37,11 +40,12 @@ interface Props {
 }
 
 export function ShowCalendarWeek({ days, byDay, loading, today }: Props) {
-  const total = days.reduce((count, day) => count + (byDay.get(day)?.length ?? 0), 0)
+  const shown = days.flatMap((day) => byDay.get(day) ?? [])
+  const counted = countWords(showCounts(shown))
   return (
     <>
       <p role="status" className="cal-summary sr-only">
-        {loading ? 'Loading shows…' : total === 0 ? `No shows ${weekLabel(days)}.` : `${total} ${total === 1 ? 'show' : 'shows'} ${weekLabel(days)}.`}
+        {loading ? 'Loading shows…' : shown.length === 0 ? `No shows ${weekLabel(days)}.` : `${counted} ${weekLabel(days)}.`}
       </p>
       <ol role="list" className="cal-week" aria-busy={loading} aria-label={weekLabel(days)}>
         {days.map((day) => {
@@ -59,18 +63,18 @@ export function ShowCalendarWeek({ days, byDay, loading, today }: Props) {
               ) : (
                 <ul role="list" className="cal-week-shows">
                   {list.map((show) => {
-                    const isPast = hasShowStarted(show.date_time)
+                    const isPast = tookPlace(show), off = !goesAhead(show)
                     const going = show.myStatus === 'going'
                     const maybe = show.myStatus === 'maybe'
                     return (
-                      <li key={show.id} className="cal-week-show" data-past={isPast ? '' : undefined}>
-                        <p className="cal-row-time">{formatShowClock(show.date_time, show.time_local) || 'Time not set'}</p>
+                      <li key={show.id} className="cal-week-show" data-past={isPast || off ? '' : undefined}>
+                        <p className="cal-row-time">{off ? <ShowStatusBadge show={show} /> : formatShowClock(show.date_time, show.time_local) || 'Time not set'}</p>
                         <p className="cal-row-title">
                           <Link href={showPath(show)} prefetch={false}>{show.title}</Link>
                           {isPast && <span className="show-past-label">Past</span>}
                         </p>
                         <p className="cal-row-venue">{show.venue} · {showPlace(show)}</p>
-                        {(going || maybe) && (
+                        {show.lifecycle_status !== 'cancelled' && (going || maybe) && (
                           <p className="cal-week-rsvp">
                             <span className="cal-rsvp" data-status={going ? 'going' : 'maybe'} aria-hidden="true">{going ? <Check /> : '?'}</span>
                             <span>{going ? (isPast ? 'You went' : 'You’re going') : 'Maybe'}</span>

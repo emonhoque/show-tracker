@@ -36,7 +36,9 @@ import { ShowCard } from '@/components/ShowCard'
 import { ShowLineup } from '@/components/ShowLineup'
 import { useShowManagement } from '@/components/ShowManagement'
 import { dayText } from '@/lib/day-text'
-import { hasShowStarted } from '@/lib/attendance'
+import { hasShowStarted, isAhead, tookPlace } from '@/lib/attendance'
+import { goesAhead, isPending } from '@/lib/show-lifecycle'
+import { offDates } from '@/lib/show-lifecycle-text'
 import { CompanionEntry } from '@/components/companion/CompanionEntry'
 import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
@@ -75,7 +77,8 @@ const shortFestivalDay = (day: string) => `${shortWeekday(day)} ${Number(day.sli
  * lineup: above them, or below them on a phone, where it would push the days away. An act is one entry by canonical artist identity and says which days it plays; an act with no artist page
  * (DR-158) is listed on its own day and marked, never matched by name.
  */
-function FestivalLineup({ shows }: { shows: LoadedShow[] }) {
+function FestivalLineup({ shows: all }: { shows: LoadedShow[] }) {
+  const shows = all.filter(goesAhead)
   const entries = festivalLineup(shows)
   const days = new Set(shows.map(show => showDay(show.date_time, show.venue_time_zone))).size
   if (days < 2 || entries.length === 0) return null
@@ -165,13 +168,13 @@ function FestivalYears({ years, current, viewerId, currentYear, lineupLast, rend
 }) {
   const asked = useMineFilter()
   const undecided = useIsClient() ? undefined : 'cards'
-  const past = years.flatMap(entry => entry.shows).filter(show => hasShowStarted(show.date_time))
+  const past = years.flatMap(entry => entry.shows).filter(show => tookPlace(show))
   const mine = asked && past.length > 0
-  const keep = (show: LoadedShow) => !mine || !hasShowStarted(show.date_time) || I_WENT.matches(show)
+  const keep = (show: LoadedShow) => !mine || !tookPlace(show) || I_WENT.matches(show)
   const later = years.filter(entry => entry.year > current.year).flatMap(entry => entry.shows)
   const earlier = years.filter(entry => entry.year < current.year).reverse()
     .map(entry => ({ ...entry, shows: entry.shows.filter(keep) })).filter(entry => entry.shows.length > 0)
-  const startsAbove = current.shows.some(show => hasShowStarted(show.date_time))
+  const startsAbove = current.shows.some(show => tookPlace(show))
   const lineup = <FestivalLineup shows={current.shows} />
   return (
     <>
@@ -299,13 +302,16 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const accent = state.data.branding?.accent ?? null
     const viewerId = state.data.viewerId ?? null
     const orderedShows = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
-    const past = orderedShows.filter(show => hasShowStarted(show.date_time))
-    const upcoming = orderedShows.filter(show => !hasShowStarted(show.date_time))
+    const upcoming = orderedShows.filter(show => isAhead(show))
+    // A postponed date has no day of its own until it gets one; a cancelled day of a festival stays on its day, marked.
+    const festival = series.type === 'festival'
+    const pending = orderedShows.filter(show => isPending(show) && (!festival || show.lifecycle_status === 'postponed'))
+    const past = orderedShows.filter(show => !isAhead(show) && !isPending(show))
+    const dated = festival ? orderedShows.filter(show => !pending.includes(show)) : orderedShows
     const TypeIcon = TYPE_ICON[series.type ?? 'other'] ?? Layers
     const typeLabel = seriesTypeLabel(series.type)
     const unit = series.type === 'tour' ? 'stop' : 'show'
-    const festival = series.type === 'festival'
-    const years = festival ? festivalYears(orderedShows) : []
+    const years = festival ? festivalYears(dated) : []
     const held = currentFestivalYear(years)
     const newShow = () => { setAddDateKey(k => k + 1); setAddDate({ key: addDateKey, startFrom: orderedShows.at(-1) ?? null }) }
     const door = festival ? festivalDoor(orderedShows) : null
@@ -315,7 +321,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const count = seriesCountLabel(series.type, about)
     const metaSpan = about.length === 0 ? 'No shows yet' : [
       !festival && past.length > 0 && upcoming.length > 0 ? `${count}, ${upcoming.length} ahead` : count,
-      summary.span, summary.places,
+      offDates(festival ? orderedShows.filter(show => about.includes(show) || pending.includes(show)) : about), summary.span, summary.places,
     ].filter(Boolean).join(' · ')
     const sentence = groupSentence(series.type, orderedShows)
     const currentYear = appDay(new Date()).slice(0, 4)
@@ -333,7 +339,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         detailHref={showPath(show)}
         onEdit={management.editShow}
         onDelete={() => management.requestDelete(show)}
-        onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
+        onChangeStatus={management.changeStatus}
+        onAddMerch={tookPlace(show) ? management.addMerch : undefined}
         onRemoveFromSeries={profile?.is_admin ? () => { setRemoveError(''); setRemoving(show) } : undefined}
         onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
         onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
@@ -348,6 +355,12 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     // Drawn Detailed by the server, out of sight where this device chose Compact (lib/device-choices.ts).
     const planned = (show: LoadedShow, headingLevel: 'h3' | 'h4') => card(show, mounted && isCompact, headingLevel)
     const undecided = mounted ? undefined : 'cards'
+    const pendingShows = pending.length > 0 && (
+      <section aria-labelledby="series-pending" className="detail-section">
+        <div className="detail-section-head"><h2 id="series-pending">{festival ? 'Waiting for a new date' : 'Postponed and cancelled'}</h2></div>
+        <div className="show-list" data-undecided={undecided}>{pending.map(show => planned(show, 'h3'))}</div>
+      </section>
+    )
 
     content = (
       <>
@@ -429,6 +442,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
                 const started = hasShowStarted(show.date_time)
                 return started ? card(show, true, headingLevel, true) : planned(show, headingLevel)
               }} />
+            {pendingShows}
             {/* Whole-festival expenses (FT-0097): the member's own, counted once, apart from each day's. */}
             {spending && <FestivalExpenses series={series} />}
           </>
@@ -451,6 +465,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
                 </section>
               </>
             )}
+            {pendingShows}
             {past.length > 0 && (
               <ShowHistory
                 shows={past}

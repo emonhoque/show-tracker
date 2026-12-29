@@ -13,6 +13,7 @@ import { artistValues, detailApproved, detailChangesOf, newVenueRecord, venueVal
 import { clockProblem, localInstant, wellBefore, withinShow } from '@/lib/show-import/times'
 import { PRESALE_MIN_LEAD_MINUTES, presaleInstant, type PresaleType } from '@/lib/presales'
 import { zoneOfShow } from '@/lib/show-calendar'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { isTicketProviderKey } from '@/lib/ticket-providers'
 import { bostonToUTC, showClockOf, showLocalToUTC } from '@/lib/time'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
@@ -68,6 +69,7 @@ export interface ExistingShow {
   /** Current values captured with the candidate, checked against the locked show at apply time. */
   enrichment?: {
     date_time: string
+    lifecycle_status?: LifecycleStatus | null
     series_id: string | null
     lineup_revision: number
     ticket_url: string | null

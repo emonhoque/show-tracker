@@ -15,7 +15,7 @@ test('the table of cases holds in the application', () => {
   for (const { name, start, day, past, ahead, timetable, ends } of LIFECYCLE_CASES) {
     assert.equal(showDay(start), day, name)
     assert.deepEqual([hasShowStarted(start, new Date(ahead)), hasShowStarted(start, new Date(start)), hasShowStarted(start, new Date(past))], [false, false, true], name)
-    assert.deepEqual([isAttended(start, 'going', new Date(past)), isAttended(start, 'maybe', new Date(past)), isAttended(start, 'going', new Date(ahead))], [true, false, false], name)
+    assert.deepEqual([isAttended({ date_time: start }, 'going', new Date(past)), isAttended({ date_time: start }, 'maybe', new Date(past)), isAttended({ date_time: start }, 'going', new Date(ahead))], [true, false, false], name)
     assert.equal(scheduledEnd(timetable), ends === null ? null : Date.parse(ends), name)
   }
 })

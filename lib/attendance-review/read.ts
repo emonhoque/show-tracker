@@ -30,6 +30,8 @@ export async function fetchReviewPrompts(db: SupabaseClient, userId: string, now
   const { data, error } = await db.from('shows')
     .select(`id, title, date_time, ${ZONE}, ${timetable}, series:show_series(id, type, days:shows(id, title, date_time, ${ZONE}, ${timetable})), reviews:attendance_reviews(show_id), rsvps!inner(status)`)
     .eq('rsvps.user_id', userId).eq('rsvps.status', 'going').eq('reviews.user_id', userId)
+    // Nobody saw a set at a show that was postponed or cancelled, and a festival does not wait for a day that is off.
+    .is('lifecycle_status', null).is('series.days.lifecycle_status', null)
     .gte('date_time', since).lt('date_time', now.toISOString())
     .gte('series.days.date_time', new Date(now.getTime() - (REVIEW_CARD_DAYS + 12) * DAY).toISOString())
     .lt('series.days.date_time', new Date(now.getTime() + 30 * DAY).toISOString())

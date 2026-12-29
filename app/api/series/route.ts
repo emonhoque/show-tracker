@@ -3,19 +3,20 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { SERIES_COLUMNS } from '@/lib/series'
 import { seriesCreateSchema } from '@/lib/series-schemas'
+import { goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
 import type { SeriesRef } from '@/lib/types'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
-type SeriesRow = SeriesRef & { shows: { date_time: string; zone: { time_zone: string | null } | null }[] | null }
+type SeriesRow = SeriesRef & { shows: { date_time: string; lifecycle_status: LifecycleStatus | null; zone: { time_zone: string | null } | null }[] | null }
 
 /** Every series, with how many dates it has and its first/last date, for the Tour or festival field. Empty series are included. */
 export const GET = memberGet(async ({ supabase }) => {
   try {
     const { data, error } = await supabase
       .from('show_series')
-      .select(`${SERIES_COLUMNS}, shows(date_time, zone:venues(time_zone))`)
+      .select(`${SERIES_COLUMNS}, shows(date_time, lifecycle_status, zone:venues(time_zone))`)
       .order('name', { ascending: true })
       .order('id', { ascending: true })
     if (error) {
@@ -24,10 +25,12 @@ export const GET = memberGet(async ({ supabase }) => {
     }
 
     const series = ((data ?? []) as unknown as SeriesRow[]).map(({ shows, ...row }) => {
-      const dates = (shows ?? []).sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
+      const listed = (shows ?? []).sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
+      // The dates that take place say when the group is; only a group without any is described by the others.
+      const held = listed.filter(goesAhead), dates = held.length > 0 ? held : listed
       const [first, last] = [dates[0], dates.at(-1)]
       return {
-        ...row, show_count: dates.length, first_date: first?.date_time ?? null, last_date: last?.date_time ?? null,
+        ...row, show_count: listed.length, postponed: listed.some((show) => show.lifecycle_status === 'postponed'), first_date: first?.date_time ?? null, last_date: last?.date_time ?? null,
         first_zone: first?.zone?.time_zone ?? null, last_zone: last?.zone?.time_zone ?? null,
       }
     })

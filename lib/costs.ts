@@ -1,4 +1,5 @@
 import { isAttended } from '@/lib/attendance'
+import type { LifecycleStatus, ShowLifecycle } from '@/lib/show-lifecycle'
 
 /**
  * `emoji` is kept only because GET /api/costs/summary has always returned it
@@ -114,6 +115,9 @@ export interface ShowWithCosts {
   id: string
   title: string
   date_time: string
+  /** Postponed or cancelled: the expenses stay and count as spent, the show counts as attended by nobody. */
+  lifecycle_status?: LifecycleStatus | null
+  rescheduled_from?: string | null
   venue_time_zone?: string | null
   /** The start time as entered for the venue ("20:00"). */
   time_local: string
@@ -165,19 +169,19 @@ export interface SpendingTotals {
  * festival counts as attended when the member attended any one of them.
  */
 export interface FestivalSpend {
-  days: ReadonlyArray<{ id: string; date_time: string }>
+  days: ReadonlyArray<ShowLifecycle & { id: string }>
   costs: ReadonlyArray<{ amount_minor: number }>
 }
 
 export function spendingTotals(
-  shows: ReadonlyArray<{ id: string; date_time: string }>,
+  shows: ReadonlyArray<ShowLifecycle & { id: string }>,
   statusByShow: ReadonlyMap<string, string>,
   costs: ReadonlyArray<{ show_id: string; amount_minor: number }>,
   now: Date,
   festivals: ReadonlyArray<FestivalSpend> = [],
 ): SpendingTotals {
   const attended = new Set(
-    shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id), now)).map((show) => show.id),
+    shows.filter((show) => isAttended(show, statusByShow.get(show.id), now)).map((show) => show.id),
   )
   const inScope = new Set(shows.map((show) => show.id))
   let totalCents = 0
@@ -197,7 +201,7 @@ export function spendingTotals(
     if (amount === 0) continue
     festivalCents += amount
     totalCents += amount
-    if (festival.days.some((day) => isAttended(day.date_time, statusByShow.get(day.id), now))) attendedSpendCents += amount
+    if (festival.days.some((day) => isAttended(day, statusByShow.get(day.id), now))) attendedSpendCents += amount
   }
   return {
     totalCents,

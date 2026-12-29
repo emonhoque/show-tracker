@@ -2,9 +2,10 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { LineupRecordEntry, TransferKind, TransferRecord, TransferRecords } from '@/lib/data-transfer/kinds'
 import { asText } from '@/lib/data-transfer/kinds'
-import { hasShowStarted } from '@/lib/attendance'
+import { tookPlace } from '@/lib/attendance'
 import { spotifyArtistUrl } from '@/lib/entities'
 import { zoneOfShow } from '@/lib/show-calendar'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { readAll } from '@/lib/statistics-read'
 import { showClockOf } from '@/lib/time'
 import { VENUE_GUIDE_COLUMNS, pointOf, pointText, type VenueGuide } from '@/lib/venue-guide'
@@ -86,9 +87,9 @@ async function groups(db: SupabaseClient): Promise<TransferRecord[]> {
 
 async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
   const [rows, lineup, items, series, venues, aliases, artists] = await Promise.all([
-    all<{ id: string; slug: string | null; title: string; date_time: string; time_local: string; venue_id: string | null; venue: string; city: string; series_id: string | null; ticket_url: string | null; ticket_provider: string | null
+    all<{ id: string; slug: string | null; title: string; date_time: string; lifecycle_status: LifecycleStatus | null; time_local: string; venue_id: string | null; venue: string; city: string; series_id: string | null; ticket_url: string | null; ticket_provider: string | null
       google_photos_url: string | null; notes: string | null; poster_url: string | null; lineup_revision: number; place: { time_zone: string | null } | null }>(db, 'shows',
-      'id, slug, title, date_time, time_local, venue_id, venue, city, series_id, ticket_url, ticket_provider, google_photos_url, notes, poster_url, lineup_revision, place:venues(time_zone)', ['date_time', 'id']),
+      'id, slug, title, date_time, lifecycle_status, time_local, venue_id, venue, city, series_id, ticket_url, ticket_provider, google_photos_url, notes, poster_url, lineup_revision, place:venues(time_zone)', ['date_time', 'id']),
     all<{ show_id: string; slot: number; id: string; billed_name: string; billing: string | null; artist_id: string | null; set_tag: string | null; b2b_group: number | null }>(db, 'show_lineup',
       'id, show_id, slot, billed_name, billing, artist_id, set_tag, b2b_group', ['show_id', 'slot']),
     all<{ id: string; show_id: string; kind: string; entry_id: string | null; stage: string | null; starts_at: string; ends_at: string | null }>(db, 'show_schedule_items',
@@ -116,10 +117,10 @@ async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
     return {
       id: row.id, slug: row.slug, name: row.title, detail: `${date}, ${row.venue}`,
       values: {
-        title: row.title, date, time, time_zone: zoneOfShow(zones.get(row.id)), venue: row.venue, city: row.city, group: (row.series_id && names.get(row.series_id)) || null,
+        title: row.title, date, time, time_zone: zoneOfShow(zones.get(row.id)), status: row.lifecycle_status, venue: row.venue, city: row.city, group: (row.series_id && names.get(row.series_id)) || null,
         ticket_link: row.ticket_url, ticket_provider: row.ticket_provider, photo_link: row.google_photos_url, notes: row.notes, poster: row.poster_url,
       },
-      past: hasShowStarted(row.date_time, now), group_id: row.series_id, start: row.date_time, written_time: row.time_local, venue_id: row.venue_id,
+      past: tookPlace(row, now), status: row.lifecycle_status, group_id: row.series_id, start: row.date_time, written_time: row.time_local, venue_id: row.venue_id,
       lineup: { revision: row.lineup_revision, entries: entries.get(row.id) ?? [] },
     }
   })

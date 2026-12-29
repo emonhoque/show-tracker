@@ -8,7 +8,7 @@ import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { formatInTimeZone } from 'date-fns-tz'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
-import { FESTIVAL_REACH_DAYS, candidateStartRange, type TimedEntry } from '@/lib/show-lifecycle'
+import { FESTIVAL_REACH_DAYS, candidateStartRange, goesAhead, isPending, type LifecycleStatus, type TimedEntry } from '@/lib/show-lifecycle'
 import { SERIES_EMBED } from '@/lib/series'
 import { onThisDay, type Memory } from '@/lib/on-this-day'
 import { showPath } from '@/lib/show-share'
@@ -81,6 +81,7 @@ interface PlanRow {
   slug: string | null
   title: string
   date_time: string
+  lifecycle_status: LifecycleStatus | null
   time_local: string | null
   venue: string
   city: string
@@ -95,7 +96,7 @@ interface PlanRow {
   show_ticket_private: TicketPrivateRow[]
 }
 
-const showColumns = `id, slug, title, date_time, time_local, venue, city, ticket_url, ticket_provider, poster_url, show_artists, venue_place:venues(region, country, time_zone), ${SERIES_EMBED}, ${TICKET_EMBEDS}`
+const showColumns = `id, slug, title, date_time, lifecycle_status, time_local, venue, city, ticket_url, ticket_provider, poster_url, show_artists, venue_place:venues(region, country, time_zone), ${SERIES_EMBED}, ${TICKET_EMBEDS}`
 const ANSWERS: readonly string[] = ['going', 'maybe', 'not_going']
 
 function toDashboardShow(row: PlanRow, userId: string): DashboardShow {
@@ -143,7 +144,8 @@ async function readTimetables(db: Db, shows: readonly DashboardShow[], now: Date
 /**
  * The member's plans: every Going or Maybe show that is not over. One read, with the published times of the shows near now. It reaches
  * back FESTIVAL_REACH_DAYS so that a show that has started, and the earlier dates of a festival that is still on, are there; whether
- * a show is over is the companion's own rule (lib/dashboard/selection.ts), never its start.
+ * a show is over is the companion's own rule (lib/dashboard/selection.ts), never its start. A show that was postponed or cancelled is no plan
+ * and comes apart, as `pending`.
  */
 export async function fetchPlans(db: Db, userId: string, now: Date): Promise<DashboardPlans> {
   const since = new Date(now.getTime() - FESTIVAL_REACH_DAYS * 24 * HOUR).toISOString()
@@ -153,21 +155,27 @@ export async function fetchPlans(db: Db, userId: string, now: Date): Promise<Das
     // Only the member's own ticket rows; the private relation is owner-only by RLS as well.
     .eq('show_ticket_status.user_id', userId)
     .eq('show_ticket_private.user_id', userId)
-    .gte('date_time', since)
+    // A postponed show waits for its new date however long ago the old one was.
+    .or(`date_time.gte.${since},lifecycle_status.eq.postponed`)
     .order('date_time', { ascending: true })
     .order('id', { ascending: true })
     .range(from, to)
     .overrideTypes<PlanRow[], { merge: false }>(), (row) => row.id)
-  const shows = rows.map((row) => toDashboardShow(row, userId))
+  const pending = rows.filter((row) => isPending(row, now)).map((row) => {
+    const { id, title, startsAt, zone } = toDashboardShow(row, userId)
+    return { id, href: showPath(row), title, startsAt, zone, status: row.lifecycle_status! }
+  })
+  const shows = rows.filter(goesAhead).map((row) => toDashboardShow(row, userId))
   const plans = toPlans(shows, await readTimetables(db, shows, now))
   const { lead, others } = selectPlans(plans, now)
-  if (!lead) return { plans: [], later: [], artists: [] }
+  if (!lead) return { plans: [], later: [], artists: [], pending }
   const ordered = [lead, ...others]
   const ahead = new Set(ordered.flatMap((plan) => remainingDays(plan, now).map((day) => day.id)))
   return {
     plans: ordered.slice(0, PLANS_IN_FULL),
     later: ordered.slice(PLANS_IN_FULL).flatMap((plan) => { const day = currentDay(plan, now); return day ? [{ startsAt: day.startsAt, zone: day.zone }] : [] }),
     artists: plannedArtists(shows.filter((show) => ahead.has(show.id))),
+    pending,
   }
 }
 
@@ -192,6 +200,7 @@ export async function fetchCommunityPlans(db: Db, userId: string, now: Date): Pr
     .eq('rsvps.user_id', userId)
     .eq('show_ticket_status.user_id', userId)
     .eq('show_ticket_private.user_id', userId)
+    .is('lifecycle_status', null)
     .gte('date_time', now.toISOString())
     .order('date_time', { ascending: true })
     .order('id', { ascending: true })

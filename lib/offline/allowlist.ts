@@ -35,6 +35,8 @@ export function pickShow(show: ShowWithMemberData): ShowWithMemberData {
     title: show.title,
     date_time: show.date_time,
     time_local: show.time_local,
+    ...(show.lifecycle_status ? { lifecycle_status: show.lifecycle_status } : {}),
+    ...(show.rescheduled_from ? { rescheduled_from: show.rescheduled_from } : {}),
     city: show.city,
     venue: show.venue,
     venue_id: show.venue_id ?? null,

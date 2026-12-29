@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react'
 import Link from '@/components/PressLink'
 import { ShowGuests } from '@/components/ShowGuests'
 import { ShowRsvp } from '@/components/ShowRsvp'
+import { ShowStatusNotice } from '@/components/ShowStatus'
 import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ErrorState } from '@/components/ui/state-panel'
 import { Spinner } from '@/components/ui/spinner'
-import { hasShowStarted } from '@/lib/attendance'
+import { tookPlace } from '@/lib/attendance'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import type { ProfilePlan } from '@/lib/member-profile-read'
 import { showPath } from '@/lib/show-share'
@@ -57,7 +58,7 @@ export function PlanRsvpDialog({ plan, onClose, onAnswer }: { plan: ProfilePlan;
 }
 
 function Answer({ show, onShow, onAnswer }: { show: Show; onShow: (show: Show) => void; onAnswer: (mine: ProfilePlan['mine']) => void }) {
-  const isPast = hasShowStarted(show.date_time)
+  const isPast = tookPlace(show)
   const { loading, userStatus, showQuestion, priceQuestion, closePriceQuestion, guests, guestOffer, communityRef, handleRSVP, answerTicketQuestion } = useShowInteractions({
     show, isPast,
     onRSVPUpdate: (status) => { onShow(afterRsvp(show, status)); onAnswer(status) },
@@ -66,7 +67,8 @@ function Answer({ show, onShow, onAnswer }: { show: Show; onShow: (show: Show) =
   })
   return (
     <div ref={communityRef} className="show-plan">
-      <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} onChange={(status) => void handleRSVP(status)}>
+      <ShowStatusNotice show={show} />
+      <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} closed={show.lifecycle_status === 'cancelled'} onChange={(status) => void handleRSVP(status)}>
         {(showQuestion || priceQuestion) && (
           <div className="show-ticket" aria-live="polite">
             {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}

@@ -1,6 +1,7 @@
 import { displayPerformances, performanceText } from '@/lib/lineup-display'
 import { entitySegment, type EntityRef } from '@/lib/entities'
 import { showPlace } from '@/lib/place-label'
+import { dateInstead, STATUS_LABELS } from '@/lib/show-lifecycle-text'
 import { formatShowClock, formatUserTime } from '@/lib/time'
 import type { Show } from '@/lib/types'
 
@@ -26,17 +27,17 @@ export const showUrl = (origin: string, show: EntityRef) => origin + showPath(sh
 
 /** What the shared text is built from: the show page's own fields, so the menu and the share window copy the same words. */
 export type ShowTextSource = Pick<Show, 'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists'> &
-  Partial<Pick<Show, 'slug' | 'notes' | 'ticket_url' | 'venue_place' | 'venue_time_zone'>>
+  Partial<Pick<Show, 'slug' | 'notes' | 'ticket_url' | 'venue_place' | 'venue_time_zone' | 'lifecycle_status' | 'rescheduled_from'>>
 
 /** The day and clock at the venue (FT-0321), with the zone named when it is not the show zone: "Fri Jun 5, 10:00 PM PDT". */
-const showWhen = (show: Pick<ShowTextSource, 'date_time' | 'time_local' | 'venue_time_zone'>) =>
-  [formatUserTime(show.date_time, '', show.venue_time_zone), formatShowClock(show.date_time, show.time_local, show.venue_time_zone)].filter(Boolean).join(', ')
+const showWhen = (show: Pick<ShowTextSource, 'date_time' | 'time_local' | 'venue_time_zone' | 'lifecycle_status'>) =>
+  show.lifecycle_status ? `${STATUS_LABELS[show.lifecycle_status]}. ${dateInstead(show)}` : [formatUserTime(show.date_time, '', show.venue_time_zone), formatShowClock(show.date_time, show.time_local, show.venue_time_zone)].filter(Boolean).join(', ')
 
 /**
  * The lineup as plain text for a message (FT-0334): the show and when, then Headliners, Support and Local support, one act a line.
  * A back-to-back set is one line and a set label stays with its act, as everywhere else. Null when there is no lineup.
  */
-export function formatLineupAsText(show: Pick<ShowTextSource, 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists' | 'venue_place' | 'venue_time_zone'>): string | null {
+export function formatLineupAsText(show: Pick<ShowTextSource, 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists' | 'venue_place' | 'venue_time_zone' | 'lifecycle_status'>): string | null {
   const performances = displayPerformances(show.show_artists ?? [])
   if (performances.length === 0) return null
   const lines = [show.title, `${showWhen(show)} · ${show.venue}, ${showPlace(show)}`]

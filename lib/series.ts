@@ -1,7 +1,7 @@
-import { hasShowStarted } from '@/lib/attendance'
+import { hasShowStarted, isAhead, tookPlace } from '@/lib/attendance'
 import { artistKey } from '@/lib/artist-attendance'
 import { selectAttendeeNames } from '@/lib/attendee-names'
-import { currentEdition, festivalEditions } from '@/lib/show-lifecycle'
+import { currentEdition, festivalEditions, goesAhead, type ShowLifecycle } from '@/lib/show-lifecycle'
 import { dayText } from '@/lib/day-text'
 import { displayPerformances, tagLabel } from '@/lib/lineup-display'
 import { showDay, appDay } from '@/lib/show-calendar'
@@ -30,7 +30,9 @@ export function seriesTypeLabel(type: SeriesRef['type']): string {
   return type && type !== 'other' ? SERIES_TYPE_LABELS[type] : 'Group'
 }
 
-export function seriesCountLabel(type: SeriesRef['type'], shows: readonly Pick<Show, 'date_time' | 'venue_time_zone'>[], filtered = false): string {
+/** Postponed and cancelled dates are no stops or days: the page names them apart (offDates, lib/show-lifecycle-text.ts). */
+export function seriesCountLabel(type: SeriesRef['type'], all: readonly Pick<Show, 'date_time' | 'venue_time_zone' | 'lifecycle_status'>[], filtered = false): string {
+  const shows = all.filter(goesAhead)
   const count = type === 'festival' ? new Set(shows.map((show) => showDay(show.date_time, show.venue_time_zone))).size : shows.length
   const unit = type === 'festival' ? 'day' : type === 'tour' ? 'stop' : 'show'
   return `${count} ${unit}${count === 1 ? '' : 's'}${filtered ? ' shown' : ''}`
@@ -72,9 +74,9 @@ export function groupForList(shows: readonly Show[], grouped: boolean): ShowList
 export function seriesArtwork(series: Pick<SeriesRef, 'artwork_url'>, shows: readonly Show[], now: Date = new Date()): string | null {
   if (series.artwork_url) return series.artwork_url
   const byTime = (a: Show, b: Show) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id)
-  const upcoming = shows.filter((show) => !hasShowStarted(show.date_time, now)).sort(byTime)
-  const past = shows.filter((show) => hasShowStarted(show.date_time, now)).sort((a, b) => byTime(b, a))
-  return [...upcoming, ...past].find((show) => show.poster_url)?.poster_url ?? null
+  const upcoming = shows.filter((show) => isAhead(show, now)).sort(byTime)
+  const rest = shows.filter((show) => !isAhead(show, now)).sort((a, b) => byTime(b, a))
+  return [...upcoming, ...rest].find((show) => show.poster_url)?.poster_url ?? null
 }
 
 const monthDayText = dayText({ month: 'short', day: 'numeric' })
@@ -88,10 +90,11 @@ const year = (show: GroupDate) => dateOf(show).slice(0, 4)
  * A series is archived once every one of its shows has started: it has at least one show and its latest one is past,
  * by the same instant comparison as everywhere else (`hasShowStarted`). A series with no shows, or with any upcoming
  * show, is active. Derived from the show dates on every read (no column, job or stored flag), so adding an upcoming
- * date to an archived series makes it active again by itself and nothing is ever moved or deleted.
+ * date to an archived series makes it active again by itself and nothing is ever moved or deleted. `last_date` is the last date that takes
+ * or took place, so a cancelled date never keeps a series open, and a series that waits for the new date of a postponed show is active.
  */
-export function isSeriesArchived(series: { show_count: number; last_date: string | null }, now: Date = new Date()): boolean {
-  return series.show_count > 0 && series.last_date !== null && hasShowStarted(series.last_date, now)
+export function isSeriesArchived(series: { show_count: number; last_date: string | null; postponed?: boolean }, now: Date = new Date()): boolean {
+  return series.show_count > 0 && !series.postponed && series.last_date !== null && hasShowStarted(series.last_date, now)
 }
 
 /** "Dec 14", "Dec 14 – Dec 18", or with years when the dates span or leave the current year. */
@@ -124,22 +127,25 @@ const cityOf = (show: Show) => cityIdentity({ city: show.city, region: show.venu
 
 const dayCount = (shows: readonly Show[]) => new Set(shows.map((show) => showDay(show.date_time, show.venue_time_zone))).size
 
-export function summarizeSeries(shows: readonly Show[], now: Date = new Date()): SeriesSummary {
-  const upcomingShows = shows.filter((show) => !hasShowStarted(show.date_time, now))
+/** Over the dates that take place. Only a group without any describes the others, so that its card still says when and where. */
+export function summarizeSeries(all: readonly Show[], now: Date = new Date()): SeriesSummary {
+  const held = all.filter(goesAhead)
+  const shows = held.length > 0 ? held : all
+  const upcomingShows = held.filter((show) => isAhead(show, now))
   const inOrder = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
   const placed = shows.filter(cityOf)
   const cities = new Set(placed.map(cityOf))
   const going = upcomingShows.filter((show) => show.myStatus === 'going')
-  const attended = shows.filter((show) => hasShowStarted(show.date_time, now) && show.myStatus === 'going')
+  const attended = held.filter((show) => tookPlace(show, now) && show.myStatus === 'going')
   return {
-    count: shows.length,
+    count: held.length,
     upcoming: upcomingShows.length,
-    past: shows.length - upcomingShows.length,
+    past: held.length - upcomingShows.length,
     span: shows.length ? formatDateSpan(inOrder[0], inOrder[inOrder.length - 1], now) : '',
     places: cities.size > 1 ? `${cities.size} cities` : shows[0] ? showPlace(placed[0] ?? shows[0]) : '',
     goingUpcoming: going.length,
     attended: attended.length,
-    days: dayCount(shows),
+    days: dayCount(held),
     goingDays: dayCount(going),
     attendedDays: dayCount(attended),
   }
@@ -186,8 +192,8 @@ export function groupSentence(type: SeriesRef['type'], shows: readonly Show[], n
   const festival = type === 'festival'
   const unit = festival ? 'day' : type === 'tour' ? 'stop' : 'show'
   const count = (list: readonly Show[]) => (festival ? dayCount(list) : list.length)
-  const past = shows.filter((show) => hasShowStarted(show.date_time, now))
-  const ahead = shows.filter((show) => !hasShowStarted(show.date_time, now))
+  const past = shows.filter((show) => tookPlace(show, now))
+  const ahead = shows.filter((show) => isAhead(show, now))
   const goingShows = ahead.filter((show) => show.myStatus === 'going')
   const P = count(past), A = count(ahead), going = count(goingShows)
   const went = count(past.filter((show) => show.myStatus === 'going'))
@@ -246,8 +252,8 @@ export function currentFestivalYear<T extends { date_time: string }>(years: read
 const TABLE_DATES = 3
 
 /** The dates of the group page's "Who's going" table: only dates ahead, and none where a table would say no more than the cards. */
-export function whosGoingDates<T extends { date_time: string }>(type: SeriesRef['type'], shows: readonly T[], now: Date = new Date()): T[] {
-  const ahead = shows.filter((show) => !hasShowStarted(show.date_time, now))
+export function whosGoingDates<T extends ShowLifecycle>(type: SeriesRef['type'], shows: readonly T[], now: Date = new Date()): T[] {
+  const ahead = shows.filter((show) => isAhead(show, now))
   return ahead.length >= (type === 'festival' ? 2 : TABLE_DATES) ? ahead : []
 }
 
@@ -284,8 +290,8 @@ export function whosGoingRows(dates: readonly { rsvps: RSVPSummary }[], viewerId
 const YEAR_NAMES = 8
 
 /** Who went to any show of a festival's earlier year: "You, Avery and Maya went". */
-export function whoWent(shows: readonly { rsvps: RSVPSummary }[], viewerId: string | null | undefined): string {
-  const people = new Map(shows.flatMap(({ rsvps }) => rsvps.going).map((member) => [memberIdentityKey(member), member]))
+export function whoWent(shows: readonly (Pick<ShowLifecycle, 'lifecycle_status'> & { rsvps: RSVPSummary })[], viewerId: string | null | undefined): string {
+  const people = new Map(shows.filter(goesAhead).flatMap(({ rsvps }) => rsvps.going).map((member) => [memberIdentityKey(member), member]))
   if (people.size === 0) return 'No attendance recorded'
   const you = !!viewerId && people.delete(viewerId)
   const others = [...people.values()].map((member) => member.displayName).sort((a, b) => a.localeCompare(b, 'en'))

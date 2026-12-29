@@ -1,11 +1,13 @@
 // Statistics for artist, venue and member pages (Phase 6 and 6A). Pure functions over rows the member's own session
 // already reads, so every figure follows the established definitions:
-//   * attended = the show's stored start is before now AND the member's own RSVP is Going (lib/attendance.ts);
+//   * attended = the show took place before now AND the member's own RSVP is Going (lib/attendance.ts);
+//   * a postponed or cancelled show counts nowhere, neither as past nor as upcoming;
 //   * years are calendar years of the show's date at its venue (lib/show-calendar.ts);
 //   * shows are counted individually (a series never counts), each show once however often an artist is billed on it;
 //   * artists use shared canonical-or-normalized-name identities; unresolved artists count normally;
 //   * venues use canonical identities or valid historical name + city, just as Recap does.
-import { hasShowStarted, isAttended } from '@/lib/attendance'
+import { isAttended, tookPlace } from '@/lib/attendance'
+import { goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
 import { showDay, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey } from '@/lib/entities'
 import { attendeeKey, BILLING_RANK, type ArtistEntry } from '@/lib/artist-attendance'
@@ -15,6 +17,7 @@ export interface StatRsvp { user_id: string | null; name?: string | null; status
 export interface StatShow {
   id: string
   date_time: string
+  lifecycle_status?: LifecycleStatus | null
   venue_id?: string | null
   rsvps?: StatRsvp[] | null
 }
@@ -45,13 +48,13 @@ export interface PersonalStats {
  */
 export function entityShowStats(shows: readonly StatShow[], viewerId: string, now: Date = new Date(), includeHistorical = false,
   saw: (showId: string, userId: string | null) => boolean = () => true) {
-  const unique = [...new Map(shows.map((show) => [show.id, show])).values()]
+  const unique = [...new Map(shows.map((show) => [show.id, show])).values()].filter(goesAhead)
   const community: CommunityStats = { pastShows: 0, upcomingShows: 0, membersAttended: 0, attendances: 0 }
   const personal: PersonalStats = { attended: 0, firstAttended: null, lastAttended: null, upcomingGoing: 0, upcomingMaybe: 0 }
   const members = new Set<string>()
   const attendedDates: string[] = []
   for (const show of unique) {
-    const past = hasShowStarted(show.date_time, now)
+    const past = tookPlace(show, now)
     if (past) community.pastShows++
     else community.upcomingShows++
     const seen = new Set<string>()
@@ -59,7 +62,7 @@ export function entityShowStats(shows: readonly StatShow[], viewerId: string, no
       const key = attendeeKey(rsvp)
       if (!key || (!includeHistorical && !rsvp.user_id) || (rsvp.status !== 'going' && rsvp.user_id !== viewerId) || seen.has(key)) continue
       seen.add(key)
-      const attended = isAttended(show.date_time, rsvp.status, now)
+      const attended = isAttended(show, rsvp.status, now)
       const counted = attended && saw(show.id, rsvp.user_id)
       if (counted) {
         community.attendances++

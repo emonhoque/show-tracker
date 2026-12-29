@@ -1,6 +1,7 @@
 import { formatInTimeZone } from 'date-fns-tz'
 import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { showDay, zoneOfShow } from '@/lib/show-calendar'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { showZoneLabel } from '@/lib/time'
 import { clip, LIMITS } from '@/lib/notifications/text'
 import type { NotificationCategory } from '@/lib/notifications/categories'
@@ -22,6 +23,9 @@ export interface ShowSnapshot {
   venue_time_zone?: string | null
   /** The venue's region and country: the place is written as the pages write it (FT-0368), or as typed without them. */
   venue_place?: VenuePlace | null
+  /** Postponed or cancelled (FT-0293), and when that last changed; the change itself names a state for good. */
+  lifecycle_status?: LifecycleStatus | null
+  lifecycle_changed_at?: string | null
 }
 
 type Zone = string | null | undefined
@@ -30,8 +34,20 @@ const clock = (instant: string, zone: Zone, pattern = 'h:mm a') => [written(inst
 const when = (instant: string, zone: Zone) => clock(instant, zone, 'EEE, MMM d, h:mm a')
 const place = (show: Pick<ShowSnapshot, 'venue' | 'city' | 'venue_place'>) => [show.venue, showPlace(show)].filter(Boolean).join(', ')
 
-/** The words for a changed start, venue or city of a show. `before` holds only the fields that were different. */
+/** The words for a show that was postponed or cancelled. Its records stay, which is the first thing a member with a ticket asks. */
+function offContent(after: ShowSnapshot, status: LifecycleStatus, answer: 'going' | 'maybe') {
+  const planned = `It was planned for ${when(after.date_time, after.venue_time_zone)} at ${place(after)}.`
+  return {
+    title: clip(`${clip(after.title, 80)} was ${status}`, LIMITS.title),
+    body: clip(`${planned} ${status === 'postponed' ? 'The new date is not known yet. ' : ''}Your answer, ticket and expenses are kept.`, LIMITS.body),
+    reason: answer === 'going' ? 'You answered Going for this show.' : 'You answered Maybe for this show.',
+  }
+}
+
+/** The words for a changed status, start, venue or city of a show. `before` holds only the fields that were different. */
 export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnapshot, answer: 'going' | 'maybe') {
+  const statusChanged = before.lifecycle_status !== undefined
+  if (statusChanged && after.lifecycle_status) return offContent(after, after.lifecycle_status, answer)
   const timeChanged = before.date_time !== undefined && new Date(before.date_time).getTime() !== new Date(after.date_time).getTime()
   const zone = after.venue_time_zone
   const dayChanged = timeChanged && showDay(before.date_time!, zone) !== showDay(after.date_time, zone)
@@ -39,21 +55,25 @@ export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnap
   const name = clip(after.title, 80)
 
   let title: string
-  if (dayChanged && !placeChanged) title = `${name} moved to ${written(after.date_time, zone, 'EEE, MMM d')}`
+  if (statusChanged) title = dayChanged ? `${name} has a new date: ${written(after.date_time, zone, 'EEE, MMM d')}` : `${name} takes place after all`
+  else if (dayChanged && !placeChanged) title = `${name} moved to ${written(after.date_time, zone, 'EEE, MMM d')}`
   else if (timeChanged && !placeChanged) title = `${name} has a new start time`
   else if (!timeChanged && placeChanged) title = `${name} has a new venue`
   else title = `${name} has changed`
 
   const lines: string[] = []
   if (timeChanged) lines.push(`Starts ${when(after.date_time, zone)} (was ${when(before.date_time!, zone)}).`)
+  else if (statusChanged) lines.push(`Starts ${when(after.date_time, zone)} at ${place(after)}.`)
   if (placeChanged) {
     // The earlier place is written as it was typed: the venue it belonged to is not known here.
     const previous = place({ venue: before.venue ?? after.venue, city: before.city ?? after.city })
     lines.push(`At ${place(after)} (was ${previous}).`)
   }
+  // Another day may not suit everybody who answered. The answer stays as it is; the show's page has the question and the buttons.
+  const ask = dayChanged ? `Your ${answer === 'going' ? 'Going' : 'Maybe'} answer is kept. Open the show to confirm or change it.` : ''
   return {
     title: clip(title, LIMITS.title),
-    body: clip(lines.join(' '), LIMITS.body),
+    body: [clip(lines.join(' '), LIMITS.body - ask.length - 1), ask].filter(Boolean).join(' '),
     reason: answer === 'going' ? 'You are going to this show.' : 'You answered Maybe for this show.',
   }
 }

@@ -33,7 +33,7 @@ export async function readPlannedVenues(db: SupabaseClient, userId: string, now:
  */
 export async function readVenueStamp(db: SupabaseClient, userId: string, venue: { id: string; city: string }, now: Date): Promise<VenueStamp | null> {
   const word = cityWord(venue.city)
-  const going = (columns: string) => db.from('shows').select(columns, { count: 'exact' }).eq('rsvps.user_id', userId).eq('rsvps.status', 'going')
+  const going = (columns: string) => db.from('shows').select(columns, { count: 'exact' }).eq('rsvps.user_id', userId).eq('rsvps.status', 'going').is('lifecycle_status', null)
   const atVenues = () => readAll<GoingShowRow>((from, to) => {
     const query = going(`${GOING_COLUMNS}, place:venues!inner(${PLACE_COLUMNS})`)
     return (word ? query.ilike('place.city', `%${word}%`) : query).order('id').range(from, to).overrideTypes<GoingShowRow[], { merge: false }>()

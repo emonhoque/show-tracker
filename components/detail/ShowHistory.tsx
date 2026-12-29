@@ -7,6 +7,8 @@ import { useRemembered } from '@/lib/page-memory'
 import { ActionButton } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { showYear } from '@/lib/show-calendar'
+import type { ShowLifecycle } from '@/lib/show-lifecycle'
+import { countWords, showCounts, type ShowCounts } from '@/lib/show-lifecycle-text'
 import './detail.css'
 
 /**
@@ -19,9 +21,13 @@ const FIRST_ROWS = 10
 /** The query parameter that keeps the personal filter in the address, so Back returns to it. Never saved. */
 export const HISTORY_PARAM = 'history'
 
+type Counted = Pick<ShowLifecycle, 'lifecycle_status'>
+
 export interface YearShowGroup<T> {
   year: number
   totalCount: number
+  /** The same shows, the cancelled ones apart. */
+  counts: ShowCounts
   shows: T[]
 }
 
@@ -39,19 +45,19 @@ function yearsOf<T extends { date_time: string; venue_time_zone?: string | null 
 }
 
 /** The first `limit` of them. Each year's count is that year's number of listed shows, including rows not rendered yet. */
-function firstOf<T>(years: ReadonlyArray<{ year: number; shows: T[] }>, limit: number): YearShowGroup<T>[] {
+function firstOf<T extends Counted>(years: ReadonlyArray<{ year: number; shows: T[] }>, limit: number): YearShowGroup<T>[] {
   const groups: YearShowGroup<T>[] = []
   let left = limit
   for (const { year, shows } of years) {
     if (left <= 0) break
-    groups.push({ year, totalCount: shows.length, shows: left >= shows.length ? shows : shows.slice(0, left) })
+    groups.push({ year, totalCount: shows.length, counts: showCounts(shows), shows: left >= shows.length ? shows : shows.slice(0, left) })
     left -= shows.length
   }
   return groups
 }
 
 /** Orders past shows newest first, groups them by Eastern year and keeps the first `limit`. */
-export function groupPastShows<T extends { date_time: string }>(
+export function groupPastShows<T extends { date_time: string } & Counted>(
   shows: readonly T[],
   limit = Number.POSITIVE_INFINITY,
 ): {
@@ -119,7 +125,7 @@ export function HistoryFilter({ title, unit = 'show', label, mine }: { title: st
  * listed, newest first. With `personal`, a two-choice filter (All shows, or the viewer's own label) narrows the list;
  * year headings and the total count what is listed.
  */
-export function ShowHistory<T extends { id: string; date_time: string }>({
+export function ShowHistory<T extends { id: string; date_time: string } & Counted>({
   shows,
   title = 'Past shows',
   unit = 'show',
@@ -173,7 +179,8 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
     return () => observer.disconnect()
   }, [remaining, setLimit])
 
-  const count = mine ? `${totalCount} of ${plural(shows.length, unit)}` : plural(totalCount, unit)
+  // What was cancelled stays listed, marked, and is counted apart from the shows that took place.
+  const count = mine ? `${totalCount} of ${countWords(showCounts(shows), unit)}` : countWords(showCounts(listed), unit)
   return (
     <section className="detail-section" aria-labelledby={headingId}>
       <div className="detail-section-head">
@@ -188,7 +195,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
           {groups.map((group) => (
             <div key={group.year} className="detail-year">
               <h3>
-                {group.year} <span>{plural(group.totalCount, unit)}</span>
+                {group.year} <span>{countWords(group.counts, unit)}</span>
               </h3>
               <div className="show-list">{group.shows.map((show) => row(show))}</div>
             </div>

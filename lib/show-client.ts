@@ -25,7 +25,7 @@ export async function saveMyGuests(showId: string, guests: number): Promise<numb
   return data.guests
 }
 
-type ShowState = { myStatus?: 'going' | 'maybe' | 'not_going' | null; myTicket?: MyTicket; myGuests?: number }
+type ShowState = { myStatus?: 'going' | 'maybe' | 'not_going' | null; myTicket?: MyTicket; myGuests?: number; reconfirm?: boolean }
 
 /** Where a screen that lists shows keeps them; each screen supplies its own storage. */
 export interface ShowUpdateTargets<S extends ShowState> {
@@ -52,7 +52,8 @@ export function showUpdates<S extends ShowState>({ patchShow, patchSavedTicket =
     /** `adjust` is for what a screen derives from the answer besides the ticket (artist pages clear Seen by me). */
     updateRsvp: async (showId: string, status: ShowState['myStatus'], adjust?: (show: S) => S) => {
       patchShow(showId, show => {
-        const next = afterRsvp(show, status ?? null)
+        // Any answer settles the question whether the last one still holds on the new day of a moved show.
+        const next = show.reconfirm ? { ...afterRsvp(show, status ?? null), reconfirm: false } : afterRsvp(show, status ?? null)
         return adjust ? adjust(next) : next
       })
       await refreshAttendance(showId)

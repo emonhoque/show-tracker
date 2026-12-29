@@ -87,6 +87,7 @@ button.cal-day[aria-pressed="true"] { background: var(--accent); box-shadow: ins
 .cal-dots { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 8px; }
 .cal-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; }
 .cal-dot[data-status="upcoming"] { background: var(--primary); }
+.cal-dot[data-status="off"] { height: 2px; border-radius: 0; background: var(--muted-foreground); }
 .cal-dot[data-status="past"] { border: 2px solid var(--muted-foreground); background: transparent; }
 .cal-more { font-size: 0.6875rem; line-height: 1; color: var(--muted-foreground); }
 
@@ -139,6 +140,7 @@ button.cal-day > .cal-rsvp { position: absolute; top: 3px; inset-inline-end: 1px
     color: var(--muted-foreground);
     font-weight: 600;
   }
+  .cal-chip[data-status="off"] { border: 1px dashed var(--muted-foreground); background: transparent; color: var(--muted-foreground); font-weight: 600; text-decoration: line-through; }
   .cal-chip-more { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; }
 }
 

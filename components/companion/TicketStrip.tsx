@@ -97,6 +97,12 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
     controls = going && !ended && action ? <TicketLink action={action} /> : null
   }
 
+  // A cancelled show asks for nothing (FT-0293): the member's ticket stays there to be looked up, for a refund for example.
+  if (show.lifecycle_status === 'cancelled') {
+    info = ticket.status ? { title: ticketStatusLabel[ticket.status], detail: `Private to you${holding ? ` · ${holding}` : ''}` } : null
+    controls = action ? <TicketLink action={action} /> : null
+  }
+
   // Nothing to say and nothing to press: no empty strip under the header.
   if (!info && !controls) return null
 
@@ -115,7 +121,7 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
         )}
         {controls && <div className="companion-tickets-actions">{controls}</div>}
       </div>
-      {!readOnly && going && !isPast && (showQuestion || priceQuestion || guests) && (
+      {!readOnly && going && !isPast && show.lifecycle_status !== 'cancelled' && (showQuestion || priceQuestion || guests) && (
         <div className="companion-tickets-extra" aria-live="polite">
           {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
           {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}

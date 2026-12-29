@@ -3,6 +3,9 @@
 import { useState, useEffect, useId } from 'react'
 import Link from '@/components/PressLink'
 import type { Show, RSVPSummary } from '@/lib/types'
+import { goesAhead } from '@/lib/show-lifecycle'
+import { dateInstead, statusLabel } from '@/lib/show-lifecycle-text'
+import { ShowStatusBadge } from '@/components/ShowStatus'
 import { formatUserTime, formatShowClock, formatDaysUntilShow } from '@/lib/time'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowDay } from '@/components/ShowDay'
@@ -34,6 +37,8 @@ interface ShowCardProps {
   isAdmin?: boolean
   onEdit?: (show: Show) => void
   onDelete?: (showId: string) => void
+  /** Administrators: opens the dialog that postpones, cancels, reschedules or restores the show. */
+  onChangeStatus?: (show: Show) => void
   onRSVPUpdate?: (status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
   onDuplicate?: (show: Show) => void
   onAddMerch?: (show: Show) => void
@@ -64,7 +69,10 @@ interface ShowCardProps {
   menuPlace?: 'top' | 'row'
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate, menuPlace }: ShowCardProps) {
+export function ShowCard({ show, isPast: started, rsvps, isAdmin = false, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate, menuPlace }: ShowCardProps) {
+  // A postponed show is still to come, whatever its old date. `went`: it is over and took place (FT-0293).
+  const isPast = started && show.lifecycle_status !== 'postponed'
+  const goes = goesAhead(show), went = isPast && goes, cancelled = show.lifecycle_status === 'cancelled'
   const {
     loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, guestOffer, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
@@ -111,7 +119,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   const toggleExpanded = () => setInlineExpanded(expanded => !expanded)
   const dateLabel = formatUserTime(show.date_time, '', show.venue_time_zone)
   const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
-  const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
+  const countdown = isPast || !goes ? null : formatDaysUntilShow(show.date_time)
   const artists = show.show_artists ?? []
   const openers = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist)
   const lineupSummary = [...openers.slice(0, LINEUP_PREVIEW), ...(openers.length > LINEUP_PREVIEW ? [`${openers.length - LINEUP_PREVIEW} more`] : [])].join(' · ')
@@ -123,6 +131,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
     onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,
     onEdit,
+    onChangeStatus,
     onDuplicate: onDuplicate ? duplicate.request : undefined,
     onAddMerch,
     onDelete,
@@ -142,7 +151,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
       } : undefined}
     >
       <div className="show-lead">
-        {dateColumn && <ShowDay dateTime={show.date_time} venueZone={show.venue_time_zone} withMonth={dateColumn === 'month'} time={time} note={countdown} />}
+        {dateColumn && show.lifecycle_status !== 'postponed' && <ShowDay dateTime={show.date_time} venueZone={show.venue_time_zone} withMonth={dateColumn === 'month'} time={time} note={countdown ?? statusLabel(show, !isPast)} />}
         <ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={showPlace(show)} />
       </div>
       <div className="show-info">
@@ -153,7 +162,8 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             <div className="show-title-row">
               <Heading id={titleId} className="show-title">
                 {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link" prefetch={false}>{show.title}</Link> : show.title}
-                {isPast && <span className="show-past-label">Past</span>}
+                {went && <span className="show-past-label">Past</span>}
+                <ShowStatusBadge show={show} className="ml-1.5 align-middle" />
               </Heading>
               {!collapsed && menuPlace !== 'row' && <div className="show-menu-top"><ShowActionsMenu {...menu} placement="top" /></div>}
             </div>
@@ -165,9 +175,11 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               </p>
             )}
             <p className="show-when">
-              <time className="show-date" dateTime={show.date_time}>
-                {dateLabel}{time && <>, <span className="whitespace-nowrap">{time}</span></>}
-              </time>
+              {goes ? (
+                <time className="show-date" dateTime={show.date_time}>
+                  {dateLabel}{time && <>, <span className="whitespace-nowrap">{time}</span></>}
+                </time>
+              ) : <span className="show-date" data-off="">{dateInstead(show)}</span>}
               {countdown && <span className="show-countdown">{countdown}</span>}
             </p>
             {!collapsed && !hideSeries && show.series && (
@@ -186,7 +198,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         </div>
 
         <div className="show-community">
-          <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? (attendanceSummary ? 'summary' : 'compact') : 'detailed'} />
+          <ShowAttendance rsvps={rsvps} isPast={went} variant={collapsed ? (attendanceSummary ? 'summary' : 'compact') : 'detailed'} />
         </div>
 
         {/* The action bar (FT-0376): the member's answer and the show's direct actions on one line where they fit, the
@@ -197,8 +209,9 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             isPast={isPast}
             status={userStatus}
             loading={loading}
+            closed={cancelled}
             onChange={(status) => void handleRSVP(status)}
-            actions={<ShowActions {...menu} bar withoutMenu={collapsed || menuPlace === 'top'} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0}
+            actions={<ShowActions {...menu} bar withoutMenu={collapsed || menuPlace === 'top'} hasLineup={artists.length > 0} canRecordArtists={went && userStatus === 'going' && artists.length > 0}
               onArtistsSeenSaved={onArtistsSeenSaved} />}
             expand={compact ? {
               collapsed: !!collapsed,
@@ -210,12 +223,12 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               <div className="show-ticket" aria-live="polite">
                 {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
                 {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
-                {!collapsed && !showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
+                {!collapsed && !showQuestion && (!cancelled || ticket.status) && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
               </div>
             )}
             {/* A saved count is shown (and editable) on every card; the quiet "Bringing guests?" offer only on the show's own page, which has no link to itself, and right after Going was chosen here. */}
             {guests && userStatus === 'going' && (guests.count > 0 || guestOffer || (!collapsed && !detailHref)) && <ShowGuests title={show.title} {...guests} />}
-            {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={onArtistsSeenSaved} />}
+            {went && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={onArtistsSeenSaved} />}
           </ShowRsvp>
         </div>
       </div>

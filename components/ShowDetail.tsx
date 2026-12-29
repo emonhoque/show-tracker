@@ -22,7 +22,7 @@ import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { ShowExpenses } from '@/components/ShowExpenses'
 import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
-import { hasShowStarted } from '@/lib/attendance'
+import { hasShowStarted, tookPlace } from '@/lib/attendance'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
@@ -108,7 +108,8 @@ export function ShowDetail({ showId }: { showId: string }) {
           festivalDays={festival?.id === festivalId ? festival?.days : undefined}
           onEdit={management.editShow}
           onDelete={() => management.requestDelete(show)}
-          onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
+          onChangeStatus={management.changeStatus}
+          onAddMerch={tookPlace(show) ? management.addMerch : undefined}
           onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
           onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
           onGuestsUpdate={(guests) => updates.updateGuests(show.id, guests)}
@@ -117,7 +118,7 @@ export function ShowDetail({ showId }: { showId: string }) {
             router.push(showPath(duplicate))
           }}
         >
-          {!hasShowStarted(show.date_time) && <ShowPresales showId={show.id} />}
+          {(show.lifecycle_status ? show.lifecycle_status === 'postponed' : !hasShowStarted(show.date_time)) && <ShowPresales showId={show.id} />}
           {spending && <ShowExpenses showId={show.id} festival={show.series?.type === 'festival' ? { id: show.series.id, slug: show.series.slug, name: show.series.name } : null} />}
         </ShowOverview>
       </>

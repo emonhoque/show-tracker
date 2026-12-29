@@ -8,6 +8,7 @@ import { billingBreakdown, entityShowStats } from '@/lib/entity-stats'
 import { bySlot, memberDirectory, readAll, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
 import { rowRsvps, SHOW_WITH_MEMBER_DATA, shapeShows, type ShowRow } from '@/lib/show-read'
 import { isAttended } from '@/lib/attendance'
+import { goesAhead, type LifecycleStatus, type ShowLifecycle } from '@/lib/show-lifecycle'
 import { GOAL_COLUMNS } from '@/lib/goals.server'
 import { goalProgress, periodState, type AttendedFact, type GoalRow } from '@/lib/goals'
 import { showDay, appDay } from '@/lib/show-calendar'
@@ -96,11 +97,13 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     const saw = (showId: string, userId: string | null) =>
       sawArtistAtShow(ownByShow.get(showId) ?? [], groupedByShow.get(showId) ?? [], userId ? overrides.get(showId)?.get(userId) : undefined)
     const counted = rows.map((show) => ({ ...show, rsvps: byShow.get(show.id) ?? [] }))
+    // What the artist was billed for at a show that never took place says nothing about the artist's shows (FT-0293).
+    const off = new Set(rows.filter((show) => !goesAhead(show as { lifecycle_status?: LifecycleStatus | null })).map((show) => show.id))
     const now = new Date()
     const stats = entityShowStats(counted as unknown as Parameters<typeof entityShowStats>[0], user.id, now, true, saw)
     // The viewer's sets by this artist: the artist's own entries plus the other entries of its back-to-back sets, over the
     // shows the viewer attended (the same counting engine as Home, profiles and Recap).
-    const mineAttended = rows.filter((show) => isAttended(show.date_time as string, (byShow.get(show.id) ?? []).find((rsvp) => rsvp.user_id === user.id)?.status ?? null, now))
+    const mineAttended = rows.filter((show) => isAttended(show as unknown as ShowLifecycle, (byShow.get(show.id) ?? []).find((rsvp) => rsvp.user_id === user.id)?.status ?? null, now))
     const sets = artistSetCounts(mineAttended.map((show) => {
       const own = ownByShow.get(show.id) ?? []
       const ids = new Set(own.map((entry) => entry.id))
@@ -124,7 +127,7 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     return NextResponse.json({
       artist,
       stats,
-      billing: billingBreakdown(lineup),
+      billing: billingBreakdown(lineup.filter((entry) => !off.has(entry.show_id))),
       shows,
       goals,
       releases: credited,

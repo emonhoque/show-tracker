@@ -235,6 +235,7 @@
 
 .show-rsvp, .show-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .show-rsvp-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.show-rsvp-closed { flex: 1; margin: 0; color: var(--muted-foreground); font-size: 0.8125rem; }
 
 .show-rsvp-options {
   display: grid;
@@ -586,6 +587,7 @@
   text-wrap: balance;
 }
 .show-hero-fact { font-size: 0.9375rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.show-hero-status { grid-column: 1 / -1; }
 .show-hero-fact[data-place] { font-weight: 500; }
 .show-hero-fact [data-slot="badge"] { margin-inline-start: 2px; vertical-align: 0.06em; }
 /* The forecast: the last of the facts, on a phone across the whole width under the poster so that it stays one line. It comes after the

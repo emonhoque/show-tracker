@@ -47,6 +47,8 @@ const REVIEWED_WITHOUT_FILTER = {
   'private.append_show_import_lineup': 'service import path; writes lineups through the guarded table',
   'private.apply_show_destination': 'show editor save path; edits go through RLS-bound updates that refuse a recycled show',
   'private.audit_lineup_snapshot': 'audit writer',
+  'private.make_show_announcement_job': 'runs only inside the show triggers and the service planner; reads the show status, and its callers skip a recycled show',
+  'private.sync_show_lifecycle': 'trigger of a status change, which only public.set_show_lifecycle makes: that locks the live show and treats a recycled one as not found',
   'private.audit_name': 'audit writer',
   'private.audit_show_date': 'audit writer',
   'private.audit_show_note': 'audit writer',

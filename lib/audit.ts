@@ -7,6 +7,8 @@ import { ADMIN_TIME_ZONE, formatAdminTimestamp } from '@/lib/admin-time'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { stampDesign } from '@/lib/passport-stamps'
 import { SERIES_TYPE_LABELS } from '@/lib/series'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
+import { STATUS_LABELS } from '@/lib/show-lifecycle-text'
 import { getTicketProvider } from '@/lib/ticket-providers'
 import { clock12 } from '@/lib/time'
 
@@ -107,7 +109,7 @@ export function auditFilter({ from, to, ...rest }: AuditQuery): Record<string, s
 const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Record<string, string>> = {
   // Listed in the order they are shown.
   show: {
-    title: 'Title', date_time: 'Starts', time_local: 'Listed time', venue: 'Venue', venue_id: 'Linked venue', city: 'City',
+    title: 'Title', lifecycle_status: 'Status', date_time: 'Starts', time_local: 'Listed time', venue: 'Venue', venue_id: 'Linked venue', city: 'City',
     series_id: 'Group', ticket_provider: 'Ticket provider', ticket_url: 'Ticket link', spotify_url: 'Spotify link',
     apple_music_url: 'Apple Music link', google_photos_url: 'Photo album', poster_url: 'Poster', notes: 'Notes',
     // FT-0304: the recycling bin. A note only; the recycled columns themselves are not audited as values.
@@ -454,6 +456,8 @@ function repeatsStart(change: AuditChange): boolean {
 }
 
 function fieldValue(field: string, value: unknown): AuditValue {
+  // Nothing stored means that the show takes place (FT-0293), and that is what changed to or from.
+  if (field === 'lifecycle_status') return { text: STATUS_LABELS[value as LifecycleStatus] ?? 'Takes place' }
   if (value === undefined || value === null) return null
   if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' }
   if (Array.isArray(value)) return { text: value.length ? value.map(String).join(', ') : 'None' }

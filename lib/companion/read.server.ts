@@ -6,7 +6,7 @@ import { idChunks, memberDirectory, readAttendanceMembers, readChunks } from '@/
 import { readShow, shapeShows, SHOW_WITH_MEMBER_DATA, type ShowWithMemberData } from '@/lib/show-read'
 import type { MemberIdentity, SeriesRef } from '@/lib/types'
 import type { ChecklistRow } from '@/lib/companion/checklist'
-import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, isWindowOpen, launchWindow, showWindow, type CompanionWindow } from '@/lib/show-lifecycle'
+import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, goesAhead, isWindowOpen, launchWindow, showWindow, type CompanionWindow } from '@/lib/show-lifecycle'
 import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { readFestivalBranding } from '@/lib/companion/branding.server'
 import { INFO_ITEMS_MAX, isFestivalInfoKind, type FestivalBranding, type FestivalInfoItem } from '@/lib/companion/festival-info'
@@ -74,8 +74,8 @@ async function readArrivals(supabase: SupabaseClient, showIds: readonly string[]
   }
   return arrivals
 }
-const openArrivals = (arrivals: ReadonlyMap<string, string[]>, showId: string, window: CompanionWindow, now: Date = new Date()) =>
-  (isWindowOpen(window, now) ? arrivals.get(showId) ?? [] : [])
+const openArrivals = (arrivals: ReadonlyMap<string, string[]>, show: ShowWithMemberData, window: CompanionWindow, now: Date = new Date()) =>
+  (goesAhead(show) && isWindowOpen(window, now) ? arrivals.get(show.id) ?? [] : [])
 
 type PlannedSet = { user_id: string; item_id: string; created_at: string }
 type Venue = { name: string; address: string | null; city: string | null; region?: string | null; country?: string | null } & Partial<VenueGuide>
@@ -152,6 +152,8 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     const reach = FESTIVAL_REACH_DAYS * 24 * 3_600_000
     const { data: going, error } = await supabase.from('shows').select(`id, slug, title, date_time, venue, place:venues(time_zone), series_id, rsvps!inner(status), ${NAV_JOINS}, group:show_series(id, slug, name, type, days:shows(id, slug, title, date_time, series_id, ${NAV_JOINS}))`)
       .eq('rsvps.user_id', viewerId).eq('rsvps.status', 'going')
+      // Nothing opens for a show that is postponed or cancelled, and a festival's window runs over the days that take place.
+      .is('lifecycle_status', null).is('group.days.lifecycle_status', null)
       .gte('date_time', new Date(Date.parse(range.from) - reach).toISOString())
       .lte('date_time', new Date(Date.parse(range.to) + reach).toISOString()).order('date_time')
     if (error) throw error
@@ -282,7 +284,7 @@ async function assembleShowCompanions(supabase: SupabaseClient, viewerId: string
       window,
       festival: series && series.type === 'festival' ? { id: series.id, slug: series.slug ?? null, name: series.name } : null,
       scheduleEdit: scheduleEdits.get(show.id) ?? null,
-      arrivals: openArrivals(arrivals, show.id, window),
+      arrivals: openArrivals(arrivals, show, window),
     }
   })
 }
@@ -309,6 +311,7 @@ export interface FestivalCompanion {
   planners: Record<string, Planner[]>
   myPicks: string[]
   checklist: ChecklistRow[]
+  /** Over the days that take place; null when every day was postponed or cancelled. */
   window: CompanionWindow | null
   /** Administrator-written reference entries (D-06). Absent in a copy saved before they existed. */
   info?: FestivalInfoItem[]
@@ -349,12 +352,12 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
         details: day?.details ?? null, autoTab: !(day?.hidden ?? false),
         window,
         scheduleEdit: scheduleEdits.get(show.id) ?? null,
-        arrivals: openArrivals(arrivals, show.id, window, now),
+        arrivals: openArrivals(arrivals, show, window, now),
       }
     })
     return {
       status: 'ok',
-      data: { viewerId, festival: group as SeriesRef, days, planners, myPicks: mine, checklist, window: combinedWindow(days.map((day) => day.window)),
+      data: { viewerId, festival: group as SeriesRef, days, planners, myPicks: mine, checklist, window: combinedWindow(days.filter((day) => goesAhead(day.show)).map((day) => day.window)),
         info: info.error ? [] : ((info.data ?? []) as FestivalInfoItem[]).filter((item) => isFestivalInfoKind(item.kind)),
         branding: branding.error ? null : branding.data,
       },
