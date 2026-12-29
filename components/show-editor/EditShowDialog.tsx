@@ -67,7 +67,6 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
   show: Show | null
   onShowUpdated: () => void
   isPast?: boolean
-  /** Only an administrator changes the group of a show that exists. */
   /** Whether the person may change which group the show is in. */
   mayGroup?: boolean
 }) {

@@ -44,7 +44,7 @@ export const TOPICS = {
   },
   venue: {
     region: { label: 'Region or country', ask: 'The right region and country', input: 'region' },
-    time_zone: { label: 'Time zone', ask: 'The right time zone', input: 'zone', placeholder: 'America/New_York' },
+    time_zone: { label: 'Time zone', ask: 'The right time zone', input: 'zone', placeholder: 'America/Chicago' },
     arrival: { label: 'Getting there and entry', ask: 'What is this about?', input: 'guide' },
     alias: { label: 'Another name is missing', ask: 'The other name people know it by', input: 'name' },
     duplicate: { label: 'Listed twice', ask: 'Which venue is the same?', input: 'record' },
