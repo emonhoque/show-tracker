@@ -679,7 +679,8 @@
 .show-sotn-members { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; min-width: 0; }
 .show-sotn-members > li { max-width: 100%; min-width: 0; }
 .show-sotn-you { white-space: nowrap; }
-.show-sotn-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.show-sotn-mine { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.show-sotn-pick { font-size: 0.875rem; font-weight: 600; color: var(--foreground); }
 .show-sotn-mine .show-sotn-set { display: inline; font-weight: 600; }
 .show-sotn-more { justify-self: start; margin-inline-start: -12px; }
 .show-sotn-choices { display: grid; gap: 2px; min-width: 0; }

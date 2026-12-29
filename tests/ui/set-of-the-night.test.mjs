@@ -99,15 +99,31 @@ test('A pick the lineup no longer has: its member is told, sees how it read, and
   const show = past({ myStatus: 'not_going' })
   const url = `/api/shows/${show.id}/set-of-the-night`
   let removed = false
-  const dormant = board({ eligible: false, choices: [], mine: { entryIds: [id(1)], label: 'Old Opener', state: 'lineup_changed', set: null } })
+  const dormant = board({ eligible: false, choices: [], mine: { entryIds: [id(1)], label: 'Old Opener', state: 'removed', set: null } })
   await visit(t, show, async (view) => {
     const note = view.container.querySelector('.show-sotn-mine')
-    assert.match(words(note), /Your pick: Old Opener\. The lineup changed/)
+    assert.deepEqual([...note.querySelectorAll('p')].map(words), ['Your pick: Old Opener', 'This set is no longer on the lineup. Your pick is saved but hidden from other members.'])
     assert.ok(!view.has('.show-sotn-head button'), 'no way to choose at a show they did not go to')
-    await press(view, 'Remove', note)
+    await press(view, 'Remove your pick', note)
     assert.ok(removed)
     assert.ok(!view.has('.show-sotn'), 'with nothing left to show, the section goes')
   }, { [url]: (init) => { if (init?.method === 'DELETE') { removed = true; return json(board({ eligible: false, choices: [] })) } return json(dormant) } })
+})
+
+test('A hidden pick says why in one sentence, and can be changed or removed right there', async (t) => {
+  const show = past()
+  const url = `/api/shows/${show.id}/set-of-the-night`
+  const notes = {
+    lineup_changed: 'This set has changed on the lineup.', not_seen: 'This set is no longer ticked in your Artists Seen.', not_attended: 'This show is no longer marked as one you went to.',
+  }
+  for (const [state, why] of Object.entries(notes)) {
+    await visit(t, show, async (view) => {
+      const note = view.container.querySelector('.show-sotn-mine')
+      assert.deepEqual([...note.querySelectorAll('p')].map(words), ['Your pick: Aurora Vale', `${why} Your pick is saved but hidden from other members.`])
+      assert.equal(words(note.querySelector('button')), 'Remove your pick')
+      assert.equal(words(view.container.querySelector('.show-sotn-head button')), 'Change')
+    }, { [url]: json(board({ mine: { entryIds: [id(900)], label: 'Aurora Vale', state, set: null } })) })
+  }
 })
 
 test('Nothing takes room when there is nothing to show; an upcoming show and a show without a lineup ask nothing', async (t) => {

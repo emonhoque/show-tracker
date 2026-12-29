@@ -102,10 +102,9 @@ export function SetOfTheNight({ showId, lineupRevision, refresh, onNewerLineup, 
       </div>
       {mine && !current && (
         <div className="show-sotn-mine" role="note">
-          <p>Your pick: <SetName set={mine.set ?? { artists: [mine.label], tag: null }} />. {note}</p>
-          {!eligible && (
-            <Button type="button" variant="link" size="sm" className="px-0" loading={removing} onClick={() => void remove()}>Remove</Button>
-          )}
+          <p className="show-sotn-pick">Your pick: <SetName set={mine.set ?? { artists: [mine.label], tag: null }} /></p>
+          <p>{note}</p>
+          <Button type="button" variant="link" size="sm" className="px-0" loading={removing} onClick={() => void remove()}>Remove your pick</Button>
         </div>
       )}
       {picks.length === 0 ? (

@@ -35,6 +35,7 @@ export async function readSetOfTheNight(supabase: SupabaseClient, userId: string
   const sets = sheet.performances.map(asSet)
   const byEntries = new Map(sets.map((set) => [entryKey(set.entryIds), set]))
   const own = rows.find((row) => row.user_id === userId) ?? null
+  const listed = new Set(sets.flatMap((set) => set.entryIds))
   const shown = rows.filter((row) => row.state === 'current' && byEntries.has(entryKey(row.entry_ids)))
   const people = await readAttendanceMembers(supabase, shown)
 
@@ -51,7 +52,8 @@ export async function readSetOfTheNight(supabase: SupabaseClient, userId: string
     mine: own && {
       entryIds: [...own.entry_ids].sort(),
       label: own.label,
-      state: own.state,
+      // Split, joined or partly gone is a change; with none of its entries left the set is gone.
+      state: own.state === 'lineup_changed' && !own.entry_ids.some((entry) => listed.has(entry)) ? 'removed' : own.state,
       set: byEntries.get(entryKey(own.entry_ids)) ?? null,
     },
     // Lineup order, never by how many chose a set: this is taste, not a ranking.
