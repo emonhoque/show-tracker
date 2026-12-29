@@ -30,6 +30,7 @@
 .member-facts { line-height: 1.45; text-wrap: pretty; }
 .member-facts b { font-weight: 800; font-variant-numeric: tabular-nums; }
 .member-about .member-quiet { margin-top: 6px; }
+.member-page .member-card-link { min-height: 44px; margin-top: 2px; padding-inline: 0; color: var(--foreground); font-weight: 600; }
 .member-medals ul { display: grid; grid-template-columns: repeat(3, minmax(0, 96px)); gap: 8px; }
 .member-medals button { display: grid; justify-items: center; align-content: start; gap: 4px; width: 100%; min-height: 44px; padding: 4px 2px; border-radius: 10px; cursor: pointer; text-align: center; font-size: 0.8125rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .member-medals button[aria-expanded='true'] > span:last-child { text-decoration: underline; text-underline-offset: 3px; }

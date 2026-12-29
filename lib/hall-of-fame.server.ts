@@ -2,15 +2,17 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { hasShowStarted } from '@/lib/attendance'
 import {
-  EMPTY_HALL, EMPTY_PICKS, HALL_CATEGORIES, hallCandidates, hallDraft, hallPicks, resolveHall,
-  type HallAttendedShow, type HallDraft, type HallOfFame, type HallPicks, type HallSourceSeries, type HallSourceShow,
+  EMPTY_HALL, EMPTY_PICKS, HALL_CATEGORIES, LIVE_CATEGORIES, hallCandidates, hallDraft, hallPicks, resolveHall,
+  pickKey, type HallAttendedShow, type HallDraft, type HallMusic, type HallOfFame, type HallPicks, type HallSourceSeries, type HallSourceShow,
 } from '@/lib/hall-of-fame'
+import { readMusicPicks, readReleasesOf, type MusicResults } from '@/lib/music-picks.server'
 import { showPlace, VENUE_PLACE_EMBED, type VenuePlace } from '@/lib/place-label'
 import { bySlot, idChunks, LINEUP_COLUMNS, readAll, readGoingShows, readOwnOverrides, type StatisticsLineupRow } from '@/lib/statistics-read'
 
 // The Hall of Fame (FT-0389) read on the caller's own session. Every read names its columns. A member's choices come from the database
 // already checked (public.member_hall_of_fame leaves out anything not attended, seen or live); this file only reads what the page
-// draws: the shows, their lineups and the days of a festival's group, all of which every signed-in member can already read.
+// draws: the shows, their lineups, the days of a festival's group and the music picks (lib/music-picks.server.ts), all of which every signed-in
+// member can already read.
 
 const SHOW_COLUMNS = `id, slug, title, date_time, venue, city, poster_url, series_id, ${VENUE_PLACE_EMBED}, zone:venues(time_zone), lineup:show_lineup(${LINEUP_COLUMNS})`
 
@@ -78,29 +80,46 @@ async function readArtistArt(supabase: SupabaseClient, ids: readonly string[]): 
   return art
 }
 
+/** Artists of the member's history, as a choice draws them. */
+async function readArtists(supabase: SupabaseClient, ids: readonly string[]): Promise<HallMusic[]> {
+  return [...(await readMusicPicks(supabase, { artists: [...new Set(ids)].map((artist) => ({ artist })), songs: [], albums: [] })).values()]
+}
+
 const count = (value: HallPicks | HallOfFame) => HALL_CATEGORIES.reduce((sum, category) => sum + value[category].length, 0)
-const showIdsOf = (picks: HallPicks) => HALL_CATEGORIES.flatMap((category) => picks[category].map((pick) => pick.show))
+const showIdsOf = (picks: HallPicks) => LIVE_CATEGORIES.flatMap((category) => picks[category].map((pick) => pick.show))
+
+/** Which of these shows a member answered Going to. */
+async function readGoing(supabase: SupabaseClient, userId: string, showIds: readonly string[]): Promise<Set<string>> {
+  const chunks = await Promise.all(idChunks([...new Set(showIds)]).map((chunk) => supabase.from('rsvps').select('show_id').eq('user_id', userId).eq('status', 'going').in('show_id', chunk)))
+  const failed = chunks.find((chunk) => chunk.error)
+  if (failed) throw failed.error
+  return new Set(chunks.flatMap((chunk) => (chunk.data ?? []).map((row) => row.show_id as string)))
+}
 
 /**
- * A member's Hall of Fame as another signed-in member sees it. Empty without choices; for a festival edition, how many of its days the member
- * attended is counted from their Going answers to its past days. With `own` (the member's own page) it also says how many choices are hidden.
+ * A member's Top Picks as another signed-in member sees them. Empty without choices; for a festival edition, how many of its days the member
+ * attended is counted from their Going answers to its past days. On the member's own page (`viewerId` is the member) it also says how many choices are
+ * hidden; for someone else it marks the nights the viewer was at too.
  */
-export async function readMemberHallOfFame(supabase: SupabaseClient, memberId: string, now: Date = new Date(), own = false): Promise<HallOfFame> {
+export async function readMemberHallOfFame(supabase: SupabaseClient, memberId: string, now: Date = new Date(), viewerId?: string): Promise<HallOfFame> {
+  const own = viewerId === memberId
   const [picks, stored] = await Promise.all([readKeptPicks(supabase, memberId), own ? readStored(supabase, memberId) : null])
   const hidden = own && picks ? { hidden: count(hallPicks(stored)) - count(picks) } : {}
   if (!picks || count(picks) === 0) return { ...EMPTY_HALL, ...hidden }
-  const [shows, series] = await Promise.all([readShows(supabase, showIdsOf(picks)), readSeries(supabase, picks.festivals.map((pick) => pick.series))])
+  const [shows, series, music, mine] = await Promise.all([
+    readShows(supabase, showIdsOf(picks)), readSeries(supabase, picks.festivals.map((pick) => pick.series)), readMusicPicks(supabase, picks),
+    // Decoration: without it no night is marked.
+    viewerId && !own ? readGoing(supabase, viewerId, showIdsOf(picks)).catch(() => null) : null,
+  ])
+  const setArtists = picks.sets.flatMap((pick) => (shows.get(pick.show)?.lineup ?? []).flatMap((entry) => (entry.artist_id && pick.entries.includes(entry.id) ? [entry.artist_id] : [])))
   const editionDays = [...series.values()].flatMap((group) => group.days.filter((day) => hasShowStarted(day.date_time, now)).map((day) => day.id))
-  let attended: Set<string> | undefined
-  if (editionDays.length > 0) {
-    attended = new Set<string>()
-    for (const chunk of idChunks(editionDays)) {
-      const { data, error } = await supabase.from('rsvps').select('show_id').eq('user_id', memberId).eq('status', 'going').in('show_id', chunk)
-      if (error) { attended = undefined; break }
-      for (const row of data ?? []) attended.add(row.show_id as string)
-    }
-  }
-  return { ...resolveHall(picks, shows, series, attended), ...hidden }
+  const [attended, art] = await Promise.all([
+    editionDays.length > 0 ? readGoing(supabase, memberId, editionDays).catch(() => undefined) : undefined,
+    readArtistArt(supabase, setArtists),
+  ])
+  const hall = resolveHall(picks, shows, series, attended, music, art)
+  if (mine) for (const entry of [...hall.concerts, ...hall.sets, ...hall.festivals]) if (mine.has(entry.pick.show)) entry.together = true
+  return { ...hall, ...hidden }
 }
 
 export interface HallEditorData {
@@ -108,8 +127,10 @@ export interface HallEditorData {
   stored: unknown
   /** The member's choices in their order, hidden ones in their places with the reason. */
   draft: HallDraft
-  /** Everything they may choose from, newest first. */
+  /** Everything they may choose from their own history, newest first; for artists, the ones they have seen (any other is found by searching). */
   candidates: HallOfFame
+  /** The newest releases of those artists, before anything is searched. */
+  releases: Record<'songs' | 'albums', MusicResults>
 }
 
 /**
@@ -124,12 +145,15 @@ export async function readHallOfFameEditor(supabase: SupabaseClient, userId: str
   const attendedIds = new Set(attended.map((show) => show.id))
   const festivalIds = attended.flatMap((show) => (show.series?.type === 'festival' && show.series_id ? [show.series_id] : []))
   const artistIds = attended.flatMap((show) => show.lineup.flatMap((entry) => (entry.artist_id ? [entry.artist_id] : [])))
-  const [series, art, elsewhere] = await Promise.all([
+  const [series, knownArtists, elsewhere, music, releases] = await Promise.all([
     readSeries(supabase, [...festivalIds, ...picks.festivals.map((pick) => pick.series)]),
-    readArtistArt(supabase, artistIds),
+    readArtists(supabase, artistIds),
     // Shows a hidden choice names that are not in the member's history now.
     readShows(supabase, showIdsOf(picks).filter((id) => !attendedIds.has(id))),
+    readMusicPicks(supabase, kept ?? EMPTY_PICKS),
+    readReleasesOf(supabase, artistIds),
   ])
+  const art = new Map(knownArtists.flatMap((artist) => ('artist' in artist.pick && artist.image ? [[artist.pick.artist, artist.image] as const] : [])))
   const sources: HallAttendedShow[] = attended.map((show) => ({
     id: show.id, slug: show.slug ?? null, title: show.title, date_time: show.date_time, venue: show.venue ?? '',
     city: show.place ? showPlace({ city: show.city, venue_place: { region: show.place.region, country: show.place.country } }) : (show.city ?? ''),
@@ -137,6 +161,13 @@ export async function readHallOfFameEditor(supabase: SupabaseClient, userId: str
     series_id: show.series_id ?? null, lineup: show.lineup, selected: overrides.get(show.id) ?? null,
   }))
   const byId = new Map(sources.map((show) => [show.id, show]))
-  const current = resolveHall(kept ?? EMPTY_PICKS, byId, series, attendedIds)
-  return { stored, draft: hallDraft(stored, current, new Map([...elsewhere, ...byId]), attendedIds, series), candidates: hallCandidates(sources, series, art) }
+  const current = resolveHall(kept ?? EMPTY_PICKS, byId, series, attendedIds, music, art)
+  const candidates = hallCandidates(sources, series, art)
+  // The artists of the sets they saw, latest first.
+  const seen = new Set(candidates.sets.flatMap((set) => set.artists.flatMap((artist) => (artist.artistId ? [artist.artistId] : []))))
+  const artists = new Map(knownArtists.map((artist) => [pickKey(artist.pick), artist]))
+  return {
+    stored, draft: hallDraft(stored, current, new Map([...elsewhere, ...byId]), attendedIds, series), releases,
+    candidates: { ...candidates, artists: [...seen].flatMap((artist) => artists.get(pickKey({ artist })) ?? []) },
+  }
 }

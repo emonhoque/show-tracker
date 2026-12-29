@@ -1,5 +1,5 @@
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
-import { editionDates, hallSetName, type HallEntry } from '@/lib/hall-of-fame'
+import { editionDates, hallSetName, type LiveEntry } from '@/lib/hall-of-fame'
 import { SHOW_TIME_ZONE, showYear } from '@/lib/show-calendar'
 
 /*
@@ -15,7 +15,7 @@ import { SHOW_TIME_ZONE, showYear } from '@/lib/show-calendar'
 export interface ShowdownItem {
   key: string
   /** The choice this experience is in the Hall of Fame editor. */
-  entry: HallEntry
+  entry: LiveEntry
   title: string
   /** The second line: where and when, or which show a set was part of. */
   detail: string
@@ -29,7 +29,7 @@ export interface ShowdownItem {
 
 const dayText = (iso: string, zone?: string) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: isCalendarTimeZone(zone) ? zone : SHOW_TIME_ZONE }).format(new Date(iso))
 
-export function showdownItem(entry: HallEntry): ShowdownItem {
+export function showdownItem(entry: LiveEntry): ShowdownItem {
   if (entry.kind === 'festival') {
     const { text, year } = editionDates(entry)
     return {

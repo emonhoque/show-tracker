@@ -27,7 +27,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
   const [answers, setAnswers] = useState<Answers>({})
   const [allPlans, setAllPlans] = useState(false)
   const [badgeList, setBadgeList] = useState<BadgeList>({ open: false, all: null })
-  /** The Hall of Fame as the member last saved it on this page, over the one it was loaded with. */
+  /** The Top Picks as the member last saved it on this page, over the one it was loaded with. */
   const [fame, setFame] = useState<Hall>(data.hallOfFame)
   const wallRef = useRef<{ memory: () => WallMemory; restore: (memory: WallMemory) => void }>(null)
   const plans = data.plans.map((plan) => (plan.id in answers ? { ...plan, mine: answers[plan.id] } : plan))
@@ -65,8 +65,8 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
         <MemberIntro data={data} isOwner={isOwner} note={shared && !together && totals.shows > 0 ? 'No shows together yet' : undefined} />
         {together && <SharedExperiences shared={shared} plans={plans} name={profile.displayName} />}
       </div>
-      {unavailable.includes('hallOfFame') ? (isOwner && <p className="member-section member-quiet">Your Hall of Fame could not be loaded right now.</p>)
-        : <HallOfFame hall={fame} name={profile.displayName} isOwner={isOwner} onSaved={setFame} />}
+      {unavailable.includes('hallOfFame') ? (isOwner && <p className="member-section member-quiet">Your Top Picks could not be loaded right now.</p>)
+        : <HallOfFame hall={fame} member={profile} viewer={viewer} isOwner={isOwner} onSaved={setFame} />}
       {plans.length > 0 && (
         <ComingUp plans={plans} viewer={viewer} all={allPlans} onAll={setAllPlans} onAnswer={(id, mine) => setAnswers((current) => ({ ...current, [id]: mine }))} />
       )}

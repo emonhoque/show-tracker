@@ -212,12 +212,12 @@ test('the reader: only the member themselves learn that a choice is hidden', asy
   const fame = { concerts: [{ show: id(2) }], sets: [], festivals: [] }
   const now = new Date('2026-12-01T00:00:00Z')
   const mine = fakeClient({ fame, stored, rows: [row(two)] })
-  assert.equal((await readMemberHallOfFame(mine, 'member', now, true)).hidden, 1)
+  assert.equal((await readMemberHallOfFame(mine, 'member', now, 'member')).hidden, 1)
   const theirs = fakeClient({ fame, stored, rows: [row(two)] })
   assert.equal('hidden' in await readMemberHallOfFame(theirs, 'member', now), false)
   assert.ok(!theirs.asked.some((read) => read.table === 'member_preferences'), 'nothing about another member\'s own row is asked')
   const none = fakeClient({ fame: { concerts: [], sets: [], festivals: [] }, stored, rows: [] })
-  assert.equal((await readMemberHallOfFame(none, 'member', now, true)).hidden, 2)
+  assert.equal((await readMemberHallOfFame(none, 'member', now, 'member')).hidden, 2)
 })
 
 test('the reader: no choices read nothing more, and a database without the function shows no Hall of Fame rather than a broken page', async () => {

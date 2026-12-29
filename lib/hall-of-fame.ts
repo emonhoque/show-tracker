@@ -7,42 +7,66 @@ import { performancesOf, seenPerformances, type PerformanceEntry } from '@/lib/p
 import { festivalEditions } from '@/lib/show-lifecycle'
 
 /*
- * The Hall of Fame (FT-0389): up to three favorite concerts, three favorite sets and three favorite festival editions, each list optional,
- * chosen by hand from the member's own history and kept in the member's order. Nothing here ranks, fills or reorders a list.
+ * Top Picks (FT-0389; `hall_of_fame` in the code and the database): up to three favorite concerts, sets, festival editions, artists, songs and
+ * albums. Each list is optional, chosen by hand and kept in the member's order. Nothing here ranks, fills or reorders a list.
  *
- * What is stored (member_preferences.hall_of_fame, MIG-150):
+ * What is stored (member_preferences.hall_of_fame, MIG-150, MIG-165):
  *   concert   { show }                    a show the member attended
  *   set       { show, entries, label }    the exact, sorted lineup entries of a performance the member saw (lib/performances.ts: a b2b set is one
  *                                         performance), as a Set of the Night stores it, and how it read when chosen
  *   festival  { series, show }            a Festival group and one attended day of the edition (lib/show-lifecycle.ts festivalEditions)
+ *   artist    { artist } or { music }     any artist: one of the directory, or a music reference
+ *   song      { music }                   a single track
+ *   album     { release } or { music }    a release of the catalog, or a music reference
+ * A music reference (public.music_references) is what Spotify said about something the application has no row for. The music lists are a taste:
+ * they need no attendance, and nothing is followed, tracked, announced or counted because of them.
  * Others are shown only what holds when it is read (private.hall_of_fame_kept). A choice that does not hold is hidden, not lost: its member sees
  * it in the editor with the reason, and it is theirs to keep or to remove. This module turns the ids into what a page draws and lists what
  * a member may choose from; a choice it cannot find is never replaced by another.
  */
 
 export const HALL_OF_FAME_LIMIT = 3
-export const HALL_CATEGORIES = ['concerts', 'sets', 'festivals'] as const
-export type HallCategory = (typeof HALL_CATEGORIES)[number]
+/** Chosen from the member's own history. */
+export const LIVE_CATEGORIES = ['concerts', 'sets', 'festivals'] as const
+/** Chosen from any music. */
+export const MUSIC_CATEGORIES = ['artists', 'songs', 'albums'] as const
+export const HALL_CATEGORIES = [...LIVE_CATEGORIES, ...MUSIC_CATEGORIES] as const
+export type LiveCategory = (typeof LIVE_CATEGORIES)[number]
+export type MusicCategory = (typeof MUSIC_CATEGORIES)[number]
+export type HallCategory = LiveCategory | MusicCategory
+export const isMusicCategory = (category: HallCategory): category is MusicCategory => (MUSIC_CATEGORIES as readonly string[]).includes(category)
 
 export interface ConcertPick { show: string }
 export interface SetPick { show: string; entries: string[] }
 export interface FestivalPick { series: string; show: string }
-export interface HallPicks { concerts: ConcertPick[]; sets: SetPick[]; festivals: FestivalPick[] }
+/** `spotify` is never stored: it names something chosen just now, which the save turns into one of the others. */
+export type MusicPick = { artist: string } | { release: string } | { music: string } | { spotify: string }
+export type LivePick = ConcertPick | SetPick | FestivalPick
+export type HallPick = LivePick | MusicPick
+export interface HallPicks { concerts: ConcertPick[]; sets: SetPick[]; festivals: FestivalPick[]; artists: MusicPick[]; songs: MusicPick[]; albums: MusicPick[] }
 
-export const EMPTY_PICKS: HallPicks = { concerts: [], sets: [], festivals: [] }
+export const EMPTY_PICKS: HallPicks = { concerts: [], sets: [], festivals: [], artists: [], songs: [], albums: [] }
 
 export const HALL_CATEGORY_LABELS: Record<HallCategory, { title: string; one: string; empty: string }> = {
   concerts: { title: 'Concerts', one: 'concert', empty: 'No favorite concerts chosen' },
   sets: { title: 'Sets', one: 'set', empty: 'No favorite sets chosen' },
   festivals: { title: 'Festivals', one: 'festival', empty: 'No favorite festivals chosen' },
+  artists: { title: 'Artists', one: 'artist', empty: 'No favorite artists chosen' },
+  songs: { title: 'Songs', one: 'song', empty: 'No favorite songs chosen' },
+  albums: { title: 'Albums', one: 'album', empty: 'No favorite albums chosen' },
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const isId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value)
 
 /** What two choices of one list are compared by. */
-export const pickKey = (pick: ConcertPick | SetPick | FestivalPick): string =>
-  'entries' in pick ? `${pick.show}:${pick.entries.join('+')}` : 'series' in pick ? `${pick.series}:${pick.show}` : pick.show
+export function pickKey(pick: HallPick): string {
+  if ('entries' in pick) return `${pick.show}:${pick.entries.join('+')}`
+  if ('series' in pick) return `${pick.series}:${pick.show}`
+  if ('show' in pick) return pick.show
+  const [[kind, value]] = Object.entries(pick)
+  return `${kind}:${value}`
+}
 
 /** The stored value as picks: what this version cannot read is left out, a repeat keeps its first place, and each list stops at the limit. */
 export function hallPicks(stored: unknown): HallPicks {
@@ -59,10 +83,15 @@ export function hallPicks(stored: unknown): HallPicks {
     }
     return out
   }
+  const music = (raw: unknown, ...kinds: ('artist' | 'release' | 'music')[]) => list(raw, (item) => {
+    const kind = kinds.find((name) => isId(item[name]))
+    return kind ? { [kind]: item[kind] } as MusicPick : null
+  }, pickKey)
   return {
     concerts: list(value.concerts, (item) => (isId(item.show) ? { show: item.show } : null), pickKey),
     sets: list(value.sets, (item) => (isId(item.show) && Array.isArray(item.entries) && item.entries.length > 0 && item.entries.every(isId) ? { show: item.show, entries: [...item.entries].sort() } : null), pickKey),
     festivals: list(value.festivals, (item) => (isId(item.series) && isId(item.show) ? { series: item.series, show: item.show } : null), pickKey),
+    artists: music(value.artists, 'artist', 'music'), songs: music(value.songs, 'music'), albums: music(value.albums, 'release', 'music'),
   }
 }
 
@@ -80,7 +109,7 @@ export interface HallShow {
 
 export interface HallArtist { name: string; artistId: string | null }
 
-export interface HallConcert { kind: 'concert'; key: string; pick: ConcertPick; show: HallShow }
+export interface HallConcert { kind: 'concert'; key: string; pick: ConcertPick; show: HallShow; together?: boolean }
 export interface HallSet {
   kind: 'set'
   /** The show and the entries of the performance: another partner or a split set is another key. */
@@ -95,6 +124,8 @@ export interface HallSet {
   b2b: boolean
   /** A picture of one of its artists, where the reader has one: two sets of one night share a poster. */
   art?: string | null
+  /** The viewer of a profile was there too. */
+  together?: boolean
 }
 export interface HallFestival {
   kind: 'festival'
@@ -111,13 +142,30 @@ export interface HallFestival {
   attended: number | null
   /** The anchor day's poster, drawn when the group has no artwork of its own. */
   poster_url: string | null
+  together?: boolean
 }
-export type HallEntry = HallConcert | HallSet | HallFestival
+/** A favorite artist, song or album. */
+export interface HallMusic {
+  kind: 'artist' | 'song' | 'album'
+  /** Its Spotify id where it has one, so the same thing is the same choice wherever it was found. */
+  key: string
+  pick: MusicPick
+  name: string
+  /** Who a song or album is by; null for an artist. */
+  by: string | null
+  image: string | null
+  /** The artist's page here, or the song or album on Spotify. */
+  href: string | null
+}
+export type LiveEntry = HallConcert | HallSet | HallFestival
+export type HallEntry = LiveEntry | HallMusic
+export const MUSIC_KIND = { artists: 'artist', songs: 'song', albums: 'album' } as const satisfies Record<MusicCategory, HallMusic['kind']>
+export const musicKey = (kind: HallMusic['kind'], id: string) => `${kind}:${id}`
 
 /** Why a stored choice is not shown to others. */
 export type HallHiddenReason = 'gone' | 'not_attended' | 'lineup_changed' | 'not_seen' | 'not_festival'
 /** A stored choice that does not hold now, for its member alone. */
-export interface HallHidden { kind: 'hidden'; key: string; pick: ConcertPick | SetPick | FestivalPick; text: string; reason: HallHiddenReason }
+export interface HallHidden { kind: 'hidden'; key: string; pick: HallPick; text: string; reason: HallHiddenReason }
 export const HIDDEN_NOTES: Record<HallHiddenReason, string> = {
   gone: 'It was removed.',
   not_attended: 'The show is no longer marked as one you went to.',
@@ -130,29 +178,26 @@ export interface HallOfFame {
   concerts: HallConcert[]
   sets: HallSet[]
   festivals: HallFestival[]
+  artists: HallMusic[]
+  songs: HallMusic[]
+  albums: HallMusic[]
   /** For the member themselves: how many of their choices are hidden now. */
   hidden?: number
 }
 /** What the editor works on: the member's own order, hidden choices in their places. */
 export type HallDraft = Record<HallCategory, (HallEntry | HallHidden)[]>
-export const EMPTY_HALL: HallOfFame = { concerts: [], sets: [], festivals: [] }
+export const EMPTY_HALL: HallOfFame = { concerts: [], sets: [], festivals: [], artists: [], songs: [], albums: [] }
 
 export const hallIsEmpty = (hall: HallOfFame) => HALL_CATEGORIES.every((category) => hall[category].length === 0)
 
 /** The picks a Hall of Fame or a draft was drawn from, in its order: what a save sends. */
-export const picksOf = (hall: HallOfFame | HallDraft): HallPicks => ({
-  concerts: hall.concerts.map((entry) => entry.pick as ConcertPick),
-  sets: hall.sets.map((entry) => entry.pick as SetPick),
-  festivals: hall.festivals.map((entry) => entry.pick as FestivalPick),
-})
+export const picksOf = (hall: HallOfFame | HallDraft): HallPicks =>
+  Object.fromEntries(HALL_CATEGORIES.map((category) => [category, hall[category].map((entry) => entry.pick)])) as unknown as HallPicks
 
 /** A saved draft as the profile shows it. */
 export function shownOf(draft: HallDraft): HallOfFame {
-  const shown = <T extends HallEntry>(list: HallDraft[HallCategory]) => list.filter((entry) => entry.kind !== 'hidden') as T[]
-  return {
-    concerts: shown<HallConcert>(draft.concerts), sets: shown<HallSet>(draft.sets), festivals: shown<HallFestival>(draft.festivals),
-    hidden: HALL_CATEGORIES.reduce((sum, category) => sum + draft[category].filter((entry) => entry.kind === 'hidden').length, 0),
-  }
+  const shown = Object.fromEntries(HALL_CATEGORIES.map((category) => [category, draft[category].filter((entry) => entry.kind !== 'hidden')])) as unknown as HallOfFame
+  return { ...shown, hidden: HALL_CATEGORIES.reduce((sum, category) => sum + draft[category].length - shown[category].length, 0) }
 }
 
 /** A show the entries are drawn from: its card fields, its lineup and its group. */
@@ -185,6 +230,9 @@ function setOf(show: HallSourceShow, performance: ReturnType<typeof performances
   }
 }
 
+const withArt = (entry: HallSet, art: ReadonlyMap<string, string>): HallSet =>
+  ({ ...entry, art: entry.artists.map((artist) => (artist.artistId ? art.get(artist.artistId) : undefined)).find(Boolean) ?? null })
+
 function festivalOf(series: HallSourceSeries, edition: ReadonlyArray<{ id: string; date_time: string }>, anchor: HallSourceShow, attended: ReadonlySet<string> | null): HallFestival {
   return {
     kind: 'festival', key: `${series.id}:${edition[0].id}`, pick: { series: series.id, show: anchor.id },
@@ -199,14 +247,17 @@ const editionOf = (series: HallSourceSeries, showId: string) => festivalEditions
 
 /**
  * The entries of a Hall of Fame, in the member's order. A show, entry or group this reader cannot find is left out. The same performance
- * or edition named twice is kept once. Validity (attended, seen, not recycled) is the database's: it returns only what holds.
+ * or edition named twice is kept once. `music` has what each music pick names, by its key (pickKey); `artistArt` the artists' pictures, for sets. Validity (attended, seen, not recycled) is the database's: it returns only what holds.
  */
-export function resolveHall(picks: HallPicks, shows: ReadonlyMap<string, HallSourceShow>, series: ReadonlyMap<string, HallSourceSeries>, attendedIds?: ReadonlySet<string>): HallOfFame {
+export function resolveHall(picks: HallPicks, shows: ReadonlyMap<string, HallSourceShow>, series: ReadonlyMap<string, HallSourceSeries>, attendedIds?: ReadonlySet<string>,
+  music: ReadonlyMap<string, HallMusic> = new Map(), artistArt: ReadonlyMap<string, string> = new Map()): HallOfFame {
   const once = <T extends { key: string }>(entries: (T | null)[]): T[] => {
     const seen = new Set<string>()
     return entries.filter((entry): entry is T => !!entry && !seen.has(entry.key) && !!seen.add(entry.key)).slice(0, HALL_OF_FAME_LIMIT)
   }
+  const named = (list: MusicPick[]) => once(list.map((pick) => music.get(pickKey(pick)) ?? null))
   return {
+    artists: named(picks.artists), songs: named(picks.songs), albums: named(picks.albums),
     concerts: once(picks.concerts.map((pick) => {
       const show = shows.get(pick.show)
       return show ? { kind: 'concert' as const, key: show.id, pick: { show: show.id }, show: cardOf(show) } : null
@@ -215,7 +266,8 @@ export function resolveHall(picks: HallPicks, shows: ReadonlyMap<string, HallSou
       const show = shows.get(pick.show)
       if (!show) return null
       // Exactly the chosen performance: one that shares an entry with it (a new partner, half of a split set) is another.
-      return performancesOf(show.lineup).flatMap((performance) => setOf(show, performance) ?? []).find((entry) => entry.key === pickKey(pick)) ?? null
+      const entry = performancesOf(show.lineup).flatMap((performance) => setOf(show, performance) ?? []).find((set) => set.key === pickKey(pick))
+      return entry ? withArt(entry, artistArt) : null
     })),
     festivals: once(picks.festivals.map((pick) => {
       const group = series.get(pick.series)
@@ -238,14 +290,16 @@ export function hallDraft(stored: unknown, current: HallOfFame, known: ReadonlyM
   const picks = hallPicks(stored)
   const labels = new Map(Object.entries((stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>).flatMap(([category, list]) =>
     category !== 'sets' || !Array.isArray(list) ? [] : list.flatMap((item) => (typeof item?.label === 'string' && Array.isArray(item.entries) ? [[pickKey(item as SetPick), item.label as string] as const] : []))))
-  const reasonOf = (category: HallCategory, pick: ConcertPick | SetPick | FestivalPick): HallHiddenReason => {
+  const reasonOf = (category: HallCategory, pick: HallPick): HallHiddenReason => {
+    if (!('show' in pick)) return 'gone'
     const show = known.get(pick.show)
     if (!show) return 'gone'
     if (!attended.has(pick.show)) return 'not_attended'
     if (category === 'festivals') return 'not_festival'
     return performancesOf(show.lineup).some((performance) => 'entries' in pick && [...performance.entryIds].sort().join() === pick.entries.join()) ? 'not_seen' : 'lineup_changed'
   }
-  const textOf = (pick: ConcertPick | SetPick | FestivalPick): string => {
+  const textOf = (category: HallCategory, pick: HallPick): string => {
+    if (!('show' in pick)) return `A favorite ${HALL_CATEGORY_LABELS[category].one}`
     const title = known.get(pick.show)?.title
     if ('entries' in pick) return [labels.get(pickKey(pick)) ?? 'A set', title].filter(Boolean).join(' at ')
     if ('series' in pick) return series.get(pick.series)?.name ?? title ?? 'A festival'
@@ -254,9 +308,9 @@ export function hallDraft(stored: unknown, current: HallOfFame, known: ReadonlyM
   const list = (category: HallCategory): (HallEntry | HallHidden)[] => {
     const held = new Map<string, HallEntry>(current[category].map((entry) => [pickKey(entry.pick), entry]))
     return picks[category].map((pick) => held.get(pickKey(pick))
-      ?? { kind: 'hidden', key: `hidden:${pickKey(pick)}`, pick, text: textOf(pick), reason: reasonOf(category, pick) })
+      ?? { kind: 'hidden', key: `hidden:${pickKey(pick)}`, pick, text: textOf(category, pick), reason: reasonOf(category, pick) })
   }
-  return { concerts: list('concerts'), sets: list('sets'), festivals: list('festivals') }
+  return Object.fromEntries(HALL_CATEGORIES.map((category) => [category, list(category)])) as HallDraft
 }
 
 /** One of the member's attended shows, with the entries they saw when they chose (absent: every one). */
@@ -281,10 +335,11 @@ export function hallCandidates(attended: readonly HallAttendedShow[], series: Re
     festivals.push(festivalOf(group, edition, show, attendedIds))
   }
   return {
+    artists: [], songs: [], albums: [],
     concerts: newest.map((show) => ({ kind: 'concert' as const, key: show.id, pick: { show: show.id }, show: cardOf(show) })),
     sets: newest.flatMap((show) => seenPerformances(show.lineup, show.selected).flatMap((performance) => {
       const entry = setOf(show, performance)
-      return entry ? { ...entry, art: entry.artists.map((artist) => (artist.artistId ? artistArt.get(artist.artistId) : undefined)).find(Boolean) ?? null } : []
+      return entry ? withArt(entry, artistArt) : []
     })),
     festivals: festivals.reverse(),
   }
@@ -293,6 +348,7 @@ export function hallCandidates(attended: readonly HallAttendedShow[], series: Re
 /** The words an entry is found by: the show's title, venue and place; a set's artists and label; a festival's name. */
 export function hallSearchText(entry: HallEntry): string {
   if (entry.kind === 'festival') return entry.series.name
+  if (!('show' in entry)) return [entry.name, entry.by].filter(Boolean).join(' ')
   const show = [entry.show.title, entry.show.venue, entry.show.city]
   return (entry.kind === 'set' ? [...entry.artists.map((artist) => artist.name), entry.tag ?? '', ...show] : show).join(' ')
 }
@@ -325,6 +381,13 @@ export function editionDates(entry: Pick<HallFestival, 'first' | 'last' | 'days'
 export function hallSetName(entry: Pick<HallSet, 'artists' | 'tag'>): string {
   const names = entry.artists.map((artist) => artist.name).join(' b2b ')
   return entry.tag ? `${names} (${entry.tag})` : names
+}
+
+/** An entry's name, wherever it stands. */
+export function hallTitle(entry: HallEntry): string {
+  if (entry.kind === 'concert') return entry.show.title
+  if (entry.kind === 'set') return hallSetName(entry)
+  return entry.kind === 'festival' ? `${entry.series.name} ${editionDates(entry).year}` : entry.name
 }
 
 /** Moves the entry at `from` to `to` within one list; anything out of range leaves the list as it is. */

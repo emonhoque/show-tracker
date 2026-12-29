@@ -10,7 +10,7 @@ import { Check, Plus, RotateCcw, Undo2 } from 'lucide-react'
 import { ProfilePoster } from '@/components/member/ProfilePoster'
 import { Button, IconButton } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/select'
-import type { HallEntry } from '@/lib/hall-of-fame'
+import type { LiveEntry } from '@/lib/hall-of-fame'
 import { nextPair, roundOf, suggestions, type Outcome } from '@/lib/showdown/engine'
 import { poolOf, showdownItem, yearsOf, type ShowdownItem } from '@/lib/showdown/items'
 import { freshCategory, nextRound, restarted, withAnswer, withoutLast, type CategoryState, type ShowdownCategory } from '@/lib/showdown/state'
@@ -25,7 +25,7 @@ const WORDS: Record<ShowdownCategory, { many: string; question: string }> = {
 interface Props {
   category: ShowdownCategory
   /** Everything of the category the member may choose from (the editor's own list). */
-  entries: readonly HallEntry[]
+  entries: readonly LiveEntry[]
   /** The answers kept so far; absent: none yet. */
   state?: CategoryState
   /** The answers changed. */
@@ -35,7 +35,7 @@ interface Props {
   /** The keys on the member's list now, and whether it has room. */
   chosen: ReadonlySet<string>
   full: boolean
-  onAdd: (entry: HallEntry) => void
+  onAdd: (entry: LiveEntry) => void
 }
 
 type View = 'start' | 'compare' | 'results'

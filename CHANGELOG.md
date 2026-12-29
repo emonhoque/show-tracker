@@ -6,17 +6,17 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [2.3.3] - Unreleased
 
-Your favorites get a place: the set of a night, a Hall of Fame on your profile, and a card of your profile to share. No member data is removed or changed by the update.
+Your favorites get a place: the set of a night, Top Picks on your profile, and a card of your profile to share. No member data is removed or changed by the update.
 
 ### Added
 - **Set of the Night** — On a past show or festival day you went to, choose the set you liked most. It can be a back-to-back set or a special set, and a festival has one choice per day. Everyone signed in sees who chose which set. A choice stays with that performance: when its set leaves the lineup, the choice waits, and it only comes back when it is without doubt the same set.
-- **Hall of Fame** — Up to three favorite concerts, sets and festivals on your profile, in your order. You choose them yourself, only from what you attended. A choice that no longer holds, for example because you changed that you went, is hidden from others and explained to you.
-- **Help me choose** — In the editor of the Hall of Fame: two of your nights at a time, and you say which was better, or that you cannot say. After ten answers it suggests three, and only what you accept goes into your Hall of Fame. The answers are private to you.
-- **Profile card** — Save or share a picture of your profile, in three designs, portrait or square. You choose what is on it and see the picture first. Passport, goals and bucket list start switched off, a secret badge is never named, and a feature you have hidden is not offered.
+- **Top Picks** — Up to three favorite concerts, sets, festivals, artists, songs and albums on your profile, in your order. They stand in one bar that opens with a press. Concerts, sets and festivals come from what you attended. Artists, songs and albums may be any: search what Show Tracker has, or paste a Spotify link. Choosing an artist here follows nothing and notifies nobody. A choice that no longer holds, for example because you changed that you went, is hidden from others and explained to you.
+- **Help me choose** — In the editor of your Top Picks: two of your nights at a time, and you say which was better, or that you cannot say. After ten answers it suggests three, and only what you accept goes into your Top Picks. The answers are private to you.
+- **Profile card** — Save or share a picture of your profile, in three designs. You choose what is on it, everything you choose fits, and you see the picture first. Passport, goals and bucket list start switched off, a secret badge is never named, and a feature you have hidden is not offered.
 
 ### Improved
 - **Going** — After you answer Going, nothing asks about guests anymore. You add guests on the show when you have some. With Spending on, the question about the ticket price stays as it was.
-- **Personal export** — Your Sets of the Night, Hall of Fame and answers of Help me choose are part of it.
+- **Personal export** — Your Sets of the Night, Top Picks and answers of Help me choose are part of it.
 
 ### For administrators and maintenance
 - **Lighter on the server** — An answer from the database is let go as soon as it has been read, so a server that runs for long holds less memory.

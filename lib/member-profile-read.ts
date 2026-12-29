@@ -265,7 +265,7 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
     readPeople(),
     readShows(supabase, memberId, viewerId, now).catch((error) => { logStatisticsError('member attendance', error); return null }),
     readMemberBadges(supabase, memberId).catch((error) => { logStatisticsError('member badges', error); return null }),
-    readMemberHallOfFame(supabase, memberId, now, viewer === memberId).catch((error) => { logStatisticsError('member hall of fame', error); return null }),
+    readMemberHallOfFame(supabase, memberId, now, viewer).catch((error) => { logStatisticsError('member hall of fame', error); return null }),
   ])
   if (people.error) { logStatisticsError('member profile', people.error); return { status: 'error' } }
   const profile = people.data?.find((row) => row.id === memberId)
