@@ -50,7 +50,8 @@ const THINGS = {
     fill: (from, to) => accounts(from, to) + `insert into public.rsvps (show_id, user_id, status) select s.id, ${id('a', 'g')}, (array['going','going','going','maybe','not_going'])[1 + ${some("g::text || s.title", 5)}] from generate_series(${from + 1}, ${to}) g, public.shows s where ${some('s.title || g', 10)} = 0;`,
     open: ['/', '/shows', '/api/shows/upcoming', '/shows/:show', '/shows/history', '/api/my-shows?year=all', '/api/recap?year=all', '/api/costs/shows?year=all&include=summary', '/profile/badges', '/api/offline/snapshot'] },
   upcoming: { unit: 'coming shows', steps: [0, 60, 160, 460], fill: (from, to) => nights(from, to, `now() + interval '3 days' + g * interval '300 days' / ${to}`), open: ['/', '/shows', '/api/shows/upcoming', '/shows/history', '/notifications', '/api/offline/snapshot'] },
-  past: { unit: 'past shows', steps: [0, 700, 1700, 4700], fill: (from, to) => nights(from, to, `now() - interval '3 days' - g * interval '3000 days' / ${to}`), open: ['/', '/shows', '/api/shows/past', '/shows/history', '/api/my-shows?year=all', '/profile/recap', '/api/recap?year=all', '/profile/badges', '/profile/passport', '/api/costs/summary?year=all'] },
+  past: { unit: 'past shows', steps: [0, 700, 1700, 4700], fill: (from, to) => nights(from, to, `now() - interval '3 days' - g * interval '3000 days' / ${to}`), open: ['/', '/shows', '/api/shows/past', '/api/shows/past?search=night+7', '/api/shows/past?search=zzzz', '/api/shows/past?rsvp=going', '/api/shows/past?rsvp=none', '/shows/history', '/api/my-shows?year=all', '/profile/recap', '/api/recap?year=all', '/profile/badges', '/profile/passport', '/api/costs/summary?year=all'] },
+  history: { unit: 'past shows, all of them attended by the member', steps: [0, 700, 1700, 4700], fill: (from, to) => nights(from, to, `now() - interval '3 days' - g * interval '3000 days' / ${to}`), open: ['/', '/profile', '/shows/history', '/api/my-shows?year=all', '/profile/recap', '/api/recap?year=all', '/profile/badges', '/api/badges', '/api/goals', '/profile/passport', '/api/costs/summary?year=all', '/api/offline/snapshot'], member: 'extreme' },
   sets: { unit: 'sets at one festival of three days, in three weeks', steps: [0, 60, 180, 360, 600], fill: festival("interval '20 days'"),
     open: ['/', '/shows', '/profile', '/notifications', '/api/companion', '/shows/growth-festival-day-1', '/series/growth-festival', '/series/growth-festival/festival', '/api/offline/snapshot'] },
   week: { unit: 'sets at one festival of three days, this week', steps: [0, 60, 180, 360, 600], fill: festival("interval '1 day'"), open: ['/', '/shows', '/notifications', '/api/companion', '/profile/settings'] },
@@ -68,6 +69,12 @@ const THINGS = {
     open: ['/', '/profile', '/profile/journal', '/api/journal'] },
 }
 
+/** Opening a page gives the member the badges the added shows earn, with a notification for each: what was there before is kept aside and put back. */
+const KEEP = `do $$ begin if to_regclass('private.growth_badges') is null then create table private.growth_badges as table public.user_badges; create table private.growth_notes as select id from public.notifications; end if; end $$;`
+const PUT_BACK = `do $$ begin if to_regclass('private.growth_badges') is not null then
+    delete from public.user_badges; insert into public.user_badges select * from private.growth_badges; delete from public.notifications where kind = 'achievement.unlocked' and id not in (select id from private.growth_notes);
+    drop table private.growth_badges, private.growth_notes; end if; end $$;`
+
 /** Takes every row of this file away again, whatever was written before an error. */
 const CLEAN = `set session_replication_role = replica;
   delete from public.rsvps where user_id::text like 'a0000000%' or show_id::text like 'b0000000%' or show_id::text like 'c0000000%';
@@ -75,7 +82,8 @@ const CLEAN = `set session_replication_role = replica;
   delete from public.show_schedule_items where show_id::text like 'c0000000%'; delete from public.shows where id::text like 'b0000000%' or id::text like 'c0000000%'; delete from public.show_series where id::text like 'c0000000%';
   delete from public.profiles where id::text like 'a0000000%'; delete from auth.users where id::text like 'a0000000%'; delete from public.artists where id::text like 'd0000000%'; delete from public.releases where spotify_id like 'growthrelease%';
   delete from public.user_badges where scope_year between 1001 and 2000; delete from public.notifications where dedup_key like 'growth:%'; delete from public.journal_cards where id::text like 'e0000000%';
-  ${THINGS.journal.after}`
+  ${THINGS.journal.after}
+  ${PUT_BACK}`
 
 /** What one more of the thing adds to a page, over the last step: where it is flat, a limit holds. */
 export const each = (steps, values) => (steps.length < 2 ? 0 : (values.at(-1) - values.at(-2)) / (steps.at(-1) - steps.at(-2)))
@@ -124,7 +132,7 @@ async function main([things = 'all', chosen = 'ordinary', reps = '3']) {
     for (const name of names) {
       const { unit, steps, fill, open: pages, before = '', member = chosen } = THINGS[name]
       const open = await signIn(member)
-      if (before) psql(before)
+      psql(KEEP + before)
       console.log(`\n${name}: ${unit}, seen by ${member}`)
       const table = Object.fromEntries(pages.map((page) => [page, []]))
       for (const [i, total] of steps.entries()) {

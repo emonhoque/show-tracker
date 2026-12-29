@@ -34,7 +34,7 @@ only figures of the same session can be compared. `node scripts/perf/stack.mjs s
 | `tables.mjs <load\|tap> <time\|cost> <title=file> ...` | The results of several states side by side, as tables for a report |
 | `chunks.mjs [paths]` | Which scripts does a page download, and what is in them? |
 | `cpu.mjs`, `trace.mjs`, `shift.mjs` `<from> '<link selector>' [member]` | Where does the time after one tap go, and what moves? |
-| `growth.mjs [things] [member]` | Which pages grow, and by how much, when one thing grows: members, answers, coming or past shows, festival sets, artists, releases, badges, notifications, Journal cards? Needs no browser. The audit log has a measurement of its own |
+| `growth.mjs [things] [member]` | Which pages grow, and by how much, when one thing grows: members, answers, coming or past shows (also filtered, and all attended by one member), festival sets, artists, releases, badges, notifications, Journal cards? Needs no browser. The audit log has a measurement of its own |
 | `db-scale.mjs`, `demo-requests.mjs` | The earlier pass: the past search at size, and calls for each page in Demo Mode |
 
 `PERF_FRESH=1` empties the kept answers on the device before every tap, as on a new device; without it a tap finds what the member had before.
