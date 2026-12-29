@@ -22,12 +22,14 @@ interface Held { showId: string; board: SetOfTheNightBoard; /** Which read or sa
  * It is read when the page opens, when `refresh` changes (something it depends on was saved on this page), and when the member comes back
  * to the page. A read that has begun is never thrown away for the next one: on a slow connection that would only keep the old board longer.
  */
-export function useSetOfTheNight({ showId, lineupRevision, refresh, request, onNewerLineup }: {
+export function useSetOfTheNight({ showId, enabled = true, lineupRevision, refresh, request = overNetwork, onNewerLineup }: {
   showId: string
+  /** Only a past show with a lineup has one; nothing is read for another. */
+  enabled?: boolean
   /** The lineup the page shows. Unknown: the board is taken as it comes. */
   lineupRevision?: number
   refresh?: unknown
-  request: SetOfTheNightRequest
+  request?: SetOfTheNightRequest
   onNewerLineup?: () => void
 }) {
   const url = `/api/shows/${showId}/set-of-the-night`
@@ -42,6 +44,7 @@ export function useSetOfTheNight({ showId, lineupRevision, refresh, request, onN
   }, [showId])
 
   const read = useCallback(() => {
+    if (!enabled) return
     const signal = page.current?.signal
     const turn = turns.current += 1
     asked.current = Date.now()
@@ -53,7 +56,7 @@ export function useSetOfTheNight({ showId, lineupRevision, refresh, request, onN
         if (!signal?.aborted) store(board, turn)
       })
       .catch(() => { if (!signal?.aborted) setFailed({ showId, turn }) })
-  }, [url, showId, request, store])
+  }, [url, showId, enabled, request, store])
 
   // Leaving the page (or for another show) ends what is still being read for it.
   useEffect(() => {

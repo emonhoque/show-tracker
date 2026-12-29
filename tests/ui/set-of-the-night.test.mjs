@@ -1,7 +1,8 @@
-// Set of the Night on the show page (FT-0391): under the lineup of a past show, quiet until there is something to show; the
-// member's choice in a dialog of the sets they saw; everyone's current picks in lineup order with names, three sets first; a pick the
-// lineup or the member's attendance no longer supports explained to its member alone. Rendered with the shared jsdom harness: the real
-// page, stubbed fetch, no network. The rules themselves are checked on PostgreSQL in tests/db/features/set-of-the-night-*.mjs.
+// Set of the Night on the show page (FT-0391): the sets of a past show as portraits, beneath the member's own card on a wide screen and under
+// the lineup otherwise, quiet until there is something to show; one tap chooses, the same tap takes it back; everyone's current picks in
+// lineup order with who chose them; a pick the lineup or the member's attendance no longer supports explained to its member alone. Rendered
+// with the shared jsdom harness: the real page, stubbed fetch, no network. The rules themselves are checked on PostgreSQL in
+// tests/db/features/set-of-the-night-*.mjs.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act, createElement, useState } from 'react'
@@ -24,9 +25,19 @@ const visit = (t, show, run, routes = {}, width = 390) => mount(t, showPage(show
   [`/api/shows/${show.id}/attendance`]: failure, ...routes,
 }, run, {}, width)
 const words = (node) => node?.textContent.replace(/\s+/g, ' ').trim()
-/** Each set's row as "set | names", the names as the page writes them (the pictures' initials left out). */
-const rows = (view) => [...view.container.querySelectorAll('.show-sotn-row')].map((row) =>
-  `${words(row.querySelector('.show-sotn-set'))} | ${[...row.querySelectorAll('.show-sotn-members > li')].map((li) => words(li.querySelector('.member-identity-link')) + (li.querySelector('.show-sotn-you') ? ' (you)' : '')).join(', ')}`)
+/** Each set as "name | who chose it", with * for the member's own choice and - for one they cannot choose. */
+const rows = (view) => [...view.container.querySelectorAll('.night-faces > li')].map((li) => {
+  const one = li.querySelector('.night-one'), who = li.querySelector('.night-who')?.getAttribute('aria-label').split(': chosen by ')[1]
+  return `${one.tagName !== 'BUTTON' ? '- ' : one.getAttribute('aria-pressed') === 'true' ? '* ' : ''}${words(one)}${who ? ` | ${who}` : ''}`
+})
+const tap = async (view, name) => {
+  const button = [...view.container.querySelectorAll('button.night-one')].find((node) => words(node) === name)
+  assert.ok(button, `no set "${name}" to choose`)
+  await act(async () => { button.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+}
+/** An answer that comes when the test says so. */
+const later = () => { let answer; const waiting = new Promise((resolve) => { answer = resolve }); return { waiting, answer: (body, status) => answer(json(body, status)) } }
+const heading = (view) => words(view.container.querySelector('.show-sotn h3'))
 const dialog = (view) => view.window.document.querySelector('[role="dialog"]')
 const press = async (view, label, within = dialog(view)) => {
   const button = [...within.querySelectorAll('button')].find((node) => words(node) === label)
@@ -34,65 +45,120 @@ const press = async (view, label, within = dialog(view)) => {
   await act(async () => { button.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) }); await view.settle()
 }
 
-test('A past show with no pick yet: one quiet line and a way to choose, inside the lineup section; nothing is required', async (t) => {
+test('A past show with no pick yet: the sets the member saw and a question, under the lineup on a phone; nothing is required', async (t) => {
   const show = past()
   const url = `/api/shows/${show.id}/set-of-the-night`
   await visit(t, show, async (view) => {
     const section = view.container.querySelector('.show-hero-bill .show-sotn')
     assert.ok(section, 'under the lineup')
-    assert.equal(words(section.querySelector('h3')), 'Set of the Night')
-    assert.match(words(section), /Nobody has picked one yet\. It’s optional/)
-    assert.ok(!view.has('[role="dialog"]'), 'no dialog until asked')
-    assert.ok(!/\d+ (votes?|points?)|★/.test(view.text()), 'no counts, points or stars')
+    assert.equal(heading(view), 'Which set would you go back for?')
+    assert.match(words(section), /Optional\. Members who open this show can see your pick\./)
+    assert.deepEqual(rows(view), ['Aurora Vale', 'Aurora ValeDetox', 'Glass Pilots b2b Kestrel', 'Lowtide Kids'], 'a set they did not see is not offered')
+    assert.ok(!view.has('.show-sotn [role="dialog"]') && !/\d+ (votes?|points?)|★/.test(view.text()), 'no counts, points or stars')
     assert.equal(view.requests.filter((path) => path === url).length, 1, 'read once')
-  }, { [url]: json(board()) })
+  }, { [url]: json(board({ choices: SETS.slice(0, 4) })) })
 })
 
-test('Choosing: the dialog lists only the sets the member saw, one radio each, and saving shows the pick with their name', async (t) => {
+test('On a wide screen it stands beneath the member’s own card, and says there who can see it', async (t) => {
   const show = past()
   const url = `/api/shows/${show.id}/set-of-the-night`
-  let sent = null
+  await visit(t, show, async (view) => {
+    assert.ok(view.has('.show-hero-side > .show-hero-you + .show-sotn') && !view.has('.show-hero-bill .show-sotn'), 'in one place only')
+    assert.match(words(view.container.querySelector('.night-for')), /Optional\. Members can see your pick\./)
+    await view.resize(800)
+    assert.ok(view.has('.show-hero-bill .show-sotn') && !view.has('.show-hero-side .show-sotn'), 'a narrower window: under the lineup')
+    assert.equal(view.requests.filter((path) => path === url).length, 1, 'read once, wherever it stands')
+  }, { [url]: json(board()) }, 1280)
+})
+
+test('One tap chooses and the same tap takes it back, both at once and without a dialog; a back-to-back set is one button', async (t) => {
+  const show = past()
+  const url = `/api/shows/${show.id}/set-of-the-night`
+  const sent = []
   const saved = board({ mine: { entryIds: SETS[2].entryIds, label: 'Glass Pilots b2b Kestrel', state: 'current', set: SETS[2] }, picks: [{ set: SETS[2], members: [who(1, 'Alex', true)] }] })
   await visit(t, show, async (view) => {
-    await view.click('Choose yours')
-    const radios = [...dialog(view).querySelectorAll('input[type="radio"]')]
-    assert.equal(radios.length, 4, 'the set they did not see is not offered')
-    assert.deepEqual([...dialog(view).querySelectorAll('.show-sotn-choice')].map(words), ['Aurora Vale', 'Aurora ValeDetox', 'Glass Pilots b2b Kestrel', 'Lowtide Kids'])
-    assert.ok(radios.every((radio) => radio.name === radios[0].name), 'one group: one pick')
-    assert.match(words(dialog(view)), /members who open this show can see your pick/)
-    const save = [...dialog(view).querySelectorAll('button')].find((node) => words(node) === 'Save')
-    assert.ok(save.disabled, 'nothing to save before a choice')
-    await act(async () => { radios[2].click() })
-    await press(view, 'Save')
-    assert.deepEqual(sent, { entryIds: SETS[2].entryIds }, 'the entries of the back-to-back set, together')
-    assert.equal(dialog(view), null)
-    assert.deepEqual(rows(view), ['Glass Pilots b2b Kestrel | Alex (you)'])
-    assert.equal(words(view.container.querySelector('.show-sotn-head button')), 'Change')
-  }, { [url]: (init) => { if (init?.method === 'PUT') { sent = JSON.parse(init.body); return json(saved) } return json(board({ choices: SETS.slice(0, 4) })) } })
+    const joined = [...view.container.querySelectorAll('button.night-one')][2]
+    assert.equal(joined.querySelectorAll('.night-face > span').length, 2, 'a portrait for each of its artists')
+    await tap(view, 'Glass Pilots b2b Kestrel')
+    assert.equal(joined.getAttribute('aria-pressed'), 'true', 'shown before the answer has come')
+    await view.settle()
+    assert.deepEqual(sent, [{ entryIds: SETS[2].entryIds }], 'the entries of the back-to-back set, together')
+    assert.deepEqual([heading(view), rows(view)[2], dialog(view)], ['Set of the Night', '* Glass Pilots b2b Kestrel | you', null])
+    await tap(view, 'Glass Pilots b2b Kestrel'); await view.settle()
+    assert.deepEqual([sent[1], heading(view), rows(view)[2]], ['removed', 'Which set would you go back for?', 'Glass Pilots b2b Kestrel'])
+  }, { [url]: (init) => {
+    if (init?.method === 'PUT') { sent.push(JSON.parse(init.body)); return json(saved) }
+    if (init?.method === 'DELETE') sent.push('removed')
+    return json(board())
+  } })
 })
 
-test('Everyone’s picks: lineup order, names, three sets first; a refused save says why and offers the sets as they are now', async (t) => {
+test('Quick changes of mind end with the last one: a tap while another is being saved waits its turn', async (t) => {
+  const show = past(), url = `/api/shows/${show.id}/set-of-the-night`, sent = [], first = later()
+  const mine = (n) => board({ mine: { entryIds: SETS[n].entryIds, label: 'x', state: 'current', set: SETS[n] }, picks: [{ set: SETS[n], members: [who(1, 'Alex', true)] }] })
+  await visit(t, show, async (view) => {
+    await tap(view, 'Aurora Vale'); await tap(view, 'Lowtide Kids'); await tap(view, 'Moth Choir')
+    assert.equal(sent.length, 1, 'one at a time')
+    assert.equal(rows(view)[4], '* Moth Choir')
+    await act(async () => { first.answer(mine(0)) }); await view.settle()
+    assert.deepEqual(sent, [SETS[0].entryIds, SETS[4].entryIds], 'the one in between is never sent')
+    assert.deepEqual(rows(view), ['Aurora Vale', 'Aurora ValeDetox', 'Glass Pilots b2b Kestrel', 'Lowtide Kids', '* Moth Choir | you'])
+  }, { [url]: (init) => {
+    if (init?.method !== 'PUT') return json(board())
+    sent.push(JSON.parse(init.body).entryIds)
+    return sent.length === 1 ? first.waiting : json(mine(4))
+  } })
+})
+
+test('Everyone’s picks: who chose which set, in lineup order; a set the member did not see is shown but cannot be chosen; the names open', async (t) => {
   const show = past()
   const url = `/api/shows/${show.id}/set-of-the-night`
-  const picks = SETS.map((one, n) => ({ set: one, members: n === 2 ? [who(1, 'Alex'), who(2, 'Bea')] : [who(3 + n, `Member ${n}`)] }))
+  const picks = [{ set: SETS[1], members: [who(9, 'Dee')] }, { set: SETS[2], members: [who(1, 'Alex'), who(2, 'Bea'), who(3, 'Cam'), who(4, 'Eli')] }]
+  await visit(t, show, async (view) => {
+    assert.deepEqual(rows(view), ['Aurora Vale', '- Aurora ValeDetoxnot seen | Dee', 'Glass Pilots b2b Kestrel | Alex, Bea, Cam, Eli'])
+    const faces = view.container.querySelectorAll('.night-who')[1]
+    assert.equal(faces.querySelectorAll('[data-slot="avatar"]').length, 3); assert.equal(words(faces.querySelector('i')), '+1')
+    await act(async () => { faces.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) }); await view.settle()
+    assert.deepEqual([...dialog(view).querySelectorAll('.night-list .member-identity-link')].map(words), ['Alex', 'Bea', 'Cam', 'Eli'])
+    assert.ok([...dialog(view).querySelectorAll('.member-identity-link')].every((link) => link.getAttribute('href').startsWith('/member/')))
+  }, { [url]: json(board({ picks, choices: [SETS[0], SETS[2]] })) })
+  await visit(t, past({ myStatus: null }), async (view) => {
+    assert.deepEqual([heading(view), rows(view)], ['Set of the Night', ['- Aurora ValeDetox | Dee', '- Glass Pilots b2b Kestrel | Alex, Bea, Cam, Eli']], 'who was not there reads only what was chosen')
+  }, { [url]: json(board({ eligible: false, choices: [], picks })) })
+})
+
+test('A long festival day shows ten sets and every set someone chose; the rest on request', async (t) => {
+  const many = Array.from({ length: 14 }, (_, n) => entry(n, `Act ${n + 1}`))
+  const sets = many.map((row) => ({ key: row.entry_id, entryIds: [row.entry_id], artists: [row.artist], tag: null, b2b: false }))
+  const show = past({ show_artists: many }), url = `/api/shows/${show.id}/set-of-the-night`
+  await visit(t, show, async (view) => {
+    assert.deepEqual(rows(view).slice(9), ['Act 10', 'Act 12 | Dee'])
+    await view.click('Show all 14 sets')
+    assert.equal(rows(view).length, 14)
+    await tap(view, 'Act 14')
+    assert.equal(view.container.querySelector('.night-all').getAttribute('aria-expanded'), 'true')
+    await view.click('Show fewer')
+    assert.deepEqual(rows(view).slice(10), ['Act 12 | Dee', '* Act 14'], 'the one just chosen stays in sight')
+  }, { [url]: (init) => (init?.method === 'PUT' ? later().waiting : json(board({ choices: sets, picks: [{ set: sets[11], members: [who(9, 'Dee')] }] }))) })
+})
+
+test('A refused choice says why, goes back to what is saved, and offers the sets as they now are', async (t) => {
+  const show = past()
+  const url = `/api/shows/${show.id}/set-of-the-night`
   let refused = false
   await visit(t, show, async (view) => {
-    assert.deepEqual(rows(view), ['Aurora Vale | Member 0', 'Aurora ValeDetox | Member 1', 'Glass Pilots b2b Kestrel | Alex, Bea'])
-    await view.click('Show all 5 sets')
-    assert.equal(rows(view).length, 5)
-    assert.equal(view.container.querySelector('.show-sotn-more').getAttribute('aria-expanded'), 'true')
-    await view.click('Show fewer')
-    assert.equal(rows(view).length, 3)
-    await view.click('Choose yours')
-    await act(async () => { dialog(view).querySelectorAll('input[type="radio"]')[4].click() })
-    await press(view, 'Save')
-    assert.match(words(dialog(view)), /The lineup changed while you were choosing/)
-    assert.equal(dialog(view).querySelectorAll('input[type="radio"]').length, 4, 'the set that went is no longer offered')
-    assert.ok(![...dialog(view).querySelectorAll('input[type="radio"]')].some((radio) => radio.checked), 'and no set is chosen for them')
+    await tap(view, 'Moth Choir'); await view.settle()
+    assert.match(globalThis.routeStatesToasts.at(-1).title, /The lineup changed while you were choosing/)
+    assert.deepEqual(rows(view), ['Aurora Vale', 'Aurora ValeDetox', 'Glass Pilots b2b Kestrel', 'Lowtide Kids'], 'nothing is chosen for them')
   }, { [url]: (init) => {
     if (init?.method === 'PUT') { refused = true; return json({ error: 'The lineup changed while you were choosing. Your pick was not saved.', reason: 'lineup' }, 409) }
-    return json(board({ picks, choices: refused ? SETS.slice(0, 4) : SETS }))
+    return json(board({ choices: refused ? SETS.slice(0, 4) : SETS }))
   } })
+  await visit(t, show, async (view) => {
+    await tap(view, 'Moth Choir'); await view.settle()
+    assert.equal(globalThis.routeStatesToasts.at(-1).title, 'Couldn’t save your Set of the Night. Try again.')
+    assert.ok(!view.has('.night-one[aria-pressed="true"]'))
+  }, { [url]: (init) => (init?.method === 'PUT' ? failure() : json(board())) })
 })
 
 test('A pick the lineup no longer has: its member is told, sees how it read, and can remove it; nobody else is shown it', async (t) => {
@@ -101,9 +167,9 @@ test('A pick the lineup no longer has: its member is told, sees how it read, and
   let removed = false
   const dormant = board({ eligible: false, choices: [], mine: { entryIds: [id(1)], label: 'Old Opener', state: 'removed', set: null } })
   await visit(t, show, async (view) => {
-    const note = view.container.querySelector('.show-sotn-mine')
+    const note = view.container.querySelector('.night-gone')
     assert.deepEqual([...note.querySelectorAll('p')].map(words), ['Your pick: Old Opener', 'This set is no longer on the lineup. Your pick is saved but hidden from other members.'])
-    assert.ok(!view.has('.show-sotn-head button'), 'no way to choose at a show they did not go to')
+    assert.ok(!view.has('button.night-one'), 'no way to choose at a show they did not go to')
     await press(view, 'Remove your pick', note)
     assert.ok(removed)
     assert.ok(!view.has('.show-sotn'), 'with nothing left to show, the section goes')
@@ -118,10 +184,10 @@ test('A hidden pick says why in one sentence, and can be changed or removed righ
   }
   for (const [state, why] of Object.entries(notes)) {
     await visit(t, show, async (view) => {
-      const note = view.container.querySelector('.show-sotn-mine')
+      const note = view.container.querySelector('.night-gone')
       assert.deepEqual([...note.querySelectorAll('p')].map(words), ['Your pick: Aurora Vale', `${why} Your pick is saved but hidden from other members.`])
       assert.equal(words(note.querySelector('button')), 'Remove your pick')
-      assert.equal(words(view.container.querySelector('.show-sotn-head button')), 'Change')
+      assert.deepEqual([heading(view), rows(view).length], ['Set of the Night', 5], 'another set is one tap away')
     }, { [url]: json(board({ mine: { entryIds: [id(900)], label: 'Aurora Vale', state, set: null } })) })
   }
 })
@@ -138,13 +204,19 @@ test('Nothing takes room when there is nothing to show; an upcoming show and a s
 })
 
 // The board and the lineup are two answers. Whatever the order they arrive in, a board made for an earlier lineup is never shown beside a newer one.
-const later = () => { let answer; const waiting = new Promise((resolve) => { answer = resolve }); return { waiting, answer: (body, status) => answer(json(body, status)) } }
 const APART = [entry(0, 'Aurora Vale'), entry(1, 'Glass Pilots'), entry(2, 'Kestrel')]
 const JOINED = APART.map((row, n) => (n ? { ...row, b2b_group: 1 } : row))
 const alone = (n) => ({ set: { key: id(900 + n), entryIds: [id(900 + n)], artists: [APART[n].artist], tag: null, b2b: false }, members: [who(n, `Member ${n}`)] })
 const both = { set: { key: 'b2b:1', entryIds: [id(901), id(902)], artists: ['Glass Pilots', 'Kestrel'], tag: null, b2b: true }, members: [who(1, 'Member 1')] }
 const boardApart = board({ lineupRevision: 1, choices: [alone(1).set, alone(2).set], picks: [alone(1), alone(2)] })
 const boardJoined = board({ lineupRevision: 2, choices: [both.set], picks: [both] })
+/** The section with its own reading of the board, as the show page has it. */
+const section = async () => {
+  const [{ SetOfTheNight }, { useSetOfTheNight }] = await Promise.all([import(new URL('components/SetOfTheNight.tsx', root).href), import(new URL('lib/hooks/use-set-of-the-night.ts', root).href)])
+  return function Section({ revision, refresh, request }) {
+    return createElement(SetOfTheNight, { showId: id(40), lineup: revision === 1 ? APART : JOINED, night: useSetOfTheNight({ showId: id(40), lineupRevision: revision, refresh, request }), request })
+  }
+}
 const comeBack = async (view) => { await act(async () => { view.window.dispatchEvent(new view.window.Event('focus')) }); await view.settle() }
 
 /** A page whose lineup another window changes: coming back to the page brings the new one. `boards` answers each read of the board in turn. */
@@ -170,17 +242,17 @@ test('Two artists become one back-to-back set: the page takes both up when it is
 
 test('While the new board is on its way, the sets of the old lineup are not shown and cannot be chosen; a failed read says so', async (t) => {
   const held = later()
-  const { SetOfTheNight } = await import(new URL('components/SetOfTheNight.tsx', root).href)
+  const Section = await section()
   const answers = [() => json(boardApart), () => held.waiting, () => json(boardJoined)]
   let asked = 0, change
   const request = async () => answers[asked++]()
-  const Host = () => { const [revision, setRevision] = useState(1); change = setRevision; return createElement(SetOfTheNight, { showId: id(40), lineupRevision: revision, refresh: revision, request }) }
+  const Host = () => { const [revision, setRevision] = useState(1); change = setRevision; return createElement(Section, { revision, refresh: revision, request }) }
   await mount(t, async () => ({ default: Host }), {}, async (view) => {
     assert.equal(rows(view).length, 2)
     await act(async () => { change(2) })
     assert.deepEqual(rows(view), [], 'the two single sets are gone at once')
     assert.match(words(view.container.querySelector('.show-sotn [role="status"]')), /Updating to the new lineup/)
-    assert.ok(!view.has('.show-sotn-head button'), 'nothing of the old lineup can be chosen')
+    assert.ok(!view.has('.show-sotn button'), 'nothing of the old lineup can be chosen')
     await act(async () => { held.answer({}, 500) }); await view.settle()
     assert.match(words(view.container.querySelector('.show-sotn')), /Couldn’t update these for the new lineup/)
     await view.click('Try again')
@@ -189,19 +261,19 @@ test('While the new board is on its way, the sets of the old lineup are not show
 })
 
 test('A read that is still running is used even when another one starts, and an older answer never replaces a newer one', async (t) => {
-  const { SetOfTheNight } = await import(new URL('components/SetOfTheNight.tsx', root).href)
+  const Section = await section()
   const first = later(), second = later()
   const answers = [() => json(boardApart), () => first.waiting, () => second.waiting]
   let asked = 0, change
   const request = async () => answers[asked++]()
-  const Host = () => { const [state, setState] = useState([1, 'a']); change = setState; return createElement(SetOfTheNight, { showId: id(40), lineupRevision: state[0], refresh: state.join(), request }) }
+  const Host = () => { const [state, setState] = useState([1, 'a']); change = setState; return createElement(Section, { revision: state[0], refresh: state.join(), request }) }
   await mount(t, async () => ({ default: Host }), {}, async (view) => {
     await act(async () => { change([2, 'a']) })
     await act(async () => { change([2, 'b']) }) // Artists Seen has answered for the new lineup: read again
     await act(async () => { first.answer(boardJoined) }); await view.settle()
     assert.deepEqual(rows(view), ['Glass Pilots b2b Kestrel | Member 1'], 'the first answer is shown without waiting for the second')
     await act(async () => { second.answer({ ...boardJoined, picks: [] }) }); await view.settle()
-    assert.deepEqual(rows(view), [])
+    assert.deepEqual(rows(view), ['Glass Pilots b2b Kestrel'], 'and the second takes its place: nobody chose it')
   })
 })
 

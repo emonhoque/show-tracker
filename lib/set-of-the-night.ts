@@ -42,6 +42,30 @@ export interface SetOfTheNightBoard {
   picks: Array<{ set: SetOfTheNightSet; members: SetOfTheNightMember[] }>
 }
 
+/** One set as the page draws it: its artists with their pictures, whether the member may choose it, and who chose it. */
+export interface SetOnPage {
+  key: string
+  set: SetOfTheNightSet
+  performers: Array<{ key: string; name: string; image: string | null }>
+  saw: boolean
+  members: SetOfTheNightMember[]
+}
+
+/** The sets the member may choose and the sets anyone chose, each once, in the order of the lineup. Names and pictures are the lineup's own. */
+export function boardSets(board: Pick<SetOfTheNightBoard, 'choices' | 'picks'>, lineup: ReadonlyArray<{ entry_id?: string; artist: string; image_url?: string }>): SetOnPage[] {
+  const found = new Map<string, SetOnPage>()
+  const add = (set: SetOfTheNightSet, more: Partial<SetOnPage>) => {
+    const key = entryKey(set.entryIds)
+    const performers = lineup.filter((entry) => entry.entry_id && set.entryIds.includes(entry.entry_id)).map((entry) => ({ key: entry.entry_id!, name: entry.artist, image: entry.image_url ?? null }))
+    const known = found.get(key) ?? { key, set, saw: false, members: [], performers: performers.length > 0 ? performers : set.artists.map((name, index) => ({ key: String(index), name, image: null })) }
+    found.set(key, { ...known, ...more })
+  }
+  for (const set of board.choices) add(set, { saw: true })
+  for (const { set, members } of board.picks) add(set, { members })
+  const place = (one: SetOnPage) => { const at = lineup.findIndex((entry) => entry.entry_id && one.set.entryIds.includes(entry.entry_id)); return at < 0 ? lineup.length : at }
+  return [...found.values()].sort((a, b) => place(a) - place(b))
+}
+
 /** The canonical form of a set's entries: what a pick stores and what two sets are compared by. */
 export const entryKey = (entryIds: readonly string[]): string => [...entryIds].sort().join(',')
 
