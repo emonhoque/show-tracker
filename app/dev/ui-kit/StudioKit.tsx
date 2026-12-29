@@ -21,13 +21,13 @@ import { StudioStore } from '@/lib/studio/store'
 import { posterOf as loadPoster } from '@/lib/studio/requests'
 import { firstStub, visitsOf } from '@/lib/studio/stub'
 import { apiOf, build, MEMBER, placeOfHref as journalPlace, show, SHOWS, type Kit } from './JournalKit'
-import { PosterGallery } from './PosterGallery'
+import { PosterGallery, TicketGallery } from './StudioGalleries'
 import { NAMES, sampleFestival, StudioSheet, withSets } from './StudioSheet'
 
 /*
  * Studio with a server that lives in this page's memory, beside the Journal's (JournalKit). Every name and picture is made up and nothing leaves the
  * browser. `?made=0` begins with nothing, `?journal=0` is a member without the Journal, `?at=` opens a page (stubs, festivals, journal, ticket, stub,
- * festival, new), `?sheet=stubs|posters` shows every design, `?many=600` adds that many torn stubs. `window.studioKit.fail` makes the next requests of a kind fail.
+ * festival, new), `?sheet=stubs|posters` shows every design, `?sheet=tickets|gallery` with every color and case, `?many=600` adds that many torn stubs. `window.studioKit.fail` makes the next requests of a kind fail.
  */
 
 /** Older nights, so that venues and artists come back. The Journal of the kit does not know them. */
@@ -37,6 +37,8 @@ const OLDER: CardFacts[] = [
   show('Glasshouse Festival 2022', '2022-08-20', 'Sample Fields', 'Example Bay', 'EXB', 7, 'Marlow Vale', 'Kestrel', 'Orchid Machine', 'Second Sun'),
   show('Fen', '2022-02-12', 'Paper Hall', 'Example City', 'EXC', 3, 'Fen', 'Umber'),
   show('Marlow Vale', '2021-11-27', 'Paper Hall', 'Example City', 'EXC', 3, 'Marlow Vale'),
+  // Every name as long as names get.
+  show('The Odd Weather with a Rather Long Tour Name and Friends', '2024-09-14', 'The Sample Amphitheater at Example Park', 'North Testville, Massachusetts', 'TST', 5, 'The Odd Weather', 'Marlow Vale', 'Glasswing Choir', 'Umber', 'The Lantern Thieves', 'Sable & Finch', 'Nightjar Social'),
 ]
 const POSTERS = [2, 5, 8]
 const TORN = [1, 2, 4, 6, 7, 8, 11, 12]
@@ -160,5 +162,5 @@ export function StudioKit() {
     })
     return () => { left = true }
   }, [])
-  return ready === null ? <p className="m-4">Painting the cards</p> : ready === 'gallery' ? <PosterGallery /> : typeof ready === 'string' ? <StudioSheet of={ready} /> : <Pages {...ready} />
+  return ready === null ? <p className="m-4">Painting the cards</p> : ready === 'gallery' ? <PosterGallery /> : ready === 'tickets' ? <TicketGallery poster={posterOf(2)} /> : typeof ready === 'string' ? <StudioSheet of={ready} /> : <Pages {...ready} />
 }

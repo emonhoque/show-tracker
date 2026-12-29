@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { againWords, firstStub, ordinal, STUB_COLORS, visitsOf } = await import('../../lib/studio/stub.ts')
+const { againWords, firstStub, ordinal, STUB_COLORS, STUB_DESIGNS, visitsOf } = await import('../../lib/studio/stub.ts')
 const { actName, addAct, actsOn, billFromSeen, billWords, FESTIVAL_LIMITS, isFull, joinActs, labelAct, moveAct, newFestival, playWith, playWithout, putOnDay, removeAct, returnAct, shiftAct, splitDays } = await import('../../lib/studio/festival.ts')
 const { newestFirst, seenArtists, wholeTickets } = await import('../../lib/studio/wall.ts')
 
@@ -27,7 +27,8 @@ test('a venue prints one design and changes its colour with every visit; the pos
   assert.equal(new Set([1, 2, 3, 4, 5].map((n) => of(n).design)).size, 1)
   assert.equal(new Set([1, 2, 3, 4].map((n) => of(n).color)).size, STUB_COLORS)
   for (let i = 0; i < 40; i++) assert.notEqual(firstStub({ venue: `Venue ${i}`, showName: 'Fen', visit: 1 }, false).design, 'poster')
-  assert.ok(new Set(Array.from({ length: 40 }, (_, i) => firstStub({ venue: `Venue ${i}`, showName: 'Fen', visit: 1 }, true).design)).size === 5)
+  // Every design is some venue's own.
+  assert.equal(new Set(Array.from({ length: 200 }, (_, i) => firstStub({ venue: `Venue ${i}`, showName: 'Fen', visit: 1 }, true).design)).size, STUB_DESIGNS.length)
 })
 
 test('ordinals', () => assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st', '111th']))

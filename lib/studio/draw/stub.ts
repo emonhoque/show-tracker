@@ -1,39 +1,27 @@
 import type { Palette } from '@/lib/journal/document'
-import { box, canvasOf, cover, hash, inside, penOf, rnd, shade, type Pen, type Picture } from '@/lib/journal/draw/canvas'
+import { box, canvasOf, cover, hash, inside, penOf, rnd, shade, type Pen } from '@/lib/journal/draw/canvas'
 import { contrast, isDark, mix, paletteOf } from '@/lib/journal/draw/color'
-import { lay, type Grain } from '@/lib/journal/draw/paper'
+import { lay } from '@/lib/journal/draw/paper'
 import { stampPicture } from '@/lib/journal/draw/stamp'
 import { dayWords } from '@/lib/journal/facts'
-import { againWords, type StubDesign, type StubDocument, type StubFacts, type TornStub } from '../stub'
+import { againWords, type StubDesign, type StubFacts, type TornStub } from '../stub'
+import { look as access } from './stubs/access'
+import { look as holo } from './stubs/holo'
+import { DOOR, EDGE, number, STUB, type Ink, type Look, type StubView } from './stubs/look'
+import { look as minimal } from './stubs/minimal'
+import { look as rave } from './stubs/rave'
+import { look as thermal } from './stubs/thermal'
+import { look as transit } from './stubs/transit'
+import { look as vintage } from './stubs/vintage'
 import { maker, say, sayTurned } from './words'
 
 // A ticket in two parts: the stub the member keeps, and the part that stays at the door until it is torn off. Both are painted from the show's facts
-// with the papers, letters and Passport stamps of the Journal. There is no code on it that a door could read.
+// with the papers, letters and Passport stamps of the Journal. The first five designs are here, the others in stubs/. There is no code on it that a door could read.
 // The stub, not the door's part, carries the Tally mark, where a printer of that kind of ticket would put it.
 
-export const STUB = { w: 1200, h: 520 } as const
-export const DOOR = { w: 340, h: 520 } as const
-/** Room around a part for its torn edge and its shadow. */
-export const EDGE = 30
+export { DOOR, EDGE, STUB, type StubView }
 const { h: H } = STUB
 
-export interface StubView { document: StubDocument & Partial<Pick<TornStub, 'printed'>>; facts: StubFacts; /** The show's poster, where it has one and it is here. */ poster: Picture | null }
-interface Ink { paper: string; ink: string; accent: string; soft: string }
-interface Look {
-  name: string
-  grain: Grain
-  strength: number
-  colors: readonly [Palette, Palette, Palette, Palette]
-  /** Corners at the far end: rounded, or bitten out as on a ticket from a roll. */
-  corner: number
-  bitten?: true
-  /** Where the member's note is written: middle, size and turn. */
-  note: readonly [cx: number, cy: number, w: number, h: number, turn: number]
-  stub: (x: Pen, view: StubView, ink: Ink) => void
-  door: (x: Pen, view: StubView, ink: Ink) => void
-}
-
-const number = ({ no }: StubFacts) => `No. ${String(no).padStart(3, '0')}`
 const last = (facts: StubFacts) => againWords(facts).join('  ·  ')
 
 /** Fine crossing waves, as printed on paper that is meant to be hard to copy. */
@@ -179,6 +167,7 @@ export const LOOKS: Record<StubDesign, Look> = {
       say(x, dayWords(facts.day).long, 'display', accent, [44, 376, 258, 40], { max: 32, italic: true })
     },
   },
+  thermal, vintage, rave, access, holo, transit, minimal,
 }
 
 const nameOf = ({ venue, day, showName }: StubFacts) => hash(`${venue}|${day}|${showName}`)

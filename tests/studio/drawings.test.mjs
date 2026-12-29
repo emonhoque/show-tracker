@@ -17,6 +17,9 @@ const { loadStamp } = await import('../../lib/journal/draw/stamp.ts')
 const { lateLettering, letteringCame, onLateLettering, widthOf } = await import('../../lib/journal/draw/type.ts')
 const { contrast } = await import('../../lib/journal/draw/color.ts')
 const { colorsOf } = await import('../../lib/studio/draw/stub.ts')
+const { lay } = await import('../../lib/journal/draw/paper.ts')
+// The structure of a paper is made once and kept. Made here, it is in nobody's log, whichever drawing comes first.
+drawn((x) => { for (const grain of ['smooth', 'cotton', 'card', 'news', 'linen', 'kraft']) lay(x, grain, 1) })
 
 const facts = { showName: 'Night Bureau', day: '2026-12-04', venue: 'The Foundry Hall', city: 'Boston', code: 'BOS', artists: ['Night Bureau', 'Paper Comet'], stamp: 81, no: 12, visit: 3, again: { artist: 'Paper Comet', times: 2 } }
 const poster = { width: 600, height: 900 }
@@ -27,9 +30,10 @@ festival = splitDays(moveAct(moveAct(festival, 2, 0, null), 3, 1, null), 2)
 /** Both headliners back to back, a labeled pair below, and by itself a set with a label. */
 const together = labelAct(labelAct(labelAct(joinActs(joinActs(festival, 1, 2), 4, 5), 1, 'Sunrise Set'), 4, 'Vinyl Set'), 6, 'My Very Own Set')
 
-const STUBS = { office: 'a616c42d927d6b18', poster: '9090eff84ebb1f6f', roll: '165fba448815748c', club: 'b24dd35b418c4124', press: 'e5231b2aa2875705' }
-const POSTER_MARKS = { dusk: '4d21fd610db83b50', lights: 'bee2acf919ca7927', meadow: 'fb1b487f5d04d851', tide: '6623bb3fea6654f2', print: '1aa217c05bcb31fc', midnight: '0c9bb8d55b3bfb77', warehouse: '9e8d37385807878b',
-  acid: 'd1335fa608f39dd5', desert: '9aa23f674ceb9b1c', gloss: '5ac2f2c5da982e4b', psychedelic: '4c92d07065748594', blueprint: '82a97af78728d1aa', underground: 'b29d998d6451f0f7', swiss: '2cffde6826885662',
+const STUBS = { office: 'b17d41550443a733', poster: '5b3c2ba2d27ddfea', roll: 'c8416ef5a5d14f31', club: 'b24dd35b418c4124', press: '4f44f16922932a69', thermal: 'b658391f64198556', vintage: 'ff8673ed479f8b1f',
+  rave: '0be995afc60c5c6d', access: '640bc51af70e2f6b', holo: 'a8a7069b8336e63f', transit: '9aac9455f0450b86', minimal: '98adc708c0bdc970' }
+const POSTER_MARKS = { dusk: '4d21fd610db83b50', lights: 'bee2acf919ca7927', meadow: '9f865aa625aab762', tide: '6623bb3fea6654f2', print: '1aa217c05bcb31fc', midnight: '0c9bb8d55b3bfb77', warehouse: '9e8d37385807878b',
+  acid: 'd1335fa608f39dd5', desert: '9aa23f674ceb9b1c', gloss: '5ac2f2c5da982e4b', psychedelic: '4c92d07065748594', blueprint: 'e531b7d7dfa3ab28', underground: 'b29d998d6451f0f7', swiss: '2cffde6826885662',
   retrofuture: '078d7484e5449169', botanical: '15acdc40e44f123a', brutalist: '10717f8baa5fae19', chrome: '178b100f18cdac4c', celestial: '2a5be82cbfd792c7', riso: '8e64530eb1192d84' }
 
 const TOGETHER = { dusk: 'eeace0f814ee26de', lights: '9cafaf970df77e7c', meadow: '1561ae6058661249', tide: '8ca28c63eeae3fdd', print: '51610e949c839d58', midnight: '93fce8545358023d', warehouse: '01d0823b3c8285cd',

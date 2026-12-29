@@ -1,10 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { loadLettering } from '@/components/journal/fonts'
 import { Painted } from '@/components/journal/Painted'
 import type { Pen, Picture } from '@/lib/journal/draw/canvas'
-import { lettersOf, loadPosterWith } from '@/components/studio/lettering'
+import { lettersOf, loadPosterWith, loadTicketWith } from '@/components/studio/lettering'
 import { loadStamp } from '@/lib/journal/draw/stamp'
 import type { CardFacts } from '@/lib/journal/document'
 import { dayWords } from '@/lib/journal/facts'
@@ -12,7 +11,7 @@ import { drawPoster } from '@/lib/studio/draw/poster'
 import { drawTicket, TICKET_ROOM, type StubView } from '@/lib/studio/draw/stub'
 import { billWords, type FestivalDocument, type PosterDesign } from '@/lib/studio/festival'
 import { posterOf } from '@/lib/studio/requests'
-import type { StubFacts } from '@/lib/studio/stub'
+import type { StubDesign, StubFacts } from '@/lib/studio/stub'
 
 // Pictures of stubs and posters on the pages. They are drawn from the saved choices, never downloaded, and only while they are near the window: a long
 // wall holds no more of them than a phone has memory for.
@@ -36,14 +35,16 @@ function useNear() {
   return [place, width] as const
 }
 
-/** The lettering for `text`, and the venue's stamp where one is printed. The answer names what is loaded, and stays while more is loading. */
-function useLettering(text: string, stamp: CardFacts | null) {
-  const [here, setHere] = useState('')
+/** The lettering of a ticket, and the venue's stamp where one is printed. The answer names what is loaded, and stays while more is loading: a design is only shown with its own letters. */
+function useTicketWith(design: StubDesign, note: string, facts: StubFacts, near: boolean) {
+  const [here, setHere] = useState<{ design: StubDesign; of: string } | null>(null)
   useEffect(() => {
+    if (!near) return
     let left = false
-    void Promise.all([loadLettering(text), stamp && loadStamp(stamp).catch(() => {})]).then(() => { if (!left) setHere(`${text}${stamp ? '+' : ''}`) })
+    const stamp: CardFacts | null = design === 'press' ? facts : null
+    void Promise.all([loadTicketWith({ design, note }, facts), stamp && loadStamp(stamp).catch(() => {})]).then(() => { if (!left) setHere({ design, of: `${note}${facts.showName}` }) }, () => {})
     return () => { left = true }
-  }, [text, stamp])
+  }, [design, note, facts, near])
   return here
 }
 
@@ -65,11 +66,11 @@ const wordsOf = ({ showName, day, venue, again }: StubFacts) => [showName, venue
 /** `parts`: the stub, the part that stays at the door, or both before they are torn. */
 export function TicketPicture({ document, facts, posterUrl, part = 'stub', torn = part !== 'whole', decorative, className = '' }: Ticket & { part?: 'stub' | 'door' | 'whole'; torn?: boolean; decorative?: boolean; className?: string }) {
   const [place, width] = useNear(), printed = document.design === 'poster', poster = usePoster(posterUrl, printed && width > 0)
-  const lettered = useLettering(`${JSON.stringify(facts)}${document.note}`, document.design === 'press' ? facts : null)
-  const { w, h } = part === 'whole' ? { w: WHOLE, h: TICKET_ROOM.stub.h } : TICKET_ROOM[part], view: StubView = { document, facts, poster }
+  const here = useTicketWith(document.design, document.note, facts, width > 0)
+  const { w, h } = part === 'whole' ? { w: WHOLE, h: TICKET_ROOM.stub.h } : TICKET_ROOM[part], view: StubView | null = here && { document: here.design === document.design ? document : { ...document, design: here.design }, facts, poster }
   return (
     <span ref={place} className={`st-drawn ${className}`} style={{ aspectRatio: `${w} / ${h}` }} {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': `${part === 'whole' ? 'Ticket' : 'Ticket stub'}, ${wordsOf(facts)}` })}>
-      {width > 0 && lettered && <Painted width={width} height={Math.round((width * h) / w)} of={`${lettered}${JSON.stringify([document, facts])}${poster ? 1 : 0}${torn}`} paint={(x: Pen) => {
+      {width > 0 && view && <Painted width={width} height={Math.round((width * h) / w)} of={`${here!.of}${JSON.stringify([view.document, facts])}${poster ? 1 : 0}${torn}`} paint={(x: Pen) => {
         x.scale(width / w, width / w)
         if (part !== 'stub') drawTicket(x, view, 'door', torn)
         if (part === 'whole') x.translate(DOOR_ROOM, 0)

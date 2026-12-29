@@ -1,6 +1,6 @@
-import { Big_Shoulders_Stencil, Bowlby_One, Caprasimo, Chango, Climate_Crisis, Fraunces, Josefin_Sans, Michroma, Monoton, New_Rocker, Poiret_One, Yeseva_One } from 'next/font/google'
+import { Big_Shoulders_Stencil, Bowlby_One, Caprasimo, Chango, Climate_Crisis, Fraunces, Josefin_Sans, Michroma, Monoton, New_Rocker, Poiret_One, VT323, Yeseva_One } from 'next/font/google'
 
-// The lettering of the festival posters that no card has, all of it under the SIL Open Font License. This file is loaded with the first poster that needs
+// The lettering of the festival posters and the ticket stubs that no card has, all of it under the SIL Open Font License. This file is loaded with the first one that needs
 // one of them, and then only the fonts of the designs that are drawn are fetched, 8 to 21 KB each.
 const stencil = Big_Shoulders_Stencil({ weight: '800', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
 const melt = Climate_Crisis({ weight: '400', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
@@ -12,7 +12,8 @@ const gothic = New_Rocker({ weight: '400', subsets: ['latin'], display: 'swap', 
 const deco = Poiret_One({ weight: '400', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
 const orbit = Josefin_Sans({ weight: '700', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
 const bloom = Yeseva_One({ weight: '400', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
+const receipt = VT323({ weight: '400', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
 const block = Bowlby_One({ weight: '400', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
 const soft = Fraunces({ weight: '600', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
 
-export const POSTER_FONTS: Record<string, string> = Object.fromEntries(Object.entries({ stencil, melt, warm, techno, groove, tubes, gothic, deco, orbit, bloom, block, soft }).map(([id, font]) => [id, font.style.fontFamily]))
+export const POSTER_FONTS: Record<string, string> = Object.fromEntries(Object.entries({ stencil, melt, warm, techno, groove, tubes, gothic, deco, orbit, bloom, receipt, block, soft }).map(([id, font]) => [id, font.style.fontFamily]))

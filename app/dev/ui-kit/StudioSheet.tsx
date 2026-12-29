@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { loadLettering } from '@/components/journal/fonts'
-import { loadPosterWith } from '@/components/studio/lettering'
+import { loadPosterWith, loadTicketWith } from '@/components/studio/lettering'
 import { Painted } from '@/components/journal/Painted'
 import { loadStamp } from '@/lib/journal/draw/stamp'
 import { addAct, joinActs, labelAct, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, splitDays, type DayCount, type FestivalDocument, type Tier } from '@/lib/studio/festival'
@@ -33,18 +33,18 @@ export function withSets(festival: FestivalDocument): FestivalDocument {
   return festival
 }
 
-const LONG: StubFacts = { showName: 'The Odd Weather with a Rather Long Tour Name and Friends', day: '2025-11-15', venue: 'The Sample Amphitheater at Example Park', city: 'North Testville, Massachusetts', code: 'TST', stamp: 5, artists: ['The Odd Weather'], no: 127, visit: 3, again: { artist: 'The Odd Weather', times: 4 } }
-const SHORT: StubFacts = { showName: 'Fen', day: '2025-04-02', venue: 'Lorem Room', city: 'Testville', code: 'TST', stamp: 2, artists: ['Fen'], no: 8, visit: 1, again: null }
+export const LONG: StubFacts = { showName: 'The Odd Weather with a Rather Long Tour Name and Friends', day: '2025-11-15', venue: 'The Sample Amphitheater at Example Park', city: 'North Testville, Massachusetts', code: 'TST', stamp: 5, artists: ['The Odd Weather', 'Marisol Vega', 'Nightjar Social', 'Glasswing Choir', 'Umber', 'The Lantern Thieves', 'Sable & Finch'], no: 127, visit: 3, again: { artist: 'The Odd Weather', times: 4 } }
+export const SHORT: StubFacts = { showName: 'Fen', day: '2025-04-02', venue: 'Lorem Room', city: 'Testville', code: 'TST', stamp: 2, artists: ['Fen'], no: 8, visit: 1, again: null }
 
 export function StudioSheet({ of }: { of: string }) {
   const [ready, setReady] = useState(false)
   const some = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('of')?.split(','), designs = some ? POSTER_DESIGNS.filter((one) => some.includes(one)) : POSTER_DESIGNS
-  useEffect(() => { void Promise.all([...(of === 'stubs' ? [] : POSTER_DESIGNS.map((one) => loadPosterWith(one, NAMES.join('')))), loadLettering(`${NAMES.join('')}${JSON.stringify([LONG, SHORT])}`), loadStamp(LONG).catch(() => {}), loadStamp(SHORT).catch(() => {})]).then(() => setReady(true)) }, [of])
+  useEffect(() => { void Promise.all([...(of === 'stubs' ? STUB_DESIGNS.flatMap((design) => [LONG, SHORT].map((facts) => loadTicketWith({ design, note: '' }, facts))) : POSTER_DESIGNS.map((one) => loadPosterWith(one, NAMES.join('')))), loadLettering(`${NAMES.join('')}${JSON.stringify([LONG, SHORT])}`), loadStamp(LONG).catch(() => {}), loadStamp(SHORT).catch(() => {})]).then(() => setReady(true)) }, [of])
   useEffect(() => { if (ready && of !== 'stubs') Object.assign(window, { posterCheck: { drawPoster, planBill, lookOf, sampleFestival, withSets, designs: POSTER_DESIGNS } }) }, [ready, of])
   const { w, h } = TICKET_ROOM.stub, whole = w + TICKET_ROOM.door.w - 60
   return (
     <div data-ready={ready || undefined} style={{ display: 'grid', gridTemplateColumns: `repeat(${of === 'stubs' ? 4 : of === 'large' ? 3 : 6}, 1fr)`, gap: 12, padding: 12 }}>
-      {of === 'stubs' ? STUB_DESIGNS.flatMap((design) => Array.from({ length: STUB_COLORS }, (_, color) => (
+      {of === 'stubs' ? STUB_DESIGNS.filter((one) => !some || some.includes(one)).flatMap((design) => Array.from({ length: STUB_COLORS }, (_, color) => (
         <Painted key={`${design}${color}`} className="w-full" width={Math.round(whole * 0.5)} height={Math.round(h * 0.5)} of={String(ready)} paint={(x) => {
           if (!ready) return
           const facts = color % 2 ? SHORT : LONG, view = { document: { format: STUB_FORMAT, design, color, note: color % 2 ? 'Balcony, row C' : 'Left of the sound desk' }, facts, poster: null } as const

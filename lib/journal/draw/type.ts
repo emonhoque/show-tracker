@@ -35,7 +35,7 @@ export const FACES: readonly Face[] = [
   { id: 'pen', name: 'Pen', weight: 400, bold: 400, lh: 0.92, cap: 0.56 },
   { id: 'marker', name: 'Marker', weight: 400, bold: 400, lh: 1.04, cap: 0.68 },
 ]
-/** Faces of the festival posters alone: a card does not offer them, and only a poster that uses one loads it (components/studio/posterFonts.ts). */
+/** Faces of the festival posters and the ticket stubs alone: a card does not offer them, and only a drawing that uses one loads it (components/studio/posterFonts.ts). */
 const POSTER_FACES: readonly Face[] = [
   { id: 'stencil', name: 'Stencil', weight: 800, bold: 800, lh: 1.02, cap: 0.8 },
   { id: 'melt', name: 'Melt', weight: 400, bold: 400, lh: 1.02, cap: 0.75 },
@@ -47,6 +47,7 @@ const POSTER_FACES: readonly Face[] = [
   { id: 'deco', name: 'Deco', weight: 400, bold: 400, lh: 1.06, cap: 0.75 },
   { id: 'orbit', name: 'Orbit', weight: 700, bold: 700, lh: 1.04, cap: 0.74 },
   { id: 'bloom', name: 'Bloom', weight: 400, bold: 400, lh: 1.04, cap: 0.7 },
+  { id: 'receipt', name: 'Receipt', weight: 400, bold: 400, lh: 0.92, cap: 0.56 },
   { id: 'block', name: 'Block', weight: 400, bold: 400, lh: 1.02, cap: 0.75 },
   { id: 'soft', name: 'Soft', weight: 600, bold: 600, lh: 1.04, cap: 0.7 },
 ]

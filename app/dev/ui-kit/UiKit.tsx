@@ -898,7 +898,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="studio"
           title="Studio"
-          description="V2.3.5, a proposal. The Journal, ticket stubs and dream festivals in one place, with a server in the page's memory. Invented names and painted pictures. Every design beside each other: ?sheet=stubs and ?sheet=posters."
+          description="V2.3.5, a proposal. The Journal, ticket stubs and dream festivals in one place, with a server in the page's memory. Invented names and painted pictures. Every design beside each other: ?sheet=tickets and ?sheet=gallery."
           height={860}
         />
         <ResponsiveFrame

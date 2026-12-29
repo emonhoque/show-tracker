@@ -21,7 +21,7 @@ export interface StubFacts extends CardFacts {
   again: { artist: string; times: number } | null
 }
 
-export const STUB_DESIGNS = ['office', 'poster', 'roll', 'club', 'press'] as const
+export const STUB_DESIGNS = ['office', 'poster', 'roll', 'club', 'press', 'thermal', 'vintage', 'rave', 'access', 'holo', 'transit', 'minimal'] as const
 export type StubDesign = (typeof STUB_DESIGNS)[number]
 /** Colour sets of each design. */
 export const STUB_COLORS = 4

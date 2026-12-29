@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from 'react'
 import { Ellipsis, ImageDown, Share, Ticket, Trash2 } from 'lucide-react'
+import { RailSteps, useRail } from '@/components/journal/Rail'
 import { SavingProblem, SavingWord } from '@/components/studio/SavingState'
 import { TicketPicture } from '@/components/studio/Drawn'
+import { loadTicketWith } from '@/components/studio/lettering'
 import { StudioLink, useShelf, useStudioHost } from '@/components/studio/StudioHost'
 import { StudioShell } from '@/components/studio/StudioShell'
 import { Button, IconButton } from '@/components/ui/button'
@@ -31,12 +33,12 @@ export function StubPage({ id }: { id: string }) {
 
 function Stub({ stub, all }: { stub: KeptStub; all: readonly KeptStub[] }) {
   const { store, go } = useStudioHost(), { savingOf } = useShelf(), { showToast } = useToast(), { id, document, facts, posterUrl, showId } = stub, saving = savingOf(id), [making, setMaking] = useState(false)
-  const same = useMemo(() => (facts.venue ? all.filter((one) => one.facts.venue === facts.venue && one.facts.city === facts.city).reverse() : []), [all, facts])
+  const same = useMemo(() => (facts.venue ? all.filter((one) => one.facts.venue === facts.venue && one.facts.city === facts.city).reverse() : []), [all, facts]), { hold, ...rail } = useRail(same)
   const write = (note: string) => store.put({ ...stub, document: { ...document, note } })
 
   async function image(cutOut: boolean) {
     setMaking(true)
-    try { if (await saveStub({ document, facts, poster: posterUrl && document.design === 'poster' ? await posterOf(posterUrl) : null }, cutOut) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
+    try { await loadTicketWith(document, facts); if (await saveStub({ document, facts, poster: posterUrl && document.design === 'poster' ? await posterOf(posterUrl) : null }, cutOut) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
     setMaking(false)
   }
   function remove() {
@@ -70,8 +72,8 @@ function Stub({ stub, all }: { stub: KeptStub; all: readonly KeptStub[] }) {
 
       {same.length > 1 && (
         <section className="st-pile">
-          <h2>Your stubs from {facts.venue}</h2>
-          <ul className="st-line">
+          <div className="jg-head"><h2>Your stubs from {facts.venue}</h2><RailSteps rail={rail} of={`your stubs from ${facts.venue}`} /></div>
+          <ul ref={hold} className="st-line">
             {same.map((one) => <li key={one.id}><StudioLink to={{ at: 'stub', id: one.id }} aria-current={one.id === id ? 'page' : undefined}><TicketPicture {...one} /><small>{ordinal(one.facts.visit || 1)} visit, {dayWords(one.facts.day).long}</small></StudioLink></li>)}
           </ul>
         </section>
