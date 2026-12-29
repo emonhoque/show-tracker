@@ -270,6 +270,18 @@ export const SEEN = [
   ['jordan', 'p09', ['aurora', 'glass', 'kestrel', 'lowtide']], ['jordan', 'x10', ['kestrel', 'static']], ['jordan', 'x11', ['mira', 'paper']], ['jordan', 'p01', ['aurora']],
 ]
 
+// Set of the Night (FT-0391): the set a member liked best at a past show, one of those they saw. [member, show, artist]
+export const FAVORITE_SETS = [
+  ['jordan', 'p09', 'aurora'], ['avery', 'p09', 'mira'], ['sam', 'p09', 'aurora'], ['priya', 'p09', 'kestrel'], ['theo', 'p09', 'aurora'], ['omar', 'c04', 'cobalt'],
+  ['jordan', 'p10', 'night'], ['avery', 'p10', 'lumen'], ['casey', 'p10', 'night'], ['jordan', 'p01', 'aurora'], ['theo', 'p01', 'paper'],
+]
+// Hall of Fame (FT-0389): up to three favorites of each kind. [concerts], [show and artist of a set], [festival and one of its days]
+export const HALL_OF_FAME = {
+  jordan: { concerts: ['p01', 'p03', 'p20'], sets: [['p09', 'aurora'], ['x10', 'kestrel']], festivals: [['desert', 'x10'], ['solstice', 'p09']] },
+  avery: { concerts: ['x05', 'x12'], sets: [['p09', 'mira'], ['x09', 'aurora'], ['x10', 'halogen']], festivals: [['desert', 'x09']] },
+  priya: { concerts: ['p24'], sets: [], festivals: [] },
+}
+
 // Goals (private to each member). [kind, target, artist or null, period, day it was set, day it was celebrated or null]
 // period: null for all time; [first, last] as offsets; 'year' for the calendar year of the day it was set. demo.shift_dates keeps
 // a calendar-year goal on the year it was set in, so "this year" (set two days before the current week) stays this year.
@@ -542,6 +554,15 @@ export function seedSql() {
   // Only on shows months ahead: the function refuses a past show, and the shows near REFERENCE_DAY are past once the real calendar moves on.
   const GUESTS = { jordan: [['u09', 1]], avery: [['u09', 2]], maya: [['u09', 2]], omar: [['u09', 1]], priya: [['u10', 3]] }
   for (const [u, list] of Object.entries(GUESTS)) as(u, list.map(([key, count]) => `select public.set_my_guests(${S[key]}, ${count});`).join('\n'))
+
+  // Favorites (FT-0391, FT-0389), through the member's own functions like the app, after what each of them saw.
+  const setOf = (key, artist) => `(select array_agg(e.id order by e.id) from public.show_lineup e where e.show_id = ${S[key]} and (e.artist_id = ${A(artist)}
+    or e.b2b_group = (select m.b2b_group from public.show_lineup m where m.show_id = ${S[key]} and m.artist_id = ${A(artist)})))`
+  for (const [u, key, artist] of FAVORITE_SETS) as(u, `select public.save_set_of_the_night(${S[key]}, ${setOf(key, artist)});`)
+  for (const [u, { concerts, sets, festivals }] of Object.entries(HALL_OF_FAME)) as(u, `select public.set_my_hall_of_fame(jsonb_build_object(
+      'concerts', jsonb_build_array(${concerts.map((key) => `jsonb_build_object('show', ${S[key]})`).join(', ')}),
+      'sets', jsonb_build_array(${sets.map(([key, artist]) => `jsonb_build_object('show', ${S[key]}, 'entries', to_jsonb(${setOf(key, artist)}))`).join(', ')}),
+      'festivals', jsonb_build_array(${festivals.map(([group, key]) => `jsonb_build_object('series', ${G(group)}, 'show', ${S[key]})`).join(', ')})), '{}');`)
 
   // Goals (FT-0201) and bucket lists (FT-0140). The day a goal was set or an artist added decides which shows count.
   for (const [u, list] of Object.entries(GOALS)) for (const [kind, target, artist, period, set, celebrated] of list) {
