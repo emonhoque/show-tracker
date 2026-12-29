@@ -19,7 +19,7 @@ export const PRIMARY_AUTH_METHODS: readonly string[] = ['password', 'oauth']
  * The only method a session created by opening an email link carries, as verified against a real Auth server for password
  * recovery, signup confirmation, email change and magic link (tests/local-auth/recovery-lifecycle.mjs). Anything else, such as
  * an unknown, MFA, SSO, anonymous or future method, is not accepted as an email-link session: the reset form refuses it. If a
- * hosted Auth version names the method differently, recovery fails closed and the hosted check in HANDOFF.md catches it.
+ * hosted Auth version names the method differently, recovery fails closed.
  */
 export const EMAIL_LINK_METHODS: readonly string[] = ['otp']
 

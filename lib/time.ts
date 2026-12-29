@@ -21,28 +21,6 @@ const zonedDay = remembered((key) => {
 const zoneNames = remembered((zone) => new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' }))
 
 /**
- * Convert a UTC timestamp to Boston time and format it
- */
-export function formatBostonTime(utcDate: string | Date): string {
-  try {
-    const date = new Date(utcDate)
-    const bostonDate = toZonedTime(date, BOSTON_TZ)
-    const currentYear = new Date().getFullYear()
-    const showYear = bostonDate.getFullYear()
-    
-    // Include year if it's different from current year
-    const formatString = showYear !== currentYear 
-      ? 'EEE MMM d, yyyy, h:mm a'
-      : 'EEE MMM d, h:mm a'
-    
-    return format(bostonDate, formatString)
-  } catch (error) {
-    console.error('Error formatting Boston time:', error)
-    return 'Invalid date'
-  }
-}
-
-/**
  * Convert a UTC timestamp to Boston time and format it as "MMM d, yyyy" (always including the year).
  */
 export function formatBostonDate(utcDate: string | Date): string {
@@ -136,13 +114,6 @@ export function showZoneLabel(utcDate: string | Date, venueZone?: string | null)
   }
 }
 
-/**
- * Get the current time in Boston as a UTC timestamp
- */
-export function getBostonNow(): Date {
-  return new Date()
-}
-
 /** "Central Time": the full name of the zone a show's times are in, for a sentence that says so. Eastern when the venue has none. */
 export function zoneName(instant: string | Date, venueZone?: string | null): string {
   const part = new Intl.DateTimeFormat('en-US', { timeZone: zoneOfShow(venueZone), timeZoneName: 'longGeneric' }).formatToParts(new Date(instant))
@@ -193,30 +164,6 @@ export function bostonToUTC(dateLocal: string, timeLocal: string): Date {
  */
 export function isShowPast(showDateTime: string | Date): boolean {
   return hasShowStarted(showDateTime)
-}
-
-/**
- * Calculate days until a show (negative for past shows)
- */
-export function getDaysUntilShow(showDateTime: string | Date): number {
-  try {
-    const showDate = new Date(showDateTime)
-    const nowInBoston = toZonedTime(new Date(), BOSTON_TZ)
-    const showInBoston = toZonedTime(showDate, BOSTON_TZ)
-    
-    // Set time to start of day for both dates to compare only the date part
-    const nowStartOfDay = new Date(nowInBoston.getFullYear(), nowInBoston.getMonth(), nowInBoston.getDate())
-    const showStartOfDay = new Date(showInBoston.getFullYear(), showInBoston.getMonth(), showInBoston.getDate())
-    
-    // Calculate difference in days
-    const diffTime = showStartOfDay.getTime() - nowStartOfDay.getTime()
-    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24))
-    
-    return diffDays
-  } catch (error) {
-    console.error('Error calculating days until show:', error)
-    return 0
-  }
 }
 
 /** A show starting before this hour belongs to the evening before it (a 1 AM set is the end of Friday night). */

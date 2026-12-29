@@ -345,8 +345,6 @@ export const CONCEPTS: readonly ConceptDefinition[] = (() => {
   return [...seen.values()]
 })()
 
-export const CONCEPT_MAP: Readonly<Record<string, ConceptDefinition>> = Object.fromEntries(CONCEPTS.map((c) => [c.id, c]))
-
 /** The key of a secret achievement's merchandise twin: `secret_<name>` → `secret_merch_<name>`. */
 export const secretTwinKey = (key: string) => `secret_merch_${key.replace(/^secret_/, '')}`
 

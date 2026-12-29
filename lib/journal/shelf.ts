@@ -1,4 +1,4 @@
-import type { CardShow, CardSummary, Journal, JournalApi, JournalView } from './client'
+import type { CardSummary, Journal, JournalApi, JournalView } from './client'
 
 // The answer of the server about the whole Journal, kept in memory while the page is open and nowhere else. The addresses of the pictures in it
 // open for an hour and are new in every answer, so asking again would load every picture again: one answer serves for fifty minutes.
@@ -48,5 +48,3 @@ export function shelveCard(member: string, card: CardSummary) {
 /** A card was deleted: its show, if there is still one, waits for a card again. That list is the server's to make, so everything is asked again. */
 export const unshelveCard = () => forgetShelf()
 export const shelveView = (member: string, view: JournalView) => change(member, (journal) => ({ ...journal, view }))
-
-export const showOnShelf = (member: string, showId: string | null): CardShow | undefined => (showId ? shelved(member)?.shows.find((show) => show.showId === showId) : undefined)

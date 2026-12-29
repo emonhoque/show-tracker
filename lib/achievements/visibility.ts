@@ -9,9 +9,3 @@ export const isRegistryVisible = (key: string) => {
   const status = keyStatus(key)
   return (status === 'active' || status === 'superseded') && !FINANCIAL_KEYS.has(key)
 }
-
-/** Retired, financial and unknown keys: never shown, counted, celebrated or projected. */
-export const isPrivateKey = (key: string) => {
-  const status = keyStatus(key)
-  return status === 'retired' || status === 'unknown' || FINANCIAL_KEYS.has(key)
-}

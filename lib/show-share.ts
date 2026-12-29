@@ -16,12 +16,6 @@ export const showPath = (show: EntityRef) => `/shows/${entitySegment(show)}`
 /** Canonical location of a series (DEC-130), by slug when known. */
 export const seriesPath = (series: EntityRef) => `/series/${entitySegment(series)}`
 
-/**
- * Legacy list location of a show. Links already shared in this form keep working (`/shows#show-<uuid>`, and
- * `/#show-<uuid>` through HomeFragmentRedirect), but nothing generates them any more.
- */
-export const legacyShowHash = (showId: string) => `show-${showId}`
-
 export const showUrl = (origin: string, show: EntityRef) => origin + showPath(show)
 
 /** What the shared text is built from: the show page's own fields, so the menu and the share window copy the same words. */

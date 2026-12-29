@@ -140,33 +140,6 @@ export function getTopVenueCopy(
 }
 
 // ============================================
-// RANKING SLIDE COPY
-// ============================================
-
-export function getRankingCopy(
-  position: number,
-  total: number
-): { title: string; headline: string; subtext: string; footer: string } {
-  const title = 'Your ranking'
-  const headline = `#${position}`
-  
-  let subtext: string
-  if (position === 1) {
-    subtext = 'Top of the leaderboard'
-  } else if (position <= 3) {
-    subtext = 'Podium finish'
-  } else if (position <= Math.ceil(total / 2)) {
-    subtext = 'Solid showing'
-  } else {
-    subtext = 'Room to climb next year'
-  }
-  
-  const footer = `Out of ${total} attendees`
-  
-  return { title, headline, subtext, footer }
-}
-
-// ============================================
 // EQUAL-COUNT MONTHS COPY (FT-0194)
 // ============================================
 

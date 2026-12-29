@@ -40,8 +40,6 @@ export type LaunchSplashState = 'off' | 'armed' | 'flying' | 'fading' | 'done'
 
 /** Total motion, in milliseconds: the flight (after a short beat) and the ground fade. Mirrored in launch-splash.css. */
 export const LAUNCH_SPLASH_TIMING = { flightDelay: 100, flight: 1000, groundDelay: 100, ground: 1000, fade: 220, hold: 2400 } as const
-/** When the header's own logo takes over from the travelling one. */
-export const LAUNCH_SPLASH_LANDS_AT = LAUNCH_SPLASH_TIMING.flightDelay + LAUNCH_SPLASH_TIMING.flight
 
 /**
  * Runs first thing in <body>, right after the overlay element. Arms it (`data-launch="armed"`) on a fresh launch of the

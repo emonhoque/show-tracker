@@ -1,6 +1,6 @@
 // Zod schemas for API route input that lib/validation.ts's hand-rolled
 // validators don't already cover (P1-APP-09). Existing adequate validation
-// elsewhere is left as-is per AGENTS.md — this file is additive, not a
+// elsewhere is left as it is: this file is additive, not a
 // replacement.
 import { z } from 'zod'
 

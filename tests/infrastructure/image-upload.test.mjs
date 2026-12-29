@@ -1,8 +1,8 @@
 // Bundle 7B (WP-A, WP-B): the poster and merchandise upload contract. Payload budget, browser-side error handling,
 // the two upload routes (size, 413, unauthorized, month-prefixed names) and the Blob pathname convention with its
 // compatibility with legacy flat objects. Synthetic data only; the Blob store is a test double and nothing reaches a network.
-// The real image-processing path (decode, orientation, transparency, re-encode) needs a browser: see
-// .local/phase-9/bundle7/7b-corrections/VERIFICATION-RECORD.md for the Chromium run that exercises it.
+// The real image-processing path (decode, orientation, transparency, re-encode) needs a real browser
+// and is not covered here.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
