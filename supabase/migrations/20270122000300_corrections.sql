@@ -37,10 +37,12 @@ create table private.correction_requests (
   answered_at  timestamp with time zone,
   reason       text,
   constraint correction_requests_pkey primary key (id),
-  constraint correction_requests_topic check ((kind, topic) in (('show', 'details'), ('show', 'lineup'), ('show', 'set_times'), ('show', 'duplicate'), ('show', 'delete'), ('show', 'concert_day'), ('show', 'presale'),
-    ('artist', 'apple_music'), ('artist', 'soundcloud'), ('artist', 'spotify'), ('artist', 'duplicate'),
-    ('venue', 'region'), ('venue', 'time_zone'), ('venue', 'arrival'), ('venue', 'alias'), ('venue', 'duplicate'),
-    ('group', 'information'), ('group', 'color'), ('group', 'duplicate'), ('release', 'apple_music'))),
+  constraint correction_requests_topic check ((kind || ' ' || topic) in (
+    'show details', 'show lineup', 'show set_times', 'show duplicate', 'show delete', 'show concert_day', 'show presale',
+    'artist apple_music', 'artist soundcloud', 'artist spotify', 'artist duplicate',
+    'venue region', 'venue time_zone', 'venue arrival', 'venue alias', 'venue duplicate',
+    'group information', 'group color', 'group duplicate',
+    'release apple_music')),
   constraint correction_requests_record check (num_nonnulls(show_id, artist_id, venue_id, group_id, release_id)
     = num_nonnulls(case kind when 'show' then show_id when 'artist' then artist_id when 'venue' then venue_id when 'group' then group_id when 'release' then release_id end)),
   constraint correction_requests_label check (char_length(record_label) between 1 and 300),

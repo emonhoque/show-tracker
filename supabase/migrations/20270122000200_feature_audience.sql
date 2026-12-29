@@ -24,14 +24,11 @@ alter table private.feature_settings add column audit_id uuid;
 alter table private.feature_settings add column selectable boolean not null default true;
 alter table private.feature_settings add column audience text not null default 'nobody';
 update private.feature_settings set audience = 'everyone' where enabled;
-insert into private.feature_settings (feature) values ('explore'), ('venue_guides'), ('journal'), ('studio') on conflict (feature) do nothing;
-update private.feature_settings f
-   set label = v.label, audit_id = v.audit_id::uuid, selectable = v.selectable
-  from (values ('explore', 'Explore Show Tracker', '00000000-0000-4000-8000-000000000101', false),
-               ('venue_guides', 'Venue guides', '00000000-0000-4000-8000-000000000102', true),
-               ('journal', 'Journal', '00000000-0000-4000-8000-000000000103', true),
-               ('studio', 'Studio', '00000000-0000-4000-8000-000000000104', true)) v (feature, label, audit_id, selectable)
- where f.feature = v.feature;
+-- One line for each row, so that a new baseline takes these rows over as they stand (scripts/lib/baseline-generator.mjs, initializationAfter).
+insert into private.feature_settings (feature, label, audit_id, selectable) values ('explore', 'Explore Show Tracker', '00000000-0000-4000-8000-000000000101', false) on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable;
+insert into private.feature_settings (feature, label, audit_id, selectable) values ('venue_guides', 'Venue guides', '00000000-0000-4000-8000-000000000102', true) on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable;
+insert into private.feature_settings (feature, label, audit_id, selectable) values ('journal', 'Journal', '00000000-0000-4000-8000-000000000103', true) on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable;
+insert into private.feature_settings (feature, label, audit_id, selectable) values ('studio', 'Studio', '00000000-0000-4000-8000-000000000104', true) on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable;
 alter table private.feature_settings drop constraint feature_settings_feature;
 alter table private.feature_settings alter column label set not null;
 alter table private.feature_settings alter column audit_id set not null;
@@ -76,11 +73,10 @@ comment on table private.feature_requirements is
   'Checks that must have passed before any member may have a feature. Recorded, and taken back with a note, only through public.record_feature_requirement.';
 alter table private.feature_requirements enable row level security;
 revoke all on table private.feature_requirements from public, anon, authenticated, service_role;
-insert into private.feature_requirements (feature, code, position, sentence) values
-  ('journal', 'S1', 1, '15 to 20 photos at once on a real iPhone, HEIC among them'),
-  ('journal', 'S2', 2, 'Only used photos are kept, less than 1 MB each'),
-  ('journal', 'S7', 3, 'The warning when signing out with an unfinished card'),
-  ('journal', 'V4', 4, 'The daily deletion of unused photos, seen on production');
+insert into private.feature_requirements (feature, code, position, sentence) values ('journal', 'S1', 1, '15 to 20 photos at once on a real iPhone, HEIC among them') on conflict (feature, code) do nothing;
+insert into private.feature_requirements (feature, code, position, sentence) values ('journal', 'S2', 2, 'Only used photos are kept, less than 1 MB each') on conflict (feature, code) do nothing;
+insert into private.feature_requirements (feature, code, position, sentence) values ('journal', 'S7', 3, 'The warning when signing out with an unfinished card') on conflict (feature, code) do nothing;
+insert into private.feature_requirements (feature, code, position, sentence) values ('journal', 'V4', 4, 'The daily deletion of unused photos, seen on production') on conflict (feature, code) do nothing;
 
 create function private.feature_open(p_feature text)
 returns boolean
