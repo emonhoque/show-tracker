@@ -26,8 +26,9 @@ test('a silent store ends in an error after the limit, and the request is not se
     ['del', (abortSignal) => del('posters/a.png', { token, abortSignal })],
   ]) {
     requests = 0
+    // One second, not less: on a busy computer the request must have reached the server before the limit ends it.
     let settled
-    await assert.rejects(withinStoreLimit((signal) => (settled = request(signal).catch((error) => error)).then(() => new Promise(() => {})), 150), { name: 'AbortError' }, name)
+    await assert.rejects(withinStoreLimit((signal) => (settled = request(signal).catch((error) => error)).then(() => new Promise(() => {})), 1000), { name: 'AbortError' }, name)
     assert.match((await settled).message, /aborted/, `${name}: the client itself gave up as well`)
     assert.equal(requests, 1, name)
   }

@@ -1976,6 +1976,11 @@ const session = (sql) => new Promise((resolve) => {
   let out = '', err = ''; c.stdout.on('data', (d) => { out += d }); c.stderr.on('data', (d) => { err += d })
   c.on('close', (code) => resolve({ code, out: out.trim(), err: err.trim() })); c.stdin.end(sql)
 })
+// Until the session just started has done its work and sleeps with its locks held: on a busy computer that takes longer than any fixed pause.
+const asleep = async () => {
+  for (let i = 0; i < 100; i++) { if (psql(`select count(*) from pg_stat_activity where wait_event = 'PgSleep' and usename = 'postgres'`) !== '0') return; await pause(50) }
+  throw new Error('the other session never reached its sleep')
+}
 const previewOf = (id) => { const r = JSON.parse(psql(asAdminSql(`select public.admin_member_removal_preview('${id}')::text; rollback;`), ['-q']).split('\n').filter((l) => l.startsWith('{')).pop()); return r }
 const removeSql = (m, digest, hold = 0) => asAdminSql(`select public.admin_remove_member('${m.id}', '${m.name}', '${digest}')::text; ${hold ? `select pg_sleep(${hold});` : ''} commit;`)
 const costCategory = rows(`select (enum_range(null::public.cost_category))[1]::text c`)[0].c
@@ -2002,7 +2007,7 @@ const intact = (r) => r.users === 1 && r.profiles === 1 && r.usernames === 1
 const cA = await concMember('a')
 const pA = previewOf(cA.id)
 const claimARun = session(`select private.apply_legacy_claims('${cA.id}')::text; select pg_sleep(2.5);`)
-await pause(700)
+await asleep()
 const removeA = await session(removeSql(cA, pA.digest))
 await claimARun
 const aState = references(cA)
@@ -2017,7 +2022,7 @@ rec('LR-B4-8', 'a historical claim in flight when a removal starts: the removal 
 const cB = await concMember('b')
 const pB = previewOf(cB.id)
 const removeB = session(removeSql(cB, pB.digest, 2.5))
-await pause(700)
+await asleep()
 const claimBRun = await session(`select private.apply_legacy_claims('${cB.id}')::text;`)
 const removeBDone = await removeB
 const bState = references(cB)
@@ -2030,7 +2035,7 @@ rec('LR-B4-9', 'a claim that arrives while a removal is running waits for it and
 const cC = await concMember('c')
 const pC = previewOf(cC.id)
 const writerC = session(`begin; update public.show_costs set user_id = '${cC.id}' where id = '${cC.orphan}'; select pg_sleep(2.5); commit;`)
-await pause(700)
+await asleep()
 const removeC = await session(removeSql(cC, pC.digest))
 await writerC
 const cState = references(cC)
@@ -2043,7 +2048,7 @@ const cD = await concMember('d')
 psql(`update public.show_costs set user_id = '${cD.id}' where id = '${cD.orphan}'`)
 const pD = previewOf(cD.id)
 const writerD = session(`begin; update public.show_costs set user_id = null where id = '${cD.orphan}'; select pg_sleep(2.5); commit;`)
-await pause(700)
+await asleep()
 const removeD = await session(removeSql(cD, pD.digest))
 await writerD
 const dState = references(cD)
@@ -2113,7 +2118,7 @@ const histPlanFor = async (m) => (await rpc('admin_history_association_preview',
 const histAssociateSql = (m, digest, identity, hold = 0) => asAdminSql(`select public.admin_associate_history('${m.id}', array['${identity.id}']::uuid[], '${m.name}', '${digest}')::text; ${hold ? `select pg_sleep(${hold});` : ''} commit;`)
 const histPlanA = await histPlanFor(hA), histPlanB = await histPlanFor(hB)
 const histFirstRun = session(histAssociateSql(hA, histPlanA.digest, h2, 2.5))
-await pause(700)
+await asleep()
 const histSecondRun = await session(histAssociateSql(hB, histPlanB.digest, h2))
 const histFirst = await histFirstRun
 rec('LR-112', 'two associations of one identity to different members at the same moment: one succeeds, the other is refused and attaches nothing; no deadlock',
@@ -2124,7 +2129,7 @@ const hC = await histMember('c'), h3 = histIdentity('three')
 const histRemovalPlan = previewOf(hC.id)
 const histPlanC = (await rpc('admin_history_association_preview', { p_user: hC.id, p_identity_ids: [h3.id] }, T)).json
 const histAssociating = session(histAssociateSql(hC, histPlanC.digest, h3, 2.5))
-await pause(700)
+await asleep()
 const histRemoving = await session(removeSql(hC, histRemovalPlan.digest))
 const histAssociated = await histAssociating
 rec('LR-113', 'a removal that meets an association of the same member waits for it and is refused as out of date; nothing is left half done',
@@ -2177,7 +2182,7 @@ rec('LR-115', 'consolidation: the duplicate must be frozen, a frozen account can
 // The kept member writes while the consolidation holds its locks: the write waits, then both stand; no deadlock.
 const cShow2 = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Consolidation Fixture Show Two', now() + interval '41 days', 'V', '20:00') returning id`).split('\n')[0]
 const cRun = session(`begin; select private.consolidate_accounts('${cKept.id}', '${cDup.id}', '${adminId}', 'signed_in_to_both', '${cReady.digest}', '${cReady.confirm_with}')::text; select pg_sleep(2.5); commit;`)
-await pause(700)
+await asleep()
 const cStarted = Date.now()
 const cWrite = await rpc('set_my_rsvp', { p_show_id: cShow2, p_status: 'maybe' }, cKept.token)
 const cWaited = Date.now() - cStarted
