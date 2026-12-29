@@ -542,6 +542,8 @@
 .companion-editor-view { display: grid; gap: 10px; margin-bottom: 12px; min-width: 0; }
 .companion-editor-newstage { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .companion-editor-renameday { flex: 1 1 100%; font-size: 0.8125rem; line-height: 1.4; color: var(--muted-foreground); }
+.companion-editor-join, .companion-editor-join-overlaps { display: grid; gap: 8px; }
+.companion-editor-join-overlaps { gap: 2px; color: var(--foreground); }
 .companion-editor-newstage > :first-child { flex: 1; min-width: 0; }
 
 /* FT-0366 · from 900px (WIDE in ScheduleEditorDialog.tsx) the same entries are the rows of one table: a header that stays at the top, a

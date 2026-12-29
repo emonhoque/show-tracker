@@ -3,21 +3,21 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowDownUp, ChevronDown, DoorOpen, Info, ListPlus, Mic, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
-import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
+import { ConfirmDialog, DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { NativeSelect } from '@/components/ui/select'
-import { LineupPicker, StageField, stageNamed } from '@/components/companion/ScheduleEditorParts'
+import { JoinText, LineupPicker, StageField, stageNamed } from '@/components/companion/ScheduleEditorParts'
 import {
   SCHEDULE_KIND_LABELS, SCHEDULE_LABEL_MAX, SCHEDULE_MAX_ITEMS, SCHEDULE_STAGE_MAX, clockOf, editorDays, lengthText, stagesOf, toEditorTime,
   type LineupEntry, type ScheduleItem, type ScheduleKind,
 } from '@/lib/companion/schedule'
 import {
-  blankSet, dayForClock, dayNote, doorsStart, followers, isEmptyRow, lineupActs, lineupMatch, newRowKey, noteRename, openingRows, rowInstants, rowMinutes, rowNotes, shiftRow, strayLink,
-  suggestedStart, unplacedActs, type EditorRow, type LineupAct, type StageRename,
+  blankSet, dayForClock, dayNote, doorsStart, followers, isEmptyRow, lineupActs, lineupMatch, newRowKey, noteRename, openingRows, renamedDays, rowInstants, rowMinutes, rowNotes, shiftRow, strayLink,
+  suggestedStart, unplacedActs, type EditorRow, type LineupAct, type StageDay, type StageRename,
 } from '@/lib/companion/schedule-editor'
 import { formatInTimeZone } from 'date-fns-tz'
 import { failureText } from '@/lib/failure-text'
@@ -64,15 +64,15 @@ export function ScheduleEditorDialog(props: {
   items: readonly ScheduleItem[]
   /** A festival day: the stage is shown on every row, not tucked under More. */
   festival?: boolean
-  /** The stages the festival's other days name, offered on this one. */
-  festivalStages?: readonly string[]
+  /** The other days of the same festival edition: their stages are offered here, and a renamed stage is renamed on them too. */
+  otherDays?: readonly StageDay[]
   onSaved: () => void
 }) {
   // Remounted on every opening, so the form always starts from the stored timetable.
   return props.open ? <ScheduleEditor {...props} /> : null
 }
 
-function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, showStart, zone, lineup, items, festival = false, festivalStages = [], onSaved }: Parameters<typeof ScheduleEditorDialog>[0]) {
+function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, showStart, zone, lineup, items, festival = false, otherDays = [], onSaved }: Parameters<typeof ScheduleEditorDialog>[0]) {
   const stageListId = useId()
   const artistListId = useId()
   // Fixed when the editor opens: a reload or a day change behind the dialog never makes it save to another show or delete
@@ -88,7 +88,8 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const [faulty, setFaulty] = useState<{ key: string; field: 'name' | 'start' | 'end' } | null>(null)
   const wide = useWide()
   // Compared by what would be saved, so opening More or adding an empty row is not a change.
-  const written = JSON.stringify(rows.filter((row) => !isEmptyRow(row)).map(({ id, kind, label, entryId, stage, day, start, end }) => [id, kind, label, entryId, stage, day, start, end]))
+  const [renames, setRenames] = useState<readonly StageRename[]>([])
+  const written = JSON.stringify([renames, rows.filter((row) => !isEmptyRow(row)).map(({ id, kind, label, entryId, stage, day, start, end }) => [id, kind, label, entryId, stage, day, start, end])])
   const [opened] = useState(written)
   const [discardOpen, setDiscardOpen] = useState(false)
   const close = () => { if (written !== opened) setDiscardOpen(true); else onOpenChange(false) }
@@ -101,23 +102,26 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const acts = lineupActs(lineup)
   const [picking, setPicking] = useState(false)
   const stages = stagesOf(rows.map((row) => ({ kind: row.kind, starts_at: rowInstants(row, zone).start ?? showStart, stage: row.stage.trim() || null, label: row.label })))
+  /** The edition's other days as they will be: a stage renamed here has its new name there too (MIG-147). */
+  const [storedDays] = useState(otherDays)
+  const festivalDays = renamedDays(storedDays, renames)
+  const festivalStages = stagesOf(festivalDays.flatMap((day) => day.schedule))
   // A festival day can be filled in one stage at a time: pick a stage, add its sets (they take that stage), and the Stage field and the
   // suggested start both follow it. A stage named here exists only for this session until a set is saved on it.
   const [view, setView] = useState<'all' | 'stage'>(() => (festival && (stages.length > 0 || (items.length === 0 && festivalStages.length > 0)) ? 'stage' : 'all'))
   const [extraStages, setExtraStages] = useState<readonly string[]>([])
-  /** Stages of the stored timetable that got a new name here: sent with it, so each keeps its festival colour (MIG-146). */
-  const [storedStages] = useState(() => stagesOf(items))
-  const [renames, setRenames] = useState<readonly StageRename[]>([])
+  /** The stages of the stored edition: only a rename of one of these is sent with the timetable. */
+  const [storedStages] = useState(() => stagesOf([...items, ...storedDays.flatMap((day) => day.schedule)]))
   // Fixed from the start: the stages are listed by first set, so an edited time would otherwise open another stage by itself.
   const [pickedStage, setPickedStage] = useState<string | null>(() => stages[0] ?? festivalStages[0] ?? null)
   const [namingStage, setNamingStage] = useState(false)
   const [stageDraft, setStageDraft] = useState('')
   /** The new name being typed for the open stage, null when it is not being renamed. */
   const [renaming, setRenaming] = useState<string | null>(null)
+  /** The two stages a rename would make one, while the member is asked about it. */
+  const [joining, setJoining] = useState<{ from: string; to: string } | null>(null)
   const hasUnstaged = rows.some((row) => row.kind !== 'doors' && !row.stage.trim() && !isEmptyRow(row))
-  const offeredStages = [...stages, ...[...extraStages, ...festivalStages].filter((name, index, all) => all.indexOf(name) === index && !stages.some((stage) => stage.toLowerCase() === name.toLowerCase()))]
-  // A name just given up is no stage of this day any more. Where another day keeps it, the Stage field still offers it.
-  const stageTabs = offeredStages.filter((name) => stages.includes(name) || extraStages.includes(name) || !renames.some((rename) => rename.from === name))
+  const stageTabs = [...stages, ...[...extraStages, ...festivalStages].filter((name, index, all) => all.indexOf(name) === index && !stages.some((stage) => stage.toLowerCase() === name.toLowerCase()))]
   const NO_STAGE = ''
   const tabs = hasUnstaged ? [...stageTabs, NO_STAGE] : stageTabs
   const byStage = festival && view === 'stage'
@@ -139,15 +143,20 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     if (wide && !tabs.includes(name)) add('set', name)
   }
 
-  /** The open stage's new name goes on every set it has: a stage is written once, not on each row. A name another stage has joins the two. */
+  /** The open stage's new name goes on every set it has, on every day of the festival. A name another stage has would join the two: asked first. */
   const renameStage = () => {
     const name = stageNamed(renaming ?? '', stageTabs.filter((stage) => stage !== activeStage))
+    if (!name || name === activeStage) return setRenaming(null)
+    if (stages.includes(name) || festivalStages.includes(name)) return setJoining({ from: activeStage, to: name })
+    giveName(activeStage, name)
+  }
+  const giveName = (from: string, to: string, join = false) => {
     setRenaming(null)
-    if (!name || name === activeStage) return
-    setRows((current) => current.map((row) => (row.kind !== 'doors' && row.stage.trim() === activeStage ? { ...row, stage: name } : row)))
-    setExtraStages((current) => [...current.filter((stage) => stage !== activeStage), name])
-    setRenames((current) => noteRename(current, storedStages, activeStage, name))
-    setPickedStage(name)
+    setJoining(null)
+    setRows((current) => current.map((row) => (row.kind !== 'doors' && row.stage.trim() === from ? { ...row, stage: to } : row)))
+    setExtraStages((current) => [...current.filter((stage) => stage !== from && stage !== to), to])
+    setRenames((current) => noteRename(current, storedStages, from, to, join))
+    setPickedStage(to)
   }
 
   /** A name typed: it keeps the row's artist link unless it now names another lineup artist exactly. */
@@ -218,6 +227,13 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const outOfOrder = visibleStarts.some((start, index) => index > 0 && start < visibleStarts[index - 1])
   const sortByTime = () => setRows((current) => [...current].sort((a, b) => (startOf(a) ?? '~').localeCompare(startOf(b) ?? '~')))
 
+  // This day as it would be saved, for what combining two stages means.
+  const dayName = formatInTimeZone(`${days[1]}T12:00:00Z`, 'UTC', 'EEE d')
+  const ownDay = rows.filter((row) => !isEmptyRow(row)).flatMap((row) => {
+    const { start, end } = rowInstants(row, zone)
+    return start ? [{ kind: row.kind, label: row.label.trim() || 'An entry', stage: row.stage.trim() || null, starts_at: start, ends_at: end }] : []
+  })
+
   const actChoices = unplacedActs(acts, rows)
   // Said once for the whole day, because the stage they are on may not be the one that is open.
   const overlapStages = festival ? stagesOf(rows.filter((row) => notes.get(row.key)?.some((note) => note.kind === 'overlap')).map((row) => ({ kind: row.kind, starts_at: rowInstants(row, zone).start ?? showStart, stage: row.stage.trim() || null, label: row.label }))) : []
@@ -286,7 +302,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
             </FilterChip>
           ))}
           <FilterChip selected={false} onClick={() => { setRenaming(null); setNamingStage(true) }}><Plus aria-hidden="true" />New stage</FilterChip>
-          {activeStage && stageCount(activeStage) > 0 && (
+          {activeStage && (stages.includes(activeStage) || festivalStages.includes(activeStage)) && (
             <FilterChip selected={renaming !== null} onClick={() => { setNamingStage(false); setRenaming(renaming === null ? activeStage : null) }}><Pencil aria-hidden="true" />Rename {activeStage}</FilterChip>
           )}
         </ChipGroup>
@@ -296,7 +312,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
           <Input value={renaming} maxLength={SCHEDULE_STAGE_MAX} aria-label={`New name for ${activeStage}`} autoFocus onChange={(event) => setRenaming(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); renameStage() } }} />
           <Button type="button" variant="outline" onClick={renameStage} disabled={!renaming.trim()}>Rename stage</Button>
-          {festivalStages.includes(activeStage) && <p className="companion-editor-renameday">Only this day gets the new name. The festival’s other days keep {activeStage} until you rename it there too.</p>}
+          <p className="companion-editor-renameday">{activeStage} gets the new name on every day of this festival edition. Its color, sets and times stay. Other years are not changed.</p>
         </div>
       )}
       {byStage && (namingStage || tabs.length === 0) && (
@@ -350,7 +366,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                 const detailsId = `${row.key}-more`
                 const entry = `entry ${index + 1}${title ? ` (${title})` : ''}`
                 const stageField = festival ? (
-                  <StageField value={row.stage} stages={offeredStages} hideLabel={wide && stageColumn} onChange={(stage) => setStage(row, stage)} />
+                  <StageField value={row.stage} stages={stageTabs} hideLabel={wide && stageColumn} onChange={(stage) => setStage(row, stage)} />
                 ) : (
                   <Field label="Stage" hideLabel={wide && stageColumn}>
                     <Input value={row.stage} maxLength={SCHEDULE_STAGE_MAX} list={stageListId} placeholder="Optional"
@@ -533,6 +549,9 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
             <Button type="submit" loading={saving}>Save schedule</Button>
           </DialogFooter>
         </form>
+        <ConfirmDialog open={joining !== null} onOpenChange={(next) => { if (!next) setJoining(null) }} tone="default" title="Combine two stages?"
+          confirmLabel="Combine stages" onConfirm={() => { if (joining) giveName(joining.from, joining.to, true) }}
+          description={joining && <JoinText {...joining} days={[{ label: dayName, schedule: ownDay }, ...festivalDays]} />} />
         <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="schedule" onDiscard={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { SCHEDULE_STAGE_MAX } from '@/lib/companion/schedule'
-import { searchActs, type LineupAct } from '@/lib/companion/schedule-editor'
+import { joinOverlaps, searchActs, type LineupAct, type StageDay } from '@/lib/companion/schedule-editor'
 
 /* The pieces of the timetable editor (ScheduleEditorDialog.tsx) that make a large festival day quick: choosing a stage and adding acts from the lineup. */
 
@@ -47,6 +47,28 @@ export function StageField({ value, stages, hideLabel, onChange }: { value: stri
         <option value={NEW_STAGE}>New stage…</option>
       </NativeSelect>
     </Field>
+  )
+}
+
+/** At most this many overlaps are listed when two stages are combined. */
+const OVERLAPS_SHOWN = 5
+
+/** What combining two stages means, before it is done: which days have the other one, whose color stays, and which sets would be on together. */
+export function JoinText({ from, to, days }: { from: string; to: string; days: readonly StageDay[] }) {
+  const on = [...new Set(days.filter((day) => day.schedule.some((item) => item.stage === to)).map((day) => day.label))]
+  const moving = days.reduce((count, day) => count + day.schedule.filter((item) => item.kind === 'set' && item.stage === from).length, 0)
+  const overlaps = joinOverlaps(days, from, to)
+  return (
+    <span className="companion-editor-join">
+      <span>{to} is already a stage of this festival ({on.join(', ')}). {moving === 1 ? 'The set' : `All ${moving} sets`} on {from} would move to {to}, on every day. Times and plans stay, and {to} keeps its color. Once saved, the two can’t be separated in one step.</span>
+      {overlaps.length > 0 && (
+        <span className="companion-editor-join-overlaps">
+          <strong>{overlaps.length === 1 ? 'Two sets would be on at the same time:' : `${overlaps.length} pairs of sets would be on at the same time:`}</strong>
+          {overlaps.slice(0, OVERLAPS_SHOWN).map(({ day, sets }, at) => <span key={at}>{day}: {sets[0]} and {sets[1]}</span>)}
+          {overlaps.length > OVERLAPS_SHOWN && <span>and {overlaps.length - OVERLAPS_SHOWN} more</span>}
+        </span>
+      )}
+    </span>
   )
 }
 

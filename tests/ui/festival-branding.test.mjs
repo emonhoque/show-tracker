@@ -60,7 +60,7 @@ test('the surface a stage\'s sets stand on keeps every text on it readable, and 
   }
 })
 
-test('a stage with no colour gets no variables; the colourable stages are every day\'s, then any coloured stage no day uses any more', () => {
+test('a stage with no colour gets no variables; the colourable stages are those the days use, and no others', () => {
   const fitted = colours.fitStageColors({ Main: '#e03e52' }, [255, 255, 255])
   assert.ok(colours.stageVariables(fitted, 'Main')['--stage-fill'])
   assert.ok(colours.stageVariables(fitted, ' Main ')['--stage'], 'the timetable\'s stage text is matched trimmed')
@@ -68,7 +68,7 @@ test('a stage with no colour gets no variables; the colourable stages are every 
   assert.equal(colours.stageVariables(fitted, null), undefined)
   assert.equal(colours.stageVariables(undefined, 'Main'), undefined)
   const days = [{ schedule: [{ stage: 'Main' }, { stage: null }, { stage: 'Tent' }] }, { schedule: [{ stage: 'Grove' }, { stage: 'Main' }] }]
-  assert.deepEqual(colours.colourableStages(days, { Old: '#123456', Tent: '#654321' }), ['Main', 'Tent', 'Grove', 'Old'])
+  assert.deepEqual(colours.colourableStages(days), ['Main', 'Tent', 'Grove'])
 })
 
 test('the offline copy keeps the logo, banner and stage colours, and an older copy without them reads as none', () => {

@@ -91,50 +91,101 @@ export async function festivalBrandingChecks(db, ok) {
     return (await colours() === same({ Harbor: BLUE, 'Main Stage': RED })
       && JSON.stringify(after) === JSON.stringify(before.map((item) => ({ ...item, stage: item.stage === 'Harbor Stage' ? 'Harbor' : item.stage })))) || { colours: await colours(), after }
   })
-  await step('Stage colours: another day that keeps the old name keeps its colour, and only when that day follows does the old name leave', async () => {
-    await fill(one1, 1, [['Kestrel', 'Harbor Stage']]); await fill(two, 2, [['Moss', 'Harbor Stage']])
+  await step('Stage names: a rename on one day is made on every day of the edition; ids, times, plans, reminders and the other stages stay, and the days say who changed them', async () => {
+    await fill(one1, 1, [['Kestrel', 'Harbor Stage'], ['Fern', 'Main Stage']]); await fill(two, 2, [['Moss', 'Harbor Stage'], ['Juniper', 'Main Stage'], ['Doors talk', null]])
     await colours({ 'Harbor Stage': BLUE })
+    const before = await items(two), planned = before.find((item) => item.label === 'Moss').id
+    await member(ADA, () => q('insert into public.companion_set_picks (user_id, item_id) values ($1, $2)', [ADA, planned]))
+    const audits = async () => Number((await one("select count(*) n from private.audit_changes where entity_type = 'timetable' and entity_id = $1", [two])).n)
+    const audited = await audits()
     await rename(BEN, one1, [{ from: 'Harbor Stage', to: 'Harbor' }])
-    const first = await colours(), second = (await items(two))[0].stage
-    await rename(BEN, two, [{ from: 'Harbor Stage', to: 'Harbor' }])
-    return (first === same({ Harbor: BLUE, 'Harbor Stage': BLUE }) && second === 'Harbor Stage' && await colours() === same({ Harbor: BLUE })) || { first, second, last: await colours() }
+    const after = await items(two)
+    const plans = await q('select 1 from public.companion_set_picks where user_id = $1 and item_id = $2', [ADA, planned])
+    const edited = (await one('select edited_by from public.show_schedule_edits where show_id = $1', [two])).edited_by
+    return (JSON.stringify(after) === JSON.stringify(before.map((item) => ({ ...item, stage: item.stage === 'Harbor Stage' ? 'Harbor' : item.stage })))
+      && plans.length === 1 && edited === BEN && await audits() === audited + 1 && await colours() === same({ Harbor: BLUE })) || { after, plans, edited, colours: await colours() }
+  })
+  await step('Stage names: a stage only another day has can be renamed, and a stage that is on some days only stays so', async () => {
+    await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Moss', 'Grove']]); await colours({ Grove: GREEN })
+    await rename(BEN, one1, [{ from: 'Grove', to: 'The Grove' }])
+    return ((await items(one1)).map((item) => item.stage).join() === 'Pier' && (await items(two)).map((item) => item.stage).join() === 'The Grove'
+      && await colours() === same({ 'The Grove': GREEN })) || [await items(one1), await items(two), await colours()]
+  })
+  await step('Stage names: another year keeps its names and colours, a gap of three days is one edition and of four is two, as in the app', async () => {
+    const lastYear = (await one(`insert into public.shows (title, date_time, time_local, venue, city, series_id) values ('Field Day 2026', '2026-07-03T19:00:00Z', '15:00', 'Field', 'Boston', $1) returning id`, [festival])).id
+    await db.query(`insert into public.show_schedule_items (show_id, kind, label, stage, starts_at) values ($1, 'set', 'Old', 'Harbor Stage', '2026-07-03T19:00:00Z')`, [lastYear])
+    await fill(one1, 1, [['Kestrel', 'Harbor Stage']]); await fill(two, 2, [['Moss', 'Harbor Stage']]); await colours({ 'Harbor Stage': BLUE })
+    await rename(BEN, one1, [{ from: 'Harbor Stage', to: 'Harbor' }])
+    const kept = (await items(lastYear))[0].stage, map = await colours()
+    // The app's rule and the database's, on starts around midnight in New York.
+    const starts = ['2026-07-03T19:00:00Z', '2027-07-01T19:00:00Z', '2027-07-02T19:00:00Z', '2027-07-06T03:30:00Z', '2027-07-09T04:30:00Z', '2027-07-12T02:00:00Z']
+    const added = []
+    for (const at of starts.slice(3)) added.push((await one(`insert into public.shows (title, date_time, time_local, venue, city, series_id) values ('Extra', $1, '20:00', 'Field', 'Boston', $2) returning id`, [at, festival])).id)
+    const { festivalEditions } = await import('../../../lib/show-lifecycle.ts')
+    const days = await q('select id, date_time from public.shows where series_id = $1', [festival])
+    const wrong = []
+    for (const run of festivalEditions(days.map((day) => ({ id: day.id, date_time: new Date(day.date_time).toISOString() })))) {
+      for (const day of run) {
+        const found = (await member(BEN, () => one('select private.festival_edition($1) as days', [day.id]))).days
+        if ([...found].sort().join() !== run.map((d) => d.id).sort().join()) wrong.push([day, found])
+      }
+    }
+    await db.query('delete from public.shows where id = any($1::uuid[])', [[...added, lastYear]])
+    return (kept === 'Harbor Stage' && map === same({ Harbor: BLUE, 'Harbor Stage': BLUE }) && days.length === 6 && wrong.length === 0) || { kept, map, wrong }
+  })
+  await step('Stage names: another stage\'s name is refused on every day until combining is confirmed, and nothing of the save stays', async () => {
+    await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Moss', 'Grove'], ['Juniper', 'Pier']]); await colours({ Pier: BLUE, Grove: GREEN })
+    const before = [await items(one1), await items(two), await colours()]
+    const refused = await failure(() => rename(BEN, one1, [{ from: 'Pier', to: 'Grove' }]))
+    const twoToOne = await failure(() => rename(BEN, one1, [{ from: 'Pier', to: 'Quay' }, { from: 'Grove', to: 'Quay' }]))
+    const untouched = JSON.stringify([await items(one1), await items(two), await colours()]) === JSON.stringify(before)
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Grove', join: true }])
+    const all = [...await items(one1), ...await items(two)]
+    return (refused?.code === 'PT409' && /"Grove" is already a stage/.test(refused.message) && twoToOne?.code === 'PT409' && untouched
+      && all.length === 3 && all.every((item) => item.stage === 'Grove') && all.map((item) => item.id).join() === [...before[0], ...before[1]].map((item) => item.id).join()
+      && await colours() === same({ Grove: GREEN })) || { refused, twoToOne, untouched, all, colours: await colours() }
+  })
+  await step('Stage names: when the day itself cannot be saved, no day is renamed', async () => {
+    await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Juniper', 'Pier']]); await colours({ Pier: BLUE })
+    const failed = await failure(() => member(BEN, () => q('select public.save_show_schedule_renamed($1, $2::jsonb, $3::uuid[], $4::jsonb)',
+      [one1, JSON.stringify([{ ...entry(1, 'Kestrel', 'Quay', 19), starts_at: '2027-09-01T00:00:00Z', ends_at: null }]), [], JSON.stringify([{ from: 'Pier', to: 'Quay' }])])))
+    return (failed?.code === '22023' && (await items(two))[0].stage === 'Pier' && await colours() === same({ Pier: BLUE })) || { failed, two: await items(two) }
   })
   await step('Stage colours: a stage that joins another one leaves that one its own colour, and gives it one when it had none', async () => {
     await fill(two, 2, []); await fill(one1, 1, [['Kestrel', 'Pier'], ['Moss', 'Main Stage']])
     await colours({ Pier: BLUE, 'Main Stage': RED })
-    await rename(BEN, one1, [{ from: 'Pier', to: 'Main Stage' }])
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Main Stage', join: true }])
     const own = await colours()
     await fill(one1, 1, [['Kestrel', 'Pier'], ['Moss', 'Main Stage']]); await colours({ Pier: BLUE })
-    await rename(BEN, one1, [{ from: 'Pier', to: 'Main Stage' }])
+    await rename(BEN, one1, [{ from: 'Pier', to: 'Main Stage', join: true }])
     return (own === same({ 'Main Stage': RED }) && await colours() === same({ 'Main Stage': BLUE })) || { own, given: await colours() }
   })
-  await step('Stage colours: a stage of another day is never recoloured by a rename to its name', async () => {
-    await fill(one1, 1, [['Kestrel', 'Pier']]); await fill(two, 2, [['Moss', 'Grove']])
-    await colours({ Pier: BLUE, Grove: GREEN })
-    await rename(BEN, one1, [{ from: 'Pier', to: 'Grove' }])
-    return await colours() === same({ Grove: GREEN }) || await colours()
-  })
-  await step('Stage colours: two stages can trade names, and a leftover colour of a stage nobody has does not win', async () => {
-    await fill(two, 2, []); await fill(one1, 1, [['Kestrel', 'Pier'], ['Moss', 'Grove']])
+  await step('Stage colours: two stages can trade names on every day, and a leftover colour of a stage nobody has does not win', async () => {
+    await fill(two, 2, [['Juniper', 'Grove'], ['Fern', 'Pier']]); await fill(one1, 1, [['Kestrel', 'Pier'], ['Moss', 'Grove']])
     await colours({ Pier: BLUE, Grove: GREEN })
     await rename(BEN, one1, [{ from: 'Pier', to: 'Grove' }, { from: 'Grove', to: 'Pier' }])
-    const traded = await colours()
+    const traded = await colours(), there = (await items(two)).map((item) => item.stage).join()
     await colours({ Pier: BLUE, Grove: GREEN, Old: RED })
     await rename(BEN, one1, [{ from: 'Pier', to: 'Old' }])
-    return (traded === same({ Pier: GREEN, Grove: BLUE }) && await colours() === same({ Grove: GREEN, Old: BLUE })) || { traded, last: await colours() }
+    return (there === 'Pier,Grove' && traded === same({ Pier: GREEN, Grove: BLUE }) && await colours() === same({ Grove: GREEN, Old: BLUE })) || { traded, last: await colours() }
   })
   await step('Stage colours: a rename that did not happen changes nothing, whatever is sent', async () => {
+    await fill(two, 2, [])
     await fill(one1, 1, [['Kestrel', 'Pier'], ['Moss', 'Grove']]); await colours({ Pier: BLUE, Grove: GREEN, Kept: RED })
     const before = await colours()
-    await rename(BEN, one1, [{ from: 'Kept', to: 'Grove' }, { from: 'Pier', to: 'Nowhere' }, { from: 'Grove', to: 'Grove' }], (stage) => stage)
+    await rename(BEN, one1, [{ from: 'Kept', to: 'Grove' }, { from: 'Grove', to: 'Grove' }], (stage) => stage)
     const refused = await failure(() => rename(BEN, one1, [{ from: 'Pier' }], (stage) => stage))
     const direct = await member(BEN, () => q(`update public.festival_branding set stage_colors = '{}' where series_id = $1 returning 1`, [festival]))
     return (await colours() === before && refused?.code === '22023' && direct.length === 0) || { now: await colours(), refused: refused?.code }
   })
   await step('Stage colours: a full map keeps what it has and the timetable is saved all the same', async () => {
     const full = Object.fromEntries(Array.from({ length: 40 }, (_, at) => [at ? `Stage ${at}` : 'Pier', BLUE]))
-    await fill(two, 2, [['Moss', 'Pier']]); await colours(full)
+    // Another year still has the old name, so the new one would be the forty-first.
+    const lastYear = (await one(`insert into public.shows (title, date_time, time_local, venue, city, series_id) values ('Field Day 2026', '2026-07-03T19:00:00Z', '15:00', 'Field', 'Boston', $1) returning id`, [festival])).id
+    await db.query(`insert into public.show_schedule_items (show_id, kind, label, stage, starts_at) values ($1, 'set', 'Old', 'Pier', '2026-07-03T19:00:00Z')`, [lastYear])
+    await colours(full)
     await rename(BEN, one1, [{ from: 'Pier', to: 'Pier Stage' }])
+    await db.query('delete from public.shows where id = $1', [lastYear])
     return (await colours() === same(full) && (await items(one1)).some((item) => item.stage === 'Pier Stage')) || (await items(one1))
   })
   await step('Stage colours: a day in the recycling bin cannot be renamed, and the stages of one still keep their colour for its return', async () => {

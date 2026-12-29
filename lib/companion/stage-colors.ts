@@ -61,12 +61,12 @@ export function stageVariables(fitted: FittedStageColors | null | undefined, sta
 }
 
 /**
- * The stages an administrator can colour: every stage of every day, in the order they first appear, then any stage that has a colour
- * but no set any more (so it can be cleared). A schedule item's stage is its free text, exactly as the timetable groups it.
+ * The stages an administrator can colour: every stage of every day of the edition that is shown, in the order they first appear. A name no
+ * day uses any more is not listed; the colours of other years' stages stay stored, unlisted. A schedule item's stage is its free text,
+ * exactly as the timetable groups it.
  */
-export function colourableStages(days: ReadonlyArray<{ schedule: ReadonlyArray<{ stage?: string | null }> }>, colours: Record<string, string> | null | undefined): string[] {
+export function colourableStages(days: ReadonlyArray<{ schedule: ReadonlyArray<{ stage?: string | null }> }>): string[] {
   const seen = new Set<string>()
   for (const day of days) for (const item of day.schedule) if (item.stage?.trim()) seen.add(item.stage.trim())
-  for (const stage of Object.keys(stageColorsOf(colours))) seen.add(stage)
   return [...seen]
 }

@@ -184,6 +184,8 @@ const PINNED_INCREMENTAL = {
   '20270113000300_free_ticket_expense.sql': 'da7c393267a7a402a8a36350b3a37f692ccc901b0d638019a1e8cb66183b1fd0',
   '20270113000400_festival_branding_assets.sql': 'b4e732b9964c82bb60e8fce2080dbef8454b34af591826e24121a7385a6525e9',
   '20270113000500_stage_renames_and_counts.sql': 'bced8d4dd8d68476d5baad0181cc56d7a63269bcccdf717a16d0ad4d36f5d6c7',
+  // MIG-147 (V2.3.2, acceptance round 2): a renamed stage gets its name on every day of the festival edition.
+  '20270113000600_festival_wide_stage_renames.sql': '84775e0ea7e9927f62e260604886bef6def892e473b99c4ba031686225265707',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

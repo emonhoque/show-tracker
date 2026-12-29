@@ -21,8 +21,8 @@ export const scheduleItemInput = z.strictObject({
 export const scheduleSaveInput = z.strictObject({
   items: z.array(scheduleItemInput).max(SCHEDULE_MAX_ITEMS),
   known_ids: z.array(z.uuid()).max(SCHEDULE_MAX_ITEMS).default([]),
-  /** Stages this day had that were renamed: their festival colours go along (MIG-146). */
-  renames: z.array(z.strictObject({ from: trimmed(SCHEDULE_STAGE_MAX), to: trimmed(SCHEDULE_STAGE_MAX) })).max(STAGE_COLORS_MAX).default([]),
+  /** Stages of the festival edition that were renamed, on all its days; `join` combines two stages on purpose (MIG-147). */
+  renames: z.array(z.strictObject({ from: trimmed(SCHEDULE_STAGE_MAX), to: trimmed(SCHEDULE_STAGE_MAX), join: z.boolean().optional() })).max(STAGE_COLORS_MAX).default([]),
 })
 
 export const dayOfDetailsInput = z.strictObject({

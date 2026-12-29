@@ -42,7 +42,7 @@ export function FestivalLookDialog({ festivalId, name, branding, days, onClose, 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [discardOpen, setDiscardOpen] = useState(false)
-  const stages = colourableStages(days, saved)
+  const stages = colourableStages(days)
   const fitted = useStageColors(colours)
 
   const changed = Boolean(logo.file || banner.file) || logo.url !== (branding?.logo_url ?? null) || banner.url !== (branding?.banner_url ?? null) || !sameColours(colours, saved)

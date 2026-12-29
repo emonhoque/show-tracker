@@ -11,8 +11,9 @@ import { scheduleSaveInput } from '@/lib/companion/schedule-schemas'
  * PUT  { items: [{ id?, kind, label, entry_id?, stage?, starts_at, ends_at? }], known_ids, renames? }  any member replaces the
  *      timetable (MIG-082). save_show_schedule checks the member inside, keeps the ids of edited items (so members' plans
  *      survive) and deletes only loaded items that were removed; RLS decides every write. Every change is audited and
- *      stamped with who made it by the database (row triggers on show_schedule_items). With `renames` ([{ from, to }]) the stages that
- *      were renamed also keep their festival colours, in the same transaction (save_show_schedule_renamed, MIG-146).
+ *      stamped with who made it by the database (row triggers on show_schedule_items). With `renames` ([{ from, to, join? }]) the
+ *      stages get their new name on every day of the same festival edition and keep their colours, in the same transaction
+ *      (save_show_schedule_renamed, MIG-147). A name another stage has is refused with 409 unless `join` is true.
  */
 export const GET = memberGet(async ({ supabase }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   const showId = uuidParam.safeParse((await params).id)

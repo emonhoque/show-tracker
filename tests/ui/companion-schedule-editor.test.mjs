@@ -17,7 +17,7 @@ const items = [
   item('i4', 'Tent Act', 'Pier Tent', '2027-06-12T23:30:00.000Z', '2027-06-13T00:30:00.000Z'),
 ]
 
-async function mountEditor(t, { festival = true, puts, run, schedule = items, wide = false, lineup = [], festivalStages = [] }) {
+async function mountEditor(t, { festival = true, puts, run, schedule = items, wide = false, lineup = [], otherDays = [] }) {
   const loadHost = async () => {
     const { ScheduleEditorDialog } = await import(new URL('components/companion/ScheduleEditorDialog.tsx', root).href)
     const { useState } = await import('react')
@@ -25,7 +25,7 @@ async function mountEditor(t, { festival = true, puts, run, schedule = items, wi
       const [open, setOpen] = useState(false)
       return createElement('div', null,
         createElement('button', { type: 'button', onClick: () => setOpen(true) }, 'Open editor'),
-        createElement(ScheduleEditorDialog, { open, onOpenChange: setOpen, showId: 'f1', showTitle: 'Test Fest', showStart: SHOW_START, lineup, items: schedule, festival, festivalStages, onSaved: () => {} }))
+        createElement(ScheduleEditorDialog, { open, onOpenChange: setOpen, showId: 'f1', showTitle: 'Test Fest', showStart: SHOW_START, lineup, items: schedule, festival, otherDays, onSaved: () => {} }))
     }
     return { default: Host }
   }
@@ -240,7 +240,7 @@ const within = (el, text) => [...el.querySelectorAll('button')].find((b) => b.te
 test('a new festival day opens on the stages of the other days, and the lineup is added to one of them press by press, joint and labelled sets whole', async (t) => {
   for (const wide of [false, true]) {
     const puts = []
-    await mountEditor(t, { wide, puts, schedule: [], lineup: FEST_LINEUP, festivalStages: ['Harbor Stage', 'Pier Tent'], run: async ({ view, doc, click, button }) => {
+    await mountEditor(t, { wide, puts, schedule: [], lineup: FEST_LINEUP, otherDays: [{ label: 'Sun 13', schedule: items }], run: async ({ view, doc, click, button }) => {
       assert.deepEqual(chips(doc).slice(0, 2), ['Harbor Stage0', 'Pier Tent0'])
       await click([...doc.querySelectorAll('[data-slot="filter-chip"]')].find((chip) => chip.textContent.startsWith('Pier Tent')))
       await click(button('Add from lineup'))
@@ -306,22 +306,64 @@ test('a stage is renamed once for all its sets', async (t) => {
   } })
 })
 
-test('a renamed stage is gone from this day at once; where another day has it, that is said and the Stage field still offers it', async (t) => {
-  for (const festivalStages of [[], ['Harbor Stage', 'Grove']]) {
+const sunday = (...sets) => ({ label: 'Sun 13', schedule: sets.map(([label, stage, from, to], at) => item(`s${at}`, label, stage, `2027-06-13T${from}:00.000Z`, `2027-06-13T${to}:00.000Z`)) })
+
+test('a renamed stage is gone from every day of the festival at once, and the editor says that all days are meant', async (t) => {
+  for (const otherDays of [[], [sunday(['Late', 'Harbor Stage', '20:00', '21:00'], ['Moss', 'Grove', '20:00', '21:00'])]]) {
     const puts = []
-    await mountEditor(t, { puts, festivalStages, run: async ({ view, doc, click, button }) => {
+    await mountEditor(t, { puts, otherDays, run: async ({ view, doc, click, button }) => {
       await click(button('Rename Harbor Stage'))
-      assert.equal(/Only this day gets the new name\. The festival’s other days keep Harbor Stage/.test(doc.body.textContent), festivalStages.length > 0)
+      assert.match(doc.body.textContent, /Harbor Stage gets the new name on every day of this festival edition\..*Other years are not changed/)
       await typeInto(view, doc.querySelector('input[aria-label="New name for Harbor Stage"]'), 'Harbor')
       await click(button('Rename stage'))
-      assert.deepEqual(chips(doc).filter((chip) => /\d$/.test(chip)), ['Harbor2', 'Pier Tent1', ...(festivalStages.length ? ['Grove0'] : [])], 'no stage without sets is left behind')
+      assert.deepEqual(chips(doc).filter((chip) => /\d$/.test(chip)), ['Harbor2', 'Pier Tent1', ...(otherDays.length ? ['Grove0'] : [])], 'no stage without sets is left behind')
       await click([...doc.querySelectorAll('[role="dialog"] [role="radio"], [role="dialog"] input[type="radio"]')].find((radio) => (radio.closest('label') ?? radio).textContent.trim() === 'All sets'))
       const offered = [...card(doc, 'Opener').querySelectorAll('select')].map((select) => [...select.options].map((option) => option.textContent)).find((options) => options.includes('New stage…'))
-      assert.equal(offered.includes('Harbor Stage'), festivalStages.length > 0)
+      assert.deepEqual([offered.includes('Harbor Stage'), offered.includes('Harbor')], [false, true])
       await submit(view)
       assert.deepEqual(puts[0].renames, [{ from: 'Harbor Stage', to: 'Harbor' }])
     } })
   }
+})
+
+test('a name another stage of the festival has is asked about first: the days, the color, the sets that overlap; Cancel changes nothing', async (t) => {
+  const puts = []
+  // The Grove exists only on Sunday, where Harbor Stage plays at the same time.
+  const otherDays = [sunday(['Late', 'Harbor Stage', '20:00', '21:00'], ['Moss', 'Grove', '20:30', '21:30'], ['Fern', 'Grove', '21:00', '22:00'])]
+  await mountEditor(t, { puts, otherDays, run: async ({ view, doc, click, button }) => {
+    const ask = async () => {
+      if (!doc.querySelector('input[aria-label="New name for Harbor Stage"]')) await click(button('Rename Harbor Stage'))
+      await typeInto(view, doc.querySelector('input[aria-label="New name for Harbor Stage"]'), 'grove')
+      await click(button('Rename stage'))
+      return [...doc.querySelectorAll('[role="dialog"]')].find((dialog) => /Combine two stages\?/.test(dialog.textContent))
+    }
+    const asked = await ask()
+    assert.match(asked.textContent, /Grove is already a stage of this festival \(Sun 13\)\. All 3 sets on Harbor Stage would move to Grove, on every day\..*Grove keeps its color/)
+    assert.match(asked.textContent, /Two sets would be on at the same time:Sun 13: Late and Moss/)
+    await click([...asked.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel'))
+    assert.ok(chips(doc).includes('Harbor Stage2'), 'nothing happened yet')
+    const again = await ask()
+    await click([...again.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Combine stages'))
+    assert.deepEqual(chips(doc).filter((chip) => /\d$/.test(chip)), ['Grove2', 'Pier Tent1'])
+    await submit(view)
+    assert.deepEqual(puts[0].renames, [{ from: 'Harbor Stage', to: 'Grove', join: true }])
+  } })
+})
+
+test('a stage only another day has can be renamed from here, and closing then asks first', async (t) => {
+  const puts = []
+  await mountEditor(t, { puts, otherDays: [sunday(['Moss', 'Grove', '20:30', '21:30'])], run: async ({ view, doc, click, button }) => {
+    await click([...doc.querySelectorAll('[role="dialog"] [data-slot="filter-chip"]')].find((chip) => chip.textContent.startsWith('Grove')))
+    await click(button('Rename Grove'))
+    await typeInto(view, doc.querySelector('input[aria-label="New name for Grove"]'), 'The Grove')
+    await click(button('Rename stage'))
+    await click(button('Cancel'))
+    assert.match(doc.body.textContent, /Discard changes\?/)
+    await click(button('Keep editing'))
+    await submit(view)
+    assert.deepEqual(puts[0].renames, [{ from: 'Grove', to: 'The Grove' }])
+    assert.deepEqual(puts[0].items.map((row) => row.stage), [null, 'Harbor Stage', 'Pier Tent', 'Harbor Stage'])
+  } })
 })
 
 test('a save without a renamed stage says nothing about renames, and renames are kept from the stored name to the last one', async (t) => {
@@ -334,7 +376,11 @@ test('a save without a renamed stage says nothing about renames, and renames are
   assert.deepEqual(after(['A', 'C'], ['C', 'A']), [], 'its old name is no rename')
   assert.deepEqual(after(['A', 'X'], ['B', 'A'], ['X', 'B']), [{ from: 'A', to: 'B' }, { from: 'B', to: 'A' }], 'two stages trade names')
   assert.deepEqual(after(['A', 'B'], ['B', 'C']), [{ from: 'A', to: 'C' }, { from: 'B', to: 'C' }], 'joined, then renamed together')
-  assert.deepEqual(after(['New', 'Newer']), [], 'a stage made up here has no colour')
+  assert.deepEqual(after(['New', 'Newer']), [], 'a stage made up here is not a rename')
+  const joined = noteRename([], stored, 'A', 'B', true)
+  assert.deepEqual(joined, [{ from: 'A', to: 'B', join: true }])
+  assert.deepEqual(noteRename(joined, stored, 'B', 'C'), [{ from: 'A', to: 'C', join: true }, { from: 'B', to: 'C', join: true }], 'combined stages stay combined under a later name')
+  assert.deepEqual(noteRename(joined, stored, 'B', 'A'), [{ from: 'B', to: 'A', join: true }], 'also under the first one\'s old name')
 })
 
 test('a start that moves offers its end and the later sets of the stage; nothing moves until it is pressed, and an overlap is told and saved', async (t) => {

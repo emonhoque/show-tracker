@@ -346,11 +346,11 @@ test('saving a timetable sends validated entries and the loaded ids to the datab
   assert.deepEqual(await response.json(), { ok: true, count: 1 })
   assert.deepEqual(calls(), [{ rpc: 'save_show_schedule', args: { p_show_id: SHOW, p_items: [{ ...entry, stage: null, entry_id: null, ends_at: null }], p_known_ids: [ITEM] } }])
 
-  // MIG-146: a renamed stage is said, so its festival colour goes along; the function that carries it is asked only then.
+  // MIG-146, MIG-147: a renamed stage is said, so every day of the edition and its colour follow; that function is asked only then.
   reset({ answer: () => ({ data: 1, error: null }) })
   assert.equal((await scheduleRoute.PUT(request('PUT', { items: [{ ...entry, stage: 'Harbor' }], known_ids: [], renames: [{ from: ' Harbor Stage ', to: 'Harbor' }] }), showContext())).status, 200)
   assert.deepEqual([calls()[0].rpc, calls()[0].args.p_renames], ['save_show_schedule_renamed', [{ from: 'Harbor Stage', to: 'Harbor' }]])
-  for (const renames of [[{ from: '', to: 'A' }], [{ from: 'A' }], [{ from: 'A', to: 'B', color: '#fff' }], 'A']) {
+  for (const renames of [[{ from: '', to: 'A' }], [{ from: 'A' }], [{ from: 'A', to: 'B', color: '#fff' }], [{ from: 'A', to: 'B', join: 'yes' }], 'A']) {
     reset()
     assert.equal((await scheduleRoute.PUT(request('PUT', { items: [entry], renames }), showContext())).status, 400)
     assert.deepEqual(calls(), [])

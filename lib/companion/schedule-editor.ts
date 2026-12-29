@@ -273,14 +273,33 @@ export function strayLink(lineup: readonly LineupEntry[], row: Pick<EditorRow, '
   return names.some((name) => label.includes(plain(name))) ? null : act
 }
 
-/** A stage of the stored day and the name it has now. */
-export interface StageRename { from: string; to: string }
+/** A stage of the stored festival edition and the name it has now; `join` when it was combined with another stage on purpose. */
+export interface StageRename { from: string; to: string; join?: true }
 
 /**
- * The renames of a day after one more: always from a stored name to the last one given, so a stage renamed twice is one rename and one
- * that got its old name back is none. A name that was only made up in this session has no colour to carry.
+ * The renames after one more: always from a stored name to the last one given, so a stage renamed twice is one rename and one that got
+ * its old name back is none. A name that was only made up in this session is no rename. Stages once combined stay so under a later name.
  */
-export function noteRename(renames: readonly StageRename[], stored: readonly string[], from: string, to: string): StageRename[] {
-  const own = stored.includes(from) && !renames.some((rename) => rename.from === from) ? [{ from, to }] : []
-  return [...renames.map((rename) => (rename.to === from ? { ...rename, to } : rename)), ...own].filter((rename) => rename.from !== rename.to)
+export function noteRename(renames: readonly StageRename[], stored: readonly string[], from: string, to: string, join = false): StageRename[] {
+  const joined = join || renames.some((rename) => rename.to === from && rename.join) ? { join: true as const } : {}
+  const own = stored.includes(from) && !renames.some((rename) => rename.from === from) ? [{ from, to, ...joined }] : []
+  return [...renames.map((rename) => (rename.to === from ? { ...rename, to, ...joined } : rename)), ...own].filter((rename) => rename.from !== rename.to)
+}
+
+/** A day of the festival edition as the stage names see it: what it is called in the editor, and its entries. */
+export interface StageDay { label: string; schedule: ReadonlyArray<Pick<ScheduleItem, 'kind' | 'label' | 'stage' | 'starts_at' | 'ends_at'>> }
+
+/** The other days with the names their stages have after the renames. */
+export function renamedDays(days: readonly StageDay[], renames: readonly StageRename[]): StageDay[] {
+  const named = new Map(renames.map((rename) => [rename.from, rename.to]))
+  return days.map((day) => ({ ...day, schedule: day.schedule.map((item) => ({ ...item, stage: item.stage ? named.get(item.stage.trim()) ?? item.stage.trim() : null })) }))
+}
+
+/** The sets of two stages that would be on at the same time if the stages were one, day by day. A set without an end counts from its start. */
+export function joinOverlaps(days: readonly StageDay[], one: string, other: string): Array<{ day: string; sets: [string, string] }> {
+  const on = (day: StageDay, stage: string) => day.schedule.filter((item) => item.kind === 'set' && item.stage === stage)
+    .map((item) => ({ label: item.label, from: time(item.starts_at), to: item.ends_at ? time(item.ends_at) : time(item.starts_at) + 1 }))
+    .sort((a, b) => a.from - b.from)
+  return days.flatMap((day) => on(day, one).flatMap((a) => on(day, other).filter((b) => a.from < b.to && b.from < a.to)
+    .map((b) => ({ day: day.label, sets: [a.label, b.label] as [string, string] }))))
 }
