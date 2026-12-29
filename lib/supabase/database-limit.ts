@@ -4,6 +4,13 @@
  */
 export const DATABASE_LIMIT_MS = 30_000
 
+/**
+ * The time limit of asking Supabase Auth whose session a request carries. Every page and every request waits for this answer. One that
+ * does not come reads as "could not be checked" (lib/supabase/unchecked.ts), which never signs anybody out.
+ */
+export const SESSION_CHECK_LIMIT_MS = 10_000
+const SESSION_CHECK = /^\/auth\/v1\/(user|\.well-known\/jwks\.json)$/
+
 /** Ends with the signal, whatever becomes of the answer. */
 function until<T>(limit: AbortSignal, answer: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -24,22 +31,24 @@ async function limitedRead(input: RequestInfo | URL, init: RequestInit | undefin
 }
 
 /**
- * `fetch` for the two server clients. Only database requests (`/rest/v1/`) are limited: stopping the renewal of a session
- * halfway could sign a member out. What was stopped reads as a failed request, so a caller answers "could not", never "not
+ * `fetch` for the two server clients. Database requests (`/rest/v1/`) and the check of a session are limited, nothing else: stopping the
+ * renewal of a session halfway could sign a member out. What was stopped reads as a failed request, so a caller answers "could not", never "not
  * signed in". A stopped write may have been saved all the same, so nothing may repeat it by itself.
  */
 export const limitedFetch: typeof fetch = async (input, init) => {
   const address = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
-  if (!address.pathname.startsWith('/rest/v1/')) return fetch(input, init)
-  const limit = AbortSignal.timeout(DATABASE_LIMIT_MS)
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
+  const checks = method === 'GET' && SESSION_CHECK.test(address.pathname)
+  if (!checks && !address.pathname.startsWith('/rest/v1/')) return fetch(input, init)
+  const longest = checks ? SESSION_CHECK_LIMIT_MS : DATABASE_LIMIT_MS
+  const limit = AbortSignal.timeout(longest)
   try {
     if (!init?.signal && (method === 'GET' || method === 'HEAD')) return await limitedRead(input, init, limit)
     return await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit })
   } catch (error) {
     if (!limit.aborted) throw error
-    console.error(`Database request stopped after ${DATABASE_LIMIT_MS / 1000} seconds`)
+    console.error(`${checks ? 'Session check' : 'Database request'} stopped after ${longest / 1000} seconds`)
     // The client library repeats a read that failed, a TimeoutError too, up to three times. It never repeats an aborted request.
-    throw new DOMException('The database did not answer in time', 'AbortError')
+    throw new DOMException(`${checks ? 'The sign-in service' : 'The database'} did not answer in time`, 'AbortError')
   }
 }

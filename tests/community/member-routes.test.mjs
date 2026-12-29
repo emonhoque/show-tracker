@@ -2570,14 +2570,15 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
     assert.ok(stamped('a1') && stamped('a3'))
     assert.ok(releases.has('r3'))
 
-    // A failed insert is reported per artist; this path still stamps last_checked.
+    // A failed insert is reported per artist. As with a Spotify failure the artist does not count as checked, so it can be asked for again.
     failing.clear()
     dueAgain()
     insertFailsFor = 'a2'
     catalog['sp-2'] = [album('r2', 'single', dateOf(3))]
     body = await (await post()).json()
     assert.deepEqual(body.results.map((r) => r.status), ['success', 'error', 'success'])
-    assert.ok(stamped('a2'))
+    assert.equal(stamped('a2'), null)
+    assert.ok(stamped('a1') && stamped('a3'))
     insertFailsFor = null
 
     // Spotify down for everyone: still a 200 with an error per artist and nothing written.
