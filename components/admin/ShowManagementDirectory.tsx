@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
-import { CalendarClock, CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
+import { CalendarClock, CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Ticket, Trash2, UserRound, X } from 'lucide-react'
 import { AddShowDialog } from '@/components/ShowForms'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
@@ -25,7 +25,7 @@ import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import {
-  DIRECTORY_PAGE_SIZE, RSVP_FLAGS, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_GAP_TONES, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_STATUSES, SHOW_STATUS_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS,
+  DIRECTORY_PAGE_SIZE, RSVP_FLAGS, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_GAP_TONES, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_STATUSES, SHOW_STATUS_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS, TICKET_LINK_FLAGS, isTicketLinkFlag,
   countLabel, showGaps, type DirectoryShow, type ShowDirectoryPage, type ShowFlag, type ShowSort, type ShowStatusFilter, type ShowWhen,
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
@@ -278,7 +278,7 @@ function Directory() {
           </Field>
         </div>
       )}
-      {([['Completeness', SHOW_FLAGS.filter((flag) => !RSVP_FLAGS.includes(flag))], ['RSVPs', RSVP_FLAGS]] as const).map(([label, flags]) => (
+      {([['Completeness', SHOW_FLAGS.filter((flag) => !RSVP_FLAGS.includes(flag) && !isTicketLinkFlag(flag))], ['Ticket links', TICKET_LINK_FLAGS], ['RSVPs', RSVP_FLAGS]] as const).map(([label, flags]) => (
         <ChipGroup key={label} label={label}>
           {flags.map((flag) => (
             <FilterChip key={flag} selected={filters.flag === flag} onClick={() => change({ flag: filters.flag === flag ? null : flag })}>{SHOW_FLAG_LABELS[flag]}</FilterChip>
@@ -405,6 +405,9 @@ function ShowRow({ show, selected, onToggle, onEdit, onChangeStatus, onDelete, o
               {more > 0 && <span> · +{more} more</span>}
             </span>
           )}
+          {show.ticket_link && (show.ticket_link.site || show.ticket_link.reasons.length > 0) && (
+            <span className="admin-row-line">{[show.ticket_link.site, ...show.ticket_link.reasons].filter(Boolean).join(' · ')}</span>
+          )}
           <span className="admin-row-flags">
             <ShowStatusBadge show={{ ...show, venue_time_zone: null }} />
             {gaps.map((gap) => <Badge key={gap} variant={SHOW_GAP_TONES[gap]}>{SHOW_FLAG_LABELS[gap]}</Badge>)}
@@ -420,6 +423,9 @@ function ShowRow({ show, selected, onToggle, onEdit, onChangeStatus, onDelete, o
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-w-72">
               <DropdownMenuItem asChild><Link href={href}><ExternalLink aria-hidden="true" />Open show page</Link></DropdownMenuItem>
+              {show.ticket_link?.href && (
+                <DropdownMenuItem asChild><a href={show.ticket_link.href} target="_blank" rel="noopener noreferrer"><Ticket aria-hidden="true" />Open ticket link</a></DropdownMenuItem>
+              )}
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit show</DropdownMenuItem>
               <DropdownMenuItem onSelect={onChangeStatus}><CalendarClock aria-hidden="true" />{show.lifecycle_status ? 'Change status' : 'Postpone or cancel'}</DropdownMenuItem>
               {show.venue_identity && (
