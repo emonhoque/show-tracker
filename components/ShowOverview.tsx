@@ -146,6 +146,7 @@ export function ShowOverview({
               {' '}{went ? <Badge variant="neutral">Past</Badge> : countdown && <Badge variant="info">{countdown}</Badge>}
               {' '}<ShowStatusBadge show={show} />
             </p>
+            {!isPast && wasRescheduled(show) && <p className="show-hero-fact" data-moved="">{statusSentence(show)}</p>}
             <p className="show-hero-fact" data-place="">
               {show.venue_id
                 ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link">{show.venue}</Link>
@@ -153,7 +154,6 @@ export function ShowOverview({
             </p>
           </div>
           <ShowStatusNotice show={show} className="show-hero-status" />
-          {!isPast && wasRescheduled(show) && <p className="show-hero-fact">{statusSentence(show)}</p>}
           {!isPast && goes && show.forecast_place && canHaveForecast(show.date_time, now) && (
             <ShowWeatherLine key={`${show.date_time} ${show.venue_id}`} showId={show.id} now={now} />
           )}

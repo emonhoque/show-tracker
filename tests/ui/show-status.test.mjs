@@ -98,6 +98,8 @@ test('Show page: a moved show asks once whether the answer holds, and one press 
     await mount(t, showPage(was.id), { [`/api/shows/${was.id}`]: json({ ...was, myStatus: status, reconfirm: true }), ...people, '/api/rsvp': (init) => { sent.push(JSON.parse(init.body)); return json({ status }) } }, async (view) => {
       const asked = () => view.container.querySelector('[data-slot="reconfirm"]')
       assert.match(words(view.container.querySelector('.show-hero')), /New date.*Moved from .*Jan 1, 2099\./)
+      // Among the facts beside the poster: loose in the grid it opened a column of its own and squeezed the title.
+      assert.ok(view.has('.show-hero-info > [data-moved]'))
       assert.match(words(asked()), question); assert.match(words(asked()), /Your answer is kept/)
       assert.equal(view.container.querySelectorAll('.show-rsvp-options button').length, 3, 'every other answer is one press away')
       assert.equal(sent.length, 0, 'opening the page saves nothing')
