@@ -189,7 +189,10 @@ function BadgeWorkspace() {
           {(Object.keys(SORT_LABELS) as Sort[]).filter((value) => value !== 'earned' || countsAvailable)
             .map((value) => <option key={value} value={value}>{SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      <AdminFilters active={scopes.size + statuses.size}>
+      <AdminFilters active={[
+        ...[...scopes].map((value) => ({ key: value, label: SCOPE_LABELS[value], clear: () => setScopes(flip(scopes, value)) })),
+        ...[...statuses].map((value) => ({ key: value, label: STATUS_LABELS[value], clear: () => setStatuses(flip(statuses, value)) })),
+      ]}>
       <div className="admin-filter-toolbar">
         <ChipGroup label="Filter by unlock type">
           {(['lifetime', 'year'] as const).map((value) => (

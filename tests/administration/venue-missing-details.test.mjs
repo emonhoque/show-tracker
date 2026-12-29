@@ -39,11 +39,19 @@ test('missing details: artwork has its own filter and does not count as anything
   assert.equal(lacks(['time_zone'], 'location'), false)
 })
 
+test('missing details: a time zone nobody can read is a fault of its own, not a missing one, also for a placeholder', () => {
+  for (const zone of ['EST', 'Eastern', 'America/Nowhere']) assert.deepEqual(missingDetails(venue('a', { time_zone: zone })), ['zone_unknown'], zone)
+  assert.deepEqual(missingDetails(venue('a', { name: 'TBA', time_zone: 'EST' })), ['zone_unknown'])
+  assert.equal(lacks(['zone_unknown'], 'any'), true)
+  assert.equal(lacks(['zone_unknown'], 'time_zone'), false)
+})
+
 test('missing details: the label names the part of the location, and the form starts on the field to fill in', () => {
   const label = (region, country) => missingLabel({ region, country }, 'location')
   assert.deepEqual([label(null, 'US'), label(null, 'CA'), label(null, null), label('MA', null)], ['No state', 'No province', 'No location', 'No country'])
   const bare = venue('a', { address: null, time_zone: null, region: null, country: null, image_url: null })
-  assert.deepEqual(MISSING_FILTERS.map((filter) => firstMissingField(bare, filter)), ['address', 'region', 'address', 'time_zone', 'address', 'artwork'])
+  assert.deepEqual(MISSING_FILTERS.map((filter) => firstMissingField(bare, filter)), ['address', 'region', 'address', 'time_zone', 'address', 'address', 'artwork'])
+  assert.equal(firstMissingField(venue('a', { time_zone: 'EST' }), 'zone_unknown'), 'time_zone')
   assert.equal(firstMissingField(venue('a', { country: null }), 'any'), 'country')
   assert.equal(firstMissingField(venue('a'), 'any'), undefined)
 })
@@ -52,7 +60,7 @@ test('missing details: one page and the count of every filter over all the venue
   const all = [venue('a', { address: null }), venue('b', { time_zone: null, image_url: null }), venue('c', { image_url: null }), venue('d', { region: null, address: null })]
   const page = missingPage(all, 'any', 1, 1)
   assert.deepEqual([page.total, page.offset, page.limit, page.venues.map((v) => v.id)], [3, 1, 1, ['b']])
-  assert.deepEqual(page.counts, { any: 3, location: 1, address: 2, time_zone: 1, coordinates: 0, artwork: 2 })
+  assert.deepEqual(page.counts, { any: 3, location: 1, address: 2, time_zone: 1, zone_unknown: 0, coordinates: 0, artwork: 2 })
   assert.deepEqual(missingPage(all, 'artwork', 0, 25).venues.map((v) => v.id), ['b', 'c'])
 })
 
@@ -79,7 +87,7 @@ test('GET ?view=missing: reads the whole directory in the order asked for, adds 
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
   const body = await response.json()
-  assert.deepEqual(body.counts, { any: 14, location: 0, address: 1, time_zone: 13, coordinates: 2, artwork: 0 })
+  assert.deepEqual(body.counts, { any: 14, location: 0, address: 1, time_zone: 13, zone_unknown: 0, coordinates: 2, artwork: 0 })
   assert.deepEqual([body.total, body.offset, body.limit], [14, 10, 10])
   assert.deepEqual(body.venues.map((v) => [v.id, v.time_zone]), [['v100', null], ['v110', null], ['v120', null], ['v129', 'Europe/Paris']])
   assert.deepEqual(t().rpcCalls, [0, 100].map((offset) => ['admin_venue_directory', { p: { q: 'lantern', sort: 'shows', offset, limit: 100 } }]))

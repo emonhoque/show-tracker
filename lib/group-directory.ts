@@ -29,6 +29,14 @@ export const GROUP_SIZE_FILTERS = ['single', 'empty'] as const
 export type GroupSizeFilter = (typeof GROUP_SIZE_FILTERS)[number]
 export const GROUP_SIZE_LABELS: Record<GroupSizeFilter, string> = { single: 'Single show', empty: 'Empty' }
 
+/** What an address asks for, e.g. ?size=empty from Data Management. */
+export function groupsStart(params: URLSearchParams): { types: ReadonlySet<GroupTypeFilter>; sizes: ReadonlySet<GroupSizeFilter> } {
+  return {
+    types: new Set(GROUP_TYPE_FILTERS.filter((type) => params.getAll('type').includes(type))),
+    sizes: new Set(GROUP_SIZE_FILTERS.filter((size) => params.getAll('size').includes(size))),
+  }
+}
+
 export const GROUP_SORTS = ['name', 'shows', 'recent'] as const
 export type GroupSort = (typeof GROUP_SORTS)[number]
 export const GROUP_SORT_LABELS: Record<GroupSort, string> = { name: 'Name A–Z', shows: 'Most shows', recent: 'Latest show' }

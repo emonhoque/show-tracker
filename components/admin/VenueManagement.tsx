@@ -31,6 +31,7 @@ import {
 } from '@/lib/admin-directories'
 import { isTrustedArtworkUrl, venuePath, type VenueIdentity } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import { formatBostonDate } from '@/lib/time'
@@ -54,12 +55,12 @@ type MergeVenue = Pick<DuplicateVenue, 'id' | 'slug' | 'name' | 'city' | 'addres
 
 /** What each quick filter of Missing details found, for the line above the list. */
 const MISSING_COUNT_TEXT: Record<MissingFilter, string> = {
-  any: 'with details missing', location: 'without a full location', address: 'without a street address', time_zone: 'without a time zone', coordinates: 'without coordinates, or with doubtful ones', artwork: 'without artwork',
+  any: 'with details missing', location: 'without a full location', address: 'without a street address', time_zone: 'without a time zone', zone_unknown: 'with an unknown time zone', coordinates: 'without coordinates, or with doubtful ones', artwork: 'without artwork',
 }
 
 const MISSING_EMPTY_TEXT: Record<MissingFilter, string> = {
   any: 'Every venue has a location, a street address and a time zone.', location: 'Every venue has a location.', address: 'Every venue has a street address.',
-  time_zone: 'Every venue has a time zone.', coordinates: 'Every venue has coordinates, and none look wrong.', artwork: 'Every venue has artwork.',
+  time_zone: 'Every venue has a time zone.', zone_unknown: 'Every time zone is one the application knows.', coordinates: 'Every venue has coordinates, and none look wrong.', artwork: 'Every venue has artwork.',
 }
 
 /** "Possible duplicates" is a view of its own: the pairs, why each is suggested and the merge. As a filter it listed the same venues without their other half. */
@@ -90,7 +91,8 @@ function Workspace() {
 }
 
 function VenueWorkspace() {
-  const [start] = useState(() => venueStart(new URLSearchParams(window.location.search)))
+  const address = useStartAddress()
+  const [start] = useState(() => venueStart(address()))
   const [view, setView] = useState<VenueView>(start.view)
   const [missing, setMissing] = useState<MissingFilter>(start.missing)
   const [adding, setAdding] = useState(false)
@@ -160,13 +162,14 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
 }) {
   const { showToast } = useToast()
   const memory = useReturnMemory(`admin:venues:${missing ? 'missing' : 'all'}`)
+  const address = useStartAddress()
   const [q, setQ] = useRememberedIn(memory, 'q', '')
   const [query, setQuery] = useState(q)
   const [sort, setSort] = useRememberedIn<VenueSort>(memory, 'sort', missing ? 'shows' : 'name')
   // FT-0239: Data Management links here with the queue it counted (?filter=unused).
   const [filter, setFilter] = useRememberedIn<VenueFilter | null>(memory, 'filter', () => {
     if (missing) return null
-    const wanted = new URLSearchParams(window.location.search).get('filter')
+    const wanted = address().get('filter')
     return LIST_FILTERS.find((value) => value === wanted) ?? null
   })
   const [offset, setOffset] = useRememberedIn(memory, 'offset', 0)
@@ -189,6 +192,14 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
     const timer = setTimeout(() => { setQ(query); setOffset(0) }, 300)
     return () => clearTimeout(timer)
   }, [query, q, setQ, setOffset])
+
+  // The filter stays in the address, so a reload, a shared link or Back opens the same list.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (filter) url.searchParams.set('filter', filter)
+    else url.searchParams.delete('filter')
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
+  }, [filter])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -251,7 +262,7 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
         <NativeSelect aria-label="Sort venues" value={sort} onChange={(event) => { setSort(event.target.value as VenueSort); setOffset(0) }}>
           {VENUE_SORTS.map((value) => <option key={value} value={value}>{VENUE_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-        {!missing && <AdminFilters active={filter ? 1 : 0}>
+        {!missing && <AdminFilters active={filter ? [{ key: filter, label: VENUE_FILTER_LABELS[filter], clear: () => { setFilter(null); setOffset(0) } }] : []}>
         <ChipGroup label="Show only">
           {LIST_FILTERS.map((value) => (
             <FilterChip key={value} selected={filter === value} onClick={() => { setFilter(filter === value ? null : value); setOffset(0) }}>{VENUE_FILTER_LABELS[value]}</FilterChip>
@@ -261,7 +272,8 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
       </div>
       {missing && (
         <ChipGroup label="Missing" className="admin-missing-filters">
-          {MISSING_FILTERS.map((value) => (
+          {/* A time zone that cannot be read is a fault, not a gap: it is offered only where there is one. */}
+          {MISSING_FILTERS.filter((value) => value !== 'zone_unknown' || missing === value || Boolean(page?.counts?.zone_unknown)).map((value) => (
             <FilterChip key={value} selected={missing === value} count={page?.counts?.[value]} onClick={() => { onMissing(value); setOffset(0) }}>{MISSING_FILTER_LABELS[value]}</FilterChip>
           ))}
         </ChipGroup>

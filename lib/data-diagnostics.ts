@@ -70,7 +70,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Shows whose listed time is not a clock time such as 19:30.',
     why: 'The time is shown as written and cannot be used for the calendar or reminders.',
     action: 'Edit each show and set its time.',
-    where: { label: 'Show Management', href: showsWith('time') },
+    where: { label: 'Show Management, unusual times', href: showsWith('time') },
     samples: 'show',
   },
   // DR-519: opening and saving a show never moves its start, so the two stay apart until somebody says which is right.
@@ -89,7 +89,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Venues whose time zone is a name the application cannot read, such as EST instead of America/New_York.',
     why: 'Their shows are read in Eastern Time, as if the venue had no time zone.',
     action: 'Edit each venue and choose its time zone from the list.',
-    where: { label: 'Venue Management', href: `${ADMIN}/venues` },
+    where: { label: 'Unknown time zones in Venue Management', href: venuesMissing('zone_unknown') },
     samples: 'venue_zone',
   },
   venues_without_time_zone: {
@@ -143,7 +143,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Shows whose venue is saved only as text, without a venue record (placeholders such as TBA are counted separately).',
     why: 'They do not appear on the venue’s page or in its counts.',
     action: 'Edit each show and choose its venue.',
-    where: { label: 'Show Management', href: showsWith('no_venue') },
+    where: { label: 'Show Management, no venue record', href: showsWith('no_venue') },
     samples: 'show',
     related: {
       text: (known) => (known === 0 ? 'None of them names a venue that has a record.' : `${known} of them ${known === 1 ? 'names a venue that already has a record and only needs' : 'name a venue that already has a record and only need'} linking.`),
@@ -156,7 +156,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Shows with no artist at all.',
     why: 'They cannot appear on an artist page or count towards artist statistics and badges.',
     action: 'Add the lineup where it is known.',
-    where: { label: 'Show Management', href: showsWith('no_lineup') },
+    where: { label: 'Show Management, no lineup', href: showsWith('no_lineup') },
     samples: 'show',
   },
   shows_without_headliner: {
@@ -166,7 +166,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Shows with a lineup where nobody is billed as a headliner, such as a local bill or a festival day.',
     why: 'These shows are valid as they are. Pages and exports list the whole lineup.',
     action: 'Nothing to do.',
-    where: { label: 'Show Management', href: showsWith('no_headliner') },
+    where: { label: 'Show Management, no headliner', href: showsWith('no_headliner') },
     samples: 'show',
   },
   unused_venues: {
@@ -184,7 +184,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Tour, festival and other groups that hold no show.',
     why: 'An empty group has an empty page.',
     action: 'Add its shows or remove the group.',
-    where: { label: 'Group Management', href: `${ADMIN}/groups` },
+    where: { label: 'Groups without shows in Group Management', href: `${ADMIN}/groups?size=empty` },
     samples: 'group',
   },
   unused_artists: {
@@ -202,7 +202,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Shows with no poster or flyer.',
     why: 'Artwork is optional; pages and exports use a designed layout instead.',
     action: 'Nothing is required. Add artwork where you have it.',
-    where: { label: 'Show Management', href: showsWith('no_poster') },
+    where: { label: 'Show Management, no artwork', href: showsWith('no_poster') },
     samples: 'none',
   },
   lineup_unlinked: {
@@ -211,7 +211,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Lineup entries kept as a billed name only.',
     why: 'Allowed by design for acts with no profile; such entries have no artist page or release tracking.',
     action: 'Nothing is required. Link an entry when the act has a record.',
-    where: { label: 'Show Management', href: showsWith('unlinked') },
+    where: { label: 'Show Management, unlinked artists', href: showsWith('unlinked') },
     samples: 'show',
     related: { text: (shows, names) => `${names} ${names === 1 ? 'name' : 'names'} on ${shows} ${shows === 1 ? 'show' : 'shows'}; the list has the shows.` },
   },
@@ -329,7 +329,7 @@ export const OVERVIEW_COUNT_LINKS: Record<string, string | null> = {
   artists_apple_music: `${ADMIN}/artists?view=apple&links=linked`,
   artists_tracked: artistsWith('tracking'),
   releases: `${ADMIN}/releases`,
-  releases_apple_music: `${ADMIN}/releases`,
+  releases_apple_music: `${ADMIN}/releases?tab=apple-music&status=linked`,
   venues: `${ADMIN}/venues`,
   venue_aliases: `${ADMIN}/venues?filter=aliases`,
   groups: `${ADMIN}/groups`,

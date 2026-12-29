@@ -17,6 +17,9 @@
 .admin-toolbar > .admin-filters { display: contents; }
 .admin-toolbar .admin-filters-toggle { flex: none; }
 .admin-toolbar .admin-filters-panel { flex: 1 1 100%; padding-block: 4px; }
+.admin-toolbar .admin-filters-active { flex: 1 1 100%; }
+/* A long venue or artist name shortens instead of pushing the row out of the page. */
+.admin-filters-active > [data-slot='filter-chip'] { max-width: 100%; white-space: normal; text-align: start; height: auto; min-height: var(--chip-height); }
 @container settings-admin (min-width: 34rem) {
   .admin-toolbar > * { flex: 1 1 12rem; }
   .admin-toolbar > [data-slot='select'] { flex: 0 0 12rem; }

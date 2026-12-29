@@ -2,15 +2,17 @@
 // counts and the labels on its rows, so the three can never disagree. Pure and client-safe; it only reports, nothing is filled in.
 //   * Location: the country is not set, or the venue is in the United States or Canada and its state or province is not.
 //     Elsewhere the country alone is complete (lib/place-label.ts writes "Paris, France").
-//   * Street address, time zone and artwork: empty.
+//   * Street address, time zone and artwork: empty. A time zone the application cannot read (EST) counts as one of its own: it is not empty,
+//     and Data Management counts it apart (the rule of private function admin_data_overview, venues_unknown_time_zone).
 //   * Coordinates (FT-0239): none, or a point that is probably wrong (lib/venue-guide.ts).
-//   * A placeholder ("TBA", "Secret location") is not a place, so it never lacks anything.
+//   * A placeholder ("TBA", "Secret location") is not a place, so it never lacks anything. Only its time zone can be wrong.
 import { z } from 'zod'
+import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { isPlaceholderVenueText } from '@/lib/entities'
 import { venueDirectoryQuery, type DirectoryVenue, type VenueDirectoryPage } from '@/lib/admin-directories'
 
 /** In the order the venue form asks for them, so the first one is the first field to fill in. */
-export const VENUE_DETAILS = ['address', 'time_zone', 'location', 'coordinates', 'artwork'] as const
+export const VENUE_DETAILS = ['address', 'time_zone', 'zone_unknown', 'location', 'coordinates', 'artwork'] as const
 export type VenueDetail = (typeof VENUE_DETAILS)[number]
 
 type VenueRecord = Pick<DirectoryVenue, 'name' | 'address' | 'image_url' | 'region' | 'country' | 'time_zone' | 'latitude' | 'coordinate_doubt'>
@@ -19,10 +21,13 @@ const needsRegion = (country: string | null | undefined) => country === 'US' || 
 
 /** What the venue lacks. A field the read did not carry (`undefined`) is unknown, not missing. */
 export function missingDetails(venue: VenueRecord): VenueDetail[] {
-  if (isPlaceholderVenueText(venue.name)) return []
+  // A fault wherever it stands: a placeholder's shows are read on its clock too.
+  const zoneUnknown = !empty(venue.time_zone) && !isCalendarTimeZone(venue.time_zone)
+  if (isPlaceholderVenueText(venue.name)) return zoneUnknown ? ['zone_unknown'] : []
   const missing: VenueDetail[] = []
   if (venue.address !== undefined && empty(venue.address)) missing.push('address')
   if (venue.time_zone !== undefined && empty(venue.time_zone)) missing.push('time_zone')
+  if (zoneUnknown) missing.push('zone_unknown')
   if (venue.country !== undefined && (empty(venue.country) || (needsRegion(venue.country) && empty(venue.region)))) missing.push('location')
   if (venue.latitude === null || venue.coordinate_doubt) missing.push('coordinates')
   if (venue.image_url !== undefined && empty(venue.image_url)) missing.push('artwork')
@@ -30,7 +35,7 @@ export function missingDetails(venue: VenueRecord): VenueDetail[] {
 }
 
 /** The quick filters. "Anything missing" leaves artwork and coordinates out: directions work from the address, and counting either would list nearly every venue. */
-export const MISSING_FILTERS = ['any', 'location', 'address', 'time_zone', 'coordinates', 'artwork'] as const
+export const MISSING_FILTERS = ['any', 'location', 'address', 'time_zone', 'zone_unknown', 'coordinates', 'artwork'] as const
 const OPTIONAL: ReadonlySet<VenueDetail> = new Set(['coordinates', 'artwork'])
 /** Whether a row of this filter names the detail: an optional one only where it was asked for, a doubtful point always. */
 export const namedIn = (filter: MissingFilter, detail: VenueDetail, venue: Pick<VenueRecord, 'coordinate_doubt'>) =>
@@ -41,6 +46,7 @@ export const MISSING_FILTER_LABELS: Record<MissingFilter, string> = {
   location: 'Location',
   address: 'Street address',
   time_zone: 'Time zone',
+  zone_unknown: 'Unknown time zone',
   coordinates: 'Coordinates',
   artwork: 'Artwork',
 }
@@ -51,6 +57,7 @@ export const lacks = (missing: readonly VenueDetail[], filter: MissingFilter): b
 export function missingLabel(venue: Pick<VenueRecord, 'country' | 'region' | 'coordinate_doubt'>, detail: VenueDetail): string {
   if (detail === 'address') return 'No address'
   if (detail === 'time_zone') return 'No time zone'
+  if (detail === 'zone_unknown') return 'Unknown time zone'
   if (detail === 'coordinates') return venue.coordinate_doubt ?? 'No coordinates'
   if (detail === 'artwork') return 'No artwork'
   if (venue.country === 'US') return 'No state'
@@ -63,6 +70,7 @@ export type VenueField = 'address' | 'time_zone' | 'region' | 'country' | 'coord
 export function firstMissingField(venue: VenueRecord, filter: MissingFilter): VenueField | undefined {
   const missing = missingDetails(venue)
   const detail = filter !== 'any' && missing.includes(filter) ? filter : missing[0]
+  if (detail === 'zone_unknown') return 'time_zone'
   return detail === 'location' ? (empty(venue.region) ? 'region' : 'country') : detail
 }
 
@@ -73,7 +81,7 @@ export const venueMissingQuery = venueDirectoryQuery.omit({ filter: true }).exte
 
 /** One page of the venues that lack what `filter` asks for, in the order given, with the count of every filter over the same venues. */
 export function missingPage(venues: readonly DirectoryVenue[], filter: MissingFilter, offset: number, limit: number): VenueMissingPage {
-  const counts: MissingCounts = { any: 0, location: 0, address: 0, time_zone: 0, coordinates: 0, artwork: 0 }
+  const counts: MissingCounts = { any: 0, location: 0, address: 0, time_zone: 0, zone_unknown: 0, coordinates: 0, artwork: 0 }
   const listed: DirectoryVenue[] = []
   for (const venue of venues) {
     const missing = missingDetails(venue)

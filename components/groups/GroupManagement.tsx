@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
 import { Layers, ListPlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminPageActions, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
@@ -21,10 +21,11 @@ import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import {
   GROUP_SIZE_FILTERS, GROUP_SIZE_LABELS, GROUP_SORTS, GROUP_SORT_LABELS, GROUP_TYPE_FILTERS, GROUP_TYPE_LABELS,
-  filterGroups, removalSummary, removeGroups, showCountText, sortGroups,
+  filterGroups, groupsStart, removalSummary, removeGroups, showCountText, sortGroups,
   type DirectoryGroup, type GroupSizeFilter, type GroupSort, type GroupTypeFilter, type RemovalOutcome,
 } from '@/lib/group-directory'
 import { addedText } from '@/lib/group-membership'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import { seriesPath } from '@/lib/show-share'
@@ -65,10 +66,11 @@ function Directory() {
   const { showToast } = useToast()
   const { load, reload, setData } = useLoad(readGroups)
   const memory = useReturnMemory('admin:groups')
+  const address = useStartAddress()
   useReturnedScroll(memory, load.phase === 'ready')
   const [search, setSearch] = useRememberedIn(memory, 'search', '')
-  const [types, setTypes] = useRememberedIn<ReadonlySet<GroupTypeFilter>>(memory, 'types', new Set())
-  const [sizes, setSizes] = useRememberedIn<ReadonlySet<GroupSizeFilter>>(memory, 'sizes', new Set())
+  const [types, setTypes] = useRememberedIn<ReadonlySet<GroupTypeFilter>>(memory, 'types', () => groupsStart(address()).types)
+  const [sizes, setSizes] = useRememberedIn<ReadonlySet<GroupSizeFilter>>(memory, 'sizes', () => groupsStart(address()).sizes)
   const [sort, setSort] = useRememberedIn<GroupSort>(memory, 'sort', 'name')
   const [visible, setVisible] = useRememberedIn(memory, 'visible', PAGE_SIZE)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -86,6 +88,15 @@ function Directory() {
   const clear = () => { setSearch(''); setTypes(new Set()); setSizes(new Set()); setVisible(PAGE_SIZE) }
   const toggleSelected = (id: string) => setSelected((current) => flip(current, id))
 
+  // The filters stay in the address, so a reload or a shared link opens the same list.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('type'); url.searchParams.delete('size')
+    for (const type of types) url.searchParams.append('type', type)
+    for (const size of sizes) url.searchParams.append('size', size)
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
+  }, [types, sizes])
+
   const chosen = groups.filter((group) => selected.has(group.id))
 
   if (load.phase === 'loading') return <AdminRecordsLoading label="Loading groups" toolbar />
@@ -94,6 +105,8 @@ function Directory() {
   }
 
   const filtered = Boolean(search.trim()) || types.size > 0 || sizes.size > 0
+  const toggleType = (type: GroupTypeFilter) => { setTypes(flip(types, type)); setVisible(PAGE_SIZE) }
+  const toggleSize = (size: GroupSizeFilter) => { setSizes(flip(sizes, size)); setVisible(PAGE_SIZE) }
   const page = shown.slice(0, visible)
 
   return (
@@ -107,16 +120,19 @@ function Directory() {
         <NativeSelect aria-label="Sort groups" value={sort} onChange={(event) => setSort(event.target.value as GroupSort)}>
           {GROUP_SORTS.map((value) => <option key={value} value={value}>{GROUP_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      <AdminFilters active={types.size + sizes.size}>
+      <AdminFilters active={[
+        ...[...types].map((type) => ({ key: type, label: GROUP_TYPE_LABELS[type], clear: () => toggleType(type) })),
+        ...[...sizes].map((size) => ({ key: size, label: GROUP_SIZE_LABELS[size], clear: () => toggleSize(size) })),
+      ]}>
       <div className="admin-filter-toolbar">
         <ChipGroup label="Filter groups by type">
           {GROUP_TYPE_FILTERS.map((type) => (
-            <FilterChip key={type} selected={types.has(type)} onClick={() => { setTypes(flip(types, type)); setVisible(PAGE_SIZE) }}>{GROUP_TYPE_LABELS[type]}</FilterChip>
+            <FilterChip key={type} selected={types.has(type)} onClick={() => toggleType(type)}>{GROUP_TYPE_LABELS[type]}</FilterChip>
           ))}
         </ChipGroup>
         <ChipGroup label="Filter groups by size">
           {GROUP_SIZE_FILTERS.map((size) => (
-            <FilterChip key={size} selected={sizes.has(size)} onClick={() => { setSizes(flip(sizes, size)); setVisible(PAGE_SIZE) }}>{GROUP_SIZE_LABELS[size]}</FilterChip>
+            <FilterChip key={size} selected={sizes.has(size)} onClick={() => toggleSize(size)}>{GROUP_SIZE_LABELS[size]}</FilterChip>
           ))}
         </ChipGroup>
       </div>

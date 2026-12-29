@@ -6,7 +6,7 @@ import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pen
 import { AddShowDialog } from '@/components/ShowForms'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
-import { AdminFilters } from '@/components/admin/AdminFilters'
+import { AdminFilters, type ActiveFilter } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
 import { RecycleShowsDialog } from '@/components/admin/RecycleShowsDialog'
 import { RecyclingBin } from '@/components/admin/RecyclingBin'
@@ -58,6 +58,8 @@ interface Filters {
 }
 
 const EMPTY: Filters = { q: '', when: 'all', year: '', sort: 'date_desc', flag: null, venue: null, artist: null, group: null }
+
+const ENTITY_LABELS = { venue: 'Venue', artist: 'Artist', group: 'Group' } as const
 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; page: ShowDirectoryPage }
 
@@ -193,6 +195,16 @@ function Directory() {
   const page = load.phase === 'ready' ? load.page : null
   const filtered = Boolean(filters.q.trim() || filters.when !== 'all' || filters.year || filters.flag || filters.venue || filters.artist || filters.group)
 
+  const active: ActiveFilter[] = [
+    ...(filters.when !== 'all' ? [{ key: 'when', label: SHOW_WHEN_LABELS[filters.when], clear: () => change({ when: 'all' }) }] : []),
+    ...(filters.year ? [{ key: 'year', label: filters.year, clear: () => change({ year: '' }) }] : []),
+    ...(filters.flag ? [{ key: 'flag', label: SHOW_FLAG_LABELS[filters.flag], clear: () => change({ flag: null }) }] : []),
+    ...(['venue', 'artist', 'group'] as const).flatMap((key) => {
+      const chosen = filters[key]
+      return chosen ? [{ key, label: `${ENTITY_LABELS[key]}: ${chosen.label}`, clear: () => change({ [key]: null }) }] : []
+    }),
+  ]
+
   const searchVenues = useCallback(async (text: string, signal: AbortSignal) => {
     const response = await fetch(`/api/venues?q=${encodeURIComponent(text)}`, { signal })
     const data = await response.json()
@@ -231,7 +243,7 @@ function Directory() {
         <NativeSelect aria-label="Sort shows" value={filters.sort} onChange={(event) => change({ sort: event.target.value as ShowSort })}>
           {SHOW_SORTS.map((value) => <option key={value} value={value}>{SHOW_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      <AdminFilters active={(filters.when !== 'all' ? 1 : 0) + (filters.year ? 1 : 0) + (filters.flag ? 1 : 0) + (filters.venue ? 1 : 0) + (filters.artist ? 1 : 0) + (filters.group ? 1 : 0)}>
+      <AdminFilters active={active}>
       <div className="admin-show-filters">
         <SegmentedControl className="shrink-0" label="When" value={filters.when} onValueChange={(when) => change({ when })}
           options={SHOW_WHEN.map((value) => ({ value, label: SHOW_WHEN_LABELS[value] }))} />
@@ -270,7 +282,7 @@ function Directory() {
         <ChipGroup label="Active filters">
           {(['venue', 'artist', 'group'] as const).map((key) => filters[key] && (
             <FilterChip key={key} selected onClick={() => change({ [key]: null })} aria-label={`Remove the ${key} filter ${filters[key]!.label}`}>
-              {key === 'venue' ? 'Venue' : key === 'artist' ? 'Artist' : 'Group'}: {filters[key]!.label}<X aria-hidden="true" className="size-3.5" />
+              {ENTITY_LABELS[key]}: {filters[key]!.label}<X aria-hidden="true" className="size-3.5" />
             </FilterChip>
           ))}
         </ChipGroup>

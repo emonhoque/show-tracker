@@ -37,6 +37,7 @@ import {
 } from '@/lib/artist-directory'
 import { failureText } from '@/lib/failure-text'
 import { useLoad } from '@/lib/hooks/use-load'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import { readResponse } from '@/lib/read-response'
@@ -63,8 +64,7 @@ export default function ArtistManagement() {
 type DirectoryData = { artists: DirectoryArtist[]; counts: boolean }
 
 /** The tab, its state and the filters come from the address, e.g. ?view=spotify or ?filter=no-streaming&filter=in-lineup (FT-0239). */
-const initialStart = () => directoryStart(new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search))
-const initialSearch = () => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? '').slice(0, 100))
+const initialSearch = (address: URLSearchParams) => (address.get('q') ?? '').slice(0, 100)
 
 async function readDirectory(signal?: AbortSignal): Promise<DirectoryData> {
   const data = await readResponse<{ artists?: DirectoryArtist[]; counts?: boolean } | null>(await fetch('/api/artists/directory', { cache: 'no-store', signal }), 'load')
@@ -77,9 +77,10 @@ function Directory() {
   const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const { load, reload, setData } = useLoad(readDirectory)
   const memory = useReturnMemory('admin:artists')
+  const address = useStartAddress()
   useReturnedScroll(memory, load.phase === 'ready')
-  const [search, setSearch] = useRememberedIn(memory, 'search', initialSearch)
-  const [start] = useState(initialStart)
+  const [search, setSearch] = useRememberedIn(memory, 'search', () => initialSearch(address()))
+  const [start] = useState(() => directoryStart(address()))
   const [view, setView] = useState<DirectoryView>(start.view)
   const [links, setLinks] = useState<PlatformState>(start.links)
   const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(start.filters)
@@ -250,7 +251,7 @@ function Directory() {
         <NativeSelect aria-label="Sort artists" value={sort} onChange={(event) => setSort(event.target.value as DirectorySort)}>
           {DIRECTORY_SORTS.map((value) => <option key={value} value={value}>{DIRECTORY_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      <AdminFilters active={filters.size}>
+      <AdminFilters active={[...filters].map((filter) => ({ key: filter, label: DIRECTORY_FILTER_LABELS[filter], clear: () => toggleFilter(filter) }))}>
         <ChipGroup label="Filter artists">
           {GENERAL_FILTERS.filter((filter) => view === 'all' || (filter !== 'no-streaming' && filter !== 'nowhere')).map((filter) => (
             <FilterChip key={filter} selected={filters.has(filter)} onClick={() => toggleFilter(filter)}>{DIRECTORY_FILTER_LABELS[filter]}</FilterChip>
