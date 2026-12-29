@@ -21,13 +21,14 @@ export interface ShowdownItem {
   detail: string
   /** The year it falls in, for a round about one year. */
   year: number
-  /** Its picture; null draws the show's generated artwork. */
+  /** The poster of a concert or festival; null draws the show's generated artwork. A set has none: it is drawn by its artists (PickArt). */
   art: string | null
   /** The show whose generated artwork stands in when there is no picture. */
   show: { id: string; title: string; venue: string; city: string }
 }
 
-const dayText = (iso: string, zone?: string) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: isCalendarTimeZone(zone) ? zone : SHOW_TIME_ZONE }).format(new Date(iso))
+/** Its spaces do not break, so a date stays on one line. */
+const dayText = (iso: string, zone?: string) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: isCalendarTimeZone(zone) ? zone : SHOW_TIME_ZONE }).format(new Date(iso)).replaceAll(' ', '\u00a0')
 
 export function showdownItem(entry: LiveEntry): ShowdownItem {
   if (entry.kind === 'festival') {
@@ -42,7 +43,7 @@ export function showdownItem(entry: LiveEntry): ShowdownItem {
   const day = dayText(date_time, venue_time_zone)
   const base = { entry, year: showYear(date_time, venue_time_zone), show: { id, title, venue, city } }
   return entry.kind === 'set'
-    ? { ...base, key: `set:${entry.key}`, title: hallSetName(entry), detail: `${title} · ${day}`, art: entry.art ?? poster_url }
+    ? { ...base, key: `set:${entry.key}`, title: hallSetName(entry), detail: `${title} · ${day}`, art: null }
     : { ...base, key: `show:${entry.key}`, title, detail: `${venue} · ${day}`, art: poster_url }
 }
 
