@@ -137,6 +137,18 @@ A function body is stored byte for byte, so a carriage return in the text reache
   the block in every incremental migration after `20261216100000`; earlier files are pinned and stay as they are, so apply them with the
   script rather than by pasting.
 
+## Waiting for a lock
+
+**Every new incremental migration starts with `set local lock_timeout = '5s';`, directly after `begin;`.** A statement that waits longer than
+five seconds for a lock ends the migration with `canceling statement due to lock timeout` (SQLSTATE 55P03). Without the limit it would wait as
+long as the transaction in its way, and every later request for that table would wait behind it.
+
+- It limits each wait for a lock, not the migration: a statement that is working may take as long as it needs. Set no `statement_timeout`.
+- `local` ends with the transaction, so nothing else is affected. The refused file is one transaction and leaves nothing behind.
+- The same file can be applied again once the transaction in its way has ended. Do not raise the limit or edit the file.
+
+`tests/infrastructure/incremental-migrations.test.mjs` requires the line in every file that is not pinned yet; pinned files stay as they are.
+
 ## Integrity pins
 
 Three classes of migration file are pinned (SHA-256 of the text with LF line endings), each in its own test, so that none is ever edited to make

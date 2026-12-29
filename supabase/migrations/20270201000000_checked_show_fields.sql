@@ -10,6 +10,7 @@
 -- on a database without this file leaves unchanged details out by itself and is only not told about two changes of the same detail.
 -- Rollback: create the function again from 20270103000100.
 begin;
+set local lock_timeout = '5s';
 
 create or replace function public.save_show_checked(p_show_id uuid, p_show jsonb, p_lineup jsonb, p_lineup_revision integer, p_expected jsonb)
 returns public.shows

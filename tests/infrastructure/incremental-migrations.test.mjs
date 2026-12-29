@@ -255,6 +255,15 @@ test('a synthetic future migration is pinned on its own, and every tampering wit
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
+test('a migration that is not pinned yet waits at most five seconds for a lock, and its work has no time limit (supabase/README.md)', () => {
+  for (const [file, text] of incrementalFiles()) {
+    if (file in PINNED_INCREMENTAL) continue // final: older ones were written before this rule and are never edited
+    const statements = text.replace(/\r\n/g, '\n').replace(/^--.*\n/gm, '').trimStart()
+    assert.ok(statements.startsWith("begin;\nset local lock_timeout = '5s';\n"), `${file}: put \`set local lock_timeout = '5s';\` directly after \`begin;\``)
+    assert.doesNotMatch(text, /^\s*set\s+(local\s+|session\s+)?(statement_timeout|transaction_timeout)\b/im, `${file}: the limit is on waiting, not on running`)
+  }
+})
+
 test('no synthetic migration file is kept in the repository', () => {
   const dir = join(ROOT, 'supabase/migrations')
   assert.deepEqual(readdirSync(dir).filter((f) => /synthetic/i.test(f)), [])
