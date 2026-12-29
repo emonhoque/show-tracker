@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { act, createElement } from 'react'
+import { act, createElement, useLayoutEffect } from 'react'
 import { root, profile, json, pending, mount, failure, page, alertText, selectTab, selectedTab, listShow, cards, type } from '../helpers/ui/route-harness.mjs'
 
 // ---- MAINT-13B: ShowHistory grouping/limit, action promotion and My Shows -------------------------
@@ -35,12 +35,17 @@ test('entity history lists more than 500 past shows, renders them progressively,
   const personal = { label: 'I went', matches: (show) => show.mine, emptyText: 'You have not marked Went on any past show here.' }
   const drawings = new Map()
   const Row = ({ id }) => { drawings.set(id, (drawings.get(id) ?? 0) + 1); return createElement('article', { className: 'history-row' }, id) }
-  const History = () => createElement(ShowHistory, { shows, personal, renderShow: (show) => createElement(Row, { key: show.id, id: show.id }) })
+  // Counted in the drawing itself: the list goes on by itself a moment later, which on a busy computer is before the test looks.
+  let firstScreen = null
+  const History = () => {
+    useLayoutEffect(() => { firstScreen ??= document.querySelectorAll('.history-row').length }, [])
+    return createElement(ShowHistory, { shows, personal, renderShow: (show) => createElement(Row, { key: show.id, id: show.id }) })
+  }
   await mount(t, async () => ({ default: History }), {}, async (view) => {
     const rows = () => view.container.querySelectorAll('.history-row').length
     const yearCounts = () => [...view.container.querySelectorAll('.detail-year > h3')].map((h) => h.textContent.replace(/\s+/g, ' ').trim())
     assert.match(view.text(), /Past shows520 shows/, 'the total is every past show, beyond the old 500 cap')
-    assert.equal(rows(), 10, 'the first screen renders with the page')
+    assert.equal(firstScreen, 10, 'the first screen renders with the page')
     await view.until(() => rows() === 50)
     assert.equal(rows(), 50, 'and the rest of the first batch follows by itself')
     assert.equal(Math.max(...drawings.values()), 1, 'a row already there is not drawn again while the others come')
