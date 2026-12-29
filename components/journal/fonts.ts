@@ -38,9 +38,14 @@ function nameFamilies() {
 /** Loads the lettering of a card before it is drawn, for the letters in `text`. Never fails: a font that does not come is replaced by Satoshi. */
 export async function loadLettering(text: string): Promise<void> {
   nameFamilies()
+  await loadFonts(text, FACES.flatMap(({ id, bold, weight, italic }) => [fontOf(id, 40), ...(bold !== weight ? [fontOf(id, 40, true)] : []), ...(italic ? [fontOf(id, 40, false, true)] : [])]), stampLettering())
+}
+/** The same for faces that are not offered for cards, after their families were named. */
+export const loadFaces = (ids: readonly string[], text: string) => loadFonts(text, ids.map((id) => fontOf(id, 40)))
+
+async function loadFonts(text: string, fonts: readonly string[], others?: Promise<unknown>) {
   const letters = `${[...new Set(`${text}${text.toLocaleUpperCase('en-US')}`)].join('')}AZaz09·…`
-  const fonts = FACES.flatMap(({ id, bold, weight, italic }) => [fontOf(id, 40), ...(bold !== weight ? [fontOf(id, 40, true)] : []), ...(italic ? [fontOf(id, 40, false, true)] : [])])
   const missing = fonts.filter((font) => !document.fonts.check(font, letters))
-  await within(Promise.all([stampLettering(), ...missing.map((font) => document.fonts.load(font, letters))]))
+  await within(Promise.all([others, ...missing.map((font) => document.fonts.load(font, letters))]))
   if (missing.length) forgetMeasures()
 }

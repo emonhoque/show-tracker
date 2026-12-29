@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import { loadLettering } from '@/components/journal/fonts'
 import { Painted } from '@/components/journal/Painted'
 import type { Pen, Picture } from '@/lib/journal/draw/canvas'
+import { lettersOf, loadPosterWith } from '@/components/studio/lettering'
 import { loadStamp } from '@/lib/journal/draw/stamp'
 import type { CardFacts } from '@/lib/journal/document'
 import { dayWords } from '@/lib/journal/facts'
 import { drawPoster } from '@/lib/studio/draw/poster'
 import { drawTicket, TICKET_ROOM, type StubView } from '@/lib/studio/draw/stub'
-import { actName, billWords, type FestivalDocument } from '@/lib/studio/festival'
+import { billWords, type FestivalDocument, type PosterDesign } from '@/lib/studio/festival'
 import { posterOf } from '@/lib/studio/requests'
 import type { StubFacts } from '@/lib/studio/stub'
 
@@ -81,11 +82,24 @@ export function TicketPicture({ document, facts, posterUrl, part = 'stub', torn 
 const DOOR_ROOM = TICKET_ROOM.door.w - 60
 const WHOLE = DOOR_ROOM + TICKET_ROOM.stub.w
 
+/** Loads what a poster is drawn with, once it is near. The answer says what is here: another design only takes the place of the one before when it can be drawn. */
+function usePosterWith(design: PosterDesign, text: string, near: boolean) {
+  const [here, setHere] = useState<{ design: PosterDesign; text: string } | null>(null)
+  useEffect(() => {
+    if (!near) return
+    let left = false
+    // A design that did not come, without a connection for example, is asked for again when the poster is shown the next time.
+    void loadPosterWith(design, text).then(() => { if (!left) setHere({ design, text }) }, () => {})
+    return () => { left = true }
+  }, [design, text, near])
+  return here
+}
+
 export function PosterPicture({ festival, words = true, decorative, className = '' }: { festival: FestivalDocument; words?: boolean; decorative?: boolean; className?: string }) {
-  const [place, width] = useNear(), lettered = useLettering(`${festival.name}${festival.acts.map((act) => `${actName(act)}${act.label ?? ''}`).join('')}Untitled`, null)
+  const [place, width] = useNear(), here = usePosterWith(festival.design, lettersOf(festival), width > 0)
   return (
     <span ref={place} className={`st-drawn st-sheet ${className}`} style={{ aspectRatio: '4 / 5' }} {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': `Poster for ${festival.name.trim() || 'an untitled festival'}, ${billWords(festival)}` })}>
-      {width > 0 && lettered && <Painted width={width} height={Math.round(width * 1.25)} of={`${lettered}${words}${JSON.stringify(festival)}`} paint={(x: Pen) => { x.scale(width / 1080, width / 1080); drawPoster(x, festival, width, words) }} />}
+      {width > 0 && here && <Painted width={width} height={Math.round(width * 1.25)} of={`${here.design}${here.text}${words}${JSON.stringify(festival)}`} paint={(x: Pen) => { x.scale(width / 1080, width / 1080); drawPoster(x, { ...festival, design: here.design }, width, words) }} />}
     </span>
   )
 }

@@ -35,13 +35,27 @@ export const FACES: readonly Face[] = [
   { id: 'pen', name: 'Pen', weight: 400, bold: 400, lh: 0.92, cap: 0.56 },
   { id: 'marker', name: 'Marker', weight: 400, bold: 400, lh: 1.04, cap: 0.68 },
 ]
-const faces = new Map(FACES.map((face) => [face.id, face]))
+/** Faces of the festival posters alone: a card does not offer them, and only a poster that uses one loads it (components/studio/posterFonts.ts). */
+const POSTER_FACES: readonly Face[] = [
+  { id: 'stencil', name: 'Stencil', weight: 800, bold: 800, lh: 1.02, cap: 0.8 },
+  { id: 'melt', name: 'Melt', weight: 400, bold: 400, lh: 1.02, cap: 0.75 },
+  { id: 'slab', name: 'Slab', weight: 400, bold: 400, lh: 1.06, cap: 0.78 },
+  { id: 'techno', name: 'Techno', weight: 400, bold: 400, lh: 1.1, cap: 0.75 },
+  { id: 'groove', name: 'Groove', weight: 400, bold: 400, lh: 1.04, cap: 0.7 },
+  { id: 'tubes', name: 'Tubes', weight: 400, bold: 400, lh: 1.1, cap: 0.81 },
+  { id: 'gothic', name: 'Gothic', weight: 400, bold: 400, lh: 1, cap: 0.77 },
+  { id: 'deco', name: 'Deco', weight: 400, bold: 400, lh: 1.06, cap: 0.75 },
+  { id: 'block', name: 'Block', weight: 400, bold: 400, lh: 1.02, cap: 0.75 },
+  { id: 'soft', name: 'Soft', weight: 600, bold: 600, lh: 1.04, cap: 0.7 },
+]
+export const isPosterFace = (id: string) => POSTER_FACES.some((face) => face.id === id)
+const faces = new Map([...FACES, ...POSTER_FACES].map((face) => [face.id, face]))
 export const faceOf = (id: string): Face => faces.get(id) ?? FACES[0]
 
-/** The CSS family of each face; the page that shows cards names them, because fonts are loaded by Next.js there. */
+/** The CSS family of each face; whoever loads fonts names them, because that is done by Next.js on the page. */
 let families: Partial<Record<string, string>> = {}
 export function setFamilies(named: Partial<Record<string, string>>) {
-  families = named
+  families = { ...families, ...named }
   forgetMeasures()
 }
 export const fontOf = (id: string, size: number, bold?: boolean, italic?: boolean): string => {

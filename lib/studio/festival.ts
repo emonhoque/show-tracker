@@ -28,7 +28,9 @@ export interface Act {
   day: number
 }
 
-export const POSTER_DESIGNS = ['dusk', 'lights', 'meadow', 'tide', 'print', 'midnight'] as const
+export const POSTER_DESIGNS = [
+  'dusk', 'lights', 'meadow', 'tide', 'print', 'midnight', 'warehouse', 'acid', 'desert', 'gloss', 'psychedelic', 'blueprint', 'underground', 'swiss', 'retrofuture', 'botanical', 'brutalist', 'chrome', 'celestial', 'riso',
+] as const
 export type PosterDesign = (typeof POSTER_DESIGNS)[number]
 export const POSTER_COLORS = 3
 

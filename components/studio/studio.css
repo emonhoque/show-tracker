@@ -99,7 +99,12 @@
 .st-designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
 .st-designs[data-kind='row'] { display: flex; overflow-x: auto; margin-inline: -16px; padding: 2px 16px 6px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
 .st-designs[data-kind='row'] button { flex: 1 0 132px; scroll-snap-align: start; }
-.st-designs[data-kind='posters'] { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.st-designs[data-of='posters'] button { flex: 0 0 104px; }
+@media (hover: hover) and (pointer: fine) { .st-designs[data-of='posters'] { scrollbar-width: thin; } }
+.st-designs[data-kind='posters'] { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.st-pick { display: flex; align-items: center; justify-content: space-between; }
+.st-choices .st-pick h2 { margin: 0; }
+.st-pick button { min-width: 44px; min-height: 44px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); text-align: end; cursor: pointer; }
 .st-designs button { display: grid; gap: 6px; align-content: start; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); cursor: pointer; }
 .st-designs .st-sheet { box-shadow: none; }
 .st-colors { display: flex; gap: 8px; }

@@ -4,7 +4,9 @@ import { useMemo, useState } from 'react'
 import { Copy, Ellipsis, GripVertical, Share, Trash2 } from 'lucide-react'
 import { ActDialog } from '@/components/studio/ActDialog'
 import { ArtistSearch } from '@/components/studio/ArtistSearch'
+import { DesignPicker } from '@/components/studio/DesignPicker'
 import { PosterPicture } from '@/components/studio/Drawn'
+import { lettersOf, loadPosterWith } from '@/components/studio/lettering'
 import { SavingProblem, SavingWord } from '@/components/studio/SavingState'
 import { useShelf, useStudioHost } from '@/components/studio/StudioHost'
 import { StudioShell } from '@/components/studio/StudioShell'
@@ -18,8 +20,8 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { UNDO_MS } from '@/lib/journal/removing'
 import type { KeptFestival } from '@/lib/studio/client'
-import { billFits, POSTERS } from '@/lib/studio/draw/poster'
-import { actName, actsOn, addAct, billFromSeen, billWords, daysOf, FESTIVAL_LIMITS, isFull, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, removeAct, returnAct, splitDays, TIERS, type Act, type DayCount, type FestivalDocument, type Found, type Tier } from '@/lib/studio/festival'
+import { billFits } from '@/lib/studio/draw/poster'
+import { actName, actsOn, addAct, billFromSeen, billWords, daysOf, FESTIVAL_LIMITS, isFull, moveAct, newFestival, POSTER_COLORS, removeAct, returnAct, splitDays, TIERS, type Act, type DayCount, type FestivalDocument, type Found, type Tier } from '@/lib/studio/festival'
 import { savePoster } from '@/lib/studio/image'
 import { openingProblem } from '@/lib/studio/problems'
 import { seenArtists } from '@/lib/studio/wall'
@@ -40,7 +42,7 @@ export function FestivalPage({ id }: { id?: string }) {
 }
 
 function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean }) {
-  const { shelf, savingOf } = useShelf(), { store, go, named } = useStudioHost(), { showToast } = useToast(), { id, document } = festival, { acts, days, design, color, order } = document
+  const { shelf, savingOf } = useShelf(), { store, go, named } = useStudioHost(), { showToast } = useToast(), { id, document } = festival, { acts, days, color, order } = document
   const saving = savingOf(id), [page, setPage] = useState<'lineup' | 'poster'>('lineup'), [day, setDay] = useState(0), [asked, setAsked] = useState<number | null>(null), [making, setMaking] = useState(false), [said, setSaid] = useState('')
   const here = Math.min(day, days - 1), names = daysOf(document), onDay = actsOn(document, here), { shows, wanted } = shelf!.studio, seen = seenArtists(shows)
   const put = (next: FestivalDocument) => {
@@ -62,7 +64,8 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
   )
   async function image() {
     setMaking(true)
-    try { if (await savePoster(document) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
+    // Also right after another design was chosen, while its lettering is still on the way.
+    try { await loadPosterWith(document.design, lettersOf(document)); if (await savePoster(document) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
     setMaking(false)
   }
   function copy() {
@@ -117,12 +120,7 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
           <Button onClick={() => void image()} loading={making} disabled={!acts.length}>{!making && <Share aria-hidden="true" />}Save image</Button>
           {!fits && <p className="st-count">The names are getting very small. More days, or A to Z, gives them room.</p>}
           <div className="st-choices">
-            <section>
-              <h2 id="st-design">Poster</h2>
-              <div className="st-designs" data-kind="posters" role="group" aria-labelledby="st-design">
-                {POSTER_DESIGNS.map((one) => <button key={one} type="button" aria-pressed={design === one} onClick={() => put({ ...document, design: one })}><PosterPicture festival={{ ...document, design: one }} decorative /><span>{POSTERS[one].name}</span></button>)}
-              </div>
-            </section>
+            <DesignPicker festival={document} onPick={(one) => put({ ...document, design: one })} />
             <section>
               <h2 id="st-color">Color</h2>
               <div className="st-colors" role="group" aria-labelledby="st-color">
