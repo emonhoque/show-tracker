@@ -234,13 +234,16 @@ export function effects(now: FeaturesNow, draft: Draft): Effect[] {
     const limit = limitText(now, draft, feature)
     // The administrator's own preview ends with every other setting, and with it what is seen inside it.
     const inside = now.features.filter((part) => part.part_of === id && !draft[part.feature] && now.previews.includes(part.feature)).map(({ label }) => label)
-    const ended = was === 'preview' && choice !== 'everyone' && choice !== 'preview' ? [`Your preview ends${inside.length ? `, also of ${names(inside)}` : ''}.`] : []
+    const ended = was !== 'preview' || choice === 'everyone' || choice === 'preview' ? []
+      : choice === 'selected' && inside.length ? [`Your preview ends. You can preview ${names(inside)} only while you are selected.`]
+        : [`Your preview ends${inside.length ? `, also of ${names(inside)}` : ''}.`]
+    // A part is seen only together with the feature it belongs to, in a preview too.
+    const whole = find(now, feature.part_of), around = whole && chosen(now, draft, whole)
     const who = [
-      ...(loses ? [choice === 'preview' ? `${before === 'everyone' ? 'All other members lose access.' : loses} You keep it as a preview.` : loses] : []), ...(gains ? [gains] : []),
+      ...(loses ? [choice === 'preview' ? `${before === 'everyone' ? 'All other members lose access.' : loses}${around === 'off' ? '' : ` You keep it as a preview${around === 'selected' ? `, but only while you are selected for ${whole!.label}` : ''}.`}` : loses] : []), ...(gains ? [gains] : []),
       ...ended,
     ]
-    const whole = find(now, feature.part_of)
-    if (!who.length) who.push(choice === 'preview' ? (whole && chosen(now, draft, whole) === 'selected' ? `Only you can see it, and only while you are selected for ${whole.label}.` : 'Only you can see it.') : limit ? `No effect yet. ${limit}.` : 'No change for members.')
+    if (!who.length) who.push(choice === 'preview' && around !== 'off' ? (around === 'selected' ? `Only you can see it, and only while you are selected for ${whole!.label}.` : 'Only you can see it.') : limit ? `No effect yet. ${limit}.` : 'No change for members.')
     const follow = now.features.filter((part) => part.part_of === id && !draft[part.feature])
       .map((part) => ({ part, had: holders(now, {}, part), has: holders(now, draft, part) }))
       .map(({ part, had, has }) => ({ part, loses: movedWho(had, has, now.members)?.who, gains: movedWho(has, had, now.members)?.who }))

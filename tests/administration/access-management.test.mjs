@@ -356,6 +356,19 @@ test('People: a draft on a newer state undoes nothing somebody else did, and one
   })
 })
 
+test('People: saving one member leaves no draft of another that has come true meanwhile', async (t) => {
+  const grantable = ['shows.manage', 'badges.manage', 'badges.revoke'], given = (id, name, ...list) => ({ ...person(id, name), permissions: list.map((permission) => ({ permission, given_at: '2027-01-12T12:00:00Z', given_by: 'Ava' })) })
+  await open(t, `?tab=people&member=${THEO}`, status({ grantable }), async ({ document, state, press, dialog, toggle, openPerson, bar }) => {
+    await toggle('Manage shows')
+    await press('All people'); await openPerson(MARA)
+    await toggle('Manage shows')
+    state.now = status({ grantable, people: [given(MARA, 'Mara', 'badges.manage', 'shows.manage'), given(THEO, 'Theo', 'shows.manage')] })
+    await press('Save changes'); await press('Save changes', dialog())
+    assert.equal(document.documentElement.dataset.unsavedChanges, undefined, 'nothing is left to save')
+    assert.equal(bar(), '')
+  })
+})
+
 test('People: when somebody else changed the same member, nothing is saved and the newest state is shown', async (t) => {
   await open(t, `?tab=people&member=${MARA}`, status(), async ({ sent, state, press, dialog, toggle, switchOf, text }) => {
     await toggle('Revoke secret badges')
@@ -376,6 +389,17 @@ test('members are selected in one window: who is suspended is marked and cannot 
     assert.match(dialog().textContent, /SaraSuspended/)
     assert.equal(input('Sara').disabled, true)
     assert.equal(input('Theo').disabled, false)
+  })
+  // Who was on the list can be put back after a press too many.
+  const suspended = person(SARA, 'Sara', { active: false }), start = status()
+  start.features = start.features.map((one) => (one.feature === 'venue_guides' ? { ...one, audience: 'selected', selected: [suspended, person(THEO, 'Theo')] } : one))
+  await open(t, '', start, async ({ dialog, choose, tick }) => {
+    await choose('Venue guides', 'Selected members')
+    const sara = () => [...dialog().querySelectorAll('label')].find((node) => node.textContent.includes('Sara')).querySelector('input')
+    await tick('Sara')
+    assert.deepEqual([sara().checked, sara().disabled], [false, false])
+    await tick('Sara')
+    assert.equal(sara().checked, true)
   })
 })
 

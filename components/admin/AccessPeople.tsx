@@ -25,7 +25,7 @@ const count = (n: number) => n.toLocaleString('en-US')
  * takes the place of the list. The list stays mounted, so it is as it was when somebody comes back.
  */
 export function AccessPeople({ status, drafts, onDrafts, member, onOpen, onFeature, onChanged }: {
-  status: AccessStatus; drafts: PermissionDrafts; onDrafts: (drafts: PermissionDrafts) => void
+  status: AccessStatus; drafts: PermissionDrafts; onDrafts: (next: (drafts: PermissionDrafts) => PermissionDrafts) => void
   /** The person whose page is open. */ member: string | null; onOpen: (member: string | null) => void; onFeature: (feature: AvailableFeature) => void; onChanged: () => Promise<void>
 }) {
   const [text, setText] = useState('')

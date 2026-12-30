@@ -80,13 +80,12 @@ const personOf = (row: ProfileRow, suspended: ReadonlySet<string>): AccessPerson
  */
 async function search(db: Session, text: string, offset: number): Promise<PeoplePage> {
   const rows = (from: number, size: number) => db.from('profiles').select('id, display_name, username, avatar_url', { count: 'exact' }).order('display_name').order('id').range(from, from + size - 1)
-  const waiting = suspendedMembers(db)
   if (!text) {
-    const [{ data, error, count }, suspended] = await Promise.all([rows(offset, PAGE), waiting])
+    const [{ data, error, count }, suspended] = await Promise.all([rows(offset, PAGE), suspendedMembers(db)])
     if (error) throw error
     return { people: (data as ProfileRow[]).map((row) => personOf(row, suspended)), total: count ?? 0 }
   }
-  const found: ProfileRow[] = []
+  const suspended = await suspendedMembers(db), found: ProfileRow[] = []
   for (let from = 0, all = 1; from < all;) {
     const { data, error, count } = await rows(from, 1000)
     if (error) throw error
@@ -95,7 +94,6 @@ async function search(db: Session, text: string, offset: number): Promise<People
     from += data.length
     all = count ?? 0
   }
-  const suspended = await waiting
   return { people: found.slice(offset, offset + PAGE).map((row) => personOf(row, suspended)), total: found.length }
 }
 

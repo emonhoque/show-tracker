@@ -34,7 +34,7 @@ export function MembersDialog({ label, note, selected, onDone, onClose }: { labe
             {people.map((person) => (
               <li key={person.id}>
                 <label data-focus-proxy="">
-                  <input type="checkbox" checked={chosen.some(({ id }) => id === person.id)} disabled={!person.active && !chosen.some(({ id }) => id === person.id)} onChange={(event) => toggle(person, event.target.checked)} />
+                  <input type="checkbox" checked={chosen.some(({ id }) => id === person.id)} disabled={!person.active && ![...first, ...chosen].some(({ id }) => id === person.id)} onChange={(event) => toggle(person, event.target.checked)} />
                   <Avatar name={person.name} url={person.avatar_url} size={36} className="text-xs" />
                   <span>{person.name}<small>{person.active ? person.username && `@${person.username}` : 'Suspended'}</small></span>
                 </label>

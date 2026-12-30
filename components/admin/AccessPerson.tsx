@@ -23,7 +23,7 @@ import { accessOf } from '@/lib/feature-admin'
 import { requestUnsavedExitDecision } from '@/lib/confirm-unsaved-exit'
 import { grantableAreas, orderedPermissions as ordered, PERMISSION_AREAS, PERMISSION_SETS, permissionDraft, RESERVED, withDraft, type Permission, type PermissionArea } from '@/lib/permissions'
 
-interface Shared { status: AccessStatus; drafts: PermissionDrafts; onDrafts: (drafts: PermissionDrafts) => void; onFeature: (feature: AvailableFeature) => void; onChanged: () => Promise<void> }
+interface Shared { status: AccessStatus; drafts: PermissionDrafts; onDrafts: (next: (drafts: PermissionDrafts) => PermissionDrafts) => void; onFeature: (feature: AvailableFeature) => void; onChanged: () => Promise<void> }
 
 /** One person: what they may administer, and which features they have. Full administrators are information: they are made in the database only. */
 export function AccessPersonPage({ id, onBack, ...shared }: Shared & { id: string; onBack: () => void }) {
@@ -64,9 +64,9 @@ function Person({ person, held, administrator, status, drafts, onDrafts, onFeatu
   const [error, setError] = useState('')
   const draft = (next: readonly Permission[] | null) => {
     setError('')
-    const rest = { ...drafts }, change = next && permissionDraft(has, next)
-    delete rest[person.id]
-    onDrafts(change ? { ...rest, [person.id]: change } : rest)
+    const change = next && permissionDraft(has, next)
+    // Of the drafts as they are now: reading the state again may have settled those of others meanwhile.
+    onDrafts((now) => { const rest = { ...now }; delete rest[person.id]; return change ? { ...rest, [person.id]: change } : rest })
   }
   const set = (area: PermissionArea, permission: Permission, on: boolean) => {
     // The additional permission goes with the ordinary one.

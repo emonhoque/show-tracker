@@ -65,7 +65,7 @@ function Store({ store }: { store: JournalStore }) {
         <p>{mb(used)} MB of {store_mb.toLocaleString('en-US')} MB used</p>
       </div>
       <ProgressBar value={used / 1048576} max={store_mb} tone={TONE[state]} decorative />
-      {state === 'free' && <p className="admin-card-lede">You’ll be notified at {notice_percent}%. Uploads pause at {stop_percent}%.</p>}
+      {state === 'free' && <p className="admin-card-lede">A warning appears here at {notice_percent}%. Uploads pause at {stop_percent}%.</p>}
       {state === 'notice' && <Alert tone="warning">More than {notice_percent}% is used. Uploads pause at {stop_percent}%. Existing cards can still be edited.</Alert>}
       {state === 'stopped' && <Alert tone="danger">Uploads are paused. Existing cards can still be opened and edited. Raise the total limit only if your storage plan has room.</Alert>}
     </section>
