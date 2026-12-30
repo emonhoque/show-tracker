@@ -58,7 +58,7 @@ export async function signInMethodChecks(db, ok) {
     await forget(); await allow(ben, 'connect', 'discord'); await arrives(BEN, 'discord', 'ben-d'); await server('connection_returned', BEN, ben.session)
     const yes = await server('finish_connection', BEN, ben.session, true), list = await call(ben, 'my_sign_in_methods')
     return every([seen.email === 'ben-d@elsewhere.test' && seen.name === 'ben-d the fan' && seen.provider === 'discord', no.status === 'cancelled', gone === '', yes.status === 'connected' && yes.email === 'ad-ben@example.test',
-      (await signsIn('discord', 'ben-d')) === null, list.password === true && list.connections.length === 1 && list.email === 'ad-ben@example.test', (await allow(ben, 'connect', 'discord')) === 'connected',
+      (await signsIn('discord', 'ben-d')) === null, list.password === true && list.connections.length === 1 && !('email' in list), (await allow(ben, 'connect', 'discord')) === 'connected',
       (await server('finish_connection', BEN, ben.session, true)).status === 'expired'])
   })
   await step('one nobody confirms is taken away after ten minutes, and is refused until then', async () => {

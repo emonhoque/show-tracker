@@ -965,16 +965,19 @@ const aDetach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { ser
 const aReattach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: serId }, token: T, headers: prefer })
 const ghostSeries = await rest(`/shows?id=eq.${SS1}`, { method: 'PATCH', body: { series_id: '30000000-0000-4000-8000-0000000000ff' }, token: T, headers: prefer })
 const serAssigned = serviceRecords() === seriesBefore
-const aDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: T, headers: prefer })
-rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), a second member sees it embedded and edits it; a member cannot assign or detach existing shows or delete it; an administrator can, which detaches the shows and changes no RSVP, expense or badge',
+// Nobody deletes a group on the table any more (MIG-176): public.delete_group asks for the permission.
+const aTableDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: T, headers: prefer })
+const mFunctionDelete = await rpc('delete_group', { p_id: serId }, uM.token)
+const aDelete = await rpc('delete_group', { p_id: serId }, T)
+rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), a second member sees it embedded and edits it; a member cannot assign or detach existing shows or delete it; the table refuses every delete; an administrator deletes it through delete_group, which detaches the shows and changes no RSVP, expense or badge',
   mkSeries.status === 201 && mkSeries.json?.[0]?.type === 'tour' && Boolean(serId) && forgedId.status >= 400 && badArtwork.status >= 400 && otherStoreArtwork.status >= 400 && emptyName.status >= 400 && anonSeries.status >= 400 &&
   mAssign.status === 403 && assign.status < 300 && assign.json?.length === 2 &&
   serEmbed.status === 200 && serEmbed.json?.length === 2 && serEmbed.json.every((show) => show.series?.id === serId && show.series.name === 'Fixture Tour' && show.series.type === 'tour') &&
-  mEdit.status < 300 && mEdit.json?.[0]?.type === 'festival' && mDelete.status < 300 && mDelete.json?.length === 0 &&
+  mEdit.status < 300 && mEdit.json?.[0]?.type === 'festival' && mDelete.status === 403 && aTableDelete.status === 403 && mFunctionDelete.status === 403 &&
   mDetach.status === 403 && aDetach.json?.length === 1 && aReattach.json?.length === 1 && ghostSeries.status >= 400 && serAssigned &&
-  aDelete.status < 300 && aDelete.json?.length === 1 &&
+  aDelete.status === 200 && aDelete.json === 'deleted' &&
   Number(psql(`select count(*) from public.shows where id in ('${SS1}', '${SS2}') and series_id is null`)) === 2 && serviceRecords() === seriesBefore,
-  `create ${mkSeries.status}, forged id ${forgedId.status}, bad art ${badArtwork.status}/${otherStoreArtwork.status}, empty ${emptyName.status}, anon ${anonSeries.status}, assign ${assign.json?.length}, embed ${serEmbed.json?.length}, member edit ${mEdit.json?.length}, member delete ${mDelete.json?.length}, admin delete ${aDelete.json?.length}`)
+  `create ${mkSeries.status}, forged id ${forgedId.status}, bad art ${badArtwork.status}/${otherStoreArtwork.status}, empty ${emptyName.status}, anon ${anonSeries.status}, assign ${assign.json?.length}, embed ${serEmbed.json?.length}, member edit ${mEdit.json?.length}, delete on the table ${mDelete.status}/${aTableDelete.status}, member function ${mFunctionDelete.status}, admin delete ${aDelete.json}`)
 psql(`delete from public.rsvps where show_id in ('${SS1}', '${SS2}'); delete from public.show_costs where show_id in ('${SS1}', '${SS2}'); delete from public.shows where id in ('${SS1}', '${SS2}')`)
 
 // Phase 6 (MIG-029, MIG-030), MAINT-01 (MIG-020) and Phase 6A (MIG-026) through the real Data API (DEC-137).
@@ -1109,8 +1112,8 @@ rec('LR-63', 'artist identities through the Data API: members create untracked i
   Number(psql(`select count(*) from public.artists where id = '${a3}'`)) === 0 && Number(psql(`select count(*) from public.artists where id = '${a1}'`)) === 1,
   `create ${local1.status}/${local2.status}, tracked ${trackedForge.status}, default ${defaultTracked.status}, bad id ${badSpotify.status}, bad art ${badImage.status}, track ${trackPatch.status}, delete ${memberDelete.status}/${memberRpcDelete.status}, lineup ${lineup.status}, ghost ${ghostLineup.status}, no billing ${noBilling.status}, anon ${anonLineup.status}/${anonLineupRead.status}, admin used ${adminUsed.status}, unused ${adminUnused.status}`)
 
-// Venue identities: members create and edit them and link shows; untrusted artwork and anonymous reads are refused; only an administrator
-// deletes, and never a venue a show still uses.
+// Venue identities: members create and edit them and link shows; untrusted artwork and anonymous reads are refused; nobody deletes one on the
+// table (MIG-176), an administrator deletes through public.delete_unused_venue, and never a venue a show still uses.
 const mkVenue = (body, token = siA.token) => rest('/venues', { method: 'POST', body, token, headers: prefer })
 const v1 = await mkVenue({ name: 'Fixture Hall', city: 'Boston', address: '1 Fixture Way' })
 const v2 = await mkVenue({ name: 'Fixture Hall', city: 'Boston' }, uM.token)
@@ -1121,15 +1124,17 @@ const vLink = await rest(`/shows?id=eq.${LS}`, { method: 'PATCH', body: { venue_
 const vEdit = await rest(`/venues?id=eq.${vId}`, { method: 'PATCH', body: { name: 'Fixture Hall (renamed)' }, token: uM.token, headers: prefer })
 const vMemberDelete = await rest(`/venues?id=eq.${vId2}`, { method: 'DELETE', token: uM.token, headers: prefer })
 const vAnon = await rest('/venues?select=*')
-const vAdminUsed = await rest(`/venues?id=eq.${vId}`, { method: 'DELETE', token: T, headers: prefer })
-const vAdminUnused = await rest(`/venues?id=eq.${vId2}`, { method: 'DELETE', token: T, headers: prefer })
-rec('LR-64', 'venue identities through the Data API: members create (identical names allowed) and edit venues and link a show while the show keeps its venue text; untrusted artwork, an empty city and anonymous reads are refused; a member delete removes nothing; an administrator cannot delete a venue in use and deletes an unused one',
+const vTableDelete = await rest(`/venues?id=eq.${vId2}`, { method: 'DELETE', token: T, headers: prefer })
+const vMemberFunction = await rpc('delete_unused_venue', { p_id: vId2 }, uM.token)
+const vAdminUsed = await rpc('delete_unused_venue', { p_id: vId }, T)
+const vAdminUnused = await rpc('delete_unused_venue', { p_id: vId2 }, T)
+rec('LR-64', 'venue identities through the Data API: members create (identical names allowed) and edit venues and link a show while the show keeps its venue text; untrusted artwork, an empty city and anonymous reads are refused; the table refuses every delete and a member the function; an administrator cannot delete a venue in use and deletes an unused one',
   v1.status === 201 && v2.status === 201 && vId !== vId2 && vBadArt.status >= 400 && vNoCity.status >= 400 &&
   vLink.status === 200 && vLink.json?.[0]?.venue_id === vId && vLink.json?.[0]?.venue === 'V' && vEdit.status === 200 && vEdit.json?.length === 1 &&
-  vMemberDelete.status < 300 && vMemberDelete.json?.length === 0 && vAnon.status >= 400 &&
-  vAdminUsed.status === 409 && vAdminUnused.status < 300 && vAdminUnused.json?.length === 1 &&
+  vMemberDelete.status === 403 && vTableDelete.status === 403 && vMemberFunction.status === 403 && vAnon.status >= 400 &&
+  vAdminUsed.json === 'in_use' && vAdminUnused.json === 'deleted' &&
   Number(psql(`select count(*) from public.venues where id = '${vId}'`)) === 1,
-  `create ${v1.status}/${v2.status}, bad art ${vBadArt.status}, no city ${vNoCity.status}, link ${vLink.status}, edit ${vEdit.status}, member delete ${vMemberDelete.json?.length}, anon ${vAnon.status}, admin used ${vAdminUsed.status}, unused ${vAdminUnused.json?.length}`)
+  `create ${v1.status}/${v2.status}, bad art ${vBadArt.status}, no city ${vNoCity.status}, link ${vLink.status}, edit ${vEdit.status}, delete on the table ${vMemberDelete.status}/${vTableDelete.status}, member function ${vMemberFunction.status}, anon ${vAnon.status}, admin used ${vAdminUsed.json}, unused ${vAdminUnused.json}`)
 // Atomic show save (B-54): save_show writes the show and its lineup in one transaction on the member's session; any refused
 // part (a deleted artist, venue or series, an invalid billing) leaves nothing behind, and anonymous calls are refused.
 const ssShow = { title: 'Fixture Atomic', date_time: new Date(Date.now() + 50 * 864e5).toISOString(), time_local: '20:00', venue: 'Fixture Hall', city: 'Boston', venue_id: vId }
@@ -1189,13 +1194,13 @@ const saveFirst = await holdWhile(uM.id, `select public.save_show('${cxShow}', '
 const saveFirstOk = saveFirst.res.status >= 400 && /lineup/i.test(message(saveFirst.res)) && saveFirst.waited > 700 &&
   Number(psql(`select count(*) from public.artists where id = '${cxArtist2}'`)) === 1 && Number(psql(`select count(*) from public.show_lineup where show_id = '${cxShow}' and artist_id = '${cxArtist2}'`)) === 1
 // (3) Venues: the administrator's delete is in flight; a member's save linking the venue waits, then fails.
-const vDelFirst = await holdWhile(idAdmin, `delete from public.venues where id = '${cxVenue1}';`,
+const vDelFirst = await holdWhile(idAdmin, `select public.delete_unused_venue('${cxVenue1}');`,
   () => rpc('save_show', { p_show_id: cxShow, p_show: { venue_id: cxVenue1 }, p_lineup: null }, uM.token))
 const vDelFirstOk = vDelFirst.res.status === 409 && vDelFirst.waited > 700 && one(`select venue_id from public.shows where id = '${cxShow}'`).venue_id === null
 // (4) A member's save linking the venue is in flight; the administrator's delete waits, then is refused.
 const vSaveFirst = await holdWhile(uM.id, `select public.save_show('${cxShow}', '{"venue_id":"${cxVenue2}"}'::jsonb, null);`,
-  () => rest(`/venues?id=eq.${cxVenue2}`, { method: 'DELETE', token: T, headers: prefer }))
-const vSaveFirstOk = vSaveFirst.res.status === 409 && vSaveFirst.waited > 700 && Number(psql(`select count(*) from public.venues where id = '${cxVenue2}'`)) === 1
+  () => rpc('delete_unused_venue', { p_id: cxVenue2 }, T))
+const vSaveFirstOk = vSaveFirst.res.json === 'in_use' && vSaveFirst.waited > 700 && Number(psql(`select count(*) from public.venues where id = '${cxVenue2}'`)) === 1
 // (5) Usernames: one member's claim is in flight; another member claiming the same name (in another case) waits, then is told it is taken.
 const cxName = 'fx_race_' + rand(3)
 const nameRace = await holdWhile(siA.id, `select public.set_my_username('${cxName}');`, () => rpc('set_my_username', { p_username: cxName.toUpperCase() }, uM.token))
