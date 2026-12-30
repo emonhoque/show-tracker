@@ -737,7 +737,7 @@ test('malformed UUIDs are rejected before route data access', async () => {
   const routes = [
     [calendar, 'id', ['GET']],
     [costs, 'costId', ['PATCH', 'DELETE']],
-    [showCosts, 'id', ['GET', 'POST']],
+    [showCosts, 'id', ['GET', 'PUT']],
     [showDetail, 'id', ['PUT', 'DELETE']],
     [duplicateShow, 'id', ['POST']],
     [artist, 'id', ['DELETE']],

@@ -12,6 +12,7 @@ import { READ_ONLY_MESSAGE } from '@/lib/offline/mode'
 import {
   CHECKLIST_CUSTOM_MAX, CHECKLIST_LABEL_MAX, checklistLines, checklistProgress, type ChecklistBuiltin, type ChecklistRow,
 } from '@/lib/companion/checklist-lines'
+import { fetchNew } from '@/lib/create-once'
 
 /*
  * The readiness checklist (FT-0173): personal, optional and never a gate. Ticks save at once; a failed save puts the tick
@@ -104,7 +105,7 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
     event.preventDefault()
     const label = draft.trim()
     if (!label) return setError('Write the reminder first.')
-    const saved = await send('add', () => fetch('/api/companion/checklist', json('POST', { target, label })),
+    const saved = await send('add', () => fetchNew('/api/companion/checklist', json('POST', { target, label })),
       (current, body) => [...current, (body as { item: ChecklistRow }).item])
     if (saved) setDraft('')
   }

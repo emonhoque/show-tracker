@@ -5,6 +5,7 @@ import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 import type { ArtistOption, NewVenue, ShowEditorLookups, SpotifyOption, VenueOption } from '@/components/show-editor/lookups'
 import type { ArtistIdentity, VenueIdentity } from '@/lib/entities'
 import type { VenueChoice } from '@/lib/show-editor/draft'
+import { fetchNew } from '@/lib/create-once'
 
 const linked = (venue: VenueIdentity): VenueChoice => ({
   kind: 'linked', id: venue.id, name: venue.name, city: venue.city, address: venue.address ?? null, region: venue.region ?? null, country: venue.country ?? null, time_zone: venue.time_zone ?? null,
@@ -42,7 +43,7 @@ export function useAppLookups(): { lookups: ShowEditorLookups; dialog: ReactNode
     },
     createVenue: async (venue: NewVenue) => {
       const body = { name: venue.name, city: venue.city, address: venue.address || null, region: venue.region || null, country: venue.country || null, time_zone: venue.time_zone || null }
-      const made = await answer<{ venue?: VenueIdentity }>(await fetch('/api/venues', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), 'Could not add the venue.')
+      const made = await answer<{ venue?: VenueIdentity }>(await fetchNew('/api/venues', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), 'Could not add the venue.')
       if (!made.venue) throw new Error('Could not add the venue.')
       return linked(made.venue)
     },

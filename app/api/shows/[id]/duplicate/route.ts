@@ -5,6 +5,7 @@ import { lineupEntryFromShowArtist } from '@/lib/entities'
 import { saveShow } from '@/lib/show-entities'
 import type { ShowArtist } from '@/lib/types'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { createRequest } from '@/lib/create-once.server'
 
 export async function POST(
   request: NextRequest,
@@ -82,7 +83,7 @@ export async function POST(
       notes: originalShow.notes,
       // The venue identity is copied; membership of a group of dates is not.
       venue_id: originalShow.venue_id ?? null,
-    }, entries)
+    }, entries, null, undefined, null, null, createRequest(request, user.id))
 
     if (!saved.ok) {
       return NextResponse.json(

@@ -20,6 +20,33 @@ export const COST_CATEGORIES = [
 
 export type CostCategory = typeof COST_CATEGORIES[number]['value']
 
+/** One save of the expense editor: the expenses it had loaded, and what it changes. */
+export interface CostBatch {
+  expected: readonly { id: string; updated_at: string }[]
+  inserts: readonly CostContent[]
+  updates: readonly ({ id: string } & CostContent)[]
+  deletes: readonly string[]
+}
+interface CostContent { category: string; amount_minor: number; note: string | null }
+
+/**
+ * Whether the expenses are already what this save would make them. The answer to a save can be lost, and the member sends the same one again:
+ * the database refuses it, because the expenses are no longer those that the editor had loaded, but nothing is left to do and nobody else changed them.
+ */
+export function costsAlreadySaved(batch: CostBatch, now: readonly ({ id: string; updated_at: string } & CostContent)[]): boolean {
+  const content = ({ category, amount_minor, note }: CostContent) => JSON.stringify([category, amount_minor, note || null])
+  const changed = new Map(batch.updates.map((cost) => [cost.id, content(cost)])), gone = new Set(batch.deletes), loaded = new Map(batch.expected.map((cost) => [cost.id, Date.parse(cost.updated_at)]))
+  if (now.filter((cost) => loaded.has(cost.id)).length !== loaded.size - gone.size) return false
+  const added: string[] = []
+  for (const cost of now) {
+    const before = loaded.get(cost.id)
+    if (before === undefined) added.push(content(cost))
+    else if (gone.has(cost.id)) return false
+    else if (changed.has(cost.id) ? changed.get(cost.id) !== content(cost) : Date.parse(cost.updated_at) !== before) return false
+  }
+  return JSON.stringify(added.sort()) === JSON.stringify(batch.inserts.map(content).sort())
+}
+
 export function getCategoryLabel(category: string): string {
   return COST_CATEGORIES.find(c => c.value === category)?.label || category
 }

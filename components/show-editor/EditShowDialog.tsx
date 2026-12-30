@@ -17,6 +17,7 @@ import type { ImportEffect } from '@/lib/data-transfer/effects.server'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { failureText } from '@/lib/failure-text'
 import type { MoveQuestion } from '@/lib/group-membership'
+import { fetchNew } from '@/lib/create-once'
 import { emptyPresaleDraft, presaleDraftEntered, presaleRequest } from '@/lib/presale-draft'
 import { changedSets, toEditorArtist, toShowArtists, withStoredSets, type EditorArtist, type ShowDraft, type TimetableEntry } from '@/lib/show-editor/draft'
 import { clockLabel, withoutSeconds } from '@/lib/show-start-times'
@@ -151,7 +152,8 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
       const lineup = toShowArtists(draft.lineup)
       const lineupChanged = JSON.stringify(lineup) !== JSON.stringify(toShowArtists(initial.lineup))
       const sets = changedSets(draft.lineup, initial.lineup, moved)
-      const response = await fetch(`/api/shows/${show.id}`, {
+      // With a key, so that a new presale is added, and announced, once.
+      const response = await fetchNew(`/api/shows/${show.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
