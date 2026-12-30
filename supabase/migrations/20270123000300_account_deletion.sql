@@ -232,8 +232,9 @@ begin
   -- What administrators were told about an appeal has the name in it.
   delete from public.notifications n using private.account_appeals q where q.user_id = p_user and n.kind = 'account.appeal' and n.dedup_key like 'appeal:' || q.id::text || '%';
 
-  delete from public.member_usernames m where m.user_id = p_user;
   delete from public.profiles p where p.id = p_user;
+  -- Free for anybody again, all of them; the profile pointed to one, so it goes first.
+  delete from public.member_usernames m where m.user_id = p_user;
 
   -- Supabase Auth keeps a log of sign-ins and unfinished ones, with the address.
   if to_regclass('auth.audit_log_entries') is not null then

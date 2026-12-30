@@ -49,7 +49,12 @@ export async function heldAccounts(ctx) {
   const last = async (email, wait = 3000) => { for (const until = Date.now() + wait; Date.now() < until; await pause(50)) { const found = mail.findLast((m) => [m.to].flat().includes(email)); if (found) return found } return null }
   const codeOf = async (email) => { const found = await last(email); mail.length = 0; return found?.text.match(/\b\d{3} ?\d{3}\b/)?.[0].replace(' ', '') ?? null }
   const wrong = (code) => (code[0] === '9' ? '1' : '9') + code.slice(1)
-  const person = async (name) => { const email = `held-${name}-${rand()}@example.test`, pass = password(); reachable.push(email); process.env.EMAIL_TEST_RECIPIENTS = reachable.join(); return { email, pass, ...(await invited(email, pass)) } }
+  const person = async (name) => { const email = `held-${name}-${rand()}@example.test`, pass = password(); reachable.push(email); process.env.EMAIL_TEST_RECIPIENTS = reachable.join()
+    const made = await invited(email, pass)
+    psql(`update auth.users set raw_user_meta_data = raw_user_meta_data || '{"profile_setup_complete": true}' where id = '${made.id}'`)
+    await rpc('set_my_username', { p_username: `held_${name}_${rand(3)}` }, made.token)
+    return { email, pass, ...made }
+  }
   let atDiscord
   const discord = createServer((q, r) => {
     r.setHeader('content-type', 'application/json')
@@ -61,7 +66,9 @@ export async function heldAccounts(ctx) {
   /** At Discord somebody says yes; Auth then sends the browser back to the application. Returns that address. */
   const fromDiscord = async (url, who) => {
     atDiscord = who
-    const answer = await reallyFetch(`${API}/auth/v1/callback?code=c${rand()}&state=${encodeURIComponent(new URL(url).searchParams.get('state'))}`, { redirect: 'manual' })
+    // Signing in goes through Auth's own address first; connecting is given Discord's at once.
+    const asked = new URL(url).searchParams.has('state') ? url : (await reallyFetch(url, { redirect: 'manual' })).headers.get('location')
+    const answer = await reallyFetch(`${API}/auth/v1/callback?code=c${rand()}&state=${encodeURIComponent(new URL(asked).searchParams.get('state'))}`, { redirect: 'manual' })
     return answer.headers.get('location')
   }
   const discordSignIn = async (world, who) => { const start = await at(world, '/auth/login', () => signing.startOAuth('', form({ provider: 'discord', next: '/' }))); return start.redirect?.startsWith('http') ? request(world, 'GET', await fromDiscord(start.redirect, who), callback.GET) : start }
@@ -129,22 +136,22 @@ export async function heldAccounts(ctx) {
     rec('LR-192c', 'they can still download their own data, complete, while their token alone, a guessed key and the function behind it open nothing', file.status === 200 && file.body.includes('Held Night') && guess === 0 && direct.status >= 400, `${file.status} ${file.body.length} bytes, ${guess}, ${direct.status}`)
     const otherMember = await at(tab, '/auth/leaving', () => leaving.keepMyAccount(sam.id)), kept = await at(tab, '/auth/leaving', () => leaving.keepMyAccount(lea.id))
     const backAgain = [await request(tab, 'GET', '/api/profile', profile.GET), await request(tab, 'GET', '/shows')]
-    rec('LR-192d', 'keeping the account gives everything back at once, in the same browser', !otherMember.ok && kept.ok && backAgain[0].status === 200 && backAgain[1].passed && one(`select count(*)::int n from public.rsvps where user_id = '${lea.id}'`).n === 1, `${JSON.stringify(kept)} ${backAgain[0].status}`)
+    rec('LR-192d', 'keeping the account gives everything back at once, in the same browser', !otherMember.ok && kept.ok && backAgain[0].status === 200 && backAgain[1].passed && one(`select count(*)::int n from public.rsvps where user_id = '${lea.id}'`).n === 1, `${JSON.stringify(otherMember)} ${JSON.stringify(kept)} ${backAgain[0].status} ${JSON.stringify(backAgain[1])}`)
 
     // ---- An administrator deletes; the appeal waits, then the day comes -------------------------------------------------------------------------
-    const byAdmin = await rpc('admin_plan_deletion', { p_user: lea.id, p_confirm: one(`select display_name d from public.profiles where id = '${lea.id}'`).d, p_reason: 'A made-up reason' }, admin)
+    const byAdmin = await rpc('admin_plan_deletion', { p_user: lea.id, p_confirm: one(`select username d from public.profiles where id = '${lea.id}'`).d, p_reason: 'A made-up reason' }, admin)
     const cut = (await request(tab, 'GET', '/api/profile', profile.GET)).status, returned = await come(lea.email, lea.pass)
     const cannot = await at(returned, '/auth/leaving', () => leaving.keepMyAccount(lea.id)), appealed = await at(returned, '/auth/leaving', () => leaving.appealMyDeletion(lea.id, 'I would like to stay.'))
-    psql(`update private.account_deletions set due_at = now() - interval '1 minute' where user_id = '${lea.id}'`)
+    psql(`update private.account_deletions set planned_at = planned_at - interval '20 days', due_at = now() - interval '1 minute' where user_id = '${lea.id}'`)
     const { createClient } = await import('@supabase/supabase-js')
     const service = createClient(API, SEC, { auth: { persistSession: false } })
     const waits = await job.lookAfterAccounts(service), stillThere = one(`select count(*)::int n from auth.users where id = '${lea.id}'`).n
     rec('LR-193a', 'a deletion by an administrator: the member signs in to its page only, cannot stop it, can appeal, and nothing is deleted while the appeal is open, though its day has passed',
       byAdmin.json?.status === 'planned' && cut === 401 && returned.to.redirect === '/auth/leaving' && !cannot.ok && appealed.ok && waits.deleted === 0 && stillThere === 1, `${byAdmin.json?.status} ${cut} ${returned.to.redirect ?? returned.to} ${JSON.stringify(waits)}`)
-    const leaAppeal = (await rpc('admin_appeals', { p_state: 'open' }, admin)).json.appeals.find((a) => a.message === 'I would like to stay.')
+    const leaAppeal = (await rpc('admin_appeals', { p_state: 'open' }, admin)).json.appeals.find((a) => a.user_id === lea.id)
     await rpc('admin_answer_appeal', { p_id: leaAppeal.id, p_state: 'declined', p_answer: 'No.' }, admin)
     const daysLeft = one(`select extract(epoch from due_at - now()) / 86400 as d from private.account_deletions where user_id = '${lea.id}'`).d, tokenOfLast = session(returned).access_token
-    psql(`update private.account_deletions set due_at = now() - interval '1 minute' where user_id = '${lea.id}'`)
+    psql(`update private.account_deletions set planned_at = planned_at - interval '20 days', due_at = now() - interval '1 minute' where user_id = '${lea.id}'`)
     mail.length = 0
     const done = await job.lookAfterAccounts(service), goodbye = await last(lea.email)
     const gone = one(`select (select count(*) from auth.users where id = '${lea.id}') + (select count(*) from public.profiles where id = '${lea.id}') + (select count(*) from public.rsvps where user_id = '${lea.id}') + (select count(*) from auth.identities where user_id = '${lea.id}') as n`).n

@@ -22,6 +22,7 @@ export async function accountDeletionChecks(db, ok) {
   await q(`insert into auth.identities (provider, provider_id, user_id, identity_data) values ('google', 'ben-google', $1, '{"email": "benmark-other@example.test", "email_verified": true}')`, [BEN])
   const ada = await signIn(ADA), ben = await signIn(BEN)
   await q(`update public.profiles set avatar_url = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/' || $2 || '/me.webp' where id = $1`, [BEN, sha(BEN)])
+  await call(ben, 'set_my_username', 'benmark_one'); await call(ben, 'set_my_username', 'benmark_two')
   await q(`update private.account_functions set is_on = true where name = 'deletion'`)
 
   /** Every column that refers to an account: by a foreign key, or by its name. */
@@ -105,7 +106,9 @@ export async function accountDeletionChecks(db, ok) {
     await q(`insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values ($1, 'pe-ben@example.test', '{"provider":"email"}', '{"invite_token":"again","display_name":"Ben"}')`, [again])
     const me = await signIn(again)
     const name = (await one('select username from public.profiles where id = $1', [again])).username
-    return every([(await q('select 1 from public.rsvps where user_id = $1', [again])).length === 0, (await call(me, 'my_account_status')).deletion === null, name === null || typeof name === 'string', (await held(again)).every((c) => /profiles|users|invitations|audit|usernames|sessions|preferences|introduc/.test(c)) || (await held(again))])
+    await call(me, 'set_my_username', 'benmark_one'); await call(await signIn(CAL), 'set_my_username', 'benmark_two') // their old names are free, for them and for anybody
+    const names = (await q("select user_id from public.member_usernames where username like 'benmark%' order by username")).map((row) => row.user_id).join()
+    return every([(await q('select 1 from public.rsvps where user_id = $1', [again])).length === 0, (await call(me, 'my_account_status')).deletion === null, name === null || typeof name === 'string', names === [again, CAL].join(), (await held(again)).every((c) => /profiles|users|invitations|audit|usernames|sessions|preferences|introduc/.test(c)) || (await held(again))])
   })
   await step('an administrator can no longer remove a member at once', async () => {
     const plan = await call(ada, 'admin_member_removal_preview', CAL)
