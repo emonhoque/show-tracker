@@ -8,7 +8,7 @@ import { stubResolution } from '../helpers/app/tsx-loader.mjs'
 const state = globalThis.personalExport = {}
 registerHooks({ resolve: (specifier, context, next) => stubResolution({
   'server-only': '',
-  '@/lib/active-member.server': 'export const getActiveMember = async () => ({ supabase: globalThis.personalExport.db, user: globalThis.personalExport.user })',
+  '@/lib/accounts/export.server': 'export const exportingMember = async () => ({ supabase: globalThis.personalExport.db, user: globalThis.personalExport.user })',
   '@/lib/supabase/project-guard': 'export const isDemoMode = () => globalThis.personalExport.demo === true',
   'next/headers': `export const headers = async () => new Headers(globalThis.personalExport.page ? { 'x-show-tracker-member': globalThis.personalExport.page } : {})`,
   '@/lib/auth/refusal': 'export const signInNotChecked = () => null',

@@ -35,12 +35,14 @@ export const AUDIT_RECORDS = [
   ['member_permissions', 'Permissions'], ['administrator', 'Full administrators'],
   // MIG-159: an answered request of a member, by what it was about. Never the member's words.
   ['correction', 'Corrections'],
+  // MIG-173 to MIG-175: suspensions, deletions, password resets and sign-in methods; and answered appeals, never their text.
+  ['account', 'Accounts'], ['account_appeal', 'Account appeals'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
   | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration' | 'timetable' | 'feature_setting' | 'data_import' | 'data_export'
-  | 'member_permissions' | 'administrator' | 'feature_access' | 'correction'
+  | 'member_permissions' | 'administrator' | 'feature_access' | 'correction' | 'account' | 'account_appeal'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -86,7 +88,7 @@ export const AUDIT_EXCLUDE_MAX = 20
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration', 'feature_setting', 'data_import', 'data_export', 'member_permissions', 'administrator', 'feature_access', 'correction']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration', 'feature_setting', 'data_import', 'data_export', 'member_permissions', 'administrator', 'feature_access', 'correction', 'account', 'account_appeal']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   // FT-0242: people whose changes are left out (comma-separated account ids in the address; up to 20). Events with no person
@@ -175,6 +177,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   member_history: { association: 'Historical records' },
   account_consolidation: { basis: 'Common ownership verified by' },
   // Identifiers and settings only; no token or secret exists to record (FT-0317).
+  account: { deletion_day: 'Deleted on', reason: 'Reason' },
+  account_appeal: {},
   discord_configuration: { guild_id: 'Server id', channel_id: 'Channel id', role_id: 'Mention role id', announce_from: 'Announced from', time_zone: 'Time zone' },
 }
 const NOUN: Record<AuditEntityType, string> = {
@@ -182,7 +186,7 @@ const NOUN: Record<AuditEntityType, string> = {
   badge_backfill: 'badge backfill', show_import: 'AI import', data_import: 'file import', data_export: 'export', release: 'release', release_matching: 'Apple Music matching',
   invitation: 'invitation', member_history: 'historical identity',
   account_consolidation: 'account consolidation', discord_configuration: 'Discord setting', timetable: 'times', feature_setting: 'feature setting',
-  feature_access: 'feature access', member_permissions: 'permissions', administrator: 'administrator', correction: 'correction',
+  feature_access: 'feature access', member_permissions: 'permissions', administrator: 'administrator', correction: 'correction', account: 'account', account_appeal: 'appeal',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -412,6 +416,11 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     const declined = (change.changes.state as { to?: string } | undefined)?.to === 'declined'
     return { title: `${declined ? 'Declined' : 'Resolved'} a correction for ${quoted(change.entity_label)}`, detail: topicLabel(kind, topic), kind: 'updated' }
   }
+  if (change.entity_type === 'account') return { title: accountTitle(change), detail: '', kind: 'updated' }
+  if (change.entity_type === 'account_appeal') {
+    const to = (field: string) => (change.changes[field] as { to?: string } | undefined)?.to
+    return { title: `${to('state') === 'declined' ? 'Declined' : 'Resolved'} the appeal of ${quoted(change.entity_label)}`, detail: to('appeal_about') === 'deletion' ? 'About the deletion of their account' : 'About their suspension', kind: 'updated' }
+  }
   if (change.entity_type === 'administrator') {
     return { title: `${quoted(change.entity_label)} ${change.operation === 'deleted' ? 'is no longer a full administrator' : 'became a full administrator'}`, detail: '', kind: change.operation }
   }
@@ -442,6 +451,23 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     detail: change.operation === 'updated' ? fieldSummary(change) : '',
     kind: change.operation,
   }
+}
+
+const METHOD_NAMES: Record<string, string> = { google: 'Google', discord: 'Discord', password: 'their password' }
+
+/** One step about an account, in words. A member's own steps are told as theirs. */
+function accountTitle({ changes, entity_label }: AuditChange): string {
+  const who = quoted(entity_label), step = (field: string) => changes[field] as { from?: string | null; to?: string | null } | undefined
+  const state = step('account_state'), deletion = step('deletion'), method = step('sign_in_method')
+  if (state) return state.to === 'suspended' ? `Suspended ${who}` : `Lifted the suspension of ${who}`
+  if (deletion) {
+    if (deletion.to === 'planned by the member') return `${who} scheduled the deletion of their account`
+    if (deletion.to === 'planned') return `Scheduled the deletion of ${who}`
+    return deletion.from === 'planned by the member' ? `${who} kept their account` : `Stopped the deletion of ${who}`
+  }
+  if (method) return method.to ? `${who} connected ${METHOD_NAMES[method.to] ?? method.to}` : `${who} removed ${METHOD_NAMES[method.from ?? ''] ?? method.from}`
+  if (step('password_reset')) return `Sent ${who} a password reset email`
+  return `Changed the account of ${who}`
 }
 
 function orderedFields(change: AuditChange): [string, string][] {

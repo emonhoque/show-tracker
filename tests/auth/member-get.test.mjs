@@ -151,8 +151,8 @@ test('a member Auth calls suspended gets 403 and is told so, from their own read
   const suspended = { error: { status: 403, code: 'user_banned', message: 'User is banned' } }
   const reading = session(suspended); reading.release()
   const response = await ask(async () => Response.json({ mine: true }))
-  assert.deepEqual([response.status, response.headers.get('x-show-tracker-suspended'), await response.json()],
-    [403, '1', { error: 'Your account is suspended. Contact an administrator.', code: 'suspended' }])
+  assert.deepEqual([response.status, response.headers.get('x-show-tracker-account'), await response.json()],
+    [403, 'suspended', { error: 'Your account is suspended.', code: 'suspended' }])
   const { release } = session(suspended); release()
   const answer = await getActiveMember()
   assert.deepEqual([answer.user, signInNotChecked(answer.supabase)?.status], [null, 403])

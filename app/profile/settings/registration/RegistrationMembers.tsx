@@ -2,14 +2,15 @@
 
 import Link from '@/components/PressLink'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { registrationTabHref } from '@/lib/settings-sections'
+import { registrationTabHref, settingsHref } from '@/lib/settings-sections'
 import { useActionState, useState, startTransition } from 'react'
-import { History, KeyRound, MoreHorizontal, Search, UserMinus } from 'lucide-react'
+import { Ban, History, KeyRound, Mail, MoreHorizontal, RotateCcw, Search, Trash2, Undo2, UserMinus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Disclosure } from '@/components/ui/disclosure'
 import { useToast } from '@/components/ui/toast'
 import { SearchField } from '@/components/ui/search-field'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
@@ -17,18 +18,43 @@ import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { matchesSearch } from '@/lib/search'
 import type { MemberPage } from './members.server'
 import { loadMembersForSearch } from './actions'
+import { MemberAccountDialog, type AccountStep, type AccountTarget } from './MemberAccountDialog'
+import type { DeletionFeedback } from './account-actions'
 import { RemoveMemberDialog, type RemovalTarget } from './RemoveMemberDialog'
 import { MemberHistoryDialog, type HistoryTarget } from './MemberHistoryDialog'
+import { monthName } from '@/lib/accounts/status'
 import { formatAdminDate, formatAdminTimestamp } from '@/lib/admin-time'
 import '@/app/profile/invitations/admin/invitations-admin.css'
+import './appeals.css'
 
 // MAINT-19D: a compact member directory. The same fields as before (name, role, joined, last sign-in, sign-in methods,
-// email verification), read through the existing administrator-only RPC. Each other member has two actions: their
-// historical records and removal. Each member shows their profile photo (FT-0031), or initials. Search and the role filter read every page first.
+// email verification), read through the existing administrator-only RPC. Each other member has their historical records and access, and what a
+// full administrator decides about the account (V2.3.7). Each member shows their profile photo (FT-0031), or initials. Search and the role filter read every page first.
 
 const providerLabels = { email: 'Email', google: 'Google', discord: 'Discord' }
 type Role = 'admin' | 'member'
 const ROLE_LABELS: Record<Role, string> = { admin: 'Administrators', member: 'Members' }
+type Status = 'suspended' | 'leaving' | 'deleting'
+const STATUS_LABELS: Record<Status, string> = { suspended: 'Suspended', leaving: 'Leaving', deleting: 'To be deleted' }
+type Member = MemberPage['members'][number]
+const statusesOf = ({ condition }: Member): Status[] => [
+  ...(condition?.suspended_at ? ['suspended' as const] : []),
+  ...(condition?.deletion ? [condition.deletion.by_member ? 'leaving' as const : 'deleting' as const] : []),
+]
+
+/** What an account is beside its role. Suspended, leaving by choice, and an administrator's deletion look and read differently. */
+function Condition({ condition }: { condition: Member['condition'] }) {
+  if (!condition) return null
+  const { deletion } = condition
+  return (
+    <>
+      {condition.suspended_at && <Badge variant="danger">Suspended</Badge>}
+      {deletion && <Badge variant="warning">{deletion.waits ? 'Deletion on hold' : `${deletion.by_member ? 'Leaving' : 'To be deleted'} ${formatAdminDate(deletion.due_at)}`}</Badge>}
+      {condition.appeal && <Link href={`${settingsHref('registration')}?tab=appeals`} className="settings-text-link">Appeal</Link>}
+      {condition.joined && <Badge variant="neutral">Joined to another account</Badge>}
+    </>
+  )
+}
 
 function When({ value }: { value: string }) {
   const full = formatAdminTimestamp(value)
@@ -40,10 +66,13 @@ function When({ value }: { value: string }) {
   )
 }
 
-export function RegistrationMembers({ list, page, pageSize }: {
+export function RegistrationMembers({ list, page, pageSize, plannedDeletion = false, feedback = [] }: {
   list: MemberPage | null
   page: number
   pageSize: number
+  /** Deletion after 14 days is turned on. Until then a member can only be removed at once, as before. */
+  plannedDeletion?: boolean
+  feedback?: DeletionFeedback
 }) {
   const search = useSearchParams()
   const router = useRouter()
@@ -53,13 +82,16 @@ export function RegistrationMembers({ list, page, pageSize }: {
   const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set())
   const [query, setQuery] = useState('')
   const [roles, setRoles] = useState<ReadonlySet<Role>>(new Set())
+  const [statuses, setStatuses] = useState<ReadonlySet<Status>>(new Set())
+  const [account, setAccount] = useState<AccountTarget | null>(null)
   const [searchPage, setSearchPage] = useState(1)
   const [searchList, loadSearchList, loading] = useActionState(loadMembersForSearch, null)
-  const searching = query.trim().length > 0 || roles.size > 0
+  const searching = query.trim().length > 0 || roles.size > 0 || statuses.size > 0
   const allMembers = page === 1 && list && !list.has_more ? list.members : searchList?.members
   const matches = searching ? allMembers?.filter((member) =>
     (!query.trim() || matchesSearch([member.display_name], query)) &&
-    (roles.size === 0 || roles.has(member.is_admin ? 'admin' : 'member'))) : undefined
+    (roles.size === 0 || roles.has(member.is_admin ? 'admin' : 'member')) &&
+    (statuses.size === 0 || statusesOf(member).some((status) => statuses.has(status)))) : undefined
   const currentPage = searching ? searchPage : page
   const visible = <T extends { id: string }>(rows: T[]) => rows.filter((member) => !removedIds.has(member.id))
   const members = searching ? matches && visible(matches).slice((searchPage - 1) * pageSize, searchPage * pageSize) : list && visible(list.members)
@@ -100,6 +132,23 @@ export function RegistrationMembers({ list, page, pageSize }: {
     if (next.size > 0) needAll()
   }
 
+  function toggleStatus(status: Status) {
+    const next = new Set(statuses)
+    if (!next.delete(status)) next.add(status)
+    setStatuses(next)
+    setSearchPage(1)
+    if (next.size > 0) needAll()
+  }
+
+  function decided(title: string, emailed: boolean) {
+    setAccount(null)
+    showToast({ title, description: emailed ? undefined : 'The email to them could not be sent.', type: emailed ? 'success' : 'error' })
+    router.refresh()
+    if (searchList) runSearchLoad() // what the search found is a copy of its own
+  }
+
+  const decide = (member: Member, step: AccountStep) => setAccount({ step, id: member.id, name: member.display_name, username: member.username })
+
   return (
     <section id="members" aria-labelledby="registration-members" className="member-directory min-w-0">
       <h3 id="registration-members" className="sr-only">Members</h3>
@@ -114,6 +163,11 @@ export function RegistrationMembers({ list, page, pageSize }: {
                 <FilterChip key={role} selected={roles.has(role)} onClick={() => toggleRole(role)}>{ROLE_LABELS[role]}</FilterChip>
               ))}
             </ChipGroup>
+            <ChipGroup label="Filter by status">
+              {(Object.keys(STATUS_LABELS) as Status[]).map((status) => (
+                <FilterChip key={status} selected={statuses.has(status)} onClick={() => toggleStatus(status)}>{STATUS_LABELS[status]}</FilterChip>
+              ))}
+            </ChipGroup>
           </div>
           {matches && <p role="status" className="member-directory-count">{matches.length} {matches.length === 1 ? 'match' : 'matches'}</p>}
           {searching && loading ? (
@@ -121,7 +175,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
           ) : searching && searchList?.error ? (
             <ErrorState title="Could not search members" description={searchList.error} onRetry={runSearchLoad} />
           ) : searching && matches?.length === 0 ? (
-            <EmptyState plain icon={Search} title="No matching members" description="Try a different name or role." />
+            <EmptyState plain icon={Search} title="No matching members" description="Try a different name, role or status." />
           ) : members?.length === 0 ? (
             <p className="text-sm text-muted-foreground">No members on this page.</p>
           ) : members && (
@@ -139,6 +193,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
                         <p className="member-row-role">
                           <span className="sr-only">Role </span>
                           {member.is_admin ? <Badge variant="info">Administrator</Badge> : <span>Member</span>}
+                          <Condition condition={member.condition} />
                         </p>
                       </div>
                     </div>
@@ -170,9 +225,23 @@ export function RegistrationMembers({ list, page, pageSize }: {
                             {!member.is_admin && (
                               <DropdownMenuItem asChild><Link href={`/profile/settings/admin/access?tab=people&member=${member.id}`}><KeyRound aria-hidden="true" />Access…</Link></DropdownMenuItem>
                             )}
-                            <DropdownMenuItem variant="destructive" onSelect={() => setRemoval({ id: member.id, display_name: member.display_name, username: member.username })}>
-                              <UserMinus aria-hidden="true" />Remove member…
-                            </DropdownMenuItem>
+                            {!member.condition?.suspended_at && !member.condition?.joined && (
+                              <DropdownMenuItem onSelect={() => decide(member, 'reset')}><Mail aria-hidden="true" />Send password reset email…</DropdownMenuItem>
+                            )}
+                            {!member.is_admin && !member.condition?.joined && (member.condition?.suspended_at
+                              ? <DropdownMenuItem onSelect={() => decide(member, 'lift')}><RotateCcw aria-hidden="true" />Lift suspension…</DropdownMenuItem>
+                              : <DropdownMenuItem onSelect={() => decide(member, 'suspend')}><Ban aria-hidden="true" />Suspend…</DropdownMenuItem>)}
+                            {member.condition?.deletion && !member.condition.deletion.by_member && (
+                              <DropdownMenuItem onSelect={() => decide(member, 'stop')}><Undo2 aria-hidden="true" />Stop deletion…</DropdownMenuItem>
+                            )}
+                            {plannedDeletion ? !member.is_admin && !member.condition?.joined && !member.condition?.deletion && (
+                              <DropdownMenuItem variant="destructive" onSelect={() => decide(member, 'delete')}><Trash2 aria-hidden="true" />Delete account…</DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem variant="destructive" onSelect={() => setRemoval({ id: member.id, display_name: member.display_name, username: member.username })}>
+                                <UserMinus aria-hidden="true" />Remove member…
+                              </DropdownMenuItem>
+                            )}
+                            {member.is_admin && <DropdownMenuLabel className="max-w-60 text-xs font-normal text-muted-foreground">Administrators can’t be suspended{plannedDeletion ? ' or deleted' : ''}. Their role has to be removed first.</DropdownMenuLabel>}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       )}
@@ -183,6 +252,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
             </div>
           )}
           <MemberHistoryDialog target={history} onClose={() => setHistory(null)} />
+          {account && <MemberAccountDialog target={account} onClose={() => setAccount(null)} onDone={decided} />}
           <RemoveMemberDialog target={removal} onClose={() => setRemoval(null)} onRemoved={memberRemoved} onRefresh={() => router.refresh()} />
           {(currentPage > 1 || hasMore) && (
             <nav aria-label="Member pages" className="flex flex-wrap items-center gap-3">
@@ -194,6 +264,11 @@ export function RegistrationMembers({ list, page, pageSize }: {
                 ? <Button variant="outline" onClick={() => setSearchPage(searchPage + 1)}>Next</Button>
                 : <Button asChild variant="outline"><Link href={registrationTabHref('members', search, page + 1)} scroll={false}>Next</Link></Button>)}
             </nav>
+          )}
+          {feedback.length > 0 && (
+            <Disclosure title="Why members left" summary={`${feedback.length} ${feedback.length === 1 ? 'answer' : 'answers'}, without names`}>
+              <ul className="member-feedback">{feedback.map(({ id, month, feedback: text }) => <li key={id}>{text}<small>{monthName(month)}</small></li>)}</ul>
+            </Disclosure>
           )}
         </>
       )}

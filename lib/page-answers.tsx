@@ -27,9 +27,9 @@ import { DEMO_UI } from '@/lib/demo/presentation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { keptPolicy, type KeptGroup } from '@/lib/kept/policy'
 import { dropKept, onKeptEnded, openKept, putKept, touchKept } from '@/lib/kept/store'
-import { anotherMemberHere, memberSuspended, pageIsCurrent, pageMember, sessionEnded } from '@/lib/member-session'
+import { anotherMemberHere, memberHeld, pageIsCurrent, pageMember, sessionEnded } from '@/lib/member-session'
 import { OTHER_MEMBER_HEADER, PAGE_MEMBER_HEADER } from '@/lib/page-member'
-import { SUSPENDED_HEADER } from '@/lib/suspended'
+import { HELD_HEADER } from '@/lib/account-state'
 
 /** Answers a page was given, by the address the browser would have asked, as the JSON text the route answered with. */
 export type PageAnswerTexts = Readonly<Record<string, string>>
@@ -369,7 +369,7 @@ function watchRequests() {
       const response = await send.call(window, input, { ...init, headers })
       if (response.headers.has(OTHER_MEMBER_HEADER)) { forgetAnswers(); anotherMemberHere() }
       if (response.status === 401 && pathname.startsWith('/api/')) { forgetAnswers(); void dropKept(null); sessionEnded() }
-      if (response.headers.has(SUSPENDED_HEADER)) { forgetAnswers(); void dropKept(null); memberSuspended() }
+      if (response.headers.has(HELD_HEADER)) { forgetAnswers(); void dropKept(null); memberHeld(response.headers.get(HELD_HEADER)) }
       if (response.ok) page?.answered()
       // A refusal (401, 403, 404) is an answer: the page shows it in place of what was kept.
       if (method === 'GET' && GONE.has(response.status)) forgetRefused(askedFor(url))

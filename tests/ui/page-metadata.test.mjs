@@ -190,6 +190,7 @@ const expected = {
   'app/auth/verify-email/page.tsx': 'Check Your Email',
   'app/auth/setup-profile/page.tsx': 'Set Up Profile',
   'app/auth/home-screen/page.tsx': 'Add to Home Screen',
+  'app/auth/leaving/page.tsx': 'Account Deletion',
   'app/auth/suspended/page.tsx': 'Account Suspended',
   'app/auth/username/page.tsx': 'Choose a Username',
   'app/dev/ui-kit/page.tsx': 'UI Kit (development only)',

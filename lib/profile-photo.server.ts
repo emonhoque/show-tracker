@@ -32,27 +32,29 @@ export async function readLimitedBody(request: Request, maxBytes = maxAvatarByte
   }
 }
 
-function avatarPrefix(userId: string) {
-  return 'avatars/' + createHash('sha256').update(userId).digest('hex') + '/'
-}
+const hashOf = (userId: string) => createHash('sha256').update(userId).digest('hex')
+const avatarPrefix = (userId: string) => 'avatars/' + hashOf(userId) + '/'
 
 // Only a trusted-store object under this member's own hashed prefix, named as a
 // server-generated UUID .webp, is ever deleted. A photo anywhere else (another
 // host, another member's prefix, a poster or merchandise object) is left alone:
 // replacing or removing it just stops referencing it.
-function ownedBlob(url: string | null, userId: string): url is string {
+function ownedBlob(url: string | null, userHash: string): url is string {
   if (!isManagedBlobUrl(url)) return false
   const parsed = URL.parse(url)
   if (!parsed || parsed.href !== parsed.origin + parsed.pathname) return false
 
-  const prefix = '/' + avatarPrefix(userId)
+  const prefix = `/avatars/${userHash}/`
   return parsed.pathname.startsWith(prefix) &&
     /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.webp$/.test(parsed.pathname.slice(prefix.length))
 }
 
 /** Deletes the file only when it is provably this member's own avatar. False when a file should have been deleted and was not (never throws). */
-export async function deleteOwnedBlob(url: string | null, userId: string): Promise<boolean> {
-  if (!ownedBlob(url, userId)) return true
+export const deleteOwnedBlob = (url: string | null, userId: string): Promise<boolean> => deleteAvatarOf(url, hashOf(userId))
+
+/** The same for an account that no longer exists, of which only the hash of its number is left (MIG-174). */
+export async function deleteAvatarOf(url: string | null, userHash: string): Promise<boolean> {
+  if (!ownedBlob(url, userHash)) return true
   try {
     // The guard refuses a token for any other store. Passing the full URL lets
     // Vercel enforce the store boundary as well.

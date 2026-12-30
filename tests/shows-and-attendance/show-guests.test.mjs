@@ -197,6 +197,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     migrationRel('20270121000100_studio_switch_and_accounts.sql'),
     // V2.3.6 (MIG-156, MIG-159): the same joining of two accounts again, with permissions and corrections in it.
     migrationRel('20270122000000_admin_permissions.sql'), migrationRel('20270122000300_corrections.sql'),
+    // V2.3.7 (MIG-173, MIG-174): hides the rows of a member who is leaving, and deletes them with the account.
+    migrationRel('20270123000200_account_states.sql'), migrationRel('20270123000300_account_deletion.sql'), 'tests/db/features/account-states-database.mjs', 'tests/db/features/account-deletion-database.mjs',
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])

@@ -505,6 +505,12 @@ test('E3: secret-key use is confined to the documented files', () => {
     // V2.3.0 (FT-0079, MIG-135): the same job deletes the files the Journal no longer needs, after the cron secret. The list of them comes from
     // a service-role function that names files only, never a member or a card (lib/journal/server/tidying.server.ts).
     'app/api/cron/notifications/route.ts',
+    // V2.3.7 (MIG-173 to MIG-175): deletion, appeals and sign-in methods. Each function is service-role only and decides everything itself. The first four
+    // run after Auth has verified the member and name their session; the two of the suspended page have nobody signed in and are opened by a code
+    // sent to the address, then by a pass of which the database holds only a digest; the administrator's run after the full-administrator check.
+    'app/auth/leaving/actions.ts', 'app/auth/methods.ts', 'lib/accounts/connecting.server.ts', 'lib/accounts/export.server.ts',
+    'app/auth/suspended/actions.ts', 'app/auth/suspended/page.tsx',
+    'app/profile/settings/registration/account-actions.ts',
   ])
   const walk = (dir, prefix) => readdirSync(dir).flatMap((name) => {
     const path = new URL(name, dir)

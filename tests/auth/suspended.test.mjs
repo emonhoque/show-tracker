@@ -15,7 +15,7 @@ registerHooks({ resolve: (specifier, context, next) => next(specifier === 'next/
 const { updateSession } = await import('../../lib/supabase/proxy.ts')
 const { NextRequest } = await import('next/server')
 
-const ANN = '30000000-0000-4000-8000-0000000000a1', COOKIE = 'sb-localhost-auth-token', HEADER = 'x-show-tracker-suspended'
+const ANN = '30000000-0000-4000-8000-0000000000a1', COOKIE = 'sb-localhost-auth-token', HEADER = 'x-show-tracker-account'
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const now = () => Math.floor(Date.now() / 1000)
 const cookieOf = (seconds) => {
@@ -38,7 +38,7 @@ test('whoever has to renew the session is told, on a page and in an answer', asy
   assert.deepEqual([page.status, where(page)], [307, '/auth/suspended'])
   for (const method of ['GET', 'POST']) {
     const answer = await ask('/api/rsvp', { seconds: -60, method })
-    assert.deepEqual([answer.status, answer.headers.get(HEADER), (await answer.json()).code], [403, '1', 'suspended'])
+    assert.deepEqual([answer.status, answer.headers.get(HEADER), (await answer.json()).code], [403, 'suspended', 'suspended'])
     assert.match(answer.headers.get('cache-control'), /no-store/)
   }
 })
@@ -53,4 +53,5 @@ test('the sign-in page leads to the page that says so, and that one leads nowher
 test('the sign-in form does not repeat what Auth says of a suspended account, which it says after a wrong password too', () => {
   const source = readFileSync(new URL('../../app/auth/actions.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /user_banned|isSuspension/)
+  assert.match(source, /if \(error\) return signInFailed\r?\n/)
 })

@@ -1,12 +1,15 @@
 'use client'
 
-import { useRef, useState, useTransition, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
 import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, LogOut, RotateCcw } from 'lucide-react'
 import { SignOutDialog } from '@/components/SignOutDialog'
 import { EmailSettings } from '@/components/settings/EmailSettings'
 import { ExportMyData } from '@/components/settings/ExportMyData'
+import { DeleteAccount } from '@/components/accounts/DeleteAccount'
+import { SignInMethods } from '@/components/accounts/SignInMethods'
+import { readAccountOptions, type AccountOptions } from '@/app/auth/methods'
 import { signOutThisDevice } from '@/lib/sign-out-client'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
 import { ProfileAvatarPreview } from '@/components/ProfileAvatar'
@@ -29,6 +32,10 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
   onKeepEditing?: () => void
 }) {
   const router = useRouter()
+  // Only functions that are turned on are offered; until that is known, and when it cannot be read, neither is.
+  const [options, setOptions] = useState<AccountOptions | null>(null)
+  const loadOptions = useCallback(() => readAccountOptions().then(setOptions).catch(() => undefined), [])
+  useEffect(() => { void loadOptions() }, [loadOptions])
   const [status, setStatus] = useState('')
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
@@ -68,6 +75,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
       {children}
       <div className="settings-group">
         <EmailSettings />
+        {options?.methods && <SignInMethods methods={options.methods} held={options.held} onChanged={loadOptions} />}
         <ExportMyData />
       </div>
       <div className="settings-group settings-session-group">
@@ -97,6 +105,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
           </Button>
         </form>
       )}
+      {options?.deletion && <DeleteAccount administrator={profile.is_admin} />}
       </div>
       {DEMO_UI && (
         <ConfirmDialog open={confirmReset} onOpenChange={setConfirmReset} title="Reset the demo?"

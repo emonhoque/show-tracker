@@ -61,7 +61,7 @@ let configText = fs.readFileSync(REPO + '/tests/local-auth/config.toml', 'utf8')
 if (SLOT !== 0) {
   let ports = 0
   configText = configText.replace(/^project_id = ".*"/m, `project_id = "${PROJECT_ID}"`)
-    .replace(/^(\s*\w*port\s*=\s*)(5442\d)(\s*)$/gm, (_all, before, port, after) => { ports++; return before + (Number(port) + 10 * SLOT) + after })
+    .replace(/^(\s*\w*port\s*=\s*)(5442\d)(\s*)$/gm, (_all, before, port, after) => { ports++; return before + (Number(port) + 10 * SLOT) + after }).replace('host.docker.internal:54428', `host.docker.internal:${PORT_BASE + 8}`)
   if (ports !== 7 || !configText.includes(`project_id = "${PROJECT_ID}"`)) throw new Error(`could not derive slot ${SLOT} from tests/local-auth/config.toml (${ports} ports changed, expected 7)`)
 }
 fs.writeFileSync(DIR + '/supabase/config.toml', configText)
@@ -401,9 +401,22 @@ const ROUTINES = {
     // Studio: the member's own stubs and festivals (SECURITY DEFINER, the member is auth.uid(), each requires a member) and its switch.
     'public.tear_studio_stub(uuid, uuid, uuid, jsonb, jsonb)', 'public.note_studio_stub(uuid, uuid, integer, text)', 'public.save_studio_festival(uuid, uuid, integer, jsonb)',
     'public.delete_studio_creation(uuid, integer)', 'public.studio_access(boolean)',
+    // V2.3.7 (MIG-173 to MIG-175): the member's own account state and sign-in methods, and what full administrators decide about an account.
+    'public.my_account_status()', 'public.keep_my_account()', 'public.appeal_my_deletion(text)', 'public.account_functions()', 'public.my_sign_in_methods()',
+    'public.admin_suspend_account(uuid, text)', 'public.admin_lift_suspension(uuid)', 'public.admin_plan_deletion(uuid, text, text)', 'public.admin_stop_deletion(uuid)',
+    'public.admin_note_password_reset(uuid)', 'public.admin_appeals(text, integer)', 'public.admin_answer_appeal(uuid, text, text)', 'public.admin_deletion_feedback()',
+    // The list the policies ask that hide members who are leaving. The private schema is not exposed.
+    'private.leaving_member_ids()',
     // FT-0296 (MIG-128): where a venue is and its guide. An invoker function that requires an administrator, over the checked directory change.
     'public.save_venue_guide(uuid, jsonb, jsonb)'],
   service_role: [
+    // V2.3.7 (MIG-173 to MIG-175): codes, appeals and deletions the server handles for a member it has checked, and the scheduled job's part of them.
+    'public.account_functions()', 'public.request_deletion_code(uuid, uuid, text)', 'public.plan_own_deletion(uuid, uuid, text, text)', 'public.open_account_export(uuid, text)',
+    'public.request_appeal_code(text, text)', 'public.enter_appeal_code(text, text, text)', 'public.appeal_status(text)', 'public.appeal_with_pass(text, text)',
+    'public.keep_account_with_pass(text)', 'public.claim_account_reminders()', 'public.delete_due_account()', 'public.deletion_records_to_write(integer)',
+    'public.deletion_record_written(text, timestamp with time zone)', 'public.unused_pictures_report()', 'public.take_unused_pictures(integer)', 'public.finish_unused_pictures(text[])',
+    'public.request_method_code(uuid, uuid, text, text, text)', 'public.confirm_method_code(uuid, uuid, text, text, text)', 'public.connection_returned(uuid, uuid)',
+    'public.held_connection(uuid, uuid)', 'public.finish_connection(uuid, uuid, boolean)', 'public.clear_unfinished_connections()',
     // FT-0404 (MIG-126, MIG-127): the zone of a show, a venue's zone and start times saved together (the audited actor must be an administrator),
     // the badges held because of it, and the terms of a member's goals to say how many would change.
     'private.show_zone(text)', 'public.correct_venue_dates(uuid, text, text, jsonb, jsonb, text)', 'public.record_badge_holds(jsonb, text)',
@@ -599,7 +612,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.admin_permissions', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.correction_requests', 'private.data_transfers', 'private.departed_sets', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_access', 'private.feature_previews', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.show_creators', 'private.show_imports']))
+    JSON.stringify(['private.account_appeals', 'private.account_codes', 'private.account_consolidations', 'private.account_deletions', 'private.account_functions', 'private.account_suspensions', 'private.admin_permissions', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.correction_requests', 'private.data_transfers', 'private.deletion_feedback', 'private.deletion_records', 'private.departed_sets', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_access', 'private.feature_previews', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.session_cutoffs', 'private.show_creators', 'private.show_imports', 'private.sign_in_permits', 'private.unused_pictures']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'

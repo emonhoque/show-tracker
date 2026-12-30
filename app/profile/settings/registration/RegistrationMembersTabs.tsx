@@ -11,13 +11,16 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { registrationTabHref, registrationTabs, type RegistrationTab } from '@/lib/settings-sections'
 
-const labels = { overview: 'Overview', invitations: 'Invitations', members: 'Members' }
+const labels = { overview: 'Overview', invitations: 'Invitations', members: 'Members', appeals: 'Appeals' }
 
-export function RegistrationMembersTabs({ tab, policy, memberCount, members }: {
+export function RegistrationMembersTabs({ tab, policy, memberCount, members, appeals, openAppeals }: {
   tab: RegistrationTab
   policy?: ReactNode
   memberCount?: ReactNode
   members?: ReactNode
+  /** The Appeals tab, and how many are open, for its label on every tab. */
+  appeals?: ReactNode
+  openAppeals?: ReactNode
 }) {
   const router = useRouter()
   const search = useSearchParams()
@@ -26,7 +29,7 @@ export function RegistrationMembersTabs({ tab, policy, memberCount, members }: {
   // MAINT-19D: Overview's Invite a member opens the Invitations tab with its invite dialog.
   const [inviteRequest, setInviteRequest] = useState(0)
   if (tab === 'invitations' && !visitedInvitations) setVisitedInvitations(true)
-  const records = useInvitationRecords(tab !== 'members')
+  const records = useInvitationRecords(tab === 'overview' || tab === 'invitations')
 
   useEffect(() => {
     if (tab !== 'overview' || search.has('tab')) return
@@ -45,12 +48,12 @@ export function RegistrationMembersTabs({ tab, policy, memberCount, members }: {
   const countStatus = records.loadFailed ? 'Unavailable' : records.loading ? 'Loading…' : null
 
   return (
-    <AdminWorkspaceLayout section="registration" title="Registration & Members" description="Choose who can join, send invitations and see members.">
+    <AdminWorkspaceLayout section="registration" title="Registration & Members" description="Choose who can join, send invitations and look after members.">
       <Tabs value={tab} onValueChange={(value) => navigate(value as RegistrationTab)} activationMode="manual" className="gap-5">
         <TabsList aria-label="Registration & Members" className="w-full sm:w-fit">
           {registrationTabs.map((id) => (
             <TabsTrigger key={id} ref={id === 'invitations' ? invitationsTab : undefined} value={id} className="px-2 sm:px-3.5">
-              {labels[id]}
+              {labels[id]}{id === 'appeals' && openAppeals}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -75,6 +78,7 @@ export function RegistrationMembersTabs({ tab, policy, memberCount, members }: {
           {visitedInvitations && <InvitationWorkspace records={records} inviteRequest={inviteRequest} />}
         </TabsContent>
         <TabsContent value="members">{members}</TabsContent>
+        <TabsContent value="appeals">{appeals}</TabsContent>
       </Tabs>
     </AdminWorkspaceLayout>
   )

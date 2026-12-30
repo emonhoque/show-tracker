@@ -7,7 +7,7 @@ import test from 'node:test'
 import { installIndexedDb } from '../helpers/app/indexed-db.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { checkSessionEnded, forgetMember, memberSuspended, pageIsCurrent, pageMember, sessionEnded, watchMember } = await import('../../lib/member-session.ts')
+const { checkSessionEnded, forgetMember, memberHeld, pageIsCurrent, pageMember, sessionEnded, watchMember } = await import('../../lib/member-session.ts')
 const { liveStorageKey } = await import('../../lib/companion/live.ts')
 const sync = await import('../../lib/offline/sync.ts')
 
@@ -129,11 +129,11 @@ test('a session that ended by itself is a sign-out for every tab, on the server\
 test('a suspended member\'s tab goes to the page that says so, their other tabs leave, and that page itself stays able to sign them out', () => {
   const { open } = browser(), [one, two] = [open(), open()]
   one.in(() => watchMember(ANN)); two.in(() => watchMember(ANN)); leaveMarks(one)
-  one.in(memberSuspended)
+  one.in(() => memberHeld('suspended'))
   assert.deepEqual([one.told, one.signIn, two.signIn, marks(one)], [1, 0, 1, ['show-tracker.density']])
   const told = browser().open()
   told.window.location.pathname = '/auth/suspended'
-  told.in(() => watchMember(ANN)); told.in(memberSuspended)
+  told.in(() => watchMember(ANN)); told.in(() => memberHeld('suspended'))
   assert.deepEqual([told.told, told.signIn, told.in(pageIsCurrent)], [0, 0, true])
 })
 

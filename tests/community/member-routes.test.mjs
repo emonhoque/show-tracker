@@ -1974,7 +1974,7 @@ test('member search loads every authorized page and can match a later name witho
   assert.deepEqual(offsets, [0, 25])
   assert.equal(result.members?.length, 26)
   assert.deepEqual(result.members?.filter((row) => matchesSearch([row.display_name], 'ADA love')), [
-    { ...entry, display_name: 'Áda Lovelace' },
+    { ...entry, display_name: 'Áda Lovelace', condition: null },
   ])
 })
 

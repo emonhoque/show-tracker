@@ -2,6 +2,7 @@ import 'server-only'
 
 import { z } from 'zod'
 import type { createSupabaseServerClient } from '@/lib/supabase/server'
+import { conditionSchema } from '@/lib/accounts/appeals'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 
 export const memberPageSize = 25
@@ -20,6 +21,8 @@ const memberPage = z.object({
     email_verified: z.boolean(),
     is_admin: z.boolean(),
     providers: z.array(z.enum(['email', 'google', 'discord'])),
+    /** Suspended, scheduled to be deleted, or joined to another account; null for an active one. */
+    condition: conditionSchema.nullish().transform((value) => value ?? null),
   })),
   has_more: z.boolean(),
 })

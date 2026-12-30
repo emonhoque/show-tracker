@@ -105,7 +105,7 @@ test('sign-in requests get no limit here', async (t) => {
 
 test('the server clients and the proxy use the limit, and the client that only signs in does not', () => {
   const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-  for (const file of ['lib/supabase/server.ts', 'lib/supabase/admin.ts']) assert.match(source(file), /isDemoMode\(\) \? demoFetch : limitedFetch/, file)
+  for (const file of ['lib/supabase/server.ts', 'lib/supabase/admin.ts']) assert.match(source(file), /isDemoMode\(\) \? demoFetch : (?:heading \? withHeading\(heading\) : )?limitedFetch/, file)
   assert.match(source('lib/supabase/proxy.ts'), /sessionRenewal\(limitedFetch\)/)
   assert.doesNotMatch(source('lib/supabase/link-session.ts'), /limitedFetch/)
 })

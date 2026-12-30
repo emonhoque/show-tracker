@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { getActiveMember } from '@/lib/active-member.server'
+import { exportingMember } from '@/lib/accounts/export.server'
 import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
 import { RECENT_SIGN_IN_MS, signedInWithin } from '@/lib/auth/session-kind'
 import { signInNotChecked } from '@/lib/auth/refusal'
@@ -16,10 +16,11 @@ const refuse = (status: number, error: string, more: object = {}) => NextRespons
 /**
  * POST /api/profile/export: the signed-in member's own data as one file (FT-0250). The member is the session's; there is no parameter for
  * anyone else, and an administrator has no other way either. Everything is read with the member's own rights, sent directly and kept nowhere.
+ * A member whose account is scheduled to be deleted can still do this; it is the only answer the API gives them.
  * It asks for a recent sign-in, as a change of the email address does, and allows 5 in an hour.
  */
 export async function POST(request: Request) {
-  const { supabase, user } = await getActiveMember()
+  const { supabase, user } = await exportingMember()
   if (!user) return signInNotChecked(supabase) ?? refuse(401, 'Unauthorized')
   const parsed = bodySchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return refuse(400, 'Choose a format.')
