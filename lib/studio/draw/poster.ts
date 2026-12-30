@@ -27,7 +27,7 @@ export const facesOf = (design: PosterDesign) => { const { head, body, aside, da
 /** What stands together on a line: a whole set, or a part of one that is too long for a line. `on`: goes on from the line above, so it begins with "b2b". */
 interface Piece { names: string[]; on?: boolean; /** Goes on with a name that is longer than a line. */ more?: boolean; label?: string }
 interface Row { y: number; size: number; font: string; line: Piece[]; tone: 1 | 2 | 3; italic?: boolean; /** Set labels stand under the names and not beside them. */ under?: boolean; /** Further down than usual, below letters that hang under the line. */ drop?: number; /** The column of its day, where days stand beside each other. */ left?: number; w?: number; day?: true }
-export interface BillPlan { rows: Row[]; columns: { x: number; w: number; day: string; lines: Piece[] }[] | null; size: number; daySize: number; h: number; /** So many names that the painting makes room for them. */ tight?: boolean }
+export interface BillPlan { rows: Row[]; columns: { x: number; w: number; day: string; lines: Piece[] }[] | null; size: number; daySize: number; h: number; /** So many names that the painting makes room for them. */ tight?: boolean; /** The upper or lower edge of the bill's place is the festival's location. */ located?: 'top' | 'bottom' }
 
 const B2B = 'b2b'
 /** "b2b" and a label are smaller than the names, so the artists are read first; neither gets too small to read while the names are not. */
@@ -149,15 +149,21 @@ const LEAST_BESIDE = 17, LEAST_SINGLE = 23, BESIDE_GAP = 34
 
 /** Where every name goes: the largest type at which the whole bill fits its place. */
 export function planBill(festival: FestivalDocument): BillPlan {
-  const look = lookOf(festival.design), plan = planIn(look, festival, look.bill)
-  return (plan.columns ? plan.size : leastOf(plan.rows)) < LEAST_ROOMY ? { ...planIn(look, festival, look.tight.bill), tight: true } : plan
+  const look = lookOf(festival.design), located = festival.location?.trim() ? festival.locationAt ?? 'top' : undefined, room = (box: Box) => (located ? besidePlace(box, located) : box), plan = { ...planIn(look, festival, room(look.bill)), ...(located && { located }) }
+  return (plan.columns ? plan.size : leastOf(plan.rows)) < LEAST_ROOMY ? { ...planIn(look, festival, room(look.tight.bill)), tight: true, ...(located && { located }) } : plan
 }
 /** The size of the undercard. */
 const leastOf = (rows: readonly Row[]) => Math.min(...rows.filter(({ tone, day }) => tone === 2 && !day).map(({ size }) => size))
 /** Below this size of the undercard a bill of several days is set in columns, and if that is not enough the names need the room more than the painting does. */
 const LEAST_ROOMY = 18
-/** The title, the bill and the mark, on this poster. */
-export const placesOf = (look: Look, { tight }: Pick<BillPlan, 'tight'>) => ({ title: look.title, most: look.most, bill: look.bill, mark: look.mark, ...(tight && look.tight) })
+/** The line of the location: how much of the bill's place it takes, and the largest letters in it. It stands where names would, so no painting is in its way. */
+const PLACE = { room: 58, size: 34, wide: 0.8 }
+const besidePlace = ([left, top, w, h]: Box, at: 'top' | 'bottom'): Box => [left, at === 'top' ? top + PLACE.room : top, w, h - PLACE.room]
+/** The title, the location, the bill and the mark, on this poster. */
+export function placesOf(look: Look, { tight, located }: Pick<BillPlan, 'tight' | 'located'>) {
+  const all = { title: look.title, most: look.most, bill: look.bill, mark: look.mark, ...(tight && look.tight) }, [left, top, w, h] = all.bill, high = PLACE.size * 1.2
+  return located ? { ...all, place: [left, located === 'top' ? top : top + h - high, w, high] as Box, bill: besidePlace(all.bill, located) } : { ...all, place: null }
+}
 
 function planIn(look: Look, festival: FestivalDocument, box: Box): BillPlan {
   const [, , w, h] = box, days = daysOf(festival).map((day, i) => ({ day, acts: actsOn(festival, i) })).filter(({ acts }) => acts.length), az = festival.order === 'az', plan = usualPlan(look, festival, box, days, az)
@@ -238,8 +244,15 @@ function groundOf(design: PosterDesign, color: number, width: number, tight = fa
   return canvas
 }
 
+/** On one line, however long it is, and never as wide as the names may be: some places are narrower at their edges. */
+function sayPlace(x: Pen, look: Look, location: string, ink: string, [left, top, w, h]: Box) {
+  const words = look.caps ? location.toLocaleUpperCase('en-US') : location, wide = widthOf(words, look.body, true), size = Math.min(PLACE.size, (w * PLACE.wide) / wide)
+  x.fillStyle = ink
+  drawRun(x, words, look.body, look.left ? left : left + (w - wide * size) / 2, top + h / 2 + (size * faceOf(look.body).cap) / 2, size, true)
+}
+
 export function drawPoster(x: Pen, festival: FestivalDocument, width: number, named = true) {
-  const look = lookOf(festival.design), color = festival.color in look.letters ? festival.color : 0, letters = look.letters[color], words = festival.name.trim() || 'Untitled', plan = planBill(festival), { title, most, bill, mark } = placesOf(look, plan)
+  const look = lookOf(festival.design), color = festival.color in look.letters ? festival.color : 0, letters = look.letters[color], words = festival.name.trim() || 'Untitled', plan = planBill(festival), { title, most, place, bill, mark } = placesOf(look, plan)
   x.save()
   x.drawImage(groundOf(festival.design, color, width, plan.tight), 0, 0, W, H)
   x.textBaseline = 'alphabetic'
@@ -247,6 +260,7 @@ export function drawPoster(x: Pen, festival: FestivalDocument, width: number, na
   const [left, top, w, h] = bill, align = look.left ? 'left' as const : 'center' as const
   if (look.paintTitle) look.paintTitle(x, words, color, title, most)
   else say(x, words, look.head, letters[0], title, { max: most ?? 220, min: 26, align, va: 'm', lh: faceOf(look.head).cap + 0.24, ...(look.caps && { caps: true }), ...(look.headItalic && { italic: true }) })
+  if (named && place) sayPlace(x, look, festival.location!.trim(), letters[3], place)
   if (named) {
     const spare = Math.max(0, h - plan.h), start = top + (look.stands === 'bottom' ? spare : look.left || look.stands ? 0 : (spare / 2) * 0.7)
     const from = (left: number, room: number, wide: number) => (look.left ? left : left + (room - wide) / 2)

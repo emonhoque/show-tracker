@@ -153,14 +153,23 @@
 .st-together li + li { border-top: 1px solid var(--border); }
 .st-together span { min-width: 0; overflow-wrap: anywhere; }
 .st-act small { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground); }
-.st-act[data-held] { opacity: 0.35; }
-.st-act[data-held='leaving'] { border-style: dashed; text-decoration: line-through; }
+.st-act i { font-style: normal; font-weight: 500; color: var(--muted-foreground); }
+/* Each artist of a back-to-back set can be taken by their name; what is left of the entry moves all of them, so there is a little more of it. */
+.st-act b { display: inline-block; max-width: 100%; margin-block: 2px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--accent); font-weight: inherit; }
+.st-act:has(b) { padding-inline: 10px; gap: 8px; }
+b.st-held { display: inline-flex; min-height: 0; padding: 8px 12px; background: var(--card); white-space: nowrap; }
+:is(.st-act, .st-act b)[data-held] { opacity: 0.35; }
+:is(.st-act, .st-act b)[data-held='leaving'] { border-style: dashed; text-decoration: line-through; }
 .st-act[data-before]::before { content: ''; position: absolute; inset-block: 2px; left: -6px; width: 3px; border-radius: 2px; background: var(--primary); }
+/* Let go here, the two play back to back; or the set has no room for more. */
+.st-act[data-joins] { outline: 3px solid var(--primary); outline-offset: 1px; background: var(--accent); }
+.st-act[data-joins='no'] { outline: 2px dashed var(--muted-foreground); background: var(--card); }
 .st-held { position: fixed; z-index: 90; margin: 0; pointer-events: none; rotate: -2deg; scale: 1.05; box-shadow: 0 10px 28px rgb(0 0 0 / 0.33); }
 /* Let go here, it comes off the bill. */
 .st-held[data-out] { border-color: var(--palette-danger); color: var(--palette-danger); }
 .st-held[data-out] svg { color: inherit; }
-.st-held[data-out]::after { content: 'Remove'; position: absolute; left: 50%; bottom: calc(100% + 6px); translate: -50%; padding: 3px 10px; border-radius: 999px; background: var(--palette-danger-fill); color: var(--palette-on-danger); font-size: 0.8125rem; font-weight: 600; line-height: 1.4; white-space: nowrap; text-decoration: none; }
+.st-held[data-says]::after { content: attr(data-says); position: absolute; left: 50%; bottom: calc(100% + 6px); translate: -50%; padding: 3px 10px; border-radius: 999px; background: var(--foreground); color: var(--background); max-width: 260px; overflow: hidden; text-overflow: ellipsis; font-size: 0.8125rem; font-weight: 600; line-height: 1.4; white-space: nowrap; text-decoration: none; }
+.st-held[data-out]::after { background: var(--palette-danger-fill); color: var(--palette-on-danger); }
 .st-none { display: flex; align-items: center; min-height: 44px; padding-inline: 6px; font-size: 0.875rem; color: var(--muted-foreground); }
 .st-found .st-none { padding-inline: 14px; }
 .st-count { font-size: 0.875rem; color: var(--muted-foreground); }

@@ -16,12 +16,14 @@ test('a stub holds a design, a colour set, one line and the colors it was printe
 test('a festival holds a name, a poster and its artists, the same one as often as the member likes', () => {
   const good = { ...addAct(addAct(newFestival(), { name: 'Fen', spotify: 'a'.repeat(22) }, 0), { name: '宇多田ヒカル' }, 0), name: 'Small Hours' }
   assert.deepEqual(readFestival({ ...good, attended: true }), good)
+  for (const more of [{ location: 'Testville' }, { location: '宇'.repeat(60), locationAt: 'bottom' }, { locationAt: 'top' }]) assert.deepEqual(readFestival({ ...good, ...more }), { ...good, ...more })
   const [first] = good.acts, [fen] = first.artists, put = (more) => ({ ...good, acts: [{ ...first, ...more }] }), pair = put({ artists: [fen, { name: 'Umber' }], label: 'Sunrise Set' }), often = { ...good, acts: Array.from({ length: 100 }, (_, i) => ({ ...first, id: i + 1, tier: i % 3 })) }
   assert.deepEqual(readFestival(JSON.parse(JSON.stringify(often))), often)
   assert.equal(readFestival({ ...good, acts: Array.from({ length: FESTIVAL_LIMITS.acts + 1 }, (_, i) => ({ ...first, id: i + 1 })) }), null)
   for (const wrong of [undefined, { ...good, days: 0 }, { ...good, days: 5 }, { ...good, order: 'size' }, { ...good, design: '../x' }, { ...good, name: 'x'.repeat(41) }, { ...good, acts: {} }, { ...good, acts: [first, { ...first, tier: 2 }] }, { ...good, acts: [{ ...first, id: 0 }] }, { ...good, acts: [{ ...first, id: 121 }] }, { ...good, acts: [{ ...first, id: undefined }] },
     put({ artists: [{ ...fen, name: ' ' }] }), put({ tier: 3 }), put({ artists: [{ ...fen, spotify: 'javascript:' }] }), put({ artists: [{ ...fen, artist: '1' }] }), put({ artists: [] }), put({ artists: undefined }), put({ artists: 'Fen' }), put({ artists: Array(9).fill(fen) }), put({ artists: [fen, null] }),
-    put({ label: '' }), put({ label: ' ' }), put({ label: 'x'.repeat(41) }), put({ label: 'two\nlines' }), put({ label: 5 }), { ...good, acts: [null] }]) assert.equal(readFestival(wrong), null, JSON.stringify(wrong)?.slice(0, 300))
+    put({ label: '' }), put({ label: ' ' }), put({ label: 'x'.repeat(41) }), put({ label: 'two\nlines' }), put({ label: 5 }), { ...good, acts: [null] },
+    ...['', '  ', 'x'.repeat(61), 'two\nlines', 'a\u202eb', 5, null].map((location) => ({ ...good, location })), ...['middle', '', null, 1].map((locationAt) => ({ ...good, locationAt }))]) assert.equal(readFestival(wrong), null, JSON.stringify(wrong)?.slice(0, 300))
   assert.deepEqual(readFestival(JSON.parse(JSON.stringify({ ...pair, acts: [{ ...pair.acts[0], venue: 'x' }] }))), pair)
 })
 

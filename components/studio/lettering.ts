@@ -5,8 +5,8 @@ import { LOOKS } from '@/lib/studio/draw/stub'
 import { actName, type FestivalDocument, type PosterDesign } from '@/lib/studio/festival'
 import type { StubDocument, StubFacts } from '@/lib/studio/stub'
 
-/** Every word on the poster, for the fonts that come in parts. */
-export const lettersOf = ({ name, acts }: FestivalDocument) => `${name}${acts.map((act) => `${actName(act)}${act.label ?? ''}`).join('')}Untitled`
+/** Every word on the poster, the location also in capitals, for the fonts that come in parts. */
+export const lettersOf = ({ name, location = '', acts }: FestivalDocument) => `${name}${location}${location.toLocaleUpperCase('en-US')}${acts.map((act) => `${actName(act)}${act.label ?? ''}`).join('')}Untitled`
 
 /** Everything a poster is drawn with: its design, the faces of the cards, and the faces only posters have. Fonts that do not come are replaced; a design that does not come is an error. */
 export async function loadPosterWith(design: PosterDesign, text: string): Promise<void> {

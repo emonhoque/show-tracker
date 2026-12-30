@@ -51,6 +51,11 @@ const FULL = { dusk: '85e06213f34a9c6f', lights: '130f253d6107235a', meadow: '4e
   acid: '96cab067ff49e4d0', desert: '345c7cfe159dea73', gloss: '6ab47417ec980a21', psychedelic: 'ca07122b84fea00e', blueprint: '18b0380de0f3681a', underground: '709932bccabe8be1', swiss: '577c28babcb3314d',
   retrofuture: 'eda497a5f6bfa7ea', botanical: 'a0bca91c8f8314bf', brutalist: 'c3293482d0fb63f8', chrome: 'ac6e29927b7a33a6', celestial: 'e470455141d4ac53', riso: '25d243724875f247' }
 
+/** With a location, above the names and below them. */
+const LOCATED = { dusk: 'e1a825c06d7f45bd', lights: '92f0d0802c4cb9cc', meadow: 'd2e2bac0c1188e61', tide: 'bc5c2cb470a20d23', print: '019c7b6b7e39d159', midnight: '91dfe5422091cd97', warehouse: '8218d931e4d48213',
+  acid: '4cfd899c2a2867b4', desert: 'fdffe758ba21636a', gloss: 'ee40673b0e345dc2', psychedelic: '1e1cd46c3722c75e', blueprint: '7bd733af633de06b', underground: 'd4951a6cb692a4a9', swiss: 'f06e703c0867169f',
+  retrofuture: '6b78420b983c3725', botanical: '62deb6bd12d7ce6a', brutalist: '14c54681b4dc8a31', chrome: '1619422dc02852c4', celestial: '75d69ec0d16e728f', riso: '789b66351caf9027' }
+
 /** The Tally marks in a drawing, by their color: five round strokes one after the other, in one color. */
 const marksIn = ({ log }) => [...log.join('\n').matchAll(/strokeStyle=(.+)\nlineWidth=.+\nlineCap=round\n(?:beginPath \nmoveTo .+\nlineTo .+\nstroke \n?){5}(?!beginPath \nmoveTo)/g)].map(([, color]) => color)
 const same = (kept, now) => assert.deepEqual(now, kept, 'a released drawing has changed: read the note at the top of this file')
@@ -101,6 +106,21 @@ test('sets played back to back and set labels are drawn as they were released, b
     for (const { name } of together.acts.flatMap(({ artists }) => artists)) assert.ok(text.toLowerCase().includes(name.toLowerCase()), `${design}: ${name}`)
   }
   same(TOGETHER, Object.fromEntries(both.map(([design, { mark }]) => [design, mark])))
+})
+test('a location stands at the top or the bottom of every poster, inside its place and clear of the names; without one, or without words in it, nothing changes', () => {
+  const both = POSTER_DESIGNS.map((design) => {
+    for (const none of [{ locationAt: 'bottom' }, { location: ' ', locationAt: 'bottom' }]) assert.equal(drawn((x) => drawPoster(x, { ...festival, design, ...none }, 600)).mark, drawn((x) => drawPoster(x, { ...festival, design }, 600)).mark, design)
+    for (const locationAt of ['top', 'bottom']) for (const n of [1, 30, 120]) {
+      const plan = planOf({ ...billOf(n, n === 120 ? 4 : 1), design, location: 'Testville', locationAt }), { place, bill, mark, title } = placesOf(lookOf(design), plan), [, top, , h] = place
+      assert.ok(locationAt === 'top' ? top + h <= bill[1] : bill[1] + bill[3] <= top, `${design} ${locationAt} ${n}: clear of the names`)
+      assert.ok(plan.h <= bill[3] + 1 && top + h <= mark[1] - mark[2] / 2 && (design === 'warehouse' || top >= title[1] + title[3] - 1), `${design} ${locationAt} ${n}`)
+    }
+    const { mark, log } = drawn((x) => { for (const more of [{}, { locationAt: 'bottom' }]) drawPoster(x, { ...festival, design, location: 'Old Quarry', ...more }, 600) })
+    assert.equal(log.join('\n').match(/Old Quarry/gi)?.length, 2, design)
+    assert.equal(drawn((x) => drawPoster(x, { ...festival, design, location: 'Old Quarry' }, 600, false)).log.join('\n').match(/Old Quarry/gi), null, design)
+    return [design, mark]
+  })
+  same(LOCATED, Object.fromEntries(both))
 })
 test('every stub and every poster carries the Tally mark once, in a color that shows; the door part has none, and a poster says only what the member wrote', async () => {
   await loadStamp(facts)

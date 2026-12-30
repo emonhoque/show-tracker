@@ -4,7 +4,7 @@
 /** The edition of the drawings, as for the stubs (STUB_FORMAT): a festival that is not touched keeps the poster it was given. */
 export const FESTIVAL_FORMAT = 1
 /** `acts` counts the entries of the bill, `together` the artists of one of them, and `names` all artists on it, so that a document stays small. */
-export const FESTIVAL_LIMITS = { name: 40, artist: 60, acts: 120, together: 8, names: 240, label: 40 } as const
+export const FESTIVAL_LIMITS = { name: 40, artist: 60, acts: 120, together: 8, names: 240, label: 40, location: 60 } as const
 
 /** Headliner, middle of the bill, undercard. */
 export type Tier = 0 | 1 | 2
@@ -37,6 +37,10 @@ export const POSTER_COLORS = 3
 export interface FestivalDocument {
   format: typeof FESTIVAL_FORMAT
   name: string
+  /** Where it takes place, in the member's own words. It is not looked up and is no venue; without words there is none. */
+  location?: string
+  /** Where the poster says it: above the lineup, which is also meant without a choice, or below. Kept while there is no location. */
+  locationAt?: 'top' | 'bottom'
   design: PosterDesign
   color: number
   /** Everybody by size, or everybody the same and by name. */
@@ -47,6 +51,13 @@ export interface FestivalDocument {
 }
 
 export const newFestival = (): FestivalDocument => ({ format: FESTIVAL_FORMAT, name: '', design: 'dusk', color: 0, order: 'billing', days: 1, acts: [] })
+
+/** Any words on one line; without words there is no location, and the poster is drawn as if there had never been one. */
+export function placeAt(festival: FestivalDocument, location: string): FestivalDocument {
+  const next = { ...festival, location: location.slice(0, FESTIVAL_LIMITS.location) }
+  if (!location.trim()) delete (next as Partial<FestivalDocument>).location
+  return next
+}
 
 export const actKey = (name: string) => name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-US')
 /** "Fen b2b Umber", as Show Tracker writes such a set everywhere. */
@@ -93,6 +104,32 @@ export function joinActs(festival: FestivalDocument, id: number, other: number):
   if (id === other || !joins || !hasRoom(here, joins.artists.length)) return festival
   const label = here!.label ?? joins.label
   return change(removeAct(festival, other), id, (act) => ({ ...act, artists: [...act.artists, ...joins.artists], ...(label && { label }) }))
+}
+/** Takes one artist of a back-to-back set into another set of the bill. */
+export function playElsewhere(festival: FestivalDocument, id: number, at: number, other: number): FestivalDocument {
+  const one = festival.acts.find((act) => act.id === id), found = one?.artists[at]
+  if (!found || one.artists.length < 2 || id === other || !hasRoom(festival.acts.find((act) => act.id === other))) return festival
+  return change(playWithout(festival, id, at), other, (act) => ({ ...act, artists: [...act.artists, found] }))
+}
+/** Gives one artist of a back-to-back set an entry of their own, on the same day; the set keeps its label. */
+export function playAlone(festival: FestivalDocument, id: number, at: number, tier: Tier, before: number | null): FestivalDocument {
+  const one = festival.acts.find((act) => act.id === id), found = one?.artists[at]
+  if (!found || one.artists.length < 2 || festival.acts.length >= FESTIVAL_LIMITS.acts) return festival
+  const rest = playWithout(festival, id, at), next: Act = { id: freeId(festival), artists: [found], tier, day: one.day }, to = before === null ? -1 : rest.acts.findIndex((act) => act.id === before)
+  return { ...rest, acts: to < 0 ? [...rest.acts, next] : [...rest.acts.slice(0, to), next, ...rest.acts.slice(to)] }
+}
+/**
+ * Takes one change of the bill back, whatever has been changed elsewhere on it since: the entries it touched are as they were, all others stay. Null where one
+ * of them is no longer as that change left it, or where there is no room any more.
+ */
+export function undoActs(festival: FestivalDocument, before: FestivalDocument, after: FestivalDocument): FestivalDocument | null {
+  const words = (act?: Act) => act && JSON.stringify([act.id, act.artists, act.label, act.tier, act.day]), of = ({ acts }: FestivalDocument, id: number) => acts.find((act) => act.id === id)
+  const touched = [...new Set([...before.acts, ...after.acts].map(({ id }) => id))].filter((id) => words(of(before, id)) !== words(of(after, id)))
+  // An entry that change took away is not in the way; its number may have been given to another one since.
+  if (touched.some((id) => of(after, id) && words(of(festival, id)) !== words(of(after, id)))) return null
+  let next = { ...festival, acts: festival.acts.flatMap((act) => (touched.includes(act.id) && of(after, act.id) ? of(before, act.id) ?? [] : act)) }
+  before.acts.forEach((act, at) => { if (!of(after, act.id)) next = { ...next, acts: [...next.acts.slice(0, at), of(next, act.id) ? { ...act, id: freeId(next) } : act, ...next.acts.slice(at)] } })
+  return next.acts.length > FESTIVAL_LIMITS.acts || next.acts.reduce((sum, { artists }) => sum + artists.length, 0) > FESTIVAL_LIMITS.names ? null : next
 }
 /** Takes one artist out of a back-to-back set; the last one stays. */
 export const playWithout = (festival: FestivalDocument, id: number, at: number) => change(festival, id, (act) => (act.artists.length > 1 ? { ...act, artists: act.artists.filter((_, i) => i !== at) } : act))
