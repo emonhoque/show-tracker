@@ -28,6 +28,9 @@ export const askMyFeatures = statesOnce
 /** The same for one feature, for whatever must not run on a guess: null when it could not be asked. */
 export const featureStateFor = async (db: SupabaseClient, feature: AvailableFeature): Promise<FeatureState | null> => (await statesOnce(db))?.[feature] ?? null
 
+/** Whether the member has it, for a part of an answer that belongs to several features: left out when it is off, and when nobody could say. */
+export const hasFeature = async (db: SupabaseClient, feature: AvailableFeature): Promise<boolean> => ['on', 'preview'].includes((await featureStateFor(db, feature)) ?? 'off')
+
 /**
  * Whether new badges are looked for on behalf of this member: paused while badges are off for them. Nothing is lost: evaluation always reads the whole
  * history, so the first one after that awards what was earned meanwhile, once, and announces it together. When nobody could say, it goes on, because an

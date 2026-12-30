@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readBucketList } from '@/lib/bucket-list.server'
+import { hasFeature } from '@/lib/feature-access.server'
 import { readAttendedFacts } from '@/lib/goals.server'
 import { cardFacts } from '@/lib/journal/server/facts.server'
 import { readAll } from '@/lib/statistics-read'
@@ -41,8 +42,8 @@ const readStubShows = async (db: SupabaseClient, userId: string, now: Date): Pro
 export async function readStudio(db: SupabaseClient, userId: string, now: Date): Promise<Studio> {
   const [shows, creations, wanted] = await Promise.all([
     readStubShows(db, userId, now), readCreations(db, userId),
-    // Only suggestions for a lineup: without them everything else is here.
-    readBucketList(db, userId).then(wantedArtists).catch(() => []),
+    // Only suggestions for a lineup: without them, or without the bucket list, everything else is here.
+    hasFeature(db, 'bucket_list').then((has) => (has ? readBucketList(db, userId).then(wantedArtists) : [])).catch(() => []),
   ])
   return { shows, ...creations, wanted }
 }

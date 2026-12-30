@@ -2104,6 +2104,7 @@ test('costs summary carries only the signed-in member\'s own merchandise counts,
   const seen = []
   handleRequest = (url) => {
     const result = (rows) => Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
+    if (url.pathname === '/rest/v1/rpc/my_features') return Response.json({ merch: 'on' })
     if (url.pathname === '/rest/v1/merch_items') {
       seen.push(url.searchParams.get('user_id'))
       return result([

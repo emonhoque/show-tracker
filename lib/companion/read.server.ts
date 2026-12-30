@@ -271,7 +271,9 @@ function readBeside(supabase: SupabaseClient, viewerId: string, showIds: readonl
 async function assembleShowCompanions(supabase: SupabaseClient, viewerId: string, shows: readonly ShowWithMemberData[], { days, schedule, picks, scheduleEdits, arrivals }: Awaited<ReturnType<typeof readBeside>>): Promise<ShowCompanion[]> {
   // What somebody wants to see belongs to Festival Mode, also on a Concert Day page.
   const festivalMode = await featureStateFor(supabase, 'festival_mode')
-  const { planners, mine } = festivalMode === 'on' || festivalMode === 'preview' ? await readPicks(supabase, picks, viewerId) : { planners: {}, mine: [] as string[] }
+  // Without an answer nothing is said: "nobody plans anything" would be kept as the truth, also in the copy for offline.
+  if (festivalMode === null) throw new Error('Could not ask what is on')
+  const { planners, mine } = festivalMode !== 'off' ? await readPicks(supabase, picks, viewerId) : { planners: {}, mine: [] as string[] }
   return shows.map((show) => {
     const items = schedule.filter((item) => item.show_id === show.id)
     const itemIds = new Set(items.map((item) => item.id))

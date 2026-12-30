@@ -85,13 +85,25 @@ export async function claimedMemberId(): Promise<string | null> {
   return (await claimedMember())?.userId ?? null
 }
 
+type ClaimedMember = { supabase: MemberSession['supabase']; userId: string }
+
 /** The same with the client that member's own reads go through, shared with everything else of the render. */
-export async function claimedMember(): Promise<{ supabase: MemberSession['supabase']; userId: string } | null> {
+export async function claimedMember(): Promise<ClaimedMember | null> {
+  const member = await claimedMemberOrUnchecked()
+  return member === 'unchecked' ? null : member
+}
+
+/**
+ * As claimedMember, and says when nobody could tell whose session it is. Both facts come from one client: outside a render every call has a client of its
+ * own, so asking memberCheckFailed() afterwards would ask one that never tried.
+ */
+export async function claimedMemberOrUnchecked(): Promise<ClaimedMember | 'unchecked' | null> {
   const supabase = await memberClient()
   const { data, error } = await supabase.auth.getClaims()
-  if (error && isAuthRetryableFetchError(error)) markUnchecked(supabase)
+  if (error && isNoAnswer(error)) markUnchecked(supabase)
   const claims = data?.claims
-  return claims?.sub && claims.is_anonymous !== true && hasPrimaryCredential(claims) ? { supabase, userId: claims.sub } : null
+  if (claims?.sub && claims.is_anonymous !== true && hasPrimaryCredential(claims)) return { supabase, userId: claims.sub }
+  return couldNotCheck(supabase) ? 'unchecked' : null
 }
 
 export type MemberAnswer<T> = { supabase: MemberSession['supabase'] } & ({ user: User; value: T } | { user: null })
@@ -113,7 +125,7 @@ export async function readAsMember<T>(read: (session: MemberSession) => Promise<
   checking.catch(() => {}) // awaited below
   const { data, error } = await supabase.auth.getClaims()
   const claims = data?.claims
-  if (error && isAuthRetryableFetchError(error)) markUnchecked(supabase)
+  if (error && isNoAnswer(error)) markUnchecked(supabase)
   if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims)) return { supabase, user: null }
   const reading = read({ supabase, user: { id: claims.sub } })
   reading.catch(() => {}) // awaited below, and only for a verified member
@@ -142,12 +154,13 @@ const verifiedSessionOf = (supabase: MemberSession['supabase']) => {
   return shared ? shared.verified ??= verify(supabase) : verifiedOfRender(supabase)
 }
 
+/** An outage, a timeout or "too many requests" (lib/supabase/session-renewal.ts): the Auth server said nothing about the session. */
+const isNoAnswer = (error: { status?: number }) => isAuthRetryableFetchError(error) || error.status === 429 || (error.status ?? 0) >= 500
+
 async function verify(supabase: MemberSession['supabase']) {
   const { data, error } = await supabase.auth.getUser()
   if (error) {
-    const status = typeof error.status === 'number' ? error.status : 0
-    // "Too many requests" is no answer either (lib/supabase/session-renewal.ts).
-    const unavailable = isAuthRetryableFetchError(error) || status === 429 || status >= 500
+    const unavailable = isNoAnswer(error)
     if (unavailable) markUnchecked(supabase)
     return { supabase, user: null, unavailable }
   }

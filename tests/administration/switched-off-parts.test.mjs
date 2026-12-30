@@ -10,8 +10,9 @@ const state = globalThis.partsTest = { off: [], unknown: false, tables: {}, aske
 const session = '{ supabase: globalThis.partsTest.db, user: { id: globalThis.partsTest.me } }'
 const stubs = {
   'server-only': '',
+  'next/headers': `export const headers = async () => new Headers({ host: 'localhost' }); export const cookies = async () => ({ getAll: () => [], get() {} })`,
   '@/lib/supabase/member-get': `export const memberGet = (handler) => (request, context) => handler(${session}, request, context)`,
-  '@/lib/supabase/server': `export const claimedMember = async () => ({ supabase: globalThis.partsTest.db, userId: globalThis.partsTest.me }); export const memberCheckFailed = async () => false
+  '@/lib/supabase/server': `export const claimedMember = async () => ({ supabase: globalThis.partsTest.db, userId: globalThis.partsTest.me }); export const claimedMemberOrUnchecked = claimedMember; export const memberCheckFailed = async () => false
     export const getAuthenticatedUser = async () => (${session}); export const readAsMember = async (read) => ({ ...${session}, value: await read(${session}) })`,
 }
 registerHooks({
@@ -24,6 +25,11 @@ const { AVAILABLE_FEATURES } = await import('../../lib/feature-access.ts')
 const card = await import('../../app/api/profile/card/route.ts')
 const artist = await import(new URL('../../app/api/artists/[id]/route.ts', import.meta.url).href)
 const venue = await import(new URL('../../app/api/venues/[id]/route.ts', import.meta.url).href)
+const bucketList = await import('../../app/api/bucket-list/route.ts')
+const studio = await import('../../app/api/studio/route.ts')
+const costs = await import('../../app/api/costs/summary/route.ts')
+const { resolveEvidence } = await import('../../lib/achievements/evidence.ts')
+const { readCalendarSubscribed } = await import('../../lib/calendar-status.server.ts')
 const { readShowCompanions } = await import('../../lib/companion/read.server.ts')
 const { buildOfflineSnapshot } = await import('../../lib/offline/snapshot.server.ts')
 const { readProfileOverview } = await import('../../lib/profile-overview.server.ts')
@@ -105,11 +111,54 @@ test('Concert Day says nothing of who plans to see which set while Festival Mode
   given({ tables })
   const whole = await read()
   assert.deepEqual([Object.keys(whole.planners), whole.myPicks], [[ITEM], [ITEM]])
-  for (const how of [{ off: ['festival_mode'] }, { unknown: true }]) {
+  given({ off: ['festival_mode'], tables })
+  const part = await read()
+  assert.deepEqual([part.schedule.length, part.planners, part.myPicks], [1, {}, []])
+  // "Nobody plans anything" would be kept as the truth, also offline.
+  given({ unknown: true, tables })
+  await assert.rejects(read(), /what is on/)
+})
+
+const ON_AND_NOT = (feature) => [[{}, true], [{ off: [feature] }, false], [{ unknown: true }, false]]
+test('the bucket list has no goals while goals are off', async () => {
+  const tables = { member_goals: [goal], artists: [{ id: ID, artist_name: 'Test artist' }] }
+  for (const [how, there] of ON_AND_NOT('goals')) {
     given({ ...how, tables })
-    const part = await read()
-    assert.deepEqual([part.schedule.length, part.planners, part.myPicks], [1, {}, []])
+    const [status, body] = await ask(bucketList, '/api/bucket-list')
+    assert.deepEqual([status, body.goals.length, state.asked.includes('member_goals')], [200, there ? 1 : 0, there])
   }
+})
+
+test('Studio suggests nobody from the bucket list while that is off', async () => {
+  const tables = { artist_bucket_list: [{ artist_id: ID, created_at: '2025-01-01T00:00:00Z', alerts: true, artist: { id: ID, artist_name: 'Wanted artist' } }], artists: [{ id: ID, artist_name: 'Wanted artist' }] }
+  for (const how of [{}, { off: ['bucket_list'] }]) {
+    given({ ...how, tables })
+    const [status, body] = await ask(studio, '/api/studio')
+    assert.deepEqual([status, body.wanted.length, state.asked.includes('artist_bucket_list')], how.off ? [200, 0, false] : [200, 1, true])
+  }
+})
+
+test('the spending summary has no merch figures while Merch is off, and a badge does not name the items', async () => {
+  const tables = { merch_items: [{ id: ID, name: 'Signed poster', artist_name: 'Test artist', quantity: 3, is_signed: true, is_limited_edition: false, purchase_date: '2026-05-01', show: null }] }
+  for (const [how, there] of ON_AND_NOT('merch')) {
+    given({ ...how, tables })
+    const [status, body] = await ask(costs, '/api/costs/summary?year=2026')
+    assert.deepEqual([status, body.merch?.items ?? null, state.asked.includes('merch_items')], [200, there ? 3 : null, there])
+    given({ ...how, tables })
+    const labels = await hush(() => resolveEvidence(state.db, [{ id: 'x|', evidence: { merch: [ID] } }], {}))
+    assert.deepEqual([labels[ID]?.label ?? null, state.asked.includes('merch_items')], [there ? 'Test artist · Signed poster' : null, there])
+  }
+})
+
+test('Home does not offer a calendar subscription while subscriptions are off', async () => {
+  const before = process.env.CALENDAR_FEED_BASE_URL
+  process.env.CALENDAR_FEED_BASE_URL = 'https://calendar.example.com'
+  try {
+    for (const [how, there] of ON_AND_NOT('calendar_feed')) {
+      given({ ...how, tables: { 'rpc:get_my_calendar_feed': { active: false } } })
+      assert.equal(await hush(() => readCalendarSubscribed(state.db)), there ? false : null)
+    }
+  } finally { if (before === undefined) delete process.env.CALENDAR_FEED_BASE_URL; else process.env.CALENDAR_FEED_BASE_URL = before }
 })
 
 test('nobody can say what is on: the device keeps its offline copy, and the Profile reads no section', async () => {

@@ -4,6 +4,7 @@ import { logStatisticsError } from '@/lib/statistics-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { readMerchFigures } from '@/lib/merch-figures.server'
+import { hasFeature } from '@/lib/feature-access.server'
 import { whileOn } from '@/lib/feature-gate.server'
 
 /**
@@ -26,7 +27,8 @@ export const GET = whileOn('spending', memberGet(async ({ supabase, user }, requ
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
     }
 
-    const [data, merch] = await Promise.all([fetchMemberYear(supabase, user.id, year, { lineups: true }), readMerchFigures(supabase, user.id, year)])
+    const [data, merch] = await Promise.all([fetchMemberYear(supabase, user.id, year, { lineups: true }),
+      hasFeature(supabase, 'merch').then((has) => (has ? readMerchFigures(supabase, user.id, year) : null))])
     if (!data.ok) {
       return NextResponse.json({ error: data.message }, { status: 500 })
     }

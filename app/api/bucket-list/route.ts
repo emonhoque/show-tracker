@@ -9,6 +9,7 @@ import { periodState } from '@/lib/goals'
 import { readGoalRows, readGoals } from '@/lib/goals.server'
 import { appDay } from '@/lib/show-calendar'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { hasFeature } from '@/lib/feature-access.server'
 import { whileOn } from '@/lib/feature-gate.server'
 
 // The artist bucket list (WS-G, FT-0140, D-19): the member's own, private list. Everything runs on the member's session, so row-level
@@ -32,6 +33,7 @@ export const GET = whileOn('bucket_list', memberGet(async ({ supabase, user }, r
 /** The member's running goals about this list or one artist, for the list page. The list works without them, so a failed read only leaves them out. */
 async function relatedGoals(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['supabase'], userId: string) {
   try {
+    if (!await hasFeature(supabase, 'goals')) return []
     const now = new Date()
     const rows = (await readGoalRows(supabase, userId)).filter((goal) => (goal.kind === 'bucket_list' || goal.kind === 'artist') && periodState(goal, appDay(now)) === 'active')
     return (await readGoals(supabase, userId, now, rows)).filter((goal) => !goal.reached)

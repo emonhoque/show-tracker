@@ -11,8 +11,7 @@ const root = new URL('../../', import.meta.url)
 const state = globalThis.switchesTest = { member: null, admin: true, answers: {}, calls: [] }
 const stubs = {
   'server-only': '',
-  '@/lib/supabase/server': `export const claimedMember = async () => { const { member } = globalThis.switchesTest; if (member instanceof Error) throw member; return member }
-    export const memberCheckFailed = async () => globalThis.switchesTest.unchecked === true
+  '@/lib/supabase/server': `export const claimedMemberOrUnchecked = async () => { const { member, unchecked } = globalThis.switchesTest; if (member instanceof Error) throw member; return unchecked === true ? 'unchecked' : member }
     export const getAuthenticatedUser = async () => ({ user: null })`,
   '@/lib/supabase/member-get': `export const memberGet = (handler) => (request) => handler({ supabase: globalThis.switchesTest.db }, request)`,
   '@/lib/admin-session.server': `export const adminReply = (body, status = 200) => Response.json(body, { status })
