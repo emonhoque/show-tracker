@@ -9,7 +9,7 @@
 --   kept    what the person said on leaving, with the month and nothing that leads to them.
 -- Pictures: the profile picture is listed for deletion when the account goes. Merchandise pictures are listed when no record uses them any more. The
 -- list is only a report until 'picture_cleanup' is turned on, because Preview and production share one store.
--- private.reapply_deletions(records) is for a restored backup: it deletes again who was deleted, and plans again who was waiting.
+-- private.reapply_deletions(records) is for a restored backup: it deletes again who was deleted, plans again who was waiting, and drops the plan of who had stayed.
 --
 -- Compatibility: the previous application works unchanged. Its "Remove member" goes on until 'deletion' is turned on, and is refused after that.
 -- Rollback: turn 'deletion' off and drop the functions, triggers and tables below; create private.protect_badge_archive and public.admin_remove_member from
@@ -314,7 +314,9 @@ set search_path = ''
 as $$ update private.deletion_records r set written_at = now() where r.user_sha256 = p_user_sha256 and r.noted_at = p_noted_at $$;
 comment on function public.deletion_record_written(text, timestamp with time zone) is 'Server only: this version of the record is stored outside the database. A newer one still waits.';
 
--- For whoever restores a backup, before the application is opened again. p_records: the copied records, [{user_sha256, state, by_member, due_at}].
+-- For whoever restores a backup, before the application is opened again. p_records: the copied records, [{user_sha256, state, by_member, due_at, noted_at}].
+-- Only a record newer than what the restored database knows counts. Who was deleted is deleted again. A plan is made again, or gets its later day; one whose day
+-- has passed gets seven days more, because an appeal may be lost and nobody can say from here whether it was carried out. Who kept the account keeps it.
 create function private.reapply_deletions(p_records jsonb)
 returns jsonb
 language plpgsql
@@ -323,33 +325,47 @@ set search_path = ''
 as $$
 declare
   v_one record;
+  v_due timestamp with time zone;
   v_deleted integer := 0;
   v_planned integer := 0;
+  v_kept integer := 0;
 begin
   if jsonb_typeof(p_records) is distinct from 'array' then raise exception using errcode = '22023', message = 'A list of records is needed.'; end if;
   for v_one in
-    select r.*, u.id from jsonb_to_recordset(p_records) r (user_sha256 text, state text, by_member boolean, due_at timestamp with time zone)
+    select r.*, u.id from jsonb_to_recordset(p_records) r (user_sha256 text, state text, by_member boolean, due_at timestamp with time zone, noted_at timestamp with time zone)
       join auth.users u on encode(sha256(convert_to(u.id::text, 'UTF8')), 'hex') = r.user_sha256
-     where r.state in ('done', 'planned') order by r.user_sha256
+     where r.state in ('done', 'planned', 'stopped')
+       and not exists (select 1 from private.deletion_records k where k.user_sha256 = r.user_sha256 and k.noted_at >= r.noted_at) order by r.user_sha256
   loop
     -- One that was joined into an account before may have gone with it.
     continue when not exists (select 1 from auth.users u where u.id = v_one.id);
-    if v_one.state = 'done' or v_one.due_at <= now() then
+    if v_one.state = 'done' then
       perform private.erase_account(v_one.id, coalesce(v_one.by_member, true));
       v_deleted := v_deleted + 1;
-    elsif not private.is_leaving(v_one.id) then
+    elsif v_one.state = 'stopped' then
+      continue when not private.is_leaving(v_one.id);
+      delete from private.account_deletions d where d.user_id = v_one.id;
+      update auth.users u set raw_app_meta_data = u.raw_app_meta_data - 'account' where u.id = v_one.id;
+      perform private.close_appeals(v_one.id, 'deletion', 'The deletion was stopped.');
+      perform private.note_deletion(v_one.id, 'stopped', v_one.by_member, null);
+      v_kept := v_kept + 1;
+    else
+      v_due := case when v_one.due_at <= now() then now() + interval '7 days' else v_one.due_at end;
       insert into private.account_deletions (user_id, by_member, planned_at, due_at, reason)
-        values (v_one.id, v_one.by_member, least(now(), v_one.due_at - interval '14 days'), v_one.due_at, case when v_one.by_member then null else 'Planned before a backup was restored.' end);
+        values (v_one.id, v_one.by_member, least(now(), v_due - interval '14 days'), v_due, case when v_one.by_member then null else 'Planned before a backup was restored.' end)
+        on conflict (user_id) do update set due_at = excluded.due_at, by_member = excluded.by_member, planned_at = excluded.planned_at, reminded_at = null,
+          reason = case when excluded.by_member then null else coalesce(private.account_deletions.reason, excluded.reason) end,
+          feedback = case when excluded.by_member then private.account_deletions.feedback end;
       update auth.users u set raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) || '{"account": "leaving"}'::jsonb where u.id = v_one.id;
       perform private.end_sessions(v_one.id);
-      perform private.note_deletion(v_one.id, 'planned', v_one.by_member, v_one.due_at);
+      perform private.note_deletion(v_one.id, 'planned', v_one.by_member, v_due);
       v_planned := v_planned + 1;
     end if;
   end loop;
-  return jsonb_build_object('deleted', v_deleted, 'planned_again', v_planned);
+  return jsonb_build_object('deleted', v_deleted, 'planned_again', v_planned, 'kept', v_kept);
 end;
 $$;
-comment on function private.reapply_deletions(jsonb) is 'For the operator, after a backup was restored and before it is opened: deletes again who was deleted since, and plans again who was waiting.';
+comment on function private.reapply_deletions(jsonb) is 'For the operator, after a backup was restored and before it is opened: deletes again who was deleted since, plans again who was waiting, and leaves alone who had kept the account.';
 revoke all on function private.reapply_deletions(jsonb) from public, anon, authenticated, service_role;
 
 create function public.admin_deletion_feedback()

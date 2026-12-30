@@ -175,7 +175,6 @@ begin
   v_methods := private.sign_in_methods(v_user);
   return jsonb_build_object(
     'on', private.function_is_on('linking'),
-    'email', (select u.email from auth.users u where u.id = v_user),
     'password', 'password' = any (v_methods),
     'connections', coalesce((select jsonb_agg(private.connection_label(i.identity_data) || jsonb_build_object('provider', i.provider, 'connected_at', i.created_at) order by i.provider)
       from auth.identities i where i.user_id = v_user and i.provider in ('google', 'discord') and not private.connection_is_held(i.id)), '[]'::jsonb));

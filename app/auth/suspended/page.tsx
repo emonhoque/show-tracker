@@ -23,16 +23,18 @@ async function passStatus(): Promise<AccountStatus | null> {
 
 /**
  * Where a suspended member lands, or anybody whose sign-in failed. It says nothing about a particular account until a code from its mailbox
- * was entered. A member who is signed in goes Home.
+ * was entered, and after a failed sign-in it doesn't claim to know. A member who is signed in goes Home.
  */
-export default async function SuspendedPage() {
+export default async function SuspendedPage({ searchParams }: { searchParams: Promise<{ from?: string | string[] }> }) {
   const { supabase, user } = await getAuthenticatedUser()
   if (user) redirect('/')
   if (heldState(supabase) === 'leaving') redirect(HELD_PATHS.leaving)
   const status = await passStatus()
   const { deletion } = status ?? {}
+  const unsure = !status && (await searchParams).from === 'sign-in'
   return (
-    <AuthScreen title="Your account is suspended" description={!status
+    <AuthScreen title={unsure ? 'Appeal a suspension' : 'Your account is suspended'} description={unsure
+      ? 'If your account was suspended, you can’t use Show Tracker right now. Nothing you saved was deleted, and you can appeal the decision.' : !status
       ? 'You can’t use Show Tracker right now. Nothing you saved was deleted. If you think this is a mistake, you can appeal the decision.'
       : !deletion ? 'You can’t use Show Tracker right now. Nothing you saved was deleted.'
         : deletion.by_member ? `You also asked for your account to be deleted. That happens on ${deletionDay(deletion.due_at)}.`

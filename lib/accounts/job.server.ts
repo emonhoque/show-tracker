@@ -21,10 +21,10 @@ async function rows<T>(asked: PromiseLike<{ data: unknown; error: unknown }>, wh
 /** Copies what changed about planned, stopped and finished deletions out of the database. Nothing is deleted before its plan is there. */
 async function copyRecords(service: SupabaseClient): Promise<number> {
   const waiting = await rows<DeletionRecord[]>(service.rpc('deletion_records_to_write', { p_limit: 100 }), 'read the records of deletions')
-  for (const { noted_at, ...record } of waiting) {
+  for (const record of waiting) {
     const file = Buffer.from(JSON.stringify(record))
     await rows(service.storage.from(ACCOUNT_RECORDS_BUCKET).upload(`${record.user_sha256}.json`, file, { contentType: 'application/json', upsert: true }), 'copy a record of a deletion')
-    await rows(service.rpc('deletion_record_written', { p_user_sha256: record.user_sha256, p_noted_at: noted_at }), 'note a copied record')
+    await rows(service.rpc('deletion_record_written', { p_user_sha256: record.user_sha256, p_noted_at: record.noted_at }), 'note a copied record')
   }
   return waiting.length
 }

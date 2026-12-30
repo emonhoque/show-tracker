@@ -6,7 +6,7 @@ import { CodeStep } from '@/components/accounts/CodeStep'
 import { WhatIsDeleted } from '@/components/accounts/WhatIsDeleted'
 import { scheduleDeletion, sendDeletionCode } from '@/app/auth/leaving/actions'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Textarea } from '@/components/ui/input'
 import { HELD_PATHS } from '@/lib/account-state'
@@ -62,17 +62,23 @@ function DeleteDialog({ onClose }: { onClose: () => void }) {
   }
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-      <DialogContent size="form" busy={busy}>
-        <form onSubmit={submit} aria-busy={busy || undefined}>
+      <DialogContent size="form" busy={busy} onOpenAutoFocus={focusDialogTitle}>
+        <form onSubmit={submit} aria-busy={busy || undefined} className="contents">
           <DialogHeader>
-            <DialogTitle>{email ? 'Check your email' : 'Delete your account?'}</DialogTitle>
+            <DialogTitle tabIndex={-1}>{email ? 'Check your email' : 'Delete your account?'}</DialogTitle>
             <DialogDescription className="[overflow-wrap:anywhere]">{email
-              ? <>Enter the 6-digit code we sent to <b className="font-semibold text-foreground">{email}</b>. Your account is then deleted on <b className="font-semibold text-foreground">{due}</b>, unless you change your mind.</>
+              ? <>Enter the 6-digit code we sent to <b className="font-semibold text-foreground">{email}</b>.</>
               : <>It would be deleted on <b className="font-semibold text-foreground">{due}</b>. Until then you can only sign in to keep it or download your data, and other members can’t see you.</>}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            {email ? <CodeStep value={code} onValueChange={setCode} disabled={busy} invalid={Boolean(error)} resend={sendDeletionCode} /> : (
+            {email ? (
+              <>
+                <CodeStep value={code} onValueChange={setCode} disabled={busy} invalid={Boolean(error)} resend={sendDeletionCode} />
+                {/* Not in the description: that one is hidden while the keyboard is open. */}
+                <p className="text-center text-sm">Your account will be deleted on <b className="font-semibold">{due}</b>, unless you change your mind.</p>
+              </>
+            ) : (
               <>
                 <WhatIsDeleted />
                 <p className="text-sm text-muted-foreground">Journal pictures can only be downloaded before this, under Your data.</p>

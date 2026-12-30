@@ -1,5 +1,5 @@
 /** How a member can sign in (public.my_sign_in_methods, MIG-175). */
-export type SignInMethods = { on: boolean; email: string | null; password: boolean; connections: { provider: 'google' | 'discord'; email: string | null; name: string | null; connected_at: string }[] }
+export type SignInMethods = { on: boolean; password: boolean; connections: { provider: 'google' | 'discord'; email: string | null; name: string | null; connected_at: string }[] }
 /** The Google or Discord account that came back and waits for the member's yes. */
 export type HeldConnection = { provider: 'google' | 'discord'; email: string | null; name: string | null }
 

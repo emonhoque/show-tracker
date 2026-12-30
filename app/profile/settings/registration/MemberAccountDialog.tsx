@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
 import { deletionDay } from '@/lib/accounts/status'
@@ -30,7 +30,7 @@ export function MemberAccountDialog({ target, onClose, onDone }: { target: Accou
       action: 'Suspend', busy: 'Suspending…', danger: true, done: `${name} is suspended`, run: () => suspendMember({ userId: id, reason }) },
     lift: { title: `Lift ${name}’s suspension?`, about: 'They can sign in again and find everything as they left it. They get an email, and an open appeal is closed.',
       action: 'Lift suspension', busy: 'Lifting…', done: `${name} can sign in again`, run: () => liftSuspension(id) },
-    delete: { title: `Delete ${name}’s account?`, about: <>It would be deleted for good on <b className="font-semibold text-foreground">{due}</b>. Until then they can only download their data or appeal, other members can’t see them, and any full administrator can stop it. They get an email.</>,
+    delete: { title: `Delete ${name}’s account?`, about: <>It would be deleted on <b className="font-semibold text-foreground">{due}</b>. Until then they can only download their data or appeal, other members can’t see them, and any full administrator can stop it. They get an email.</>,
       action: 'Schedule deletion', busy: 'Scheduling…', danger: true, done: `${name}’s account will be deleted`, run: () => scheduleMemberDeletion({ userId: id, confirm: typed, reason }) },
     stop: { title: `Stop deleting ${name}’s account?`, about: 'They get everything back as it was, and other members see them again. They get an email, and an open appeal is closed.',
       action: 'Stop deletion', busy: 'Stopping…', done: `${name}’s account stays`, run: () => stopMemberDeletion(id) },
@@ -52,15 +52,15 @@ export function MemberAccountDialog({ target, onClose, onDone }: { target: Accou
   }
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-      <DialogContent size={needsReason ? 'form' : 'confirm'} busy={busy}>
+      <DialogContent size={needsReason ? 'form' : 'confirm'} busy={busy} onOpenAutoFocus={focusDialogTitle}>
         <form onSubmit={submit} aria-busy={busy || undefined} className="contents">
           <DialogHeader>
-            <DialogTitle className="[overflow-wrap:anywhere]">{now.title}</DialogTitle>
+            <DialogTitle tabIndex={-1} className="[overflow-wrap:anywhere]">{now.title}</DialogTitle>
             <DialogDescription className="[overflow-wrap:anywhere]">{now.about}</DialogDescription>
           </DialogHeader>
           {needsReason && (
             <DialogBody>
-              {step === 'delete' && <p className="text-sm text-muted-foreground">Their profile, plans, spending, merch, badges, Journal and Studio are deleted. Shows, artists and venues they added stay, without their name.</p>}
+              {step === 'delete' && <p className="text-sm text-muted-foreground">On {due} their profile, plans, spending, merch, badges, Journal and Studio are deleted. Shows, artists and venues they added stay, without their name.</p>}
               <Field label="Reason" required description="Only full administrators see it, in the Audit Log and with an appeal.">
                 <Textarea rows={2} maxLength={300} disabled={busy} value={reason} onChange={(event) => setReason(event.target.value)} />
               </Field>

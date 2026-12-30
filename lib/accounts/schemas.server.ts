@@ -16,7 +16,6 @@ export const accountStatusSchema: z.ZodType<AccountStatus> = z.object({
 
 export const signInMethodsSchema: z.ZodType<SignInMethods> = z.object({
   on: z.boolean(),
-  email: z.string().nullable(),
   password: z.boolean(),
   connections: z.array(z.object({ provider: z.enum(['google', 'discord']), email: z.string().nullable(), name: z.string().nullable(), connected_at: z.string() })),
 })

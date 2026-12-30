@@ -121,12 +121,20 @@ export async function accountDeletionChecks(db, ok) {
   const old = new PGlite({ loadDataDir: dump, extensions: { pgcrypto, uuid_ossp, unaccent } })
   await step('a restored backup holds the account again, until the copied records are applied; then it is gone, and who waited waits', async () => {
     const back = (await old.query('select 1 from auth.users where id = $1', [BEN])).rows.length
-    const withCal = [...records, { user_sha256: sha(CAL), state: 'planned', by_member: false, due_at: new Date(Date.now() + 3 * 864e5) }, { user_sha256: sha('nobody'), state: 'done', by_member: true, due_at: null }]
+    const withCal = [...records, { user_sha256: sha(CAL), state: 'planned', by_member: false, due_at: new Date(Date.now() + 3 * 864e5), noted_at: new Date() }, { user_sha256: sha('nobody'), state: 'done', by_member: true, due_at: null }]
     const result = (await old.query('select private.reapply_deletions($1) r', [JSON.stringify(withCal)])).rows[0].r
     const twice = (await old.query('select private.reapply_deletions($1) r', [JSON.stringify(withCal)])).rows[0].r
     const mark = (await old.query('select raw_app_meta_data ->> \'account\' m from auth.users where id = $1', [CAL])).rows[0].m
     return (back === 1 && result.deleted === 1 && result.planned_again === 1 && twice.deleted === 0 && twice.planned_again === 0 && mark === 'leaving'
       && (await old.query('select 1 from auth.users where id = $1', [BEN])).rows.length === 0) || { back, result, twice, mark }
+  })
+  await step('a restored backup: who had kept the account since then keeps it, a plan whose day has passed gets seven days, and an older record changes nothing', async () => {
+    const plan = async (id) => (await old.query('select due_at from private.account_deletions where user_id = $1', [id])).rows[0]?.due_at, soon = new Date(Date.now() + 60_000), before = await plan(CAL)
+    const apply = async (record) => (await old.query('select private.reapply_deletions($1) r', [JSON.stringify([{ user_sha256: sha(CAL), by_member: false, due_at: null, ...record }])])).rows[0].r
+    const older = await apply({ state: 'stopped', noted_at: new Date(Date.now() - 864e5) }), still = await plan(CAL)
+    const late = await apply({ state: 'planned', due_at: new Date(Date.now() - 864e5), noted_at: soon }), left = (await plan(CAL) - Date.now()) / 864e5
+    const stayed = await apply({ state: 'stopped', noted_at: soon }), gone = await plan(CAL), mark = (await old.query("select raw_app_meta_data ? 'account' m from auth.users where id = $1", [CAL])).rows[0].m
+    return (older.kept === 0 && String(still) === String(before) && late.planned_again === 1 && late.deleted === 0 && left > 6.9 && left < 7.1 && stayed.kept === 1 && gone === undefined && mark === false) || { older, late, left, stayed, gone, mark }
   })
   await old.close()
   void NIGHT; void DAY

@@ -68,7 +68,7 @@ export function SignInMethods({ methods, held, onChanged }: { methods: Methods; 
         })}
         <li className="signin-method">
           <span className="signin-method-key" aria-hidden="true"><KeyRound /></span>
-          <span className="signin-method-text"><b>Email and password</b><small>{methods.password ? methods.email : 'No password yet'}</small></span>
+          <span className="signin-method-text"><b>Email and password</b>{!methods.password && <small>No password yet</small>}</span>
           <Button asChild variant="ghost" size="sm"><Link href="/auth/forgot-password">{methods.password ? 'Change password' : 'Set password'}</Link></Button>
         </li>
       </ul>
@@ -127,7 +127,7 @@ function MethodDialog({ change, onClose, onRemoved }: { change: MethodChange; on
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
       <DialogContent size="form" busy={busy}>
-        <form onSubmit={submit} aria-busy={busy || undefined}>
+        <form onSubmit={submit} aria-busy={busy || undefined} className="contents">
           <DialogHeader>
             <DialogTitle>{step === 'code' ? 'Check your email' : connecting ? `Connect ${name}` : `Remove ${name}?`}</DialogTitle>
             <DialogDescription className="[overflow-wrap:anywhere]">

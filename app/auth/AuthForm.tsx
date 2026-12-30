@@ -179,7 +179,7 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
             {(notConnected || error) && (
               <Alert tone="danger">
                 {notConnected || error}
-                {!notConnected && error === signInFailed && <> If your account was suspended, you can <Link href="/auth/suspended" className="font-semibold underline underline-offset-4">appeal the decision</Link>.</>}
+                {!notConnected && error === signInFailed && <> If your account was suspended, you can <Link href="/auth/suspended?from=sign-in" className="font-semibold underline underline-offset-4">appeal the decision</Link>.</>}
               </Alert>
             )}
             <Button type="submit" className="w-full" disabled={oauthPending} loading={pending}>
