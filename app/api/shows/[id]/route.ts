@@ -7,6 +7,7 @@ import { getActiveMember } from '@/lib/active-member.server'
 import { readBadgeInputEpoch } from '@/lib/badges'
 import { parseSaveDetails } from '@/lib/show-editor/details.server'
 import { editEffect } from '@/lib/show-editor/effect.server'
+import { changedShowFields, openedShowSchema } from '@/lib/show-editor/opened'
 import { savedStart, showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { isAdministrator } from '@/lib/admin'
@@ -141,6 +142,8 @@ export async function PUT(
     if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Invalid show details' }, { status: 400 })
     const expected = expectedDetails.safeParse(body.expected_details ?? {})
     if (!expected.success) return NextResponse.json({ error: 'Invalid original show details' }, { status: 400 })
+    const opened = openedShowSchema.optional().safeParse(body.opened_show)
+    if (!opened.success) return NextResponse.json({ error: 'Invalid original show details' }, { status: 400 })
     const extra = parseSaveDetails(body)
     if (!extra.ok) return NextResponse.json({ error: extra.error }, { status: extra.status })
     const { title, date_local, time_local, ticket_url, ticket_provider, google_photos_url, poster_url, notes } = body
@@ -227,7 +230,9 @@ export async function PUT(
     // Only whoever manages groups puts an existing show into one, moves it or takes it out (also in the database, MIG-163). Before it leaves a group they
     // are asked, as in Group Management: the answer names the group and what stays with it, and the second request says which group was seen.
     const groupId = seriesValidation.data || null
-    if (Object.hasOwn(body, 'series_id') && groupId !== current.series_id) {
+    // The group as the form had loaded it is no wish to change it, wherever somebody has moved the show meanwhile.
+    const groupKept = opened.data?.series_id !== undefined && (opened.data.series_id || null) === groupId
+    if (Object.hasOwn(body, 'series_id') && !groupKept && groupId !== current.series_id) {
       const access = await readAdminAccess(supabase)
       if (!access) return NextResponse.json({ error: 'Your permissions could not be checked. Try again.' }, { status: 503 })
       if (!mayWith(access, 'groups.manage')) return groupRefusal()
@@ -247,12 +252,7 @@ export async function PUT(
     const typed = { date: dateValidation.sanitizedValue!, time: timeValidation.sanitizedValue!, zone }
     // `correct_start`: the member said that the clock is right where an older import stored another start (DR-519), so it is computed anew.
     const utcDateTime = body.correct_start === true ? showLocalToUTC(typed.date, typed.time, zone) : savedStart({ ...current, zone: storedZone }, typed)
-    // The date of a postponed or cancelled show is the old one; its new date is a decision of its own (public.set_show_lifecycle, FT-0293).
-    if (current.lifecycle_status && utcDateTime.getTime() !== Date.parse(current.date_time)) {
-      return NextResponse.json({ error: `This show was ${current.lifecycle_status}. An administrator gives it a new date with “Change status” in its menu; everything else can be edited here.` }, { status: 409 })
-    }
-
-    const fields: ShowFields = {
+    const sent: ShowFields = {
       title: titleValidation.sanitizedValue ?? null,
       date_time: utcDateTime.toISOString(),
       time_local: timeValidation.sanitizedValue ?? null,
@@ -266,12 +266,19 @@ export async function PUT(
       ...(venueLink.present ? { venue_id: venueLink.venueId } : {}),
       ...(Object.hasOwn(body, 'series_id') ? { series_id: seriesValidation.data || null } : {})
     }
+    // What the member left as it was is not written: somebody else may have changed it since the form was opened.
+    const fields = changedShowFields(sent, opened.data, typed, body.correct_start === true || (Array.isArray(body.set_times) && body.set_times.length > 0))
+    const startsAt = fields.date_time ? utcDateTime : new Date(current.date_time)
+    // The date of a postponed or cancelled show is the old one; its new date is a decision of its own (public.set_show_lifecycle, FT-0293).
+    if (current.lifecycle_status && startsAt.getTime() !== Date.parse(current.date_time)) {
+      return NextResponse.json({ error: `This show was ${current.lifecycle_status}. An administrator gives it a new date with “Change status” in its menu; everything else can be edited here.` }, { status: 409 })
+    }
 
     // An administrator who adds an artist to a past show first sees what that changes for members (V2.3.1), as in an import; the second request
     // names what was seen. The answer names members and their badges, so nobody else gets it.
     const now = new Date()
     let seen: SeenEffect | null = null
-    if (lineup.lineup && [new Date(current.date_time), utcDateTime].some((start) => hasShowStarted(start.toISOString(), now))) {
+    if (lineup.lineup && [new Date(current.date_time), startsAt].some((start) => hasShowStarted(start.toISOString(), now))) {
       // The epoch first, so that a change made while this reads is noticed when saving.
       const epoch = await isAdministrator(user.id) ? await readBadgeInputEpoch() : null
       const worked = epoch === null ? null : await editEffect(supabase, id, fields, lineup.lineup, lineupRevision, now)
@@ -286,7 +293,10 @@ export async function PUT(
 
     // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
     // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.
-    const saved = await saveShow(supabase, id, fields, lineup.lineup, lineupRevision, expected.data, extra.details(utcDateTime.toISOString(), zone), seen)
+    const saved = await saveShow(supabase, id, fields, lineup.lineup, lineupRevision,
+      // A group named in the answer to the question above was seen, whichever group the form had loaded.
+      { ...opened.data, ...(body.series_from && body.series_from === current.series_id ? { series_id: current.series_id } : {}), ...expected.data },
+      extra.details(startsAt.toISOString(), zone), seen)
 
     if (!saved.ok) {
       return NextResponse.json(

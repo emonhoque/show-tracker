@@ -85,6 +85,8 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
       return
     }
 
+    if (series && !isDirty) return onOpenChange(false)
+
     setSaving(true)
     try {
       let artwork = artworkUrl
@@ -94,7 +96,11 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
       const response = await fetch(series ? `/api/series/${series.id}` : '/api/series', {
         method: series ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, type: type !== (series?.type ?? '') ? type : undefined, description, artwork_url: artwork }),
+        // An edit names only what was changed here, so it never puts back what somebody else changed meanwhile.
+        body: JSON.stringify({
+          name: name !== series?.name ? name : undefined, type: type !== (series?.type ?? '') ? type : undefined,
+          description: description !== (series?.description ?? '') ? description : undefined, artwork_url: artwork !== (series?.artwork_url ?? '') ? artwork : undefined,
+        }),
       })
       const body = await response.json().catch(() => ({}))
       if (!response.ok || !body.series) throw new Error(body.error || `Could not ${series ? 'update' : 'create'} the group`)

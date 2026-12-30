@@ -23,9 +23,10 @@ import { clockLabel, withoutSeconds } from '@/lib/show-start-times'
 import { showClockOf } from '@/lib/time'
 import type { Show } from '@/lib/types'
 
-type Conflict = 'lineup' | 'details' | 'set_times'
+type Conflict = 'lineup' | 'fields' | 'details' | 'set_times'
 const CONFLICTS: Record<Conflict, { text: string; button: string }> = {
   lineup: { text: 'Reloading replaces your lineup changes with the current lineup. Everything else you typed stays.', button: 'Reload lineup' },
+  fields: { text: 'Reloading shows what somebody else changed. Everything they left as it was stays as you typed it.', button: 'Reload the changes' },
   details: { text: 'Reloading uses the current ticket information and poster. Your other edits stay in the form.', button: 'Reload ticket information and poster' },
   set_times: { text: 'Reloading replaces the set times you typed with the current ones. Everything else you typed stays.', button: 'Reload set times' },
 }
@@ -41,6 +42,20 @@ const draftOf = (show: Show): ShowDraft => ({
   series_id: show.series_id || '', lineup: (show.show_artists ?? []).map(toEditorArtist),
   ticket_url: show.ticket_url || '', ticket_provider: show.ticket_provider || '', presale: emptyPresaleDraft(), poster_url: show.poster_url || '',
   notes: show.notes || '', google_photos_url: show.google_photos_url || '',
+})
+
+/** The stored details this form started from. The save names them, so that only what was changed here is written. */
+const openedOf = (show: Show) => ({
+  title: show.title, notes: show.notes ?? null, google_photos_url: show.google_photos_url ?? null, series_id: show.series_id ?? null,
+  date_time: show.date_time, time_local: show.time_local, venue_id: show.venue_id ?? null, venue: show.venue, city: show.city,
+})
+/** The parts of `fresh` that are not as this form had loaded them: what somebody else changed. The start and the place belong together. */
+const changedMeanwhile = (loaded: ShowDraft, fresh: ShowDraft): Partial<ShowDraft> => ({
+  ...(fresh.title !== loaded.title ? { title: fresh.title } : {}), ...(fresh.notes !== loaded.notes ? { notes: fresh.notes } : {}),
+  ...(fresh.google_photos_url !== loaded.google_photos_url ? { google_photos_url: fresh.google_photos_url } : {}),
+  ...(fresh.series_id !== loaded.series_id ? { series_id: fresh.series_id } : {}),
+  ...(fresh.date !== loaded.date || fresh.time !== loaded.time || fresh.venue.id !== loaded.venue.id || fresh.venue.name !== loaded.venue.name || fresh.venue.city !== loaded.venue.city
+    ? { date: fresh.date, time: fresh.time, venue: fresh.venue } : {}),
 })
 
 const withoutSets = (lineup: readonly EditorArtist[]) => lineup.map((entry): EditorArtist => ({ ...entry, start: '', end: '', stored: null, timetable: undefined }))
@@ -73,6 +88,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
   const form = useShowForm(() => null)
   const { lookups, dialog } = useAppLookups()
   const [revision, setRevision] = useState<number | null>(null)
+  const [opened, setOpened] = useState<ReturnType<typeof openedOf> | null>(null)
   const [timetable, setTimetable] = useState<{ items: TimetableEntry[]; failed: boolean }>({ items: [], failed: false })
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [reloading, setReloading] = useState(false)
@@ -91,6 +107,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
     setLastShow(show)
     form.restart(draftOf(show))
     setRevision(show.lineup_revision ?? null)
+    setOpened(openedOf(show))
     setTimetable({ items: [], failed: false })
     setConflict(null)
     setDiscardOpen(false)
@@ -145,6 +162,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
           ...(rightStart === 'clock' ? { correct_start: true } : {}),
           ...(tickets ? { ticket_url: draft.ticket_url, ticket_provider: draft.ticket_provider } : {}),
           ...(poster ? { poster_url } : {}),
+          ...(opened ? { opened_show: opened } : {}),
           expected_details: {
             ...(tickets ? { ticket_url: initial.ticket_url || null, ticket_provider: initial.ticket_provider || null } : {}),
             ...(poster ? { poster_url: initial.poster_url || null } : {}),
@@ -182,12 +200,17 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
     if (!show || !conflict) return
     setReloading(true)
     try {
-      const [fresh, items] = await Promise.all([conflict === 'set_times' ? null : readJson<Show>(`/api/shows/${show.id}`), conflict === 'details' ? null : readTimetable(show.id)])
+      const [fresh, items] = await Promise.all([conflict === 'set_times' ? null : readJson<Show>(`/api/shows/${show.id}`), conflict === 'details' || conflict === 'fields' ? null : readTimetable(show.id)])
       if (conflict === 'details') {
         const details = { ticket_url: fresh!.ticket_url || '', ticket_provider: fresh!.ticket_provider || '', poster_url: fresh!.poster_url || '' }
         change((now) => ({ ...now, ...details }))
         setInitial((now) => now && { ...now, ...details })
         form.poster.reset(details.poster_url || null)
+      } else if (conflict === 'fields') {
+        const theirs = initial ? changedMeanwhile(initial, draftOf(fresh!)) : {}
+        change((now) => ({ ...now, ...theirs }))
+        setInitial((now) => now && { ...now, ...theirs })
+        setOpened(openedOf(fresh!))
       } else if (conflict === 'lineup') {
         const lineup = (fresh!.show_artists ?? []).map(toEditorArtist)
         change((now) => ({ ...now, lineup }))
