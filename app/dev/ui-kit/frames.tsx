@@ -58,6 +58,7 @@ import { AuditEntry } from '@/components/audit/AuditEntry'
 import { auditDays } from '@/lib/audit'
 import { JournalKit } from './JournalKit'
 import { MerchKit } from './MerchKit'
+import { StudioKit } from './StudioKit'
 import { syntheticAttendanceScenarios, syntheticAttendees, syntheticAuditEvents, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
 import '@/app/shows/shows.css'
@@ -202,6 +203,7 @@ function ProfileNavFrame() {
         merch: { items: 0, image: null },
         spending: { shows: 8, festivals: 1 },
         journal: null,
+        studio: null,
       }} />
       <div className="mt-6"><ProfileSections preview summaries={null} loading /></div>
       <Filler count={4} />
@@ -666,6 +668,7 @@ const frames: Record<FrameName, () => ReactNode> = {
   'theme-workshop': ThemeWorkshopFrame,
   introduction: IntroductionFrame,
   journal: JournalKit,
+  studio: StudioKit,
 }
 
 /** The one-time introduction (MAINT-16): open any step; `?step=N` opens it on load. */

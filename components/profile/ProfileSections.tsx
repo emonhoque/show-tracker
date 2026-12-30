@@ -6,6 +6,7 @@ import { ChevronRight } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { useFeatures } from '@/components/features/FeatureVisibility'
 import { shownSections, type PROFILE_SECTIONS } from '@/components/ProfileTabs'
+import { featureVisible } from '@/lib/features'
 import { TALLY_DARK_GROUND, TALLY_STROKES, TALLY_STROKE_WIDTH } from '@/lib/brand/tally'
 import { sectionFact, type ProfileSummaries, type SectionKey } from '@/lib/profile-overview'
 import '@/components/ui/identity-row.css'
@@ -25,12 +26,14 @@ export function ProfileSections({ summaries, loading = false, preview }: {
   preview?: boolean
 }) {
   const { choices } = useFeatures()
+  // Cards the member has put out of sight are not counted under Studio either.
+  const own = summaries && !featureVisible(choices, 'journal') ? { ...summaries, journal: null } : summaries
   return (
     <nav aria-label="Profile sections" className="profile-sections">
       <ul className="identity-rows">
         {shownSections(choices).map((section) => {
           if (!('key' in section)) return null
-          const fact = summaries ? sectionFact(section.key, summaries) : null
+          const fact = own ? sectionFact(section.key, own) : null
           return (
             <li key={section.href}>
               <Link href={preview ? '#' : section.href} className="identity-row profile-section" data-section={section.key}
@@ -68,6 +71,7 @@ function SectionArt({ section, summaries }: { section: Extract<Section, { key: S
     case 'bucketList': return <Photo src={summaries?.bucketList?.image} round>{icon}</Photo>
     case 'recap': return <Photo src={summaries?.recap?.image}>{icon}</Photo>
     case 'merch': return <Photo src={summaries?.merch?.image}>{icon}</Photo>
+    case 'studio':
     case 'journal': // its cards are private pictures: the list, which may stay on the device, shows none of them
     case 'spending': return icon
   }

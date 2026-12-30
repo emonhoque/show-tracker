@@ -4,10 +4,10 @@
 // full that is. Totals only: nothing here tells of a member, a card or a picture. Off, every card and photo is kept.
 import { useEffect, useState, type FormEvent } from 'react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { FeatureSwitches, TRY_AGAIN, type SwitchWords } from '@/components/admin/FeatureSwitches'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Field, Switch } from '@/components/ui/form'
-import { IdentityList, IdentityRow } from '@/components/ui/identity-row'
+import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { ProgressBar } from '@/components/ui/progress'
 import { ErrorState } from '@/components/ui/state-panel'
@@ -16,18 +16,17 @@ import type { JournalStatus, JournalStore } from '@/app/api/admin/journal/route'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { failureText } from '@/lib/failure-text'
 
-type Setting = 'enabled' | 'preview'
-const SAID: Record<Setting, Record<'on' | 'off', { title: string; description: string }>> = {
-  enabled: {
-    on: { title: 'Journal is on', description: 'Members have it now. Each can hide it for themselves.' },
-    off: { title: 'Journal is off', description: 'Hidden from members. Their cards and photos are kept.' },
+const WORDS: SwitchWords = {
+  id: 'journal',
+  states: {
+    enabled: { on: 'On. Members have a Journal in their Profile and can hide it.', off: 'Off. Members see nothing of it. Cards and photos are kept.' },
+    preview: { on: 'On. In this browser you have a Journal after the next page load; members do not.', off: 'Off. You see the app as members do.' },
   },
-  preview: {
-    on: { title: 'Preview is on', description: 'In this browser you have the Journal; members do not.' },
-    off: { title: 'Preview is off', description: 'You see the app as members do.' },
+  said: {
+    enabled: { on: { title: 'Journal is on', description: 'Members have it now. Each can hide it for themselves.' }, off: { title: 'Journal is off', description: 'Hidden from members. Their cards and photos are kept.' } },
+    preview: { on: { title: 'Preview is on', description: 'In this browser you have the Journal; members do not.' }, off: { title: 'Preview is off', description: 'You see the app as members do.' } },
   },
 }
-const FAILED = 'Something went wrong. Try again.'
 
 const mb = (bytes: number) => (bytes / 1048576).toLocaleString('en-US', { maximumFractionDigits: bytes < 10 * 1048576 ? 1 : 0 })
 const files = (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'file' : 'files'}`
@@ -35,7 +34,7 @@ const files = (count: number) => `${count.toLocaleString('en-US')} ${count === 1
 const patch = async (body: object) => {
   const response = await fetch('/api/admin/journal', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const data = await response.json().catch(() => ({})) as { error?: string; store?: JournalStore }
-  if (!response.ok) throw new Error(data.error ?? FAILED)
+  if (!response.ok) throw new Error(data.error ?? TRY_AGAIN)
   return data
 }
 
@@ -56,57 +55,13 @@ export function JournalAdmin() {
         {status === null ? <AdminRecordsLoading label="Loading the Journal’s settings" />
           : status === 'failed' ? <ErrorState title="Could not read the Journal’s settings" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
             : <>
-              <Switches status={status} onChange={setStatus} />
+              <FeatureSwitches words={WORDS} enabled={status.enabled} preview={status.preview} onChange={(setting, next) => setStatus((now) => (now && now !== 'failed' ? { ...now, [setting]: next } : now))} save={patch} />
               <Store store={status.store} />
               <Limits store={status.store} onSaved={(store) => setStatus({ ...status, store })} />
               <Tidying {...status.store.tidying} />
             </>}
       </div>
     </AdminWorkspaceLayout>
-  )
-}
-
-function Switches({ status, onChange }: { status: JournalStatus; onChange: (status: JournalStatus) => void }) {
-  const { showToast } = useToast()
-  const [busy, setBusy] = useState<Setting | null>(null)
-  const [error, setError] = useState('')
-  const { enabled, preview } = status
-  // The switch moves at once and goes back if the change is refused.
-  const change = async (setting: Setting, next: boolean) => {
-    if (busy) return
-    setBusy(setting)
-    setError('')
-    onChange({ ...status, [setting]: next })
-    try {
-      await patch({ [setting]: next })
-      showToast({ ...SAID[setting][next ? 'on' : 'off'], type: 'success', duration: 5000 })
-    } catch (caught) {
-      onChange({ ...status, [setting]: !next })
-      setError(failureText(caught, FAILED))
-    } finally { setBusy(null) }
-  }
-  const row = (setting: Setting, title: string, text: string, on: boolean) => (
-    <IdentityRow
-      title={<span id={`journal-${setting}`}>{title}</span>}
-      meta={<span id={`journal-${setting}-state`}>{text}</span>}
-      // aria-disabled, not disabled: a disabled button would drop the keyboard focus while the change is saved. The ::after makes it a 44px target.
-      actions={(
-        <Switch checked={on} onCheckedChange={(next) => void change(setting, next)} aria-disabled={busy !== null} aria-busy={busy === setting}
-          aria-labelledby={`journal-${setting}`} aria-describedby={`journal-${setting}-state`}
-          className="after:absolute after:-inset-[11px] aria-disabled:cursor-progress aria-disabled:opacity-50" />
-      )}
-    />
-  )
-  return (
-    <>
-      <IdentityList className="admin-directory">
-        {enabled === null
-          ? <IdentityRow title="Available to members" meta={<span role="status">The setting could not be read. Apply the latest database update, then reload.</span>} />
-          : row('enabled', 'Available to members', enabled ? 'On. Members have a Journal in their Profile and can hide it.' : 'Off. Members see nothing of it. Cards and photos are kept.', enabled)}
-        {enabled === false && row('preview', 'Preview for me', preview ? 'On. In this browser you have a Journal after the next page load; members do not.' : 'Off. You see the app as members do.', preview)}
-      </IdentityList>
-      {error && <p role="alert" className="settings-error">{error}</p>}
-    </>
   )
 }
 
@@ -144,7 +99,7 @@ function Limits({ store, onSaved }: { store: JournalStore; onSaved: (store: Jour
       const { store: saved } = await patch({ member_mb: memberMb, store_mb: storeMb })
       if (saved) onSaved(saved)
       showToast({ title: 'Limits saved', description: 'They apply now. Nothing was deleted.', type: 'success', duration: 5000 })
-    } catch (caught) { setError(failureText(caught, FAILED)) } finally { setSaving(false) }
+    } catch (caught) { setError(failureText(caught, TRY_AGAIN)) } finally { setSaving(false) }
   }
   return (
     <form className="grid max-w-md gap-3" onSubmit={(event) => void save(event)} noValidate aria-labelledby="journal-limits">

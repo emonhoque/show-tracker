@@ -15,6 +15,8 @@ interface Toast {
   duration?: number
   /** One thing to do about it, for example Undo. Pressing it closes the toast; the page has another way to the same thing. */
   action?: { label: string; onPress: () => void }
+  /** What it is about: a newer toast about the same takes the place of the older one, whose action may no longer make sense. */
+  about?: string
 }
 
 interface ToastContextType {
@@ -131,7 +133,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const showToast = useCallback((toast: Omit<Toast, 'id'>) => {
     const id = Math.random().toString(36).slice(2, 11)
-    setToasts(prev => [...prev, { ...toast, id }])
+    setToasts(prev => [...prev.filter(({ about }) => !about || about !== toast.about), { ...toast, id }])
     setSpoken(prev => [...prev, { ...toast, id }])
   }, [])
 

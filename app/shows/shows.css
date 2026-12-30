@@ -670,7 +670,7 @@
 /* What the member did not see recedes: the name in the quiet text color, its picture faded. */
 .lineup-set[data-seen="false"] :is(a, [class*="min-h-9"]) { color: var(--muted-foreground); font-weight: 500; }
 .lineup-set[data-seen="false"] :is(img, svg) { opacity: 0.55; }
-/* The card of this night in the Journal (components/journal/NightCard.tsx) */
+/* The card of this night in the Journal, and its ticket stub (components/journal/NightCard.tsx, components/studio/StubRow.tsx) */
 .show-journal-wait { min-height: 76px; margin-block-start: 10px; }
 .show-hero-notes { margin-block-start: 6px; font-size: 0.875rem; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
 

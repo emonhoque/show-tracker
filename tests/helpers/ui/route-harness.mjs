@@ -22,7 +22,7 @@ const stubs = {
   'next/navigation': `
     import { useSyncExternalStore } from ${reactUrl}
     const follow = (path) => { if (window.location.pathname.startsWith('/profile/settings') && path.startsWith('/profile/settings')) window.history.pushState(null, '', path) };
-    const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() {}, back() {}, prefetch(path, options) { (globalThis.routeStatesPrefetched ??= []).push([path, options?.kind]) } } // stable, like Next's: pages list it as an effect dependency
+    const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() { globalThis.routeStatesRefreshed = (globalThis.routeStatesRefreshed ?? 0) + 1 }, back() {}, prefetch(path, options) { (globalThis.routeStatesPrefetched ??= []).push([path, options?.kind]) } } // stable, like Next's: pages list it as an effect dependency
     export const useRouter = () => router
     export const unstable_rethrow = (error) => { if (String(error?.digest).startsWith('NEXT_REDIRECT')) throw error }
     export const usePathname = () => useSyncExternalStore(subscribe, () => globalThis.routeStatesPath ?? window.location.pathname, () => globalThis.window?.location.pathname ?? '/')
@@ -64,7 +64,7 @@ const stubs = {
     export default function Image({ src, alt, onError }) { return createElement('img', { src: String(src), alt, onError }) }`,
   'next/dynamic': dynamicStub(reactUrl),
   // The bundler turns these into font files; here the name is enough.
-  'next/font/google': 'const font = (family) => () => ({ className: "", variable: "", style: { fontFamily: family } }); export const Barlow_Condensed = font("Barlow Condensed"), Zilla_Slab = font("Zilla Slab")',
+  'next/font/google': 'const font = (family) => () => ({ className: "", variable: "", style: { fontFamily: family } }); export const Barlow_Condensed = font("Barlow Condensed"), Zilla_Slab = font("Zilla Slab"), Anton = font("Anton"), Archivo = font("Archivo"), Courier_Prime = font("Courier Prime"), Covered_By_Your_Grace = font("Covered By Your Grace"), DM_Mono = font("DM Mono"), Instrument_Serif = font("Instrument Serif"), Newsreader = font("Newsreader"), Reenie_Beanie = font("Reenie Beanie"), Syne = font("Syne"), B612_Mono = font("B612 Mono"), Sacramento = font("Sacramento")',
   '@/components/ui/toast': 'const showToast = (toast) => { (globalThis.routeStatesToasts ??= []).push(toast) }; export const useToast = () => ({ showToast })',
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
   '@/app/auth/actions': 'export const signOut = async () => globalThis.routeSignOut?.()',

@@ -189,7 +189,9 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   // V2.3.3 (MIG-149): a member's own Set of the Night. Other members' picks come from show_sets_of_the_night, which decides what may be seen.
   sets_of_the_night: 'r',
   // V2.3.3 (MIG-165): names and pictures of the music members chose in Top Picks. Shared, without a member in it, and written only by the server role.
-  music_references: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
+  music_references: 'r',
+  // V2.3.5: a member's own ticket stubs and dream festivals, the same way.
+  studio_creations: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 // FT-0226, FT-0227, FT-0295: the notification job (service role) reads choices, writes the history and the delivery ledger and runs
 // the job ledger. The show-change outbox (a private table) is granted to no role; the job reaches it through three SECURITY DEFINER functions.
 allow('rel', 'public.push_subscriptions', 'authenticated', 'd') // a member removes their own device; every readable column is granted individually below
@@ -381,6 +383,9 @@ const ROUTINES = {
     'public.set_my_hall_of_fame(jsonb, jsonb)', 'public.member_hall_of_fame(uuid)', 'public.set_my_showdown(text, jsonb)',
     'public.save_set_of_the_night(uuid, uuid[])', 'public.clear_set_of_the_night(uuid)', 'public.show_sets_of_the_night(uuid)',
     'public.journal_access(boolean)', 'public.set_my_journal_view(text)', 'private.journal_open()', 'public.admin_journal_store()', 'public.set_journal_limits(integer, integer)',
+    // Studio: the member's own stubs and festivals (SECURITY DEFINER, the member is auth.uid(), each requires a member) and its switch.
+    'public.tear_studio_stub(uuid, uuid, uuid, jsonb, jsonb)', 'public.note_studio_stub(uuid, uuid, integer, text)', 'public.save_studio_festival(uuid, uuid, integer, jsonb)',
+    'public.delete_studio_creation(uuid, integer)', 'public.studio_access(boolean)',
     // FT-0296 (MIG-128): where a venue is and its guide. An invoker function that requires an administrator, over the checked directory change.
     'public.save_venue_guide(uuid, jsonb, jsonb)'],
   service_role: [
@@ -2609,9 +2614,13 @@ rec('LR-150', 'deleting a show you added through the Data API: the creator comes
   `creator ${sdCreator === siA.id}, exposed ${JSON.stringify(sdExposed.json).includes(sdCreator ?? 'none')}, table ${sdTableRead.status}, anon ${sdAnon.status}, other ${sdOther.json?.reason}, windows ${sdWindows.map((r) => r.json?.length ?? r.status)}, blocked ${sdBlocked.json?.reason}, old ${sdOld.json?.reason}, done ${sdDone.json?.status}, again ${sdAgain.json?.reason}, row ${JSON.stringify(sdRow)}, member sees ${sdSeen.json?.length}, late rsvp ${sdLate.status}, purge ${sdPurge.status}, restore ${sdRestore.json?.status}, admin ${sdAdminOld.json?.status}/${sdAdminBlocked.json?.status}, audit ${sdAudit.c}`)
 
 // The Journal's private photo store with the real Storage service (V2.3.0, MIG-135 to MIG-137).
+const invited = async (email) => { const token = rand(16); addInvitation(email, token); const { signIn: s } = await provision(email, { token }); return { token: s.token, id: s.id } }
 const { journalStore } = await import('./journal-store.mjs')
 await journalStore({ rec, psql, rows, auth, rest, rpc, API, PUB, SEC, admin: T,
-  invited: async (email) => { const token = rand(16); addInvitation(email, token); const { signIn: s } = await provision(email, { token }); return { token: s.token, id: s.id } } })
+  invited })
+// Studio's ticket stubs and dream festivals (V2.3.5).
+const { studioStore } = await import('./studio-store.mjs')
+await studioStore({ rec, psql, rows, rest, rpc, API, PUB, admin: T, invited })
 
 // Everything the Data API offers, asked for by someone who may not have it. Last, because it needs the rows the checks above leave behind.
 const { authorizationSweep } = await import('./authorization-sweep.mjs')

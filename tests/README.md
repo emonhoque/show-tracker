@@ -111,6 +111,7 @@ database suite when it, or anything it imports, loads PGlite; nothing has to be 
 | `notifications/` | The notification engine, show-change and reminder consumers, the job, quiet hours and choices, the Web Push adapter and routes, the service worker's push handlers, the Notification Center and Settings → Notifications |
 | `recap/` | Recap calculations, stories and artwork |
 | `shows-and-attendance/` | Home, attendance, expenses, tickets, series and calendar, the My Shows card, show artwork and export |
+| `studio/` | Ticket stubs and dream festivals: documents, saving, and that released designs are drawn as they were |
 | `ui/` | Pages rendered in jsdom (`route-*`), search, navigation, metadata, install, focus and gestures |
 | `demo/` | The public demo: engine, sessions, query conformance |
 | `infrastructure/` | Safety nets: environment, Supabase and Blob guards, migrations, CI, test selection, image and cron boundaries |

@@ -39,6 +39,8 @@ const SHOW_TABLES = {
   // A Set of the Night (FT-0391): hidden and refused like any show record, back unchanged on restore. Not in show_dependency_counts:
   // a pick is shown only beside its member's Going answer, which is counted already, so the number would tell an administrator nothing new.
   sets_of_the_night: 'hidden',
+  // A ticket stub of Studio: the same, for the same reasons. A new one for a show in the bin is refused by tear_studio_stub.
+  studio_creations: 'own',
 }
 
 // Definer functions (and the one view) that read shows or their records and mention no recycled_at: each was reviewed for FT-0304.

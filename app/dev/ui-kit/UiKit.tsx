@@ -906,6 +906,12 @@ export function UiKit() {
           height={860}
         />
         <ResponsiveFrame
+          name="studio"
+          title="Studio"
+          description="V2.3.5, a proposal. The Journal, ticket stubs and dream festivals in one place, with a server in the page's memory. Invented names and painted pictures. Every design beside each other: ?sheet=tickets and ?sheet=gallery."
+          height={860}
+        />
+        <ResponsiveFrame
           name="dialog-form"
           title="Form dialog"
           description="Header, two-column field grid collapsing to one column on phones, validation message, action footer."

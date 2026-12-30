@@ -140,7 +140,7 @@ export function RemoveMemberDialog({ target, onClose, onRemoved, onRefresh }: {
                 <h3 id="removal-deleted" className="text-sm font-semibold">Deleted</h3>
                 <ul className="list-disc ps-5 text-sm">{impact.deleted.map((line) => <li key={line}>{line}</li>)}</ul>
                 {/* The same for every member: whether they have one is not said (DEC-999). */}
-                <p className="text-sm">If they made Journal cards, those and their photos are deleted too.</p>
+                <p className="text-sm">If they made Journal cards or anything in Studio, that and its photos are deleted too.</p>
                 {impact.permanent && <p className="text-sm font-medium">{impact.permanent}</p>}
               </section>
               {impact.notes.length > 0 && (

@@ -47,6 +47,7 @@ import { showdownChecks } from './features/showdown-database.mjs'
 import { setOfTheNightChecks } from './features/set-of-the-night-database.mjs'
 import { chosenSetIdentityChecks } from './features/chosen-set-identity-database.mjs'
 import { setOfTheNightApplicationChecks } from './features/set-of-the-night-application.mjs'
+import { studioChecks } from './features/studio-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -190,7 +191,7 @@ await db.exec(`
 ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) + the timetable "last edited by" stamp (MIG-082) + Live Mode arrivals (MIG-087) + festival-wide expenses (MIG-089) + festival information and branding (MIG-091) + the artist bucket list (MIG-092) and its earlier listings (MIG-107) + personal goals (MIG-093) + Explore progress and its Home dismissal (MIG-097) + artist popularity snapshots (MIG-100) + Journal cards and their photos (MIG-135) + Sets of the Night (FT-0391) + shared music references of Top Picks (MIG-165) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 68)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) + the timetable "last edited by" stamp (MIG-082) + Live Mode arrivals (MIG-087) + festival-wide expenses (MIG-089) + festival information and branding (MIG-091) + the artist bucket list (MIG-092) and its earlier listings (MIG-107) + personal goals (MIG-093) + Explore progress and its Home dismissal (MIG-097) + artist popularity snapshots (MIG-100) + Journal cards and their photos (MIG-135) + Sets of the Night (FT-0391) + shared music references of Top Picks (MIG-165) + the creations of Studio in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 69)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -3126,6 +3127,12 @@ await setOfTheNightApp.exec(STUBS)
 for (const file of files) await setOfTheNightApp.exec(readFileSync(join(dir, file), 'utf8'))
 await withRecapYears(setOfTheNightApp, () => setOfTheNightApplicationChecks(setOfTheNightApp, ok))
 await setOfTheNightApp.close()
+console.log('Studio: ticket stubs and dream festivals (V2.3.5)')
+const studio = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await studio.exec(STUBS)
+for (const file of files) await studio.exec(readFileSync(join(dir, file), 'utf8'))
+await studioChecks(studio, ok)
+await studio.close()
 
 console.log('AI show packages in one transaction (V2.2.5)')
 const showPackages = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

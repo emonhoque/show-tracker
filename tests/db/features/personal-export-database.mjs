@@ -65,6 +65,10 @@ export async function personalExportChecks(db, ok) {
       JSON.stringify({ concerts: [{ show: DAY }, { show: other }], sets: [{ show: DAY, entries: ['00000000-0000-4000-8000-00000000dead'], label: `${mark} b2b Gone` }], festivals: [{ series: FEST, show: DAY }], artists: [{ artist: TIDE }], songs: [{ music: song }] }),
       JSON.stringify({ concerts: { a: [[`show:${DAY}`, `show:${other}`, n === 5 ? 't' : 'f'], [`show:${DAY}`, `show:${BINNED}`, 's']], r: 0, l: 10, s: 0, p: 'all' } })])
     await q('insert into public.explore_progress (user_id, guide_key, revision) values ($1, $2, 1)', [user, mark.toLowerCase()])
+    await q(`insert into public.studio_creations (id, last_save, user_id, kind, show_id, facts, document) values (gen_random_uuid(), gen_random_uuid(), $1, 'stub', $2, $3, $4), (gen_random_uuid(), gen_random_uuid(), $1, 'festival', null, null, $5)`, [user, NIGHT,
+      JSON.stringify({ showName: 'Late Night', day: '2026-03-01', venue: 'Sunset Hall', city: 'Los Angeles', code: 'LAX', artists: ['Nova Lane'], stamp: 3, no: n, visit: 1, again: null, posterUrl: null }),
+      JSON.stringify({ format: 1, design: 'club', color: 0, note: `${mark} seat`, printed: ['#120b0e', '#fff1f1', '#ff5a6e', '#2c1b21'] }),
+      JSON.stringify({ format: 1, name: `${mark} Fields`, location: `${mark} Quarry`, design: 'tide', color: 1, order: 'billing', days: 1, acts: [{ id: 1, artists: [{ name: 'Low Tide' }], tier: 0, day: 0 }, { id: 2, artists: [{ name: 'Fen' }, { name: 'Low Tide' }], label: 'Vinyl Set', tier: 2, day: 0 }] })])
     await q(`insert into public.user_badges (user_id, badge_key, scope_year) values ($1, 'artist_devotee', $2)`, [user, null])
     await q('update public.profiles set bio = $2, pronouns = $3 where id = $1', [user, `${mark} bio`, `${mark}/they`])
   }
@@ -89,7 +93,7 @@ export async function personalExportChecks(db, ok) {
     const { json } = ben
     const [night, day, ahead] = json.shows
     const facts = [
-      json.show_tracker_personal_export.version === 2, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio',
+      json.show_tracker_personal_export.version === 3, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio',
       json.shows.length === 3, night.date === '2026-03-01' && night.time === '22:00' && night.guests === 2 && night.ticket === 'Secured' && night.ticket_access === 'Physical ticket' && night.attended === true,
       night.artists_seen.join() === 'Nova Lane,Low Tide', day.artists_seen.join() === 'Nova Lane' && day.arrived_at.startsWith('2026-07-04T18:02') && Boolean(day.reviewed_at),
       day.set_of_the_night === 'Nova Lane' && night.set_of_the_night === null,
@@ -105,18 +109,20 @@ export async function personalExportChecks(db, ok) {
       json.help_me_choose.length === 2 && json.help_me_choose[0].first.startsWith('Lake Fest Day') && json.help_me_choose[0].answer === 'The first' && json.help_me_choose[1].second === 'No longer in your history',
       json.goals.length === 1 && json.goals[0].target === 14 && json.goals[0].counted === 2, json.bucket_list.length === 2 && json.bucket_list.every((row) => row.artist === 'Low Tide'),
       json.settings.time_zone === 'America/Denver' && json.settings.spending_shown === true, json.features.find((row) => row.feature === 'Merch').shown === false && json.features.find((row) => row.feature === 'Goals').shown === true, json.notifications.find((row) => row.about === 'Show changes').push === false, json.guides[0].guide === 'benmark',
+      json.ticket_stubs.length === 1 && json.ticket_stubs[0].note === 'BENMARK seat' && json.ticket_stubs[0].number === 2, json.dream_festivals.length === 1 && json.dream_festivals[0].name === 'BENMARK Fields' && json.dream_festivals[0].location === 'BENMARK Quarry' && JSON.stringify(json.dream_festivals[0].lineup) === JSON.stringify(['Low Tide (Headliners)', 'Fen b2b Low Tide (Vinyl Set, Undercard)']),
     ]
     return facts.every(Boolean) || { failed: facts.map((fact, index) => (fact ? null : index)).filter((index) => index !== null), json }
   })
   await step('nothing of the other member is in any of the three files, nor a show in the recycling bin', async () => {
-    const found = ['CALMARK', 'calmark', CAL, 'pe-cal', 'BINNED', 'Europe/Berlin', '21:15', '55.55', '505.05', 'Guest list', 'pe-ben@'].filter((text) => ben.all.includes(text))
+    // The file holds moments of today: a clock that shows 21:15, or 55.55 seconds, is not the other member's quiet hour or amount.
+    const found = ['CALMARK', 'calmark', CAL, 'pe-cal', 'BINNED', 'Europe/Berlin', '21:15 to', /(?<![\d:])55\.55/, '505.05', 'Guest list', 'pe-ben@'].filter((text) => (text instanceof RegExp ? text.test(ben.all) : ben.all.includes(text))).map(String)
     return found.length === 0 || found
   })
   await step('an administrator’s export holds only their own data, and asking with another member’s id does not show that member’s private rows', async () => {
     const ada = await exportOf(ADA)
-    const empty = ['shows', 'planned_sets', 'show_expenses', 'festival_expenses', 'merch', 'goals', 'bucket_list', 'artists_followed', 'badges', 'hall_of_fame', 'help_me_choose'].every((key) => ada.json[key].length === 0)
+    const empty = ['shows', 'planned_sets', 'show_expenses', 'festival_expenses', 'merch', 'goals', 'bucket_list', 'artists_followed', 'badges', 'hall_of_fame', 'help_me_choose', 'ticket_stubs', 'dream_festivals'].every((key) => ada.json[key].length === 0)
     const forged = await readPersonalExport(api.client('authenticated', ADA), CAL).then((data) => JSON.stringify(data.sections), () => '')
-    const leaked = ['CALMARK ticket', 'CALMARK hotel', 'CALMARK shirt', 'CALMARK earplugs'].filter((text) => forged.includes(text))
+    const leaked = ['CALMARK ticket', 'CALMARK hotel', 'CALMARK shirt', 'CALMARK earplugs', 'CALMARK seat', 'CALMARK Fields'].filter((text) => forged.includes(text))
     return (empty && !/CALMARK|BENMARK/.test(ada.all) && leaked.length === 0) || { empty, leaked }
   })
   await step('every question to a table with rows of members names the member', async () => {

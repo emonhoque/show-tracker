@@ -51,8 +51,9 @@ const NAMES_FIRST = 12
 /** What the page needs of a festival's other days. */
 export type FestivalDay = Pick<Show, 'id' | 'slug' | 'title' | 'date_time' | 'time_local' | 'venue_time_zone' | 'lifecycle_status'>
 
-/** Its code comes only for members with a Journal; its room is kept meanwhile. */
+/** Their code comes only for members with a Journal or Studio; their room is kept meanwhile. */
 const NightCard = dynamic(() => import('@/components/journal/NightCard').then((module) => module.NightCard), { ssr: false, loading: () => <div className="show-journal-wait" /> })
+const StubRow = dynamic(() => import('@/components/studio/StubRow').then((module) => module.StubRow), { ssr: false, loading: () => <div className="show-journal-wait" /> })
 
 interface ShowOverviewProps {
   show: Show
@@ -102,7 +103,7 @@ export function ShowOverview({
   const countdown = isPast || !goes ? null : formatDaysUntilShow(show.date_time, now, show.venue_time_zone)
   const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
   const canRecordArtists = went && userStatus === 'going' && hasLineup
-  const journal = useFeature('journal'), member = usePageMember()
+  const journal = useFeature('journal'), studio = useFeature('studio'), member = usePageMember()
   const { seen, reload: reloadSeen } = useSeenArtists(show.id, canRecordArtists, show.lineup_revision)
   // After a lineup change the count of the old lineup is not shown while the new one is read.
   const seenProgress = seen && seen.lineupRevision >= (show.lineup_revision ?? 0) ? seen : null
@@ -188,8 +189,9 @@ export function ShowOverview({
                 {guests && userStatus === 'going' && <ShowGuests title={show.title} {...guests} />}
                 {went && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
               </ShowRsvp>
-              {/* A card is made for a show that took place. One that exists stays in reach, whatever became of its show since. */}
+              {/* A card is made, and a ticket torn, for a show that took place. What exists stays in reach, whatever became of its show since. */}
               {journal && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <NightCard key={show.id} member={member} showId={show.id} offered={went} />}
+              {studio && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <StubRow key={`stub-${show.id}`} member={member} showId={show.id} offered={went} />}
             </section>
             {beside && setOfTheNight}
           </div>

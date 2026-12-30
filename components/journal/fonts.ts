@@ -1,6 +1,6 @@
 import { Anton, Archivo, Courier_Prime, Covered_By_Your_Grace, DM_Mono, Instrument_Serif, Newsreader, Reenie_Beanie, Syne } from 'next/font/google'
 import { setStampFonts } from '@/lib/journal/draw/stamp'
-import { FACES, fontOf, forgetMeasures, setFamilies } from '@/lib/journal/draw/type'
+import { FACES, fontOf, forgetMeasures, letteringCame, setFamilies } from '@/lib/journal/draw/type'
 import { STAMP_FONTS, stampLettering } from '@/components/passport/stamp-fonts'
 
 // The lettering of the journal cards. Next.js downloads the fonts when the application is built and serves them itself; all of them are under
@@ -38,9 +38,16 @@ function nameFamilies() {
 /** Loads the lettering of a card before it is drawn, for the letters in `text`. Never fails: a font that does not come is replaced by Satoshi. */
 export async function loadLettering(text: string): Promise<void> {
   nameFamilies()
+  await loadFonts(text, FACES.flatMap(({ id, bold, weight, italic }) => [fontOf(id, 40), ...(bold !== weight ? [fontOf(id, 40, true)] : []), ...(italic ? [fontOf(id, 40, false, true)] : [])]), stampLettering())
+}
+/** The same for faces that are not offered for cards, after their families were named. */
+export const loadFaces = (ids: readonly string[], text: string) => loadFonts(text, ids.map((id) => fontOf(id, 40)))
+
+async function loadFonts(text: string, fonts: readonly string[], others?: Promise<unknown>) {
   const letters = `${[...new Set(`${text}${text.toLocaleUpperCase('en-US')}`)].join('')}AZaz09·…`
-  const fonts = FACES.flatMap(({ id, bold, weight, italic }) => [fontOf(id, 40), ...(bold !== weight ? [fontOf(id, 40, true)] : []), ...(italic ? [fontOf(id, 40, false, true)] : [])])
   const missing = fonts.filter((font) => !document.fonts.check(font, letters))
-  await within(Promise.all([stampLettering(), ...missing.map((font) => document.fonts.load(font, letters))]))
-  if (missing.length) forgetMeasures()
+  // What was measured while a font was missing has the widths of another one, so each arrival begins anew. One that comes after the wait finds pictures already drawn.
+  let waiting = true
+  await within(Promise.all([others, ...missing.map((font) => document.fonts.load(font, letters).then(() => { if (waiting) forgetMeasures(); else letteringCame() }))]))
+  waiting = false
 }

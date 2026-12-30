@@ -193,6 +193,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     migrationRel('20270114000000_set_of_the_night.sql'),
     // MIG-152 (V2.3.4, FT-0293) replaces set_my_guests with the same rules for a postponed or cancelled show.
     migrationRel('20270120000000_show_lifecycle.sql'), 'tests/db/features/show-lifecycle-database.mjs',
+    // The Studio migration (V2.3.5) does the same, adding only the ticket stubs and dream festivals.
+    migrationRel('20270121000100_studio_switch_and_accounts.sql'),
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])

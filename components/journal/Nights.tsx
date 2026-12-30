@@ -4,7 +4,8 @@ import Image from 'next/image'
 import { useCallback, useMemo, useState } from 'react'
 import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { SearchField } from '@/components/ui/search-field'
-import { JournalLink } from '@/components/journal/JournalHost'
+import Link from '@/components/PressLink'
+import { placeHref } from '@/components/journal/JournalHost'
 import type { CardShow } from '@/lib/journal/client'
 import type { Draft } from '@/lib/journal/drafts'
 import { penOf } from '@/lib/journal/draw/canvas'
@@ -41,8 +42,8 @@ export function NightPicture({ night: { draft, facts, posterUrl, showId } }: { n
 const SEARCH_FROM = 13
 const plain = (text: string) => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-/** "Which night?": every show that can get a card. */
-export function NightList({ nights, onChoose }: { nights: readonly Night[]; onChoose?: () => void }) {
+/** "Which night?": every show that can get a card, or whatever `hrefOf` leads to. */
+export function NightList({ nights, onChoose, hrefOf = (night) => placeHref(nightPlace(night)) }: { nights: readonly Night[]; onChoose?: () => void; hrefOf?: (night: Night) => string }) {
   const [query, setQuery] = useState('')
   const found = useMemo(() => {
     const words = plain(query).split(/\s+/).filter(Boolean)
@@ -55,10 +56,10 @@ export function NightList({ nights, onChoose }: { nights: readonly Night[]; onCh
         <ul>
           {found.map((night) => (
             <li key={night.key}>
-              <JournalLink to={nightPlace(night)} onClick={onChoose}>
+              <Link href={hrefOf(night)} onClick={onChoose}>
                 <NightPicture night={night} />
                 <span><b>{night.facts.showName}</b><small>{dayWords(night.facts.day).long}</small><small>{night.draft ? <em>Draft, not finished</em> : placeOf(night.facts)}</small></span>
-              </JournalLink>
+              </Link>
             </li>
           ))}
         </ul>

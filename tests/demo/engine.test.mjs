@@ -391,3 +391,18 @@ test('the sample journal cards say what the application would say about their sh
   }
   assert.equal(cards, 10)
 })
+
+test('the sample stubs say what the application would print about their shows, on this week\'s dates, and the festivals are ones it accepts', async () => {
+  const { readStudio } = await import('../../lib/studio/server/creations.server.ts')
+  const made = []
+  for (const member of [JORDAN, AVERY]) {
+    const db = createClient('https://demo.show-tracker.invalid', 'synthetic', { auth: { persistSession: false }, global: { fetch: async (input, init = {}) => (
+      (await instanceA.executeRest({ method: init.method ?? 'GET', url: new URL(input), headers: new Headers(init.headers), body: init.body ? JSON.parse(init.body) : null, role: 'authenticated', claims: claimsFor(member), journal: emptyJournal() })).response
+    ) } })
+    assert.equal((await db.rpc('studio_access', { p_preview: false })).data, 'on')
+    const { shows, stubs, festivals } = await readStudio(db, member, new Date())
+    for (const { showId, facts } of stubs) assert.deepEqual(facts, shows.find((show) => show.showId === showId).facts, facts.showName)
+    made.push([stubs.length, festivals.length])
+  }
+  assert.deepEqual(made, [[6, 1], [2, 1]])
+})

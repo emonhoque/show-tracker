@@ -7,7 +7,7 @@ const SHARED = new Set(['companion_arrivals', 'companion_set_picks', 'member_use
 /** Functions a signed-out visitor may call: the sign-up page needs them. */
 const SIGNED_OUT = ['get_registration_mode', 'invitation_preview']
 /** Functions that look at the caller's role and answer an ordinary member too. */
-const ALSO_FOR_MEMBERS = new Set(['cancel_show_presale', 'journal_access', 'list_show_presales', 'save_show_presale', 'venue_guide_access'])
+const ALSO_FOR_MEMBERS = new Set(['cancel_show_presale', 'journal_access', 'list_show_presales', 'save_show_presale', 'studio_access', 'venue_guide_access'])
 
 export async function authorizationSweep({ rec, rows, rest, rpc, member }) {
   const tables = rows(`select c.relname as name, exists (select 1 from information_schema.columns i where i.table_schema = 'public' and i.table_name = c.relname and i.column_name = 'user_id') as owned,

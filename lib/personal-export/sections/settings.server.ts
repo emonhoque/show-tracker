@@ -5,15 +5,17 @@ import { LINK_SERVICES, linkServices } from '@/lib/link-services'
 import { NOTIFICATION_CATEGORIES, REMINDER_LEADS } from '@/lib/notifications/categories'
 import { effectiveChoices, effectiveSettings } from '@/lib/notifications/preferences'
 import { readOwn, type ReadSection } from '@/lib/personal-export/own.server'
+import { readStudioAccess } from '@/lib/studio/server/access.server'
 
 /** Choices, never devices, addresses or codes: push devices and the calendar address are not read at all. */
 export const readSettingsSection: ReadSection = async (own) => {
-  const [preferences, choices, settings, guides, journal] = await Promise.all([
+  const [preferences, choices, settings, guides, journal, studio] = await Promise.all([
     readOwn<{ user_id: string; show_expenses_by_default: boolean; share_attendance_names: boolean; export_brand_name: boolean; feature_visibility: unknown; music_service: string | null; maps_service: string | null }>(own, 'member_preferences', 'user_id, show_expenses_by_default, share_attendance_names, export_brand_name, feature_visibility, music_service, maps_service', ['user_id']),
     readOwn<{ category: string; in_app: boolean; push: boolean }>(own, 'notification_preferences', 'category, in_app, push', ['category']),
     readOwn<Parameters<typeof effectiveSettings>[0] & { user_id: string }>(own, 'notification_settings', 'user_id, quiet_enabled, quiet_start, quiet_end, timezone, reminder_lead, lock_screen_details, festival_lead_minutes', ['user_id']),
     readOwn<{ guide_key: string; explored_at: string }>(own, 'explore_progress', 'guide_key, explored_at', ['guide_key']),
     readJournalAccess(own.db),
+    readStudioAccess(own.db),
   ])
   const { show_expenses_by_default = false, share_attendance_names = true, export_brand_name = true } = preferences[0] ?? {}
   // Hiding a feature hides it on the pages only: what it holds is in the file all the same.
@@ -38,7 +40,7 @@ export const readSettingsSection: ReadSection = async (own) => {
       },
       {
         key: 'features', title: 'Features', columns: [{ key: 'feature', label: 'Feature' }, { key: 'shown', label: 'Shown' }],
-        rows: offeredFeatures(journal !== 'off').map(({ id, label }) => ({ feature: label, shown: featureVisible(features, id) })),
+        rows: offeredFeatures({ journal: journal !== 'off', studio: studio !== 'off' }).map(({ id, label }) => ({ feature: label, shown: featureVisible(features, id) })),
       },
       {
         key: 'guides', title: 'Guides you explored', columns: [{ key: 'guide', label: 'Guide' }, { key: 'explored_at', label: 'Explored', kind: 'moment' }],

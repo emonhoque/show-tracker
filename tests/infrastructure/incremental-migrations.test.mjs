@@ -197,6 +197,11 @@ const PINNED_INCREMENTAL = {
   // MIG-152 and MIG-153 (V2.3.4; FT-0293, FT-0239): final and tested locally.
   '20270120000000_show_lifecycle.sql': '124e6ecaf8afe13c8fe5d067cb30dbe73711ae7f766e17c298d189237e33f619',
   '20270120000100_ticket_link_directory.sql': 'af63c7ed00af456562672d04de027bff4c19006e29f495309a814f2905032fea',
+  // MIG-154 and MIG-155 (V2.3.5; FT-0390, FT-0395): final and tested locally.
+  '20270121000000_studio.sql': '9073e855ab22466a7377c877a3f6b49ffb094c95a88dce1157c997e9a20a6484',
+  '20270121000100_studio_switch_and_accounts.sql': '3cf67b19503c0a4ae1705562169e4a6d2da0056d46a1fff0540a28be0dafb045',
+  // MIG-166 (V2.3.5; FT-0395): a festival's location. MIG-156 to MIG-164 belong to V2.3.6.
+  '20270121000200_festival_location.sql': 'f583e98edd70167a1d83b8d6e4cc7281bccb5c5ad1292b793fc459986457e54b',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

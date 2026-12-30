@@ -13,6 +13,7 @@ export const FEATURES = [
   { id: 'goals', label: 'Goals', about: 'Targets you set, like 25 shows this year.', startsVisible: true },
   { id: 'bucket_list', label: 'Bucket list', about: 'Artists you still want to see, with alerts when they are added to a show.', startsVisible: true, notifications: 'bucket_list' },
   { id: 'journal', label: 'Journal', about: 'Private cards for the shows you went to, with your photos and words.', startsVisible: true },
+  { id: 'studio', label: 'Studio', about: 'Keepsakes from your shows: ticket stubs, and festivals you dream up.', startsVisible: true },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; about: string; startsVisible: boolean; /** Its category in Notifications. */ notifications?: string }>
 
 export type FeatureId = (typeof FEATURES)[number]['id']
@@ -20,11 +21,13 @@ export type FeatureId = (typeof FEATURES)[number]['id']
 export type FeatureChoices = Partial<Record<FeatureId, boolean>>
 
 /**
- * The Journal exists for members only while an administrator has it turned on (MIG-137). Until then it is in no list, and every page takes it as
- * hidden, whatever the member once chose.
+ * The Journal and Studio exist for members only while an administrator has them turned on (MIG-137), each by its own switch. Until then they are in
+ * no list, and every page takes them as hidden, whatever the member once chose.
  */
-export const offeredFeatures = (journal: boolean) => FEATURES.filter(({ id }) => id !== 'journal' || journal)
-export const choicesAsOffered = (choices: FeatureChoices, journal: boolean): FeatureChoices => (journal ? choices : { ...choices, journal: false })
+const SWITCHED = ['journal', 'studio'] as const
+export type Offered = Readonly<Record<(typeof SWITCHED)[number], boolean>>
+export const offeredFeatures = (on: Offered) => FEATURES.filter(({ id }) => SWITCHED.every((one) => one !== id || on[one]))
+export const choicesAsOffered = (choices: FeatureChoices, on: Offered): FeatureChoices => SWITCHED.reduce((shown, id) => (on[id] ? shown : { ...shown, [id]: false }), choices)
 
 export const FEATURE_IDS = FEATURES.map(({ id }) => id) as [FeatureId, ...FeatureId[]]
 

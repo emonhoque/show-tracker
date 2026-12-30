@@ -15,7 +15,7 @@ const { readProfileOverview } = await import('../../lib/profile-overview.server.
 const ME = '10000000-0000-4000-8000-000000000001'
 const NOW = new Date('2026-12-22T17:00:00Z')
 const fact = (id, day, over = {}) => ({ id, day, startsAt: `${day}T20:00:00-05:00`, venue: 'venue:v1', city: 'boston', festival: null, artists: [], artistIds: [], ...over })
-const none = { passport: null, badges: null, goals: null, bucketList: null, recap: null, merch: null }
+const none = { passport: null, badges: null, goals: null, bucketList: null, recap: null, merch: null, journal: null, studio: null }
 const say = (key, value) => sectionFact(key, { ...none, [key]: value })
 const goal = (over) => ({ id: 'g', kind: 'shows', target: 14, artist_id: null, artist_name: null, period_kind: 'year', period_start: null, period_end: null, created_at: '2026-01-01T00:00:00Z', celebrated_at: null, current: 0, reached: false, state: 'active', ...over })
 
@@ -67,6 +67,10 @@ test('the other rows say what is there, or that there is nothing yet; a section 
   assert.equal(say('badges', { discovered: 0, total: 38, latest: null }), 'Nothing earned yet')
   assert.equal(say('merch', { items: 1, image: null }), '1 item')
   assert.equal(say('merch', { items: 0, image: null }), 'Nothing added yet')
+  assert.equal(say('studio', { stubs: 1, festivals: 0 }), '1 ticket stub')
+  assert.equal(say('studio', { stubs: 0, festivals: 0 }), 'Nothing made yet')
+  assert.equal(sectionFact('studio', { ...none, journal: { cards: 12 }, studio: { stubs: 3, festivals: 2 } }), '12 cards, 3 ticket stubs, 2 festivals', 'the Journal\'s cards are in Studio')
+  assert.equal(sectionFact('studio', { ...none, journal: { cards: 0 }, studio: { stubs: 0, festivals: 1 } }), '1 festival')
   for (const key of Object.keys(none)) assert.equal(sectionFact(key, none), null, key)
 })
 
@@ -127,7 +131,7 @@ test('the phone list reads the attended shows once for four sections, only the m
     assert.equal(asked.find((entry) => entry.table === table).params.get('user_id'), `eq.${ME}`, `${table}: the member's own rows`)
   }
   assert.doesNotMatch(asked.find((entry) => entry.table === 'merch_items').params.get('select'), /price|\*/)
-  assert.deepEqual(asked.filter((entry) => !['GET', 'HEAD'].includes(entry.method)).map((entry) => entry.table).sort(), ['rpc/feature_enabled', 'rpc/journal_access'], 'the only POSTs are read functions')
+  assert.deepEqual(asked.filter((entry) => !['GET', 'HEAD'].includes(entry.method)).map((entry) => entry.table).sort(), ['rpc/feature_enabled', 'rpc/journal_access', 'rpc/studio_access'], 'the only POSTs are read functions')
 })
 
 test('a section that cannot be read is null and leaves the others; without the attended shows there are no figures', async () => {
