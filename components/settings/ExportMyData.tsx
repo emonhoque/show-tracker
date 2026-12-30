@@ -20,6 +20,7 @@ const FORMATS: ReadonlyArray<{ value: Choice; label: string; about: string }> = 
 ]
 /** Only where the Journal, which offers its pictures itself, is closed. */
 const PHOTOS = { value: 'photos', label: 'Photos', about: 'A ZIP file with the photos on your Journal cards.' } as const
+const NONE: { files: ExportPhoto[][]; number: number } = { files: [], number: 1 }
 const READY = 'Your file is ready. Look in your downloads.'
 const FAILED = 'Your data could not be downloaded. Check your connection and try again.'
 
@@ -65,32 +66,33 @@ export function ExportDialog({ trigger, leaving }: { trigger: ReactElement; leav
   const [error, setError] = useState('')
   const [signInAgain, setSignInAgain] = useState(false)
   const [done, setDone] = useState('')
-  const [left, setLeft] = useState<ExportPhoto[][]>([])
+  const [left, setLeft] = useState(NONE)
   const [working, start] = useTransition()
   const about = useId(), formats = leaving?.photos ? [...FORMATS, PHOTOS] : FORMATS
 
   const change = (next: boolean) => {
     if (working) return
     setOpen(next)
-    if (next) { setError(''); setSignInAgain(false); setDone(''); setLeft([]) }
+    if (next) { setError(''); setSignInAgain(false); setDone(''); setLeft(NONE) }
   }
   const run = () => {
     setError('')
     setDone('')
     start(async () => {
-      let files = left, missing = 0
+      let { files, number } = left, missing = 0
       if (!files.length) {
         const outcome = await download(format, leaving?.member)
         if (!outcome.ok) { setError(outcome.error); setSignInAgain(outcome.signInAgain); return }
         if (!outcome.photos) { setDone(READY); return }
         files = photoFiles(outcome.photos.photos)
+        number = 1
         missing = outcome.photos.missing
         if (!files.length) { setError('Your photos could not be found. Try again later.'); return }
       }
       // Several files are saved one at a time, each with a press of its own: browsers stop a page that saves more by itself.
-      try { await savePhotoFile(files[0], `show-tracker-journal-photos${files.length > 1 || left.length ? `-${String(files.length).padStart(2, '0')}` : ''}.zip`) }
-      catch { setLeft([]); setError(FAILED); return }
-      setLeft(files.slice(1))
+      try { await savePhotoFile(files[0], `show-tracker-journal-photos${files.length > 1 || number > 1 ? `-${number}` : ''}.zip`) }
+      catch { setLeft(NONE); setError(FAILED); return }
+      setLeft({ files: files.slice(1), number: number + 1 })
       setDone([files.length > 1 ? `This file is ready. ${files.length - 1} more to download.` : READY, missing && `${missing} ${missing === 1 ? 'photo is' : 'photos are'} missing.`].filter(Boolean).join(' '))
     })
   }
@@ -107,7 +109,7 @@ export function ExportDialog({ trigger, leaving }: { trigger: ReactElement; leav
         <DialogBody>
           {!signInAgain && (
             <div className="grid gap-2">
-              <SegmentedControl label="Format" options={formats} value={format} onValueChange={(next) => { setFormat(next); setDone(''); setLeft([]) }} className="flex w-full [&>label]:px-2" />
+              <SegmentedControl label="Format" options={formats} value={format} onValueChange={(next) => { setFormat(next); setDone(''); setLeft(NONE) }} className="flex w-full [&>label]:px-2 max-[359px]:[&>label]:px-1" />
               <p id={about} className="text-sm text-muted-foreground">{formats.find(({ value }) => value === format)!.about}</p>
             </div>
           )}
@@ -119,7 +121,7 @@ export function ExportDialog({ trigger, leaving }: { trigger: ReactElement; leav
           <Button type="button" variant="outline" disabled={working} onClick={() => change(false)}>{done ? 'Done' : 'Cancel'}</Button>
           {signInAgain
             ? <Button type="button" loading={working} onClick={leave}>{working ? 'Signing out…' : 'Sign out and sign in again'}</Button>
-            : <Button type="button" loading={working} aria-describedby={about} onClick={run}>{working ? 'Preparing…' : left.length ? 'Download the next file' : done ? 'Download again' : 'Download'}</Button>}
+            : <Button type="button" loading={working} aria-describedby={about} onClick={run}>{working ? 'Preparing…' : left.files.length ? 'Download the next file' : done ? 'Download again' : 'Download'}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
