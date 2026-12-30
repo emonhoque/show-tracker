@@ -55,3 +55,15 @@ test('the sign-in form does not repeat what Auth says of a suspended account, wh
   assert.doesNotMatch(source, /user_banned|isSuspension/)
   assert.match(source, /if \(error\) return signInFailed\r?\n/)
 })
+
+test('codes to appeal are limited for one home, however its IPv6 address is written, and an IPv4 address counts whole', async () => {
+  const { networkOf } = await import('../../lib/accounts/network.ts')
+  const home = '2001:db8:12'
+  for (const address of ['2001:db8:12:ff00:1:2:3:4', '2001:0DB8:0012:0001::a', '2001:db8:12::1', ' 2001:db8:12:ffff:: ']) assert.equal(networkOf(address), home, address)
+  assert.notEqual(networkOf('2001:db8:13::1'), home)
+  assert.equal(networkOf('2001:db8::a:b'), '2001:db8:0')
+  assert.equal(networkOf('::1'), '0:0:0')
+  assert.equal(networkOf('::ffff:203.0.113.9'), networkOf('203.0.113.9'))
+  assert.notEqual(networkOf('203.0.113.9'), networkOf('203.0.113.8'))
+  assert.equal(networkOf(''), '')
+})

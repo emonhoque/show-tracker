@@ -3,6 +3,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 import { cookies, headers } from 'next/headers'
 import { z } from 'zod'
 import { sha256 } from '@/lib/accounts/codes.server'
+import { networkOf } from '@/lib/accounts/network'
 import { getSupabaseServerEnv } from '@/lib/supabase/project-guard'
 
 /**
@@ -28,9 +29,8 @@ export async function giveAsker(): Promise<string> {
   return asker
 }
 
-/** Where a request came from, for the limit on codes: unreadable without this server's key, and forgotten after a day. One home is one network, also with IPv6. */
+/** Where a request came from, for the limit on codes: unreadable without this server's key, and forgotten after a day. */
 export async function networkOfRequest(): Promise<string> {
-  const from = await headers(), address = (from.get('x-real-ip') ?? from.get('x-forwarded-for')?.split(',')[0] ?? '').trim().toLowerCase()
-  const network = address.includes(':') && !address.includes('.') ? address.split(':').slice(0, 4).join(':') : address
+  const from = await headers(), network = networkOf(from.get('x-real-ip') ?? from.get('x-forwarded-for')?.split(',')[0] ?? '')
   return createHmac('sha256', getSupabaseServerEnv().secretKey).update(`appeal-network:${network}`).digest('hex')
 }
