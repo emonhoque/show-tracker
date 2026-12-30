@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.3.5] - Unreleased
+## [2.3.5] - 2026-12-29
 
 A place for what you make yourself: Studio. No member data is removed or changed by the update.
 
