@@ -12,7 +12,7 @@ let hooked = false
 export async function studioStore({ rec, psql, rows, rest, rpc, API, PUB, invited, admin }) {
   if (!hooked) {
     hooked = true
-    const stubs = { 'server-only': 'data:text/javascript,', 'next/navigation': 'data:text/javascript,export function notFound() { throw new Error("NEXT_NOT_FOUND") } export function redirect() { throw new Error("NEXT_REDIRECT") }' }
+    const stubs = { 'server-only': 'data:text/javascript,', 'next/navigation': 'data:text/javascript,export function notFound() { throw new Error("NEXT_NOT_FOUND") } export function redirect(path) { throw Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT", location: String(path) }) }' }
     registerHooks({ resolve: (specifier, context, next) => (stubs[specifier] ? { shortCircuit: true, url: stubs[specifier] } : next(specifier, context)) })
   }
   const { keepCreation, readStudio, readStubOfShow, countCreations } = await import('../../lib/studio/server/creations.server.ts')
