@@ -7,6 +7,7 @@ import { artistKey, artistsAtShow, normalizedArtistName } from '@/lib/artist-att
 import { performancesOf } from '@/lib/performances'
 import { badgesRemovedBySelection, evaluateAndUnlockBadges, readBadgeInputEpoch, type BadgeRemoval } from '@/lib/badges'
 import { artistIdentityLabel, LINEUP_MAX } from '@/lib/entities'
+import { badgesAreLookedFor } from '@/lib/feature-access.server'
 import { goesAhead } from '@/lib/show-lifecycle'
 import { logStatisticsError, readAll } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -371,8 +372,9 @@ async function saveSelectionOnly(
       p_revoke: badges.map((badge) => ({ badge_key: badge.key, scope_year: badge.scope_year })),
     })
     if (!error) {
-      // Anything newly earned is awarded as usual. The selection is saved whether or not that succeeds.
-      await evaluateAndUnlockBadges(userId, undefined, new Date(), 'selection').catch(() => {})
+      // Anything newly earned is awarded as usual; while Badges are off it waits for the next look after they are back. What the member agreed to lose
+      // above is taken away in both cases, or a badge would stand for a set they say they did not see. The selection is saved whether or not this succeeds.
+      if (await badgesAreLookedFor(supabase)) await evaluateAndUnlockBadges(userId, undefined, new Date(), 'selection').catch(() => {})
       return { ok: true, stateVersion: Number(data) }
     }
     if ((error.code === 'PT409' && error.message === 'badges_changed') || error.code === '40001' || error.code === '40P01') continue

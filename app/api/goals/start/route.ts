@@ -4,6 +4,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { memberGet } from '@/lib/supabase/member-get'
 import { GOAL_KINDS, PERIOD_KINDS, periodProblem } from '@/lib/goals'
 import { readGoalStart } from '@/lib/goals.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // Where a goal would start (FT-0201): how far the member's own attendance already takes it, for the preview in the goal form. Reads on the
 // member's session, stores nothing, and counts by the same rule as a saved goal.
@@ -14,7 +15,7 @@ const query = z.object({
 }).refine((goal) => (goal.kind === 'artist') === Boolean(goal.artist_id))
   .refine((goal) => periodProblem({ period_kind: goal.period_kind, period_start: goal.period_start ?? null, period_end: goal.period_end ?? null }) === null)
 
-export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
+export const GET = whileOn('goals', memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
     const parsed = query.safeParse(Object.fromEntries(request.nextUrl.searchParams))
     if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
@@ -25,4 +26,4 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
     console.error('Error in GET /api/goals/start:', error)
     return NextResponse.json({ error: 'Could not count that' }, { status: 500 })
   }
-})
+}))

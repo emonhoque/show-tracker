@@ -1,6 +1,7 @@
 import { reply } from '@/lib/companion/api.server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { readCompanionNav } from '@/lib/companion/read.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /*
  * The event companion entries for the navigation (FT-0172, FT-0174): the shows and festivals whose companion is open now
@@ -9,11 +10,11 @@ import { readCompanionNav } from '@/lib/companion/read.server'
  *
  * GET  { events: CompanionNavEvent[] }
  */
-export const GET = memberGet(async ({ supabase, user }) => {
+export const GET = whileOn('concert_day', memberGet(async ({ supabase, user }) => {
   try {
     return reply({ events: await readCompanionNav(supabase, user.id) })
   } catch (error) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-})
+}))

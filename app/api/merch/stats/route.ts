@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { memberGet } from '@/lib/supabase/member-get'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // GET /api/merch/stats — Get merch stats for the signed-in member
-export const GET = memberGet(async ({ supabase, user }) => {
+export const GET = whileOn('merch', memberGet(async ({ supabase, user }) => {
   try {
     // Get all items for the user (select only needed fields)
     const { data: items, error } = await supabase
@@ -58,4 +59,4 @@ export const GET = memberGet(async ({ supabase, user }) => {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-})
+}))

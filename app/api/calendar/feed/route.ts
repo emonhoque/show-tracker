@@ -43,6 +43,8 @@ export async function GET(request: NextRequest) {
     if (error) throw new Error('Calendar feed read failed')
     // Unknown, replaced and revoked credentials, and inactive accounts, all answer alike.
     if (data === null) return new NextResponse(null, { status: 404, headers })
+    // Subscriptions are off for this member (Access Management). "Not now" keeps what their calendar has; an empty or missing calendar would take it away.
+    if ((data as { off?: unknown }).off === true) return new NextResponse(null, { status: 503, headers: { ...headers, 'Retry-After': '3600' } })
     if (!Array.isArray(data)) throw new Error('Calendar feed read failed')
 
     const origin = request.nextUrl.origin

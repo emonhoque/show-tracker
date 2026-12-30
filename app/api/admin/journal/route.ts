@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
-import { readAvailableTo, type AvailableTo } from '@/lib/feature-admin.server'
+import type { AvailableToRow } from '@/lib/feature-access'
+import { readAvailableTo } from '@/lib/feature-admin.server'
 
 // Studio's configuration (FT-0077, FT-0079): who has Studio (set in Access Management), the limits of the photo store of the Journal cards, and how full that store is. Administrators only,
 // checked here and again by each database function, which writes every change to the audit log. The answer holds totals of the whole store and
@@ -18,7 +19,7 @@ export interface JournalStore {
 }
 export interface JournalStatus {
   /** Studio's; null when it cannot be read. */
-  available: AvailableTo | null
+  available: AvailableToRow | null
   store: JournalStore
 }
 

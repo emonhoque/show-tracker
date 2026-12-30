@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // One bucket list entry (WS-G): turn its alerts on or off, or remove it. Own rows only, enforced by row-level security.
 
@@ -13,7 +14,7 @@ async function readId(params: Promise<{ artistId: string }>) {
   return parsed.success ? parsed.data : null
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ artistId: string }> }) {
+export const PATCH = whileOn('bucket_list', async function (request: NextRequest, { params }: { params: Promise<{ artistId: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -29,9 +30,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     console.error('Error in PATCH /api/bucket-list/[artistId]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ artistId: string }> }) {
+export const DELETE = whileOn('bucket_list', async function (_request: NextRequest, { params }: { params: Promise<{ artistId: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -44,4 +45,4 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     console.error('Error in DELETE /api/bucket-list/[artistId]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

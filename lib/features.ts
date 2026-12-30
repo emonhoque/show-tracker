@@ -7,6 +7,8 @@
  * keeps only explicit choices (member_preferences.feature_visibility, MIG-120); a feature without one has its starting state.
  */
 
+import type { AvailableFeature } from '@/lib/feature-access'
+
 export const FEATURES = [
   { id: 'spending', label: 'Spending', about: 'What each show cost you, with totals and averages.', startsVisible: true },
   { id: 'merch', label: 'Merch', about: 'What you bought, by artist.', startsVisible: true },
@@ -21,16 +23,16 @@ export type FeatureId = (typeof FEATURES)[number]['id']
 export type FeatureChoices = Partial<Record<FeatureId, boolean>>
 
 /**
- * The Journal and Studio exist for members only while an administrator has them turned on (MIG-137), each by its own switch, and the Journal only with Studio (MIG-158). Until then they are in
- * no list, and every page takes them as hidden, whatever the member once chose.
+ * What an administrator has turned off for this member, or never given them (lib/feature-access.ts), is in no list, and every page takes it as hidden, whatever
+ * the member once chose. Their choice stays saved and counts again when the feature is back.
  */
-const SWITCHED = ['journal', 'studio'] as const
-export type Offered = Readonly<Record<(typeof SWITCHED)[number], boolean>>
-/** What else an administrator turns on in Studio (V2.3.6). The Journal beside it is a feature a member may hide by itself. */
+export const offeredFeatures = (off: readonly AvailableFeature[]) => FEATURES.filter(({ id }) => !off.includes(id))
+export const choicesAsOffered = (choices: FeatureChoices, off: readonly AvailableFeature[]): FeatureChoices =>
+  ({ ...choices, ...Object.fromEntries(FEATURES.flatMap(({ id }) => (off.includes(id) ? [[id, false]] : []))) })
+
+/** What a member has in Studio. The Journal beside it is a feature they may hide by itself. */
 export interface StudioParts { stubs: boolean; festivals: boolean }
 export const NO_PARTS: StudioParts = { stubs: false, festivals: false }
-export const offeredFeatures = (on: Offered) => FEATURES.filter(({ id }) => SWITCHED.every((one) => one !== id || on[one]))
-export const choicesAsOffered = (choices: FeatureChoices, on: Offered): FeatureChoices => SWITCHED.reduce((shown, id) => (on[id] ? shown : { ...shown, [id]: false }), choices)
 
 export const FEATURE_IDS = FEATURES.map(({ id }) => id) as [FeatureId, ...FeatureId[]]
 
@@ -47,8 +49,12 @@ export function featureVisible(choices: FeatureChoices, id: FeatureId): boolean 
   return choices[id] ?? FEATURES.find((feature) => feature.id === id)!.startsVisible
 }
 
-/** The notification categories to offer: a hidden feature's goes with it, and the choice saved for it stays. */
-export const shownCategories = <T extends { id: string }>(categories: readonly T[], choices: FeatureChoices): T[] =>
-  categories.filter(({ id }) => !FEATURES.some((feature) => 'notifications' in feature && feature.notifications === id && !featureVisible(choices, feature.id)))
+/** Notifications of features a member cannot hide, by their category: they are offered while the feature is on. */
+const ANNOUNCED: ReadonlyArray<[category: string, feature: AvailableFeature]> = [['achievements', 'badges'], ['festival_schedule', 'festival_mode']]
+
+/** The notification categories to offer: a hidden feature's goes with it, and so does one of a feature that is off. The choice saved for it stays. */
+export const shownCategories = <T extends { id: string }>(categories: readonly T[], choices: FeatureChoices, off: readonly AvailableFeature[] = []): T[] =>
+  categories.filter(({ id }) => !FEATURES.some((feature) => 'notifications' in feature && feature.notifications === id && !featureVisible(choices, feature.id))
+    && !ANNOUNCED.some(([category, feature]) => category === id && off.includes(feature)))
 
 export const hiddenFeatures = (choices: FeatureChoices, features: ReturnType<typeof offeredFeatures>) => features.filter(({ id }) => !featureVisible(choices, id))

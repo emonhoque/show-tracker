@@ -10,7 +10,7 @@ import { ListChecks, ListPlus, Music, Pencil, Share2, Trash2 } from 'lucide-reac
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { useAvailable, useFeature } from '@/components/features/FeatureVisibility'
 import { useLinkServices } from '@/components/links/LinkServices'
 import { preferredFirst } from '@/lib/link-services'
 import { useToast } from '@/components/ui/toast'
@@ -69,6 +69,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const bucket = useBucketEntry(artistId, listing)
   const [editing, setEditing] = useState(false)
   const [reporting, setReporting] = useState(false)
+  const corrections = useAvailable('corrections')
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -170,7 +171,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                   onSelect: toggleBucket,
                 },
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
-                reportItem(() => setReporting(true)),
+                ...(corrections ? [reportItem(() => setReporting(true))] : []),
                 mayMerge && {
                   label: 'Delete artist',
                   icon: <Trash2 aria-hidden="true" />,

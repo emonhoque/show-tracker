@@ -207,6 +207,11 @@ export async function mount(t, loadPage, routes, run, storage = {}, viewportWidt
 export const failure = () => json({ error: 'Internal server error' }, 500)
 
 export const page = (path) => () => import(new URL(path, root).href)
+/** A page as it is while everything is on except `off`. Without this a page has what members always had, and nothing that is given out one by one. */
+export const withFeatures = (loadPage, off = []) => async () => {
+  const [{ default: Page }, { FeatureVisibilityProvider }] = [await loadPage(), await import(new URL('components/features/FeatureVisibility.tsx', root).href)]
+  return { default: () => createElement(FeatureVisibilityProvider, { initial: {}, off }, createElement(Page)) }
+}
 
 export const alertText = (view) => view.container.querySelector('[role="alert"]')?.textContent ?? ''
 

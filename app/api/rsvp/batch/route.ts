@@ -9,6 +9,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { readJsonObject } from '@/lib/request-input'
 import { MAX_HISTORY_BATCH } from '@/lib/history-marking'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { badgesAreLookedFor } from '@/lib/feature-access.server'
 
 /**
  * Marks several past shows "Went" for the signed-in member (FT-0075, rebuilding a concert history). Each show goes through
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
 
     const years = [...new Set(results.flatMap((result) => (result.ok && result.year !== undefined ? [result.year] : [])))]
     if (years.length > 0) {
-      afterAnswer('Badge evaluation (rsvp batch)', () => evaluateAndUnlockBadges(user.id, years, new Date(), 'rsvp'))
+      afterAnswer('Badge evaluation (rsvp batch)', async () => { if (await badgesAreLookedFor(supabase)) await evaluateAndUnlockBadges(user.id, years, new Date(), 'rsvp') })
     }
 
     const response = NextResponse.json({ results: results.map((result) => ({ show_id: result.show_id, ok: result.ok, ...(result.error ? { error: result.error } : {}) })) })

@@ -17,6 +17,8 @@ import {
 } from '@/lib/recap-stats'
 import { showAttendees } from '@/lib/statistics/rules'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { badgesAreLookedFor } from '@/lib/feature-access.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 export type { RecapData } from '@/lib/recap-stats'
 
@@ -60,7 +62,7 @@ async function readPopularity(supabase: MemberClient, artistIds: readonly string
  * Nothing financial, ticket- or badge-related is read or returned: spending comes from the owner-only
  * /api/costs/summary and badges from the owner-only /api/badges.
  */
-export async function GET(request: NextRequest) {
+export const GET = whileOn('recap', async function (request: NextRequest) {
   try {
     const { supabase, user } = await getActiveMember()
     if (!user) {
@@ -132,7 +134,7 @@ export async function GET(request: NextRequest) {
     // evaluates by itself). It is asked after the answer, when the page's own evaluation is over.
     if (year !== 'all') {
       afterAnswer('Badge evaluation (recap)', async () => {
-        if (!recentEvaluations.covered(user.id, year)) await evaluateAndUnlockBadges(user.id, [year], now, 'recap')
+        if (!recentEvaluations.covered(user.id, year) && await badgesAreLookedFor(supabase)) await evaluateAndUnlockBadges(user.id, [year], now, 'recap')
       })
     }
 
@@ -146,4 +148,4 @@ export async function GET(request: NextRequest) {
     logStatisticsError('Recap API', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

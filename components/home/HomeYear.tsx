@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from '@/components/PressLink'
 import { ArrowRight } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { useAvailable, useFeature } from '@/components/features/FeatureVisibility'
 import { ProgressBar } from '@/components/ui/progress'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { figureGoals, type FigureKey, type Period } from '@/lib/dashboard/figures'
@@ -19,7 +19,7 @@ import '@/components/goals/goals.css'
 const FIGURES: ReadonlyArray<{ key: FigureKey; label: string }> = [
   { key: 'pastShows', label: 'Shows' }, { key: 'sets', label: 'Sets' }, { key: 'uniqueArtists', label: 'Artists' }, { key: 'badges', label: 'Badges' },
 ]
-const LINKS = [['/profile', 'My Shows'], ['/profile/badges', 'Badges'], ['/profile/recap', 'Recap']] as const
+const LINKS = [['/profile', 'My Shows'], ['/profile/badges', 'Badges', 'badges'], ['/profile/recap', 'Recap', 'recap']] as const
 
 export type PeriodFigures = ShowStats & { badges: number | null }
 
@@ -38,17 +38,18 @@ export function HomeYear({ year, thisYear, allTime, goals: running, badges }: {
 }) {
   // Hidden goals go on counting; Home then says nothing of them (FT-0384).
   const goals = useFeature('goals') ? running : []
+  const badgesOn = useAvailable('badges'), recapOn = useAvailable('recap')
   const [period, setPeriod] = useState<Period>('year')
   const values = period === 'year' ? thisYear : allTime
   const { joined, others } = figureGoals(goals, values, period, year)
-  const figures = FIGURES.flatMap(({ key, label }) => { const value = values[key]; return value === null ? [] : [{ key, label, value, goal: joined.get(key) }] })
+  const figures = FIGURES.flatMap(({ key, label }) => { const value = values[key]; return value === null || (key === 'badges' && !badgesOn) ? [] : [{ key, label, value, goal: joined.get(key) }] })
   const festivalDays = values.festivalDays
 
   return (
     <section className="home-year" aria-labelledby="home-year-title">
-      <SectionHeader id="home-year-title" title={period === 'year' ? `Your ${year}` : 'All time'} href="/profile" linkLabel="My Shows" secondaryHref="/profile/recap" secondaryLabel="Recap"
+      <SectionHeader id="home-year-title" title={period === 'year' ? `Your ${year}` : 'All time'} href="/profile" linkLabel="My Shows" secondaryHref={recapOn ? '/profile/recap' : undefined} secondaryLabel="Recap"
         note={<InfoPopover label="How these are counted">
-          Shows are the ones you marked Went. Every show of a festival counts{festivalDays > 0 && `, here over ${festivalDays.toLocaleString('en-US')} festival ${festivalDays === 1 ? 'day' : 'days'}`}. Badges count by the year they were achieved; in one year, only the highest tier of each track counts.
+          Shows are the ones you marked Went. Every show of a festival counts{festivalDays > 0 && `, here over ${festivalDays.toLocaleString('en-US')} festival ${festivalDays === 1 ? 'day' : 'days'}`}.{badgesOn && ' Badges count by the year they were achieved; in one year, only the highest tier of each track counts.'}
         </InfoPopover>}>
         <SegmentedControl label="Period" value={period} onValueChange={setPeriod}
           options={[{ value: 'year', label: 'This year' }, { value: 'all', label: 'All time' }]} />
@@ -82,7 +83,7 @@ export function HomeYear({ year, thisYear, allTime, goals: running, badges }: {
             </div>
           )}
         </div>
-        {badges === null
+        {!badgesOn ? null : badges === null
           ? <SectionError title="Could not load your badges" description="Your recent badges could not be loaded." />
           : badges.length > 0 && (
             <ul className="home-medals" aria-label="Recent badges">
@@ -92,7 +93,7 @@ export function HomeYear({ year, thisYear, allTime, goals: running, badges }: {
       </div>
 
       <nav className="home-year-links" aria-label="Your history">
-        {LINKS.map(([href, label]) => <Link key={href} href={href}>{label}<ArrowRight aria-hidden="true" /></Link>)}
+        {LINKS.filter(([, , feature]) => feature === undefined || (feature === 'badges' ? badgesOn : recapOn)).map(([href, label]) => <Link key={href} href={href}>{label}<ArrowRight aria-hidden="true" /></Link>)}
       </nav>
     </section>
   )

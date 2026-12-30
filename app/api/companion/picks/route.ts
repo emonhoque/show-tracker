@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /*
  * The sets a member plans to see (FT-0174). Planned attendance only: a plan is never attendance and never counts as a show
@@ -10,10 +11,10 @@ import { companionFailure, companionSession, jsonBody, reply } from '@/lib/compa
  */
 const input = z.strictObject({ item_id: z.uuid(), planned: z.boolean() })
 
-export async function PUT(request: NextRequest) {
+export const PUT = whileOn('festival_mode', async function (request: NextRequest) {
   try {
     const session = await companionSession()
-    if ('refused' in session) return session.refused
+    if (session.refused) return session.refused
     const parsed = input.safeParse(await jsonBody(request))
     if (!parsed.success) return reply({ error: 'Invalid request' }, 400)
     const { supabase, userId } = session
@@ -34,4 +35,4 @@ export async function PUT(request: NextRequest) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-}
+})

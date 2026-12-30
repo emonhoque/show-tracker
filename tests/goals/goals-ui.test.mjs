@@ -22,7 +22,7 @@ test('Home: only a member with running goals is read, and only the two closest t
   assert.match(server, /if \(rows\.length === 0\) return \[\]/)
   assert.match(server, /\.slice\(0, 2\)/)
   assert.match(server, /!goal\.reached/)
-  assert.match(read('app/page.tsx'), /settle\('goals', readHomeGoals/)
+  assert.match(read('app/page.tsx'), /settle\('goals', on\.then\(\(states\) => \(states\.goals === 'off' \? \[\] : readHomeGoals/)
 })
 
 test('Goals and the bucket list are two Profile sections with their own pages, and neither page repeats the other', () => {

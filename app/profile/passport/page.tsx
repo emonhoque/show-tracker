@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { FeaturePage } from '@/components/features/FeaturePage'
 import { ProfileShell } from '@/components/ProfileShell'
 import { PassportBody } from '@/components/passport/PassportBody'
 import { PassportLoading } from '@/components/passport/PassportLoading'
@@ -12,7 +13,7 @@ const TAP_PATIENCE_MS = 400
 
 export default function PassportPage() {
   // The shell is sent at once, and with it the names of the page's scripts: they load while the booklet is waited for.
-  return <ProfileShell title="Passport"><Booklet /></ProfileShell>
+  return <FeaturePage feature="passport"><ProfileShell title="Passport"><Booklet /></ProfileShell></FeaturePage>
 }
 
 async function Booklet() {

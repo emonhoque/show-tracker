@@ -26,7 +26,7 @@ import { EntityLoading, I_WENT, NAMES_IN_HISTORY } from '@/components/EntityPage
 import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { useAvailable, useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
 import { AddShowDialog } from '@/components/ShowForms'
 import { PageContent } from '@/components/PageContent'
@@ -223,6 +223,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const [addingExisting, setAddingExisting] = useState(false)
   const [choosingColor, setChoosingColor] = useState(false)
   const [reporting, setReporting] = useState(false)
+  const corrections = useAvailable('corrections'), festivalMode = useAvailable('festival_mode')
   // Opened from a correction, by whoever answers it: a color starts with the one proposed, everything else is told in words.
   const work = useCorrectionWork(mayManage)
   const asksColor = work.correction?.topic === 'color'
@@ -419,7 +420,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
               menu={[
                 { label: 'Edit group', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditingSeries(true) },
                 mayManage && series.type === 'festival' && { label: 'Festival color', icon: <Palette aria-hidden="true" />, onSelect: () => setChoosingColor(true) },
-                reportItem(() => setReporting(true)),
+                ...(corrections ? [reportItem(() => setReporting(true))] : []),
                 mayWith(access, 'groups.delete') && {
                   label: 'Delete group',
                   icon: <Trash2 aria-hidden="true" />,
@@ -433,7 +434,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           aside={roomBeside && going}
         />
 
-        {door && (
+        {door && festivalMode && (
           // Festival Mode (FT-0174): the same doorway as Concert Day, offered until the last day is over.
           <CompanionEntry kind="festival" href={festivalCompanionPath(series)}
             open={door.open}

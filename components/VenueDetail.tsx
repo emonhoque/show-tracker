@@ -18,6 +18,7 @@ import { CommunityFacts } from '@/components/detail/CommunityFacts'
 import { EntityHeader } from '@/components/detail/EntityHeader'
 import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHistory'
 import { VenueArt } from '@/components/detail/VenueArt'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import { CorrectionDialog, reportItem } from '@/components/corrections/ReportCorrection'
 import { VenueEditDialog } from '@/components/EntityDialogs'
 import { mayWith, profileAccess } from '@/lib/permissions'
@@ -68,6 +69,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   const [editing, setEditing] = useState(false)
   const [guiding, setGuiding] = useState(false)
   const [reporting, setReporting] = useState(false)
+  const corrections = useAvailable('corrections')
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -132,7 +134,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
                 { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${placeLabel(venue)}`, path: venuePath(venue) }) },
                 { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 mayManage && { label: 'Edit getting there', icon: <Navigation aria-hidden="true" />, onSelect: () => setGuiding(true) },
-                reportItem(() => setReporting(true)),
+                ...(corrections ? [reportItem(() => setReporting(true))] : []),
                 mayWith(access, 'venues.merge') && {
                   label: 'Delete venue',
                   icon: <Trash2 aria-hidden="true" />,

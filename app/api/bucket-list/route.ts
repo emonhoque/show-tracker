@@ -9,13 +9,14 @@ import { periodState } from '@/lib/goals'
 import { readGoalRows, readGoals } from '@/lib/goals.server'
 import { appDay } from '@/lib/show-calendar'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // The artist bucket list (WS-G, FT-0140, D-19): the member's own, private list. Everything runs on the member's session, so row-level
 // security (own rows only, no administrator exception) is the gate; there is no elevated client here.
 
 const addSchema = z.object({ artist_id: uuidParam, alerts: z.boolean().optional(), /** Undo: when the artist was listed before. */ listed_at: z.iso.datetime({ offset: true }).optional() })
 
-export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
+export const GET = whileOn('bucket_list', memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
     const artist = request.nextUrl.searchParams.get('artist')
     const only = artist ? uuidParam.safeParse(artist) : null
@@ -26,7 +27,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
     console.error('Error in GET /api/bucket-list:', error)
     return NextResponse.json({ error: 'Could not load your bucket list' }, { status: 500 })
   }
-})
+}))
 
 /** The member's running goals about this list or one artist, for the list page. The list works without them, so a failed read only leaves them out. */
 async function relatedGoals(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['supabase'], userId: string) {
@@ -41,7 +42,7 @@ async function relatedGoals(supabase: Awaited<ReturnType<typeof getAuthenticated
   }
 }
 
-export async function POST(request: NextRequest) {
+export const POST = whileOn('bucket_list', async function (request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -84,4 +85,4 @@ export async function POST(request: NextRequest) {
     console.error('Error in POST /api/bucket-list:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

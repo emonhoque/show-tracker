@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
 import { CHECKLIST_CUSTOM_MAX, checklistCreateInput, checklistUpdateInput } from '@/lib/companion/checklist'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /*
  * The member's own readiness checklist (FT-0173) for a show, or a festival edition (kept on its first day). Owner only (RLS); the ticket line is derived
@@ -14,10 +15,10 @@ import { CHECKLIST_CUSTOM_MAX, checklistCreateInput, checklistUpdateInput } from
  * DELETE  ?id=                                                    remove an own reminder
  */
 
-export async function POST(request: NextRequest) {
+export const POST = whileOn('concert_day', async function (request: NextRequest) {
   try {
     const session = await companionSession()
-    if ('refused' in session) return session.refused
+    if (session.refused) return session.refused
     const parsed = checklistCreateInput.safeParse(await jsonBody(request))
     if (!parsed.success) return reply({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400)
     const { supabase, userId } = session
@@ -54,12 +55,12 @@ export async function POST(request: NextRequest) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-}
+})
 
-export async function PATCH(request: NextRequest) {
+export const PATCH = whileOn('concert_day', async function (request: NextRequest) {
   try {
     const session = await companionSession()
-    if ('refused' in session) return session.refused
+    if (session.refused) return session.refused
     const parsed = checklistUpdateInput.safeParse(await jsonBody(request))
     if (!parsed.success) return reply({ error: 'Invalid request' }, 400)
     const { data, error } = await session.supabase.from('companion_checklist_items').update({ done: parsed.data.done })
@@ -71,12 +72,12 @@ export async function PATCH(request: NextRequest) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-}
+})
 
-export async function DELETE(request: NextRequest) {
+export const DELETE = whileOn('concert_day', async function (request: NextRequest) {
   try {
     const session = await companionSession()
-    if ('refused' in session) return session.refused
+    if (session.refused) return session.refused
     const id = uuidParam.safeParse(request.nextUrl.searchParams.get('id'))
     if (!id.success) return reply({ error: 'Invalid request' }, 400)
     // Built-in items are unticked, never deleted.
@@ -89,4 +90,4 @@ export async function DELETE(request: NextRequest) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-}
+})

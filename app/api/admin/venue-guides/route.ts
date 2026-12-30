@@ -2,14 +2,15 @@ import { adminReply, adminSession } from '@/lib/admin-session.server'
 import { isPlaceholderVenueText } from '@/lib/entities'
 import { readAll } from '@/lib/statistics-read'
 import { pointOf, type VenueGuide } from '@/lib/venue-guide'
-import { readAvailableTo, type AvailableTo } from '@/lib/feature-admin.server'
+import type { AvailableToRow } from '@/lib/feature-access'
+import { readAvailableTo } from '@/lib/feature-admin.server'
 
 // Who sees the detailed venue guides (DEC-971; set in Access Management) and how complete they are. Administrators only.
 export const dynamic = 'force-dynamic'
 
 export interface VenueGuidesStatus {
   /** null when it cannot be read. */
-  available: AvailableTo | null
+  available: AvailableToRow | null
   counts: { venues: number; coordinates: number; ways: number; door: number }
 }
 

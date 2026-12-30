@@ -11,6 +11,7 @@ import { ShowAttendance } from '@/components/ShowAttendance'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import { ArrivalCall, ArrivalToggle } from '@/components/companion/ArrivalControl'
 import { GettingThere } from '@/components/companion/GettingThere'
 import { LiveBoard } from '@/components/companion/LiveBoard'
@@ -69,6 +70,7 @@ export function ConcertDay({ showId, saved }: {
   /** The saved copy to show instead of reading the route (the offline page, FT-0275): read-only. */
   saved?: ShowCompanion
 }) {
+  const festivalMode = useAvailable('festival_mode')
   const drawn = useOpensDrawn()
   const router = useRouter()
   const now = useNow()
@@ -211,7 +213,7 @@ export function ConcertDay({ showId, saved }: {
                   <Link href={showPath(show)}>Show details<ChevronRight aria-hidden="true" /></Link>
                 </Button>
               )}
-              {data.festival && (
+              {data.festival && festivalMode && (
                 <Button asChild variant="outline" size="sm">
                   <Link href={festivalCompanionPath(data.festival)}>
                     <Tent aria-hidden="true" />Festival Mode<span className="sr-only"> for {data.festival.name}</span>

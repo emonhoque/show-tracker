@@ -6,11 +6,12 @@ import { COST_CATEGORIES, leastAmount } from '@/lib/costs'
 import { BATCH_REFUSED, expenseBatchSchema } from '@/lib/expense-schema'
 import { readJsonObject } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // Expenses are independent of RSVP and attendance (B-43): a member can record, read, edit and delete
 // their own expenses for any show, with any RSVP or none. `user_id` is always the session user.
 
-export const GET = memberGet(async ({ supabase, user }, request: NextRequest,
+export const GET = whileOn('spending', memberGet(async ({ supabase, user }, request: NextRequest,
   { params }: { params: Promise<{ id: string }> }) => {
   try {
     const parsedId = uuidParam.safeParse((await params).id)
@@ -37,9 +38,9 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest,
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-})
+}))
 
-export async function POST(
+export const POST = whileOn('spending', async function (
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -100,12 +101,12 @@ export async function POST(
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 // MAINT-19A: the expense editor saves every addition, edit and removal for one show at once. The database function
 // (MIG-047) runs in the member's own session, under the same owner-only grants and policies, and applies everything
 // or nothing. `expected` is the list the editor loaded; if the member's expenses changed since, nothing is saved.
-export async function PUT(
+export const PUT = whileOn('spending', async function (
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -152,4 +153,4 @@ export async function PUT(
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

@@ -56,7 +56,7 @@ export function NotificationSettings() {
   const say = (title: string, type: 'success' | 'error' = 'success') => showToast({ title, type })
   const quietId = useId()
   const [choices, setChoices] = useState<Choices | null>(null)
-  const { choices: features } = useFeatures()
+  const { choices: features, off } = useFeatures()
   const [push, setPush] = useState<PushInfo | null>(null)
   const [state, setState] = useState<{ state: PushState; digest: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -167,7 +167,7 @@ export function NotificationSettings() {
         <Card className="notification-card">
           <div className="notification-category-head" aria-hidden="true"><span>Category</span><span>In the app</span><span>Push</span></div>
           <ul className="notification-categories">
-            {shownCategories(choices.categories, features).map((category) => (
+            {shownCategories(choices.categories, features, off).map((category) => (
               <li key={category.id} className="notification-category-row">
                 <div>
                   <p className="notification-category-name">{category.label}</p>

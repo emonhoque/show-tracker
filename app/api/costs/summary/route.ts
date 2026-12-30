@@ -4,6 +4,7 @@ import { logStatisticsError } from '@/lib/statistics-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { readMerchFigures } from '@/lib/merch-figures.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /**
  * The member's spending for one Eastern calendar year, by the show's date (B-43, B-44), or `year=all` for every show
@@ -16,7 +17,7 @@ import { readMerchFigures } from '@/lib/merch-figures.server'
  * to a day, so the most and least expensive show stay day-level and no amount is counted twice. `festival_spend` says how much
  * of the total they are.
  */
-export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
+export const GET = whileOn('spending', memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
     const now = new Date()
     const param = new URL(request.url).searchParams.get('year')
@@ -39,4 +40,4 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
     logStatisticsError('cost summary', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-})
+}))

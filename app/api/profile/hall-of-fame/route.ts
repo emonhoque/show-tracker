@@ -7,6 +7,7 @@ import { LINEUP_MAX } from '@/lib/entities'
 import { HALL_OF_FAME_LIMIT } from '@/lib/hall-of-fame'
 import { readHallOfFameEditor } from '@/lib/hall-of-fame.server'
 import { keepMusicPicks } from '@/lib/music-picks.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // The signed-in member's own Top Picks (FT-0389): what the editor lists, and the save. Everything runs on the member's session. The
 // database checks every choice again on save (public.set_my_hall_of_fame: only shows the member attended, sets they saw, festivals of
@@ -29,16 +30,16 @@ const choicesSchema = z.strictObject({
 // `stored` is what the editor was opened with, sent back as it came; the database compares it and uses it for nothing else.
 const putSchema = z.strictObject({ choices: choicesSchema, stored: z.record(z.string(), z.unknown()) })
 
-export const GET = memberGet(async ({ supabase, user }) => {
+export const GET = whileOn('top_picks', memberGet(async ({ supabase, user }) => {
   try {
     return NextResponse.json(await readHallOfFameEditor(supabase, user.id), PRIVATE)
   } catch (error) {
     console.error('Error in GET /api/profile/hall-of-fame:', error)
     return NextResponse.json({ error: 'Your Top Picks could not be loaded.' }, { status: 503 })
   }
-})
+}))
 
-export async function PUT(request: NextRequest) {
+export const PUT = whileOn('top_picks', async function (request: NextRequest) {
   const { supabase, user } = await getAuthenticatedUser()
   if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const parsed = putSchema.safeParse(await request.json().catch(() => null))
@@ -62,4 +63,4 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: 'Your Top Picks could not be saved. Try again.' }, { status: 503 })
   }
   return NextResponse.json({ saved: true }, PRIVATE)
-}
+})

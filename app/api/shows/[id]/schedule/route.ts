@@ -32,7 +32,7 @@ export const GET = memberGet(async ({ supabase }, _request: NextRequest, { param
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await companionSession()
-    if ('refused' in session) return session.refused
+    if (session.refused) return session.refused
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return reply({ error: 'Invalid show ID' }, 400)
     const parsed = scheduleSaveInput.safeParse(await jsonBody(request))

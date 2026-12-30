@@ -3,6 +3,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { reply } from '@/lib/companion/api.server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { readFestivalCompanion } from '@/lib/companion/read.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /*
  * Festival Mode for one festival group (FT-0174): every day (a show) with the member's RSVP and ticket, each day's published
@@ -11,7 +12,7 @@ import { readFestivalCompanion } from '@/lib/companion/read.server'
  *
  * GET
  */
-export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+export const GET = whileOn('festival_mode', memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
     const seriesId = uuidParam.safeParse((await params).id)
     if (!seriesId.success) return reply({ error: 'Invalid festival ID' }, 400)
@@ -23,4 +24,4 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-})
+}))

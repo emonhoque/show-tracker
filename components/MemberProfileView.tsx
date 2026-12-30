@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { ComingUp } from '@/components/member/ComingUp'
 import { HallOfFame } from '@/components/member/HallOfFame'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import { MemberIntro } from '@/components/member/MemberIntro'
 import { MoreBadges, type BadgeList } from '@/components/member/MoreBadges'
 import { PosterWall, type WallMemory } from '@/components/member/PosterWall'
@@ -30,6 +31,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
   /** The Top Picks as the member last saved it on this page, over the one it was loaded with. */
   const [fame, setFame] = useState<Hall>(data.hallOfFame)
   const wallRef = useRef<{ memory: () => WallMemory; restore: (memory: WallMemory) => void }>(null)
+  const topPicks = useAvailable('top_picks')
   const plans = data.plans.map((plan) => (plan.id in answers ? { ...plan, mine: answers[plan.id] } : plan))
 
   // Return navigation (FC-048, QA-011): the wall's year and pages, the opened plan list and the position come back with Back. Read after
@@ -65,7 +67,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
         <MemberIntro data={data} isOwner={isOwner} note={shared && !together && totals.shows > 0 ? 'No shows together yet' : undefined} />
         {together && <SharedExperiences shared={shared} plans={plans} name={profile.displayName} />}
       </div>
-      {unavailable.includes('hallOfFame') ? (isOwner && <p className="member-section member-quiet">Your Top Picks could not be loaded right now.</p>)
+      {!topPicks ? null : unavailable.includes('hallOfFame') ? (isOwner && <p className="member-section member-quiet">Your Top Picks could not be loaded right now.</p>)
         : <HallOfFame hall={fame} member={profile} viewer={viewer} isOwner={isOwner} onSaved={setFame} />}
       {plans.length > 0 && (
         <ComingUp plans={plans} viewer={viewer} all={allPlans} onAll={setAllPlans} onAnswer={(id, mine) => setAnswers((current) => ({ ...current, [id]: mine }))} />

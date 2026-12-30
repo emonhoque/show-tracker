@@ -5,7 +5,8 @@ import { memberPath } from '@/lib/entities'
 import { readMyFeatures } from '@/lib/feature-access.server'
 import { introductionStatusOf, readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
 import { readOwnAccount, type OwnAccount } from '@/lib/own-account'
-import { featureChoices, NO_PARTS, type FeatureChoices, type StudioParts } from '@/lib/features'
+import { turnedOff, UNKNOWN_STATES, type AvailableFeature } from '@/lib/feature-access'
+import { featureChoices, type FeatureChoices } from '@/lib/features'
 import { linkServices, type LinkServices } from '@/lib/link-services'
 import { signedInMember } from '@/lib/auth/signed-in-member'
 import { readAdminAccess } from '@/lib/admin-access.server'
@@ -43,11 +44,8 @@ export interface AccountShell {
   exploreEnabled: boolean
   /** The optional features the member shows or hides (FT-0384). Display only: unknown hides nothing. */
   features: FeatureChoices
-  /** Whether the Journal is on for this member (MIG-137). */
-  journal: boolean
-  /** Whether Studio is on for this member, and what is in it for them beside the Journal. */
-  studio: boolean
-  studioParts: StudioParts
+  /** What is off for this member (Access Management, lib/feature-access.ts). */
+  off: AvailableFeature[]
   /** Which music service and maps app come first (FT-0286). Unknown is the starting order. */
   links: LinkServices
 }
@@ -160,7 +158,7 @@ export async function getAccountShell(): Promise<AccountShell> {
   const readAt = Date.now()
   try {
     const session = await signedInMember()
-    if (!session) return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: NO_PARTS, links: linkServices(null) }
+    if (!session) return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, off: turnedOff(UNKNOWN_STATES), links: linkServices(null) }
     const [[member, introduction, features, links], companion, access, exploreEnabled, on] = await Promise.all([
       readIdentityAndIntroduction(session.supabase, session.userId),
       readSharedCompanionNav(),
@@ -169,9 +167,8 @@ export async function getAccountShell(): Promise<AccountShell> {
       readMyFeatures(session.supabase),
     ])
     // Row-level security answers the profile read only for an active member (SEC-041 (c)): without that row the status is not used.
-    return { member, introduction, companion, readAt, access: member?.preferences ? access : null, exploreEnabled, features, journal: on.journal !== 'off', studio: on.studio !== 'off',
-      studioParts: { stubs: on.ticket_stubs !== 'off', festivals: on.dream_festivals !== 'off' }, links }
+    return { member, introduction, companion, readAt, access: member?.preferences ? access : null, exploreEnabled, features, off: turnedOff(on), links }
   } catch {
-    return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: NO_PARTS, links: linkServices(null) }
+    return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, off: turnedOff(UNKNOWN_STATES), links: linkServices(null) }
   }
 }

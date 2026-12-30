@@ -12,6 +12,7 @@ import { readFestivalBranding } from '@/lib/companion/branding.server'
 import { INFO_ITEMS_MAX, isFestivalInfoKind, type FestivalBranding, type FestivalInfoItem } from '@/lib/companion/festival-info'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 import { VENUE_GUIDE_COLUMNS, type VenueGuide } from '@/lib/venue-guide'
+import { readMyFeatures } from '@/lib/feature-access.server'
 import { readGuideAccess, venueAsShown } from '@/lib/venue-guide-access.server'
 
 /*
@@ -146,6 +147,8 @@ async function readPicks(supabase: SupabaseClient, rows: readonly PlannedSet[], 
  */
 export async function readCompanionNav(supabase: SupabaseClient, viewerId: string, now: Date = new Date()): Promise<CompanionNavEvent[]> {
   try {
+    const { concert_day: concertDay, festival_mode: festivalMode } = await readMyFeatures(supabase)
+    if (concertDay === 'off') return []
     const range = candidateStartRange(now)
     // One read: the member's own Going shows near now, widened by FESTIVAL_REACH_DAYS so that a festival edition whose only
     // Going day is later (or earlier) in the edition still qualifies. Nothing Going means no tab.
@@ -166,7 +169,7 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     const nearShows = goingShows.filter((show) => { const at = Date.parse(show.date_time); return at >= nearFrom && at <= nearTo })
 
     // Every day of a festival, planned or not, arrives with its group: the festival's window runs from its first day to its last.
-    const groups = new Map(found.flatMap(({ group }) => (group?.type === 'festival' ? [[group.id, group] as const] : [])))
+    const groups = new Map(found.flatMap(({ group }) => (group?.type === 'festival' && festivalMode !== 'off' ? [[group.id, group] as const] : [])))
     const festivals: Festival[] = [...groups.values()]
     const festivalDays = [...groups.values()].flatMap((group) => group.days ?? []).sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
     const festivalIds = new Set(festivals.map((group) => group.id))

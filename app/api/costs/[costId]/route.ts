@@ -4,12 +4,13 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { COST_CATEGORIES, leastAmount } from '@/lib/costs'
 import { readJsonObject } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // Expenses belong to the member and are independent of RSVP and attendance (B-43): the owner can
 // edit or delete their own expense whatever their RSVP is, or without one. Ownership is the session
 // user's id here and `user_id = auth.uid()` in the show_costs policies.
 
-export async function PATCH(
+export const PATCH = whileOn('spending', async function (
   request: NextRequest,
   { params }: { params: Promise<{ costId: string }> }
 ) {
@@ -86,9 +87,9 @@ export async function PATCH(
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
-export async function DELETE(
+export const DELETE = whileOn('spending', async function (
   request: NextRequest,
   { params }: { params: Promise<{ costId: string }> }
 ) {
@@ -131,4 +132,4 @@ export async function DELETE(
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

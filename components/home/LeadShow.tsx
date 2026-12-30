@@ -3,9 +3,11 @@
 import { useRef } from 'react'
 import Link from '@/components/PressLink'
 import { ExternalLink, MicVocal, Tent, Ticket, TicketCheck } from 'lucide-react'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { Badge } from '@/components/ui/badge'
 import { Button, ActionButton } from '@/components/ui/button'
+import { showCompanionPath } from '@/lib/companion/navigation'
 import { clockOf } from '@/lib/companion/schedule'
 import {
   companionOpen, currentDay, planAnswers, planClock, planDates, planDayCount, planStatus, planTicket, planTicketAction, planTiming, remainingDays,
@@ -30,7 +32,9 @@ export function LeadShow({ plan, now, going, alone }: { plan: Plan; now: Date; g
   const accent = useCompanionAccent(plan.artworkUrl, day.id)
   const tentative = planStatus(plan, now) !== 'going'
   const days = planDayCount(plan)
-  const open = companionOpen(plan, now)
+  // Festival Mode, or without it the day's own Concert Day page; neither, and the card offers the show itself.
+  const concertDay = useAvailable('concert_day'), festivalMode = useAvailable('festival_mode') && plan.festival
+  const open = companionOpen(plan, now) && (festivalMode || concertDay)
   const ticket = planTicket(plan, now)
   const tickets = planTicketAction(plan, now, { mobile })
   const answers = planAnswers(plan, now)
@@ -73,7 +77,7 @@ export function LeadShow({ plan, now, going, alone }: { plan: Plan; now: Date; g
         {tentative && !several && <HomeRsvp key={`${day.id}:${day.status}`} day={day} now={now} />}
         <div className="home-lead-actions">
           {open ? (
-            <Button asChild><Link href={plan.companionHref}>{plan.festival ? <><Tent aria-hidden="true" />Open Festival Mode</> : <><MicVocal aria-hidden="true" />Open Concert Day</>}</Link></Button>
+            <Button asChild><Link href={festivalMode || !plan.festival ? plan.companionHref : showCompanionPath(day)}>{festivalMode ? <><Tent aria-hidden="true" />Open Festival Mode</> : <><MicVocal aria-hidden="true" />Open Concert Day</>}</Link></Button>
           ) : buying ? <Button asChild>{ticketLink}</Button>
             : tentative && several ? <Button asChild><Link href={plan.href}>Answer each day</Link></Button>
               : !tentative && <Button asChild><Link href={plan.href}>View show</Link></Button>}

@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readFestivalCompanion, readShowCompanions, type FestivalCompanion } from '@/lib/companion/read.server'
+import { readMyFeatures } from '@/lib/feature-access.server'
 import { pickFestivalCompanion, pickShowCompanion } from '@/lib/offline/allowlist'
 import { offlineEnvironment } from '@/lib/offline/environment'
 import { OFFLINE_LOOKBACK_HOURS, OFFLINE_SCHEMA, OFFLINE_WINDOW_DAYS, type OfflineSnapshot } from '@/lib/offline/snapshot'
@@ -36,9 +37,11 @@ export async function buildOfflineSnapshot(supabase: SupabaseClient, viewerId: s
   const incomplete: OfflineSnapshot['incomplete'] = []
   const festivalIds = [...new Set(planned.flatMap(({ group }) => (group?.type === 'festival' ? [group.id] : [])))]
 
+  // The copy is Concert Day and Festival Mode without a signal: with them off it holds nothing of theirs, and it is whole again with the next copy.
+  const on = await readMyFeatures(supabase)
   const [shows, festivals] = await Promise.all([
-    readShowCompanions(supabase, viewerId, planned.map((show) => show.id)),
-    Promise.all(festivalIds.map(async (id) => {
+    on.concert_day === 'off' ? [] : readShowCompanions(supabase, viewerId, planned.map((show) => show.id)),
+    Promise.all((on.festival_mode === 'off' ? [] : festivalIds).map(async (id) => {
       const result = await readFestivalCompanion(supabase, viewerId, id, now)
       if (result.status === 'ok') return result.data
       if (result.status === 'error') incomplete.push({ kind: 'festival', id })

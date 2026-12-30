@@ -13,7 +13,7 @@ const SHOW_ID = '10000000-0000-4000-8000-000000000f62'
 const COSTS = `/api/shows/${SHOW_ID}/costs`
 const member = { userId: 'me', displayName: 'Fixture Member', avatarUrl: null, username: null }
 const page = (spending = true) => () => import(new URL('components/ShowDetail.tsx', root).href).then((module) => ({
-  default: () => createElement(FeatureVisibilityProvider, { initial: { spending }, journal: false }, createElement(module.ShowDetail, { showId: SHOW_ID })),
+  default: () => createElement(FeatureVisibilityProvider, { initial: { spending } }, createElement(module.ShowDetail, { showId: SHOW_ID })),
 }))
 const ask = (view) => view.container.querySelector('[data-slot="ticket-price"]')
 const guestQuestion = (view) => view.container.querySelector('[data-slot="guest-question"]')

@@ -9,6 +9,7 @@ import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { uuidParam } from '@/lib/api-schemas'
 import { readJsonObject } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { badgesAreLookedFor } from '@/lib/feature-access.server'
 
 export async function POST(request: NextRequest) {
   try {
@@ -90,7 +91,7 @@ export async function POST(request: NextRequest) {
     }
 
     // The badges are evaluated once the answer is sent. The qualification year is the show's calendar year at its venue.
-    afterAnswer('Badge evaluation (rsvp)', () => evaluateAndUnlockBadges(user.id, [showYear(show.date_time, show.place?.time_zone)], new Date(), 'rsvp'))
+    afterAnswer('Badge evaluation (rsvp)', async () => { if (await badgesAreLookedFor(supabase)) await evaluateAndUnlockBadges(user.id, [showYear(show.date_time, show.place?.time_zone)], new Date(), 'rsvp') })
 
     return NextResponse.json(saved)
   } catch (error) {

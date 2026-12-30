@@ -29,6 +29,7 @@ const client = createClient('http://localhost:54321', 'fixture-key', {
 globalThis.routeTestSession = { supabase: client, user: { id: member } }
 const stubs = {
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/feature-gate.server': 'export const whileOn = (_feature, handler) => handler',
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `
     // A client is one request's, as in the application, so what one request remembers never answers the next.

@@ -4,6 +4,7 @@ import { BATCH_REFUSED, expenseBatchSchema } from '@/lib/expense-schema'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // Festival-wide expenses (FT-0097, DEC-573, MIG-089): the signed-in member's own expenses for a whole festival (a pass, lodging,
 // travel), next to the expenses of its single days. Owner-only by the database (RLS), exactly like show expenses: `user_id` is
@@ -12,7 +13,7 @@ import { signInNotChecked } from '@/lib/auth/refusal'
 type Ctx = { params: Promise<{ id: string }> }
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
-export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: Ctx) => {
+export const GET = whileOn('spending', memberGet(async ({ supabase, user }, _request: NextRequest, { params }: Ctx) => {
   try {
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
@@ -33,9 +34,9 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-})
+}))
 
-export async function PUT(request: NextRequest, { params }: Ctx) {
+export const PUT = whileOn('spending', async function (request: NextRequest, { params }: Ctx) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -76,4 +77,4 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

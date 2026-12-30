@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act, createElement } from 'react'
-import { root, profile, json, pending, mount, failure, listShow } from '../helpers/ui/route-harness.mjs'
+import { root, profile, json, pending, mount, failure, listShow, withFeatures } from '../helpers/ui/route-harness.mjs'
 
 const id = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const HOUR = 3_600_000
@@ -16,7 +16,7 @@ const person = (n) => ({ displayName: `Person ${n}`, avatarUrl: null, userId: nu
 const showPage = (showId) => () => import(new URL('components/ShowDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.ShowDetail, { showId }) }))
 
 /** Mounts one show; `days` are the festival's shows, or a handler. */
-const visit = (t, show, run, { days, routes = {}, width = 390 } = {}) => mount(t, showPage(show.id), {
+const visit = (t, show, run, { days, routes = {}, width = 390, off } = {}) => mount(t, off ? withFeatures(showPage(show.id), off) : showPage(show.id), {
   [`/api/shows/${show.id}`]: () => json(show), [`/api/shows/${show.id}/costs`]: json({ costs: [] }), [`/api/shows/${show.id}/presales`]: json({ presales: [] }),
   [`/api/series/${FESTIVAL.id}`]: typeof days === 'function' ? days : json({ series: FESTIVAL, shows: days ?? [] }), ...routes,
 }, run, {}, width)
@@ -151,11 +151,12 @@ test('The actions keep their names and their order; what only an administrator m
     assert.equal(row.dataset.count, String(row.querySelectorAll(':scope > :is(a, button)').length), 'the count the layout decides from is the real one')
     assert.deepEqual(all(view, '.show-hero .show-actions .show-action-label').map(words), ['Tickets', 'Calendar', 'Download'])
     assert.deepEqual(await menu(view), member)
-  })
+  }, { off: [] })
+  await visit(t, show, async (view) => assert.deepEqual(await menu(view), member.slice(0, -1), 'nobody is offered a report while corrections are off'), { off: ['corrections'] })
   await visit(t, show, async (view) => { assert.deepEqual(await menu(view), [...member.slice(0, 5), 'Postpone or cancel', 'Duplicate', 'Something wrong?', 'Move to recycling bin'])
     assert.deepEqual([...view.window.document.querySelectorAll('[role="menu"] [role="group"]')].map((group) => group.getAttribute('aria-label')), ['Your evening', 'Share', 'Change', 'Remove'])
     assert.equal(view.window.document.querySelectorAll('[role="menu"] [role="separator"]').length, 3, 'a line between the groups, none at the ends')
-  }, { routes: { '/api/profile': json({ ...profile, is_admin: true }) } })
+  }, { off: [], routes: { '/api/profile': json({ ...profile, is_admin: true }) } })
 })
 
 test('Duplicate asks before it adds a second show for everyone, and sends one request (FT-0370)', async (t) => {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import { handToBadgesPage, subscribeAchievementChecks, type AchievementCheckOrigin } from '@/lib/achievements/client'
 import type { NotificationItem } from '@/lib/achievements/present'
 import { useIsClient } from '@/lib/hooks/browser-state'
@@ -34,6 +35,7 @@ export function UnlockToast() {
   const [shown, setShown] = useState<NotificationItem[] | null>(null)
   const [held, setHeld] = useState(false)
   const inFlight = useRef(false)
+  const available = useAvailable('badges')
 
   const check = useCallback(async (origin: AchievementCheckOrigin) => {
     if (inFlight.current) return
@@ -55,7 +57,8 @@ export function UnlockToast() {
     }
   }, [])
 
-  useEffect(() => subscribeAchievementChecks((origin) => { void check(origin) }), [check])
+  // While badges are off nothing is evaluated; the first check after that announces everything new together.
+  useEffect(() => subscribeAchievementChecks((origin) => { if (available) void check(origin) }), [check, available])
 
   // Show the pending celebration once nothing modal or unsaved is in the way.
   useEffect(() => {

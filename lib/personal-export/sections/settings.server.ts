@@ -1,5 +1,6 @@
 import 'server-only'
 import { KIND_LABELS, topicLabel, valueText, type OwnCorrection } from '@/lib/corrections'
+import { turnedOff } from '@/lib/feature-access'
 import { featureChoices, featureVisible, offeredFeatures } from '@/lib/features'
 import { readMyFeatures } from '@/lib/feature-access.server'
 import { LINK_SERVICES, linkServices } from '@/lib/link-services'
@@ -48,7 +49,7 @@ export const readSettingsSection: ReadSection = async (own) => {
       },
       {
         key: 'features', title: 'Features', columns: [{ key: 'feature', label: 'Feature' }, { key: 'shown', label: 'Shown' }],
-        rows: offeredFeatures({ journal: access.journal !== 'off', studio: access.studio !== 'off' }).map(({ id, label }) => ({ feature: label, shown: featureVisible(features, id) })),
+        rows: offeredFeatures(turnedOff(access)).map(({ id, label }) => ({ feature: label, shown: featureVisible(features, id) })),
       },
       {
         key: 'guides', title: 'Guides you explored', columns: [{ key: 'guide', label: 'Guide' }, { key: 'explored_at', label: 'Explored', kind: 'moment' }],

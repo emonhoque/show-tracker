@@ -10,6 +10,7 @@ registerHooks({
   resolve(specifier, context, next) {
     const source = {
       'server-only': '',
+      '@/lib/feature-gate.server': 'export const whileOn = (_feature, handler) => handler',
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.merchTest; export const createSupabaseServerClient = async () => globalThis.merchTest.supabase; export const readAsMember = async (read) => read(globalThis.merchTest)',
       '@/lib/supabase/member-get': 'export const memberGet = (read) => (...args) => read(globalThis.merchTest, ...args)',
     }[specifier]

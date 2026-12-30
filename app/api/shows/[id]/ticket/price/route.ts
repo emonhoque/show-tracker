@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { memberGet } from '@/lib/supabase/member-get'
 import { editionOf, passRecorded, type TicketPriceQuestion } from '@/lib/ticket-price'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // Whether to ask the signed-in member what their ticket for this show cost (FT-0062), and where the answer goes. A festival is one pass, kept
 // with the festival; it may have been recorded with one of its days. Read-only, from the member's own session: row-level security and the
@@ -10,7 +11,7 @@ const PRIVATE = { headers: { 'Cache-Control': 'private, no-store' } }
 const COST = 'id, category, created_at, updated_at'
 type Group = { id: string; name: string; type: string | null; days: Array<{ id: string; date_time: string }> }
 
-export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+export const GET = whileOn('spending', memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   const id = uuidParam.safeParse((await params).id)
   if (!id.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
   const failed = (what: string, code?: string) => {
@@ -37,4 +38,4 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     ? { endpoint: `/api/series/${festival.id}/costs`, name: festival.name, festival: true, costs: whole.data ?? [] }
     : { endpoint: `/api/shows/${show.id}/costs`, name: show.title, festival: false, costs: days.data ?? [] }
   return NextResponse.json({ question }, PRIVATE)
-})
+}))

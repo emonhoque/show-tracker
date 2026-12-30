@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { CORRECTION_KINDS, type CorrectionForm, type OwnCorrection } from '@/lib/corrections'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // A member's corrections (V2.3.6, FT-0408): what can be reported about a record (?kind=&id=), sending one, and their own list. Every rule is in the
 // database, on the member's own session; nothing here changes a record.
@@ -47,7 +48,7 @@ const REFUSED: Record<string, string> = {
   too_many_today: 'You sent 20 corrections in the last day. Try again tomorrow.',
 }
 
-export async function POST(request: NextRequest) {
+export const POST = whileOn('corrections', async function (request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401)
@@ -69,4 +70,4 @@ export async function POST(request: NextRequest) {
     console.error('Error in POST /api/corrections:', (error as { code?: string })?.code ?? 'unexpected')
     return reply({ error: 'Could not be sent. Try again.' }, 500)
   }
-}
+})

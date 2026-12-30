@@ -13,14 +13,14 @@ const { keptWhileHidden } = await import('../../lib/feature-words.ts')
 const { FeatureVisibilityProvider } = await import(new URL('components/features/FeatureVisibility.tsx', root).href)
 const { FeaturePage } = await import(new URL('components/features/FeaturePage.tsx', root).href)
 const { PROFILE_SECTIONS, ProfileTabs, shownSections } = await import(new URL('components/ProfileTabs.tsx', root).href)
-const NEITHER = { journal: false, studio: false }
+const NEITHER = ['journal', 'studio']
 const NONE = Object.fromEntries(FEATURE_IDS.map((id) => [id, false]))
 const id = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
-/** A page as the application's frame shows it to a member with these choices. */
-const as = (choices, path) => async () => {
+/** A page as the application's frame shows it to a member with these choices, while nothing is turned off. */
+const as = (choices, path, off = []) => async () => {
   const Page = (await page(path)()).default
-  return { default: () => createElement(FeatureVisibilityProvider, { initial: choices }, createElement(Page)) }
+  return { default: () => createElement(FeatureVisibilityProvider, { initial: choices, off }, createElement(Page)) }
 }
 const night = (extra = {}) => ({ id: id(1), slug: 'sample-night', title: 'Sample Night', date_time: '2026-01-20T01:00:00Z', time_local: '20:00', venue: 'Hall', city: 'Boston', venue_place: null, poster_url: null,
   show_artists: [], status: 'going', ticket: null, going: [], festival: null, note: { text: 'First time seeing Sample Act', first: true }, ...extra })
@@ -35,7 +35,7 @@ test('the list: everything starts shown, only explicit and known choices count, 
   // has its own switch.
   assert.deepEqual(offeredFeatures(NEITHER).map((feature) => feature.id), ['spending', 'merch', 'goals', 'bucket_list'])
   for (const [on, off] of [['journal', 'studio'], ['studio', 'journal']]) {
-    const offered = { ...NEITHER, [on]: true }
+    const offered = [off]
     assert.deepEqual(offeredFeatures(offered).map((feature) => feature.id), ['spending', 'merch', 'goals', 'bucket_list', on])
     assert.deepEqual([on, off].map((id) => featureVisible(choicesAsOffered({ journal: true, studio: true }, offered), id)), [true, false])
     assert.deepEqual([on, off].map((id) => featureVisible(choicesAsOffered({}, offered), id)), [true, false])
@@ -44,15 +44,21 @@ test('the list: everything starts shown, only explicit and known choices count, 
   const categories = [{ id: 'reminders' }, { id: 'bucket_list' }]
   assert.deepEqual(shownCategories(categories, { goals: false }), categories, 'Goals has no notification of its own')
   assert.deepEqual(shownCategories(categories, { bucket_list: false }), [{ id: 'reminders' }])
+  // The same for what no member can hide: its notifications are offered while an administrator has it on.
+  const more = [{ id: 'achievements' }, { id: 'festival_schedule' }, { id: 'reminders' }]
+  assert.deepEqual([shownCategories(more, {}, ['badges']), shownCategories(more, {}, ['festival_mode'])].map((list) => list.map(({ id }) => id)), [['festival_schedule', 'reminders'], ['achievements', 'reminders']])
 })
 
 test('Profile: a hidden feature is in neither the tabs nor the list, and the others keep their order', async (t) => {
-  assert.deepEqual(shownSections(NONE).map((section) => section.label), ['My Shows', 'Passport', 'Badges', 'Recap'])
-  assert.deepEqual(shownSections({ goals: false }).map((section) => section.label), ['My Shows', 'Passport', 'Studio', 'Badges', 'Bucket list', 'Recap', 'Merch', 'Spending'], 'the bucket list stands without Goals')
+  assert.deepEqual(shownSections(NONE, []).map((section) => section.label), ['My Shows', 'Passport', 'Badges', 'Recap'])
+  assert.deepEqual(shownSections({ goals: false }, []).map((section) => section.label), ['My Shows', 'Passport', 'Studio', 'Badges', 'Bucket list', 'Recap', 'Merch', 'Spending'], 'the bucket list stands without Goals')
   // Studio holds the Journal's cards, so there is one entry for both; without Studio the Journal has its own, as before.
-  const middle = (choices) => shownSections(choices).map((section) => section.label).filter((label) => ['Journal', 'Studio'].includes(label))
+  const middle = (choices) => shownSections(choices, []).map((section) => section.label).filter((label) => ['Journal', 'Studio'].includes(label))
   assert.deepEqual([middle({}), middle({ journal: false }), middle({ studio: false }), middle({ journal: false, studio: false })], [['Studio'], ['Studio'], ['Journal'], []])
-  await mount(t, async () => ({ default: () => createElement(FeatureVisibilityProvider, { initial: NONE }, createElement(ProfileTabs, { preview: { activePath: '/profile', onSelect() {} } })) }), {}, async (view) => {
+  // Turned off by an administrator: gone whatever the member chose, and each by itself.
+  const gone = ['spending', 'passport', 'badges', 'recap', 'studio', 'journal']
+  assert.deepEqual(shownSections(choicesAsOffered({ spending: true }, gone), gone).map((section) => section.label), ['My Shows', 'Goals', 'Bucket list', 'Merch'])
+  await mount(t, async () => ({ default: () => createElement(FeatureVisibilityProvider, { initial: NONE, off: [] }, createElement(ProfileTabs, { preview: { activePath: '/profile', onSelect() {} } })) }), {}, async (view) => {
     assert.deepEqual([...view.container.querySelectorAll('nav[aria-label="Profile"] a')].map((tab) => tab.textContent), ['My Shows', 'Passport', 'Badges', 'Recap'])
   })
   await mount(t, as(NONE, 'app/profile/ProfilePage.tsx'), { '/api/my-shows': json({ upcoming: [], past: [night()] }) }, async (view) => {
@@ -80,7 +86,7 @@ test('My Shows: the same page with and without Spending and Merch; an opened nig
 test('an old link to a hidden feature says so and offers it back; opening it turns nothing on', async (t) => {
   for (const { id: feature, label } of FEATURES) {
     const saves = []
-    const Host = () => createElement(FeatureVisibilityProvider, { initial: NONE, journal: true, studio: true }, createElement(FeaturePage, { feature }, createElement('p', null, 'the page itself')))
+    const Host = () => createElement(FeatureVisibilityProvider, { initial: NONE, off: [] }, createElement(FeaturePage, { feature }, createElement('p', null, 'the page itself')))
     await mount(t, async () => ({ default: Host }), {
       '/api/profile/features': (init) => { saves.push([init.method, JSON.parse(init.body)]); return json({ features: { ...NONE, [feature]: true } }) },
     }, async (view) => {
@@ -97,11 +103,27 @@ test('an old link to a hidden feature says so and offers it back; opening it tur
   }
 })
 
+test('a page whose feature an administrator turned off says so and what is kept, draws nothing of it, and offers no switch', async (t) => {
+  for (const [feature, label, home] of [['goals', 'Goals', '/profile'], ['recap', 'Recap', '/profile'], ['passport', 'Passport', '/profile'], ['badges', 'Badges', '/profile'], ['concert_day', 'Concert Day', '/shows'], ['festival_mode', 'Festival Mode', '/shows']]) {
+    const Host = () => createElement(FeatureVisibilityProvider, { initial: { goals: true }, off: [feature] }, createElement(FeaturePage, { feature }, createElement('p', null, 'the page itself')))
+    await mount(t, async () => ({ default: Host }), {}, async (view) => {
+      assert.equal(view.container.querySelector('h1').textContent, label)
+      assert.match(view.text(), new RegExp(`${label} (is|are) turned off at the moment`))
+      assert.match(view.text(), /kept|Nothing is lost/)
+      assert.doesNotMatch(view.text(), /the page itself|again$/)
+      assert.ok(view.container.querySelector(`a[href="${home}"]`), 'a way on')
+      assert.equal(view.container.querySelector('.state-panel button, [role="switch"]'), null, 'nothing to press that cannot work')
+      assert.deepEqual(view.requests, [], 'nothing of it is asked for')
+    })
+  }
+})
+
 test('every page of an optional feature is wrapped, and the wrapper names the feature the menu does', () => {
   const studio = ['stubs/new', 'stubs/[id]', 'festivals/new', 'festivals/[id]'].map((path) => ({ href: `/profile/studio/${path}`, feature: 'studio' }))
-  for (const { href, feature } of [...PROFILE_SECTIONS, ...studio]) {
+  const elsewhere = [['shows/[id]/day', 'concert_day'], ['series/[id]/festival', 'festival_mode'], ['companion', 'concert_day']].map(([path, feature]) => ({ href: `/${path}`, feature }))
+  for (const { href, feature, available } of [...PROFILE_SECTIONS, ...studio, ...elsewhere]) {
     const source = readFileSync(new URL(`app${href}/page.tsx`, root), 'utf8')
-    assert.equal(/<FeaturePage feature="(\w+)"/.exec(source)?.[1], feature, href)
+    assert.equal(/<FeaturePage feature="(\w+)"/.exec(source)?.[1], feature ?? available, href)
   }
 })
 

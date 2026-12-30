@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { keptPosters } from '@/lib/artwork/recap/selection'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // The posters the signed-in member chose for the Poster Wall of one Recap (FT-0400): their own preferences row only (owner-only by RLS).
 // A show is named by its id and nothing is said about it here; the page keeps only those that are in the member's own Recap.
@@ -20,7 +21,7 @@ async function asked(request: Request) {
   return { supabase, user, recap: recap.data }
 }
 
-export async function GET(request: Request) {
+export const GET = whileOn('recap', async function (request: Request) {
   const { refusal, supabase, user, recap } = await asked(request)
   if (refusal) return refusal
   const { data, error } = await supabase.from('member_preferences').select('recap_posters').eq('user_id', user.id).maybeSingle()
@@ -29,9 +30,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Your posters could not be read.' }, { status: 503 })
   }
   return NextResponse.json({ choice: keptPosters((data?.recap_posters as Record<string, unknown> | null)?.[recap]) }, PRIVATE)
-}
+})
 
-export async function PUT(request: Request) {
+export const PUT = whileOn('recap', async function (request: Request) {
   const { refusal, supabase, recap } = await asked(request)
   if (refusal) return refusal
   const parsed = putSchema.safeParse(await request.json().catch(() => null))
@@ -42,4 +43,4 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: 'Your posters could not be saved. Try again.' }, { status: 503 })
   }
   return NextResponse.json({ choice: parsed.data.choice }, PRIVATE)
-}
+})

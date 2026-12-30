@@ -4,13 +4,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { act, createElement } from 'react'
-import { root, profile, json, pending, mount, failure, page, alertText, SERIES_A, listShow, cards, shows } from '../helpers/ui/route-harness.mjs'
+import { root, profile, json, pending, mount, failure, page, alertText, SERIES_A, listShow, cards, shows, withFeatures } from '../helpers/ui/route-harness.mjs'
 
 const SHOW_ID = '10000000-0000-4000-8000-000000000d01'
 
 const showPage = () => import(new URL('components/ShowDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.ShowDetail, { showId: SHOW_ID }) }))
 
-const seriesPageComponent = () => import(new URL('components/SeriesDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.SeriesDetail, { seriesId: SERIES_A.id }) }))
+const seriesPageUsual = () => import(new URL('components/SeriesDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.SeriesDetail, { seriesId: SERIES_A.id }) }))
+const seriesPageComponent = withFeatures(seriesPageUsual)
 
 test('Show page: loading, missing, error with retry, and the Detailed card as the page heading with the member\'s own expenses', async (t) => {
   await mount(t, showPage, { [`/api/shows/${SHOW_ID}`]: pending }, async (view) => { assert.ok(view.has('[aria-label="Loading show"]')) })
@@ -88,6 +89,9 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
   })
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': adminProfile }, async (view) => {
     assert.deepEqual(await openGroupMenu(view), ['Edit group', 'Something wrong?', 'Delete group'])
+  })
+  await mount(t, seriesPageUsual, { [seriesUrl]: json({ series: SERIES_A, shows: dates }) }, async (view) => {
+    assert.deepEqual(await openGroupMenu(view), ['Edit group'], 'nobody is offered a report while corrections are off')
   })
 })
 

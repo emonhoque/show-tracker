@@ -108,11 +108,11 @@ test('only handlers that read through the member\'s own session start early', ()
   let found = 0
   for (const file of files('app/api/')) {
     for (const part of readFileSync(fileURLToPath(new URL(file, root)), 'utf8').split(/^(?=export )/m)) {
-      const name = /^export const (\w+) = memberGet\(/.exec(part)?.[1]
+      const name = /^export const (\w+) = (?:whileOn\('\w+', )?memberGet\(/.exec(part)?.[1]
       if (!name) continue
       found += 1
       assert.equal(name, 'GET', `${file}: only a GET may start before the check`)
-      const handler = part.slice(0, part.search(/^}\)/m))
+      const handler = part.slice(0, part.search(/^}\)\)?$/m))
       assert.ok(handler && !/createSupabaseAdminClient\(|\b(evaluate\w*|reconcile\w*|claim\w*Notifications|saveSelection)\(|\.(insert|update|upsert|delete)\(|\bfetch\(/.test(handler),
         `${file}: writes, the secret key and other services wait for the check`)
     }

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { ChevronLeft, NotebookPen } from 'lucide-react'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import Link from '@/components/PressLink'
 import { JournalLink } from '@/components/journal/JournalHost'
 import { NightList, NightPicture, type Night } from '@/components/journal/Nights'
@@ -20,6 +21,7 @@ export const ticketHref = ({ showId }: Night) => placeHref({ at: 'ticket', showI
 
 /** "New": what can be made, each with a small picture of itself from the member's own shows. */
 export function MakeDialog({ onClose }: { onClose: () => void }) {
+  const recap = useAvailable('recap')
   const { journal, stubs, festivals } = useStudioHost(), makeable = useMakeable(), { shelf } = useShelf(), [choosing, setChoosing] = useState(false)
   const whole = useMemo(() => (shelf ? wholeTickets(shelf.studio) : []), [shelf]), [first] = whole, newest = shelf?.studio.shows[0]
   return (
@@ -51,7 +53,7 @@ export function MakeDialog({ onClose }: { onClose: () => void }) {
               </StudioLink></li>}
             </ul>
           )}
-          {!choosing && <p className="st-elsewhere">Pictures of your year are made on the <Link href="/profile/recap" onClick={onClose}>Recap page</Link>.</p>}
+          {!choosing && recap && <p className="st-elsewhere">Pictures of your year are made on the <Link href="/profile/recap" onClick={onClose}>Recap page</Link>.</p>}
         </DialogBody>
       </DialogContent>
     </Dialog>

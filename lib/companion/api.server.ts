@@ -14,7 +14,7 @@ export const NO_STORE = { 'Cache-Control': 'private, no-store' }
 export const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: NO_STORE })
 
 /** The member's own client and id, or the refusal to return. */
-export async function companionSession() {
+export async function companionSession(): Promise<{ refused: NextResponse } | { refused?: undefined; supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['supabase']; userId: string }> {
   const { supabase, user } = await getAuthenticatedUser()
   return user ? { supabase, userId: user.id } : { refused: signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401) }
 }

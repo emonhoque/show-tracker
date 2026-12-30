@@ -5,6 +5,7 @@ import Link from '@/components/PressLink'
 import { formatInTimeZone } from 'date-fns-tz'
 import { Pencil } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import { ProfileCardButton } from '@/components/profile-card/ProfileCardButton'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -28,6 +29,7 @@ const longestWord = (name: string) => Math.max(1, ...name.split(/\s+|(?<=-)/).ma
 /** Who the member is: photo, name, their own words, what they have been to in one sentence, and three achievements. */
 export function MemberIntro({ data, isOwner, note }: { data: MemberProfileData; isOwner: boolean; note?: string }) {
   const { profile, totals, badges, unavailable } = data
+  const profileCard = useAvailable('profile_card')
   return (
     <header className="member-intro">
       <Avatar name={profile.displayName} url={profile.avatarUrl} size={148} />
@@ -62,7 +64,7 @@ export function MemberIntro({ data, isOwner, note }: { data: MemberProfileData; 
             </>
           )}
         </p>
-        {isOwner && <ProfileCardButton />}
+        {isOwner && profileCard && <ProfileCardButton />}
         {note && <p className="member-quiet">{note}</p>}
       </div>
       {badges.featured.length > 0 && <FeaturedMedals badges={badges.featured} />}

@@ -5,6 +5,7 @@ import { companionFailure, jsonBody, reply } from '@/lib/companion/api.server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { readShowCompanion } from '@/lib/companion/read.server'
 import { dayOfDetailsInput } from '@/lib/companion/schedule-schemas'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /*
  * Concert Day Mode for one show (FT-0172).
@@ -15,7 +16,7 @@ import { dayOfDetailsInput } from '@/lib/companion/schedule-schemas'
  *      navigation by itself (save_show_companion and the table rules ask again, MIG-164).
  */
 
-export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+export const GET = whileOn('concert_day', memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return reply({ error: 'Invalid show ID' }, 400)
@@ -27,7 +28,7 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-})
+}))
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

@@ -11,6 +11,7 @@ import { readAccountChecklist } from '@/lib/account-checklist'
 import { readOwnAccountOnce } from '@/lib/auth/account'
 import { readCalendarSubscribed } from '@/lib/calendar-status.server'
 import { DEMO_UI } from '@/lib/demo/presentation'
+import { readMyFeatures } from '@/lib/feature-access.server'
 import { readHomeGoals } from '@/lib/goals.server'
 import { readHomeExplore } from '@/lib/explore/read.server'
 import { HomeAchievementCheck } from '@/components/achievements/HomeAchievementCheck'
@@ -65,14 +66,16 @@ function startReads({ supabase, user }: MemberSession, now: Date) {
     return fetchGoing(supabase, user.id, peopleShows(shown, now))
   }))
   const attendance = settle('attendance', fetchAttendance(supabase, user.id, now))
-  const earnedBadges = settle('badges', Promise.all([fetchEarnedBadges(supabase, user.id), fetchBadgeWatermark(own)])
+  // What is off for the member is not read (Access Management); Home has no line for it then.
+  const on = readMyFeatures(supabase)
+  const earnedBadges = settle('badges', on.then(({ badges }) => badges === 'off' ? { counts: { thisYear: 0, allTime: 0 }, recent: [] } : Promise.all([fetchEarnedBadges(supabase, user.id), fetchBadgeWatermark(own)])
     .then(async ([rows, watermark]) => {
       const secrets = await fetchSecretBadgeRows(supabase, user.id, rows)
       // The artwork of secret badges is read with the application's own key, so that alone waits for the check.
       if (!(await getAuthenticatedUser()).user) throw new Error('No verified session')
       const awards = dashboardAwards(rows, await enrichEarnedSecretArtwork(supabase, secrets))
       return { counts: countBadges(awards, now), recent: recentBadgesFrom(awards, watermark) }
-    }))
+    })))
   const releases = settle('releases', fetchHomeReleases(supabase, now, plans.then((read) => (read.ok ? read.value.artists : []))))
   // Getting started reads what the page already has. Never in Demo Mode, whose accounts are not new members.
   const startFacts = DEMO_UI ? undefined : Promise.all([plans, attendance]).then(([mine, history]) => ({
@@ -81,7 +84,7 @@ function startReads({ supabase, user }: MemberSession, now: Date) {
   }))
   const checklist = settle('checklist', readAccountChecklist(own, hasAnyGoing(supabase, user.id), startFacts, () => readCalendarSubscribed(supabase)))
   const reviews = settle('reviews', fetchReviewPrompts(supabase, user.id, now))
-  const goals = settle('goals', readHomeGoals(supabase, user.id, now))
+  const goals = settle('goals', on.then((states) => (states.goals === 'off' ? [] : readHomeGoals(supabase, user.id, now))))
   const memories = settle('on this day', fetchMemories(supabase, user.id, now))
   const explore = settle('explore', readHomeExplore(supabase, user.id))
   const displayName = profile.then((read) => (read.ok ? read.value.displayName : null))

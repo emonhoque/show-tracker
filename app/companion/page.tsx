@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { FeaturePage } from '@/components/features/FeaturePage'
 import { CompanionHub } from '@/components/companion/CompanionHub'
 import { readSharedCompanionNav } from '@/lib/auth/account'
 import { PageAnswers } from '@/lib/page-answers.server'
@@ -16,5 +17,5 @@ export const metadata: Metadata = { title: 'Today' }
 export default async function CompanionPage() {
   const { supabase, user } = await getAuthenticatedUser()
   if (!user) redirectSignedOut(supabase)
-  return <PageAnswers reads={[]}><CompanionHub initialEvents={await readSharedCompanionNav()} /></PageAnswers>
+  return <PageAnswers reads={[]}><FeaturePage feature="concert_day"><CompanionHub initialEvents={await readSharedCompanionNav()} /></FeaturePage></PageAnswers>
 }

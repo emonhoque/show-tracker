@@ -16,9 +16,10 @@ import {
 import { parsePriceToMinor } from '@/lib/merch'
 import { readJsonObject, optionalUuid } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // GET /api/merch/[id] — Get a single merch item owned by the signed-in member
-export const GET = memberGet(async ({ supabase }, request: NextRequest,
+export const GET = whileOn('merch', memberGet(async ({ supabase }, request: NextRequest,
   { params }: { params: Promise<{ id: string }> }) => {
   try {
     const parsedId = uuidParam.safeParse((await params).id)
@@ -80,10 +81,10 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest,
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-})
+}))
 
 // PUT /api/merch/[id] — Update a merch item owned by the signed-in member
-export async function PUT(
+export const PUT = whileOn('merch', async function (
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -264,10 +265,10 @@ export async function PUT(
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 // DELETE /api/merch/[id] — Delete a merch item owned by the signed-in member
-export async function DELETE(
+export const DELETE = whileOn('merch', async function (
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -303,4 +304,4 @@ export async function DELETE(
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

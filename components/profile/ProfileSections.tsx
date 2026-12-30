@@ -25,13 +25,13 @@ export function ProfileSections({ summaries, loading = false, preview }: {
   /** The development UI Kit draws the list without leaving the page. */
   preview?: boolean
 }) {
-  const { choices } = useFeatures()
+  const { choices, off } = useFeatures()
   // Cards the member has put out of sight are not counted under Studio either.
   const own = summaries && !featureVisible(choices, 'journal') ? { ...summaries, journal: null } : summaries
   return (
     <nav aria-label="Profile sections" className="profile-sections">
       <ul className="identity-rows">
-        {shownSections(choices).map((section) => {
+        {shownSections(choices, off).map((section) => {
           if (!('key' in section)) return null
           const fact = own ? sectionFact(section.key, own) : null
           return (
