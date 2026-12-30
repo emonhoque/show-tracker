@@ -2,7 +2,8 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { signInNotChecked } from '@/lib/auth/refusal'
-import { readStudioAccess } from '@/lib/studio/server/access.server'
+import type { AvailableFeature } from '@/lib/feature-access'
+import { readMyFeatures } from '@/lib/feature-access.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 
 /** Answers of Studio's routes are the member's own: never stored by the browser or on the way. */
@@ -10,7 +11,7 @@ export const reply = (body: unknown, status = 200) => NextResponse.json(body, { 
 
 /** The browser goes by `code` and has the words for it (lib/studio/problems.ts). */
 const REFUSALS = {
-  off: [403, 'Studio is turned off at the moment.'],
+  off: [403, 'This feature is currently unavailable.'],
   other_member: [403, 'Someone else is signed in now.'],
   not_found: [404, 'This does not exist.'],
   invalid: [400, 'Something in this could not be read.'],
@@ -23,15 +24,15 @@ export type RefusalCode = keyof typeof REFUSALS
 export const refuse = (code: RefusalCode, more: Record<string, unknown> = {}) => reply({ error: REFUSALS[code][1], code, ...more }, REFUSALS[code][0])
 
 /**
- * One request of a signed-in member. `needsAccess` refuses while Studio is off for them; without it the database decides, so that a save whose
- * answer got lost is still answered after an administrator turned Studio off. Only the class of an error is logged: a message could hold a
+ * One request of a signed-in member. `needs` refuses while that is off for them; without it the database decides, so that a save whose
+ * answer got lost is still answered after an administrator turned it off. Only the class of an error is logged: a message could hold a
  * member's words.
  */
-export async function studioRoute(what: string, needsAccess: boolean, run: (db: SupabaseClient, userId: string) => Promise<NextResponse>): Promise<NextResponse> {
+export async function studioRoute(what: string, needs: AvailableFeature | null, run: (db: SupabaseClient, userId: string) => Promise<NextResponse>): Promise<NextResponse> {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401)
-    if (needsAccess && await readStudioAccess(supabase) === 'off') return refuse('off')
+    if (needs && (await readMyFeatures(supabase))[needs] === 'off') return refuse('off')
     return await run(supabase, user.id)
   } catch (error) {
     const cause = (error as { cause?: { code?: string } })?.cause

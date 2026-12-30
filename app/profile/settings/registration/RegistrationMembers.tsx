@@ -4,7 +4,7 @@ import Link from '@/components/PressLink'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { registrationTabHref } from '@/lib/settings-sections'
 import { useActionState, useState, startTransition } from 'react'
-import { History, MoreHorizontal, Search, UserMinus } from 'lucide-react'
+import { History, KeyRound, MoreHorizontal, Search, UserMinus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
@@ -167,6 +167,9 @@ export function RegistrationMembers({ list, page, pageSize }: {
                             <DropdownMenuItem onSelect={() => setHistory({ id: member.id, display_name: member.display_name })}>
                               <History aria-hidden="true" />Historical records…
                             </DropdownMenuItem>
+                            {!member.is_admin && (
+                              <DropdownMenuItem asChild><Link href={`/profile/settings/admin/access?tab=people&member=${member.id}`}><KeyRound aria-hidden="true" />Access…</Link></DropdownMenuItem>
+                            )}
                             <DropdownMenuItem variant="destructive" onSelect={() => setRemoval({ id: member.id, display_name: member.display_name, username: member.username })}>
                               <UserMinus aria-hidden="true" />Remove member…
                             </DropdownMenuItem>

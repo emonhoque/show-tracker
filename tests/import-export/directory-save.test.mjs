@@ -17,6 +17,14 @@ registerHooks({
       const t = globalThis.transferTest
       if (!t.admin) return { ok: false, response: new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) }
       return { ok: true, userId: 'u', supabase: { rpc: async (name, args) => { t.calls.push([name, args]); return t.answer }, from: () => ({ select: () => ({ in: async () => ({ data: t.shows, error: null }) }) }) } }
+    }
+    // Whoever holds the permission in the fixture passes too (V2.3.6), on the same fixture session.
+    export async function requirePermission(permission) {
+      const t = globalThis.transferTest, held = t.permissions ?? [], who = t.who
+      if (held.includes(permission)) t.who = 'admin'
+      const gate = await requireAdmin()
+      t.who = who
+      return gate.ok ? { ...gate, access: { administrator: !held.length, permissions: held } } : gate
     }`), shortCircuit: true }
     // What an import means for members is worked out against a database in tests/db/features/import-corrections-application.mjs.
     if (specifier === '@/lib/badges') return { url: 'data:text/javascript,export const readBadgeInputEpoch = async () => "7"', shortCircuit: true }

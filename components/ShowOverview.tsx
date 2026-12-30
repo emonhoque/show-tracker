@@ -22,7 +22,7 @@ import { ShowRsvp } from '@/components/ShowRsvp'
 import { ReconfirmAnswer, ShowStatusBadge, ShowStatusNotice } from '@/components/ShowStatus'
 import { ShowWeatherLine } from '@/components/ShowWeatherLine'
 import { SetOfTheNight } from '@/components/SetOfTheNight'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { useAvailable, useFeature, useStudioParts } from '@/components/features/FeatureVisibility'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
@@ -60,6 +60,7 @@ interface ShowOverviewProps {
   rsvps: RSVPSummary
   isPast: boolean
   isAdmin?: boolean
+  mayRecycle?: boolean
   onEdit?: (show: Show) => void
   onDelete?: (showId: string) => void
   onChangeStatus?: (show: Show) => void
@@ -77,7 +78,7 @@ interface ShowOverviewProps {
 }
 
 export function ShowOverview({
-  show, rsvps, isPast: started, isAdmin = false, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, onNewerLineup, festivalDays, children,
+  show, rsvps, isPast: started, isAdmin = false, mayRecycle = isAdmin, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, onNewerLineup, festivalDays, children,
 }: ShowOverviewProps) {
   // A postponed show is still to come, whatever its old date. `went`: it is over and took place (FT-0293).
   const isPast = started && show.lifecycle_status !== 'postponed'
@@ -103,24 +104,26 @@ export function ShowOverview({
   const countdown = isPast || !goes ? null : formatDaysUntilShow(show.date_time, now, show.venue_time_zone)
   const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
   const canRecordArtists = went && userStatus === 'going' && hasLineup
-  const journal = useFeature('journal'), studio = useFeature('studio'), member = usePageMember()
+  const concertDay = useAvailable('concert_day'), festivalMode = useAvailable('festival_mode'), nights = useAvailable('set_of_the_night'), weather = useAvailable('weather')
+  const journal = useFeature('journal'), { stubs } = useStudioParts(), member = usePageMember()
   const { seen, reload: reloadSeen } = useSeenArtists(show.id, canRecordArtists, show.lineup_revision)
   // After a lineup change the count of the old lineup is not shown while the new one is read.
   const seenProgress = seen && seen.lineupRevision >= (show.lineup_revision ?? 0) ? seen : null
 
   // Set of the Night (FT-0391): past shows only; read again when the lineup, or which sets the member saw, changes.
-  const night = useSetOfTheNight({ showId: show.id, enabled: hasLineup && isPast, lineupRevision: show.lineup_revision, onNewerLineup,
+  const night = useSetOfTheNight({ showId: show.id, enabled: nights && hasLineup && isPast, lineupRevision: show.lineup_revision, onNewerLineup,
     refresh: `${show.lineup_revision ?? 0}:${show.lifecycle_status ?? ''}:${userStatus ?? ''}:${seen ? [...seen.entries].sort().join() : ''}` })
-  const setOfTheNight = hasLineup && isPast && <SetOfTheNight key={show.id} showId={show.id} lineup={artists} night={night} side={beside} />
+  const setOfTheNight = nights && hasLineup && isPast && <SetOfTheNight key={show.id} showId={show.id} lineup={artists} night={night} side={beside} />
 
   const festival = show.series?.type === 'festival' ? show.series : null
   const edition = useMemo(() => (festival && festivalDays ? editionOfShow(festivalDays, show.id) : []), [festival, festivalDays, show.id])
   // A festival day's doorway is its whole edition's: Festival Mode opens with the first day, from every day's page.
   // On a day that is off the doorway only stays where it leads to the festival's other days.
-  const door = companionDoor(edition.length > 0 ? edition : [show], now)
-  const dayDoor = door && <DayDoor show={show} open={door.open} opensAt={door.opensAt} flush={wide} />
+  // Without Festival Mode a day has its own doorway, to its own page.
+  const door = concertDay ? companionDoor(festivalMode && edition.length > 0 ? edition : [show], now) : null
+  const dayDoor = door && <DayDoor show={show} open={door.open} opensAt={door.opensAt} flush={wide} festivalMode={festivalMode} />
   const menu = {
-    show, isPast, isAdmin, loading,
+    show, isPast, isAdmin, mayRecycle, loading,
     onCopyInfo: handleCopyShowInfo,
     onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,
@@ -167,7 +170,7 @@ export function ShowOverview({
             </p>
           </div>
           <ShowStatusNotice show={show} className="show-hero-status" />
-          {!isPast && goes && show.forecast_place && canHaveForecast(show.date_time, now) && (
+          {weather && !isPast && goes && show.forecast_place && canHaveForecast(show.date_time, now) && (
             <ShowWeatherLine key={`${show.date_time} ${show.venue_id}`} showId={show.id} now={now} />
           )}
 
@@ -191,7 +194,7 @@ export function ShowOverview({
               </ShowRsvp>
               {/* A card is made, and a ticket torn, for a show that took place. What exists stays in reach, whatever became of its show since. */}
               {journal && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <NightCard key={show.id} member={member} showId={show.id} offered={went} />}
-              {studio && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <StubRow key={`stub-${show.id}`} member={member} showId={show.id} offered={went} />}
+              {stubs && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <StubRow key={`stub-${show.id}`} member={member} showId={show.id} offered={went} />}
             </section>
             {beside && setOfTheNight}
           </div>
@@ -256,8 +259,8 @@ function FestivalDays({ name, days, showId }: { name: string; days: readonly Fes
  * The way into the day-of page: Concert Day Mode (FT-0172), or Festival Mode for a festival day (FT-0174). One line until it opens,
  * then the full doorway, until a day after the last start. When that is comes from lib/companion/navigation.ts alone.
  */
-function DayDoor({ show, open, opensAt, flush }: { show: Show; open: boolean; opensAt: string; flush: boolean }) {
-  const festival = show.series?.type === 'festival' ? show.series : null
+function DayDoor({ show, open, opensAt, flush, festivalMode }: { show: Show; open: boolean; opensAt: string; flush: boolean; festivalMode: boolean }) {
+  const festival = festivalMode && show.series?.type === 'festival' ? show.series : null
   const kind = festival ? 'festival' : 'concert'
   const href = festival ? festivalCompanionPath(festival) : showCompanionPath(show)
   if (!open) return <CompanionLine kind={kind} href={href} opens={formatOpening(opensAt, show.venue_time_zone)} note={festival ? 'The whole timetable, and your plan for every day' : 'Set times, your ticket and the way there'} />

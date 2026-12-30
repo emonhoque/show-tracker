@@ -373,6 +373,21 @@ const ROUTINES = {
     'public.admin_badge_holds()', 'public.decide_badge_hold(uuid, boolean)',
     // The venue guides' switch (MIG-130): on, preview or off for the caller; a preview only for an administrator (checked inside the function).
     'public.venue_guide_access(boolean)',
+    // V2.3.6 (MIG-156, MIG-157): what a member may administer. Each public function is SECURITY DEFINER; the two private ones are asked by them and by
+    // table rules: private.may() answers only about the caller, private.require_permission() refuses. Who has what is seen and changed by full administrators.
+    'private.may(text)', 'private.require_permission(text)', 'public.my_admin_access()', 'public.admin_access_overview()', 'public.set_admin_permissions(uuid, text[], text[])',
+    'public.admin_secret_badges()', 'public.create_secret_badge(text, text, text, text, text)', 'public.change_secret_badge(uuid, text, text, text, boolean)', 'public.delete_secret_badge(uuid)',
+    'public.revoke_secret_badge(uuid, text, integer, integer)', 'public.reactivate_secret_badge(uuid, text)',
+    // V2.3.6 (MIG-158): who has a feature. The first answers for the caller; the others require a full administrator inside.
+    'public.my_features()', 'public.admin_features()', 'public.apply_feature_changes(text, jsonb)',
+    // V2.3.6 (MIG-167): the restrictive rules on what members write themselves (expenses, merchandise, goals, bucket list, Concert Day) ask it with the member's
+    // own rights. It answers yes or no about the caller alone, no more than public.my_features() tells them. private.require_feature() stays without a right.
+    'private.feature_open(text)',
+    // V2.3.6 (MIG-159): corrections. The first four answer an active member about their own requests; the last three ask for the "manage" permission of the kind of record.
+    'public.correction_form(text, uuid)', 'public.send_correction(text, uuid, text, jsonb, text, text)', 'public.my_corrections()', 'public.withdraw_correction(uuid)',
+    'public.count_open_corrections()', 'public.admin_corrections(text, text, integer, uuid)', 'public.answer_correction(uuid, text, text)',
+    // V2.3.6 (MIG-160, MIG-162, MIG-163): what a route did with the server key before, each asking for its permission inside.
+    'public.unlink_artist_spotify(uuid, text)', 'public.delete_unused_venue(uuid)', 'public.delete_group(uuid)',
     // The Journal (MIG-135, MIG-137): the member's own cards and photos (SECURITY DEFINER, the member is auth.uid(), each requires a member), its switch, the
     // preferred gallery (SECURITY INVOKER), and for administrators the totals of the store and its limits (checked inside). private.journal_open() backs the
     // rule for adding a file to the private store.
@@ -584,7 +599,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.data_transfers', 'private.departed_sets', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.show_creators', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.admin_permissions', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.correction_requests', 'private.data_transfers', 'private.departed_sets', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_access', 'private.feature_previews', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.show_creators', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -1073,7 +1088,7 @@ const lr = lineupRows()
 rec('LR-63', 'artist identities through the Data API: members create untracked identities with or without Spotify and identical names; tracked, default-tracked, malformed Spotify ID and untrusted artwork inserts are refused; a member cannot start tracking or delete; the lineup RPC stores billing, order and billed names in both forms, refuses a missing artist or billing atomically and anonymous calls; a rename keeps the billed history and the link; an administrator cannot delete a used identity but deletes an unused one',
   local1.status === 201 && local2.status === 201 && spare.status === 201 && a1 !== a2 &&
   trackedForge.status >= 400 && defaultTracked.status >= 400 && badSpotify.status >= 400 && badImage.status >= 400 &&
-  trackPatch.status >= 400 && memberDelete.status >= 400 && memberRpcDelete.status >= 400 && /administrator/i.test(message(memberRpcDelete)) &&
+  trackPatch.status >= 400 && memberDelete.status >= 400 && memberRpcDelete.status >= 400 && /permission/i.test(message(memberRpcDelete)) &&
   lineup.status === 200 && lr.length === 3 && lr.map((r) => r.billing).join() === 'Headliner,Support,Local' &&
   lr[0].artist_id === a1 && lr[1].artist_id === null && lr[2].artist_id === a2 && lr[0].billed_name === 'Fixture Local Act (Boston)' &&
   Array.isArray(showJson) && showJson.length === 3 && showJson[0].artist_id === a1 && !('artist_id' in showJson[1]) && showJson[2].position === 'Local' &&
@@ -2614,13 +2629,17 @@ rec('LR-150', 'deleting a show you added through the Data API: the creator comes
   `creator ${sdCreator === siA.id}, exposed ${JSON.stringify(sdExposed.json).includes(sdCreator ?? 'none')}, table ${sdTableRead.status}, anon ${sdAnon.status}, other ${sdOther.json?.reason}, windows ${sdWindows.map((r) => r.json?.length ?? r.status)}, blocked ${sdBlocked.json?.reason}, old ${sdOld.json?.reason}, done ${sdDone.json?.status}, again ${sdAgain.json?.reason}, row ${JSON.stringify(sdRow)}, member sees ${sdSeen.json?.length}, late rsvp ${sdLate.status}, purge ${sdPurge.status}, restore ${sdRestore.json?.status}, admin ${sdAdminOld.json?.status}/${sdAdminBlocked.json?.status}, audit ${sdAudit.c}`)
 
 // The Journal's private photo store with the real Storage service (V2.3.0, MIG-135 to MIG-137).
-const invited = async (email) => { const token = rand(16); addInvitation(email, token); const { signIn: s } = await provision(email, { token }); return { token: s.token, id: s.id } }
+const invited = async (email, pass = password()) => { const token = rand(16); addInvitation(email, token); const { signIn: s } = await provision(email, { token, pass }); return { token: s.token, id: s.id } }
 const { journalStore } = await import('./journal-store.mjs')
 await journalStore({ rec, psql, rows, auth, rest, rpc, API, PUB, SEC, admin: T,
   invited })
 // Studio's ticket stubs and dream festivals (V2.3.5).
 const { studioStore } = await import('./studio-store.mjs')
 await studioStore({ rec, psql, rows, rest, rpc, API, PUB, admin: T, invited })
+
+// Permissions for members and corrections (V2.3.6).
+const { delegatedAdministration } = await import('./delegated-administration.mjs')
+await delegatedAdministration({ rec, psql, psqlAsync, rows, rest, rpc, admin: T, invited, signIn, password })
 
 // Everything the Data API offers, asked for by someone who may not have it. Last, because it needs the rows the checks above leave behind.
 const { authorizationSweep } = await import('./authorization-sweep.mjs')

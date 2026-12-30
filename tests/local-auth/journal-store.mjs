@@ -36,6 +36,7 @@ export async function journalStore({ rec, psql, rows, auth, rpc, API, PUB, SEC, 
   // Off, then on.
   const off = (await reserve(mia, uuid(), 'photo', 100)).status
   const refused = (await rpc('set_feature_enabled', { p_feature: 'journal', p_enabled: true }, mia.token)).status
+  await rpc('set_feature_enabled', { p_feature: 'studio', p_enabled: true }, admin) // the Journal is a part of it
   await rpc('set_feature_enabled', { p_feature: 'journal', p_enabled: true }, admin)
   const bucket = rows(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'journal'`)[0]
   rec('LR-160', 'the Journal starts off and only an administrator turns it on; its store is private, JPEG only and 1 MB for a file',
@@ -132,4 +133,5 @@ export async function journalStore({ rec, psql, rows, auth, rpc, API, PUB, SEC, 
     journal.cards.length === 1 && journal.shows.length === 0 && !!journal.cards[0].previewUrl && journal.storage.usedBytes === 700000 && whole.notes === 'Words' && whole.facts.showName === 'Journal Fixture' && whole.facts.code === 'BOS' &&
     whole.showFacts?.showName === 'Journal Fixture' && whole.posterUrl === 'https://poster.invalid/one.jpg' && ofShow?.id === noaCard && !!ofShow.previewUrl && ofNoShow === null && kept.length === 700000 && strangers[0] === null && strangers[1] === 0 && checkedPhoto(new Uint8Array([1, 2, 3]), 'image/jpeg').code === 'not_a_jpeg',
     JSON.stringify({ limited: limited.status, first, again, second: second.bytes, cover: cover.bytes, tooMuch, before: [before.shows.length, before.cards.length], done, asked, storage: journal.storage, facts: whole?.facts, headers: Object.fromEntries(picture.headers), kept: kept.length, strangers }))
+  await rpc('set_feature_enabled', { p_feature: 'studio', p_enabled: false }, admin)
 }

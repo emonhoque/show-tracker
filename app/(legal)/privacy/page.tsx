@@ -85,6 +85,11 @@ export default function PrivacyPolicy() {
           badges you have earned. Your email address, expenses, merchandise collection, ticket notes, goals, bucket list,
           checklists, Journal and Studio are not shown to other members.
           Administrators can see member email addresses and manage invitations, accounts and shared records.</p>
+        <p>An administrator can give a member access to manage part of the shared records, such as venues, artists or shows. That
+          member never sees your email address or your private records, and what they change is recorded with their name.
+          Features an administrator previews for themselves are saved with their account.</p>
+        <p>When you suggest a correction, the administrators of that kind of record see your name, your suggestion, your note
+          and the link you add. Other members do not. You can follow its status, and withdraw it while it is pending.</p>
         <p><strong>Your Journal is yours alone.</strong> No page shows your cards, photos or notes to anyone else, administrators
           included, and nothing tells other members whether you have any. Administrators see only how much space all Journals take
           together. The people who run the servers hold the keys to the database and the photo store and could technically open what
@@ -133,8 +138,7 @@ export default function PrivacyPolicy() {
           <li>authentication session cookies that keep you signed in;</li>
           <li>a short-lived cookie used while you reset your password;</li>
           <li>a cookie that remembers you have finished account setup;</li>
-          <li>a cookie that remembers your theme and appearance;</li>
-          <li>for administrators, a cookie that remembers that they are previewing something not yet shown to members.</li>
+          <li>a cookie that remembers your theme and appearance.</li>
         </ul>
         <p>Your browser&rsquo;s storage also keeps some display settings, cached application files, your upcoming shows for
           use without a connection, and copies of pages and pictures you opened recently, so pages load faster. A Journal card you have not finished is kept, with its
@@ -147,7 +151,7 @@ export default function PrivacyPolicy() {
         <h2>How your information is stored and protected</h2>
         <p>Your information is stored with Supabase and Vercel and is sent over encrypted connections. Database access
           rules limit each member to their own private records, and administrator functions require an administrator
-          account. No service can promise perfect security, so please use a strong, unique password and tell an
+          account or a permission an administrator gave. No service can promise perfect security, so please use a strong, unique password and tell an
           administrator if you suspect someone else has used your account.</p>
       </section>
 
@@ -156,7 +160,7 @@ export default function PrivacyPolicy() {
         <p>We keep your information while your account exists. You can view and change your profile, preferences and
           records in the app at any time. To have your account removed, ask an administrator. Removal deletes your sign-in
           account, profile, preferences, expenses, merchandise, private ticket records, followed artists, badges,
-          RSVPs, your Journal and what you made in Studio, and your uploaded profile photo is deleted with it. Photos you take off a Journal card, or delete
+          RSVPs, your Journal and what you made in Studio, the corrections you sent, and your uploaded profile photo is deleted with it. Photos you take off a Journal card, or delete
           with it, leave the store about a day later. A Journal card or a ticket stub stays yours when the show itself is deleted. Merchandise photo files can remain in storage at
           their unlisted addresses until they are cleaned up. Some shared records remain without being linked to
           you: shows, venues and artists you added stay in the group&rsquo;s catalog, history from the earlier version of

@@ -34,6 +34,7 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       'server-only': '',
+      '@/lib/feature-gate.server': 'export const whileOn = (_feature, handler) => handler',
       // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.g29.session; export const createSupabaseServerClient = async () => globalThis.g29.session?.supabase; export const readAsMember = async (read) => { const { supabase, user } = globalThis.g29.session; return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }',

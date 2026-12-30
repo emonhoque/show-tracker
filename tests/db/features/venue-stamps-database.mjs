@@ -87,7 +87,7 @@ export async function venueStampChecks(db, ok) {
     const answer = await (await list.GET()).json()
     ok('venue stamps, routes: an administrator reads which venue has which design', answer.venues.length === 101 && answer.venues.find((venue) => venue.id === C.id)?.stamp_design === C.d, JSON.stringify(answer).slice(0, 200))
     const refused = await put(C.id, { design: D.d, swap_with: null })
-    ok('venue stamps, routes: a design taken in the meantime is a conflict that says so', refused.status === 409 && /Choose the stamp again/.test((await refused.json()).error))
+    ok('venue stamps, routes: a design taken in the meantime is a conflict that says so', refused.status === 409 && /Choose a stamp again/.test((await refused.json()).error))
     const saved = await put(C.id, { design: D.d, swap_with: D.id })
     ok('venue stamps, routes: a swap', saved.status === 200 && (await saved.json()).stamp_design === D.d && await design(C.id) === D.d && await design(D.id) === C.d)
     const wrong = await Promise.all([put('x', { design: 3, swap_with: null }), put(C.id, { design: 'x', swap_with: null }), put(C.id, { design: 1, swap_with: null }), put(id(0x999), { design: 3, swap_with: null })])

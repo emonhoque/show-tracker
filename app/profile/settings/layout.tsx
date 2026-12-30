@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { GET as readCalendarSubscription } from '@/app/api/calendar/subscription/route'
+import { GET as readCorrections } from '@/app/api/corrections/route'
 import { GET as readNotificationPreferences } from '@/app/api/notifications/preferences/route'
 import { GET as readNameSharing } from '@/app/api/profile/attendance-name-sharing/route'
 import { GET as readExpenseVisibility } from '@/app/api/profile/expense-visibility/route'
@@ -22,6 +23,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
         { url: '/api/calendar/subscription', handler: readCalendarSubscription },
         { url: '/api/profile/expense-visibility', handler: readExpenseVisibility },
         { url: '/api/profile/attendance-name-sharing', handler: readNameSharing },
+        { url: '/api/corrections', handler: readCorrections },
       ] : []),
     ]}>
       <SettingsWorkspace>{children}</SettingsWorkspace>

@@ -32,6 +32,8 @@ import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
 import { addedText, addShowsToGroup, type MoveQuestion, type MovingShow } from '@/lib/group-membership'
 import { MoveShowsDialog } from '@/components/groups/MoveShowsDialog'
+import { mayWith, profileAccess } from '@/lib/permissions'
+import { useAdminStatus, useMay } from '@/lib/hooks/use-admin-status'
 import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
@@ -42,10 +44,10 @@ import type { Show } from '@/lib/types'
 import './admin-directories.css'
 import '@/components/settings/admin-directory.css'
 
-// MAINT-22 (22A): Show Management, the administrators' directory of every show. The server pages, searches and filters
+// MAINT-22 (22A): Show Management, the directory of every show, for whoever may manage shows (MIG-164). The server pages, searches and filters
 // (GET /api/shows/directory → public.admin_show_directory); the browser holds one page. Editing and deleting are the
-// existing shared flows (useShowManagement: the same editor, validation, confirmation and administrator-only delete as the
-// show page). The one multi-show action is the existing "add shows to a group". The member Shows page is unchanged.
+// existing shared flows (useShowManagement: the same editor, validation, confirmation and recycling as the show
+// page). The one multi-show action is the existing "add shows to a group". The member Shows page is unchanged.
 
 interface Filters {
   q: string
@@ -117,13 +119,15 @@ export default function ShowManagementDirectory() {
     setView(next)
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${next === 'recycling' ? '?view=recycling' : listAddress.current}`)
   }
+  // Which view an address opens is known once it is known what the person may do.
+  const access = profileAccess(useAdminStatus().profile), mayRecycle = mayWith(access, 'shows.recycle')
   return (
     <AdminWorkspaceLayout section="show-management" title="Show Management">
-      <AdminPageViews>
+      {mayRecycle && <AdminPageViews>
         <SegmentedControl className="shrink-0" label="View" value={view} onValueChange={choose}
           options={[{ value: 'shows', label: 'Shows' }, { value: 'recycling', label: 'Recycling bin' }]} />
-      </AdminPageViews>
-      {view === 'recycling' ? <RecyclingBin /> : <Directory />}
+      </AdminPageViews>}
+      {view === 'recycling' && !access ? <AdminRecordsLoading label="Loading the recycling bin" /> : view === 'recycling' && mayRecycle ? <RecyclingBin /> : <Directory />}
     </AdminWorkspaceLayout>
   )
 }
@@ -150,7 +154,8 @@ function Directory() {
   useReturnedScroll(memory, load.phase === 'ready')
 
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
-  const management = useShowManagement({ onChanged: reload })
+  const administrator = useAdminStatus().profile?.is_admin ?? false, mayGroup = useMay('groups.manage'), mayRecycle = useMay('shows.recycle')
+  const management = useShowManagement({ onChanged: reload, mayRecycle, mayGroup })
 
   // Typing settles for a moment before the server is asked.
   useEffect(() => {
@@ -187,11 +192,11 @@ function Directory() {
   // Groups are few: the filter and "Add to group" share one list, read when first needed.
   useEffect(() => {
     if (!(moreFilters || grouping) || groups) return
-    fetch('/api/series/directory', { cache: 'no-store' })
+    fetch('/api/series', { cache: 'no-store' })
       .then(async (response) => {
         const data = await response.json().catch(() => null)
-        if (!response.ok || !Array.isArray(data?.groups)) throw new Error('load')
-        setGroups((data.groups as Array<{ id: string; name: string; show_count: number }>).map((group) => ({ id: group.id, label: group.name, detail: countLabel(group.show_count, 'show') })))
+        if (!response.ok || !Array.isArray(data?.series)) throw new Error('load')
+        setGroups((data.series as Array<{ id: string; name: string; show_count: number }>).map((group) => ({ id: group.id, label: group.name, detail: countLabel(group.show_count, 'show') })))
       })
       .catch(() => setGroups([]))
   }, [moreFilters, grouping, groups])
@@ -237,9 +242,9 @@ function Directory() {
   return (
     <div className="admin-directory-page">
       <AdminPageActions>
-        <Button variant="outline" asChild className="admin-action-secondary">
+        {administrator && <Button variant="outline" asChild className="admin-action-secondary">
           <Link href={settingsHref('bulk-import')} title="Import & Export"><FileUp aria-hidden="true" /><span className="admin-action-label">Import &amp; Export</span></Link>
-        </Button>
+        </Button>}
         <Button type="button" onClick={openAddShow}>
           <Plus aria-hidden="true" />Add show
         </Button>
@@ -316,10 +321,10 @@ function Directory() {
         <>
           <IdentityList className="admin-directory admin-show-list">
             {page.shows.map((show) => (
-              <ShowRow key={show.id} show={show} selected={selected.has(show.id)} onToggle={() => toggle(show.id)}
+              <ShowRow key={show.id} show={show} selected={selected.has(show.id)} onToggle={mayGroup || mayRecycle ? () => toggle(show.id) : undefined}
                 onEdit={() => management.editShow({ id: show.id } as Show)}
-                onChangeStatus={() => management.changeStatus({ ...show, venue_time_zone: null })}
-                onDelete={() => management.requestDelete({ id: show.id, title: show.title })}
+                onChangeStatus={administrator ? () => management.changeStatus({ ...show, venue_time_zone: null }) : undefined}
+                onDelete={mayRecycle ? () => management.requestDelete({ id: show.id, title: show.title }) : undefined}
                 onFilter={(patch) => { change(patch); setMoreFilters(true); listTop.current?.scrollIntoView({ block: 'nearest' }) }} />
             ))}
           </IdentityList>
@@ -331,8 +336,8 @@ function Directory() {
       {selected.size > 0 && (
         <div className="admin-selection" role="region" aria-label="Selected shows">
           <p role="status">{countLabel(selected.size, 'show')} selected</p>
-          <Button variant="outline" onClick={() => setGrouping(true)}><Layers aria-hidden="true" />Add to group</Button>
-          <Button variant="outline" onClick={() => setRecycling(page?.shows.filter((show) => selected.has(show.id)).map((show) => ({ id: show.id, title: show.title })) ?? [])}><Trash2 aria-hidden="true" />Move to recycling bin</Button>
+          {mayGroup && <Button variant="outline" onClick={() => setGrouping(true)}><Layers aria-hidden="true" />Add to group</Button>}
+          {mayRecycle && <Button variant="outline" onClick={() => setRecycling(page?.shows.filter((show) => selected.has(show.id)).map((show) => ({ id: show.id, title: show.title })) ?? [])}><Trash2 aria-hidden="true" />Move to recycling bin</Button>}
           <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
         </div>
       )}
@@ -369,10 +374,11 @@ function Directory() {
 function ShowRow({ show, selected, onToggle, onEdit, onChangeStatus, onDelete, onFilter }: {
   show: DirectoryShow
   selected: boolean
-  onToggle: () => void
+  /** Each only when the person may do it. */
+  onToggle?: () => void
   onEdit: () => void
-  onChangeStatus: () => void
-  onDelete: () => void
+  onChangeStatus?: () => void
+  onDelete?: () => void
   onFilter: (patch: Partial<Filters>) => void
 }) {
   const art = show.poster_url && isTrustedArtworkUrl(show.poster_url) ? show.poster_url : null
@@ -386,8 +392,8 @@ function ShowRow({ show, selected, onToggle, onEdit, onChangeStatus, onDelete, o
     <IdentityRow
       thumb={(
         <span className="admin-row-lead">
-          <CheckboxField className="admin-row-check" checked={selected} onChange={onToggle}
-            label={<span className="sr-only">Select {show.title}</span>} />
+          {onToggle && <CheckboxField className="admin-row-check" checked={selected} onChange={onToggle}
+            label={<span className="sr-only">Select {show.title}</span>} />}
           <IdentityThumb src={art} kind="show" size={44} />
         </span>
       )}
@@ -427,7 +433,7 @@ function ShowRow({ show, selected, onToggle, onEdit, onChangeStatus, onDelete, o
                 <DropdownMenuItem asChild><a href={show.ticket_link.href} target="_blank" rel="noopener noreferrer"><Ticket aria-hidden="true" />Open ticket link</a></DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit show</DropdownMenuItem>
-              <DropdownMenuItem onSelect={onChangeStatus}><CalendarClock aria-hidden="true" />{show.lifecycle_status ? 'Change status' : 'Postpone or cancel'}</DropdownMenuItem>
+              {onChangeStatus && <DropdownMenuItem onSelect={onChangeStatus}><CalendarClock aria-hidden="true" />{show.lifecycle_status ? 'Change status' : 'Postpone or cancel'}</DropdownMenuItem>}
               {show.venue_identity && (
                 <>
                   <DropdownMenuItem onSelect={() => onFilter({ venue: { id: show.venue_identity!.id, label: show.venue_identity!.name } })}><MapPin aria-hidden="true" />Shows at this venue</DropdownMenuItem>
@@ -451,8 +457,12 @@ function ShowRow({ show, selected, onToggle, onEdit, onChangeStatus, onDelete, o
                   ))}
                 </>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 aria-hidden="true" />Move to recycling bin</DropdownMenuItem>
+              {onDelete && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 aria-hidden="true" />Move to recycling bin</DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </>

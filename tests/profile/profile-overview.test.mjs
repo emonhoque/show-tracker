@@ -10,6 +10,7 @@ import '../helpers/app/load-app-typescript.mjs'
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'server-only' ? { shortCircuit: true, url: 'data:text/javascript,' } : next(specifier, context)) })
 
 const { bucketSummary, goalsSummary, lifetimeFigures, recapYear, sectionFact } = await import('../../lib/profile-overview.ts')
+const { AVAILABLE_FEATURES } = await import('../../lib/feature-access.ts')
 const { readProfileOverview } = await import('../../lib/profile-overview.server.ts')
 
 const ME = '10000000-0000-4000-8000-000000000001'
@@ -86,6 +87,7 @@ function stand(store, broken = null) {
         asked.push({ table, method: init?.method ?? 'GET', params: url.searchParams })
         const joined = [...embedPaths(url.searchParams.get('select'))]
         if (table === broken || joined.some((path) => path.split('.').at(-1) === broken)) return Response.json({ code: 'XX000', message: 'synthetic failure' }, { status: 500 })
+        if (table === 'rpc/my_features') return Response.json(Object.fromEntries(AVAILABLE_FEATURES.map((feature) => [feature, 'on'])))
         const rows = table.startsWith('rpc/') ? [] : selectRows(store, table, url.searchParams)
         if (new Headers(init?.headers).get('accept')?.includes('vnd.pgrst.object')) return Response.json(rows[0] ?? null, { status: 200 })
         return Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
@@ -131,7 +133,7 @@ test('the phone list reads the attended shows once for four sections, only the m
     assert.equal(asked.find((entry) => entry.table === table).params.get('user_id'), `eq.${ME}`, `${table}: the member's own rows`)
   }
   assert.doesNotMatch(asked.find((entry) => entry.table === 'merch_items').params.get('select'), /price|\*/)
-  assert.deepEqual(asked.filter((entry) => !['GET', 'HEAD'].includes(entry.method)).map((entry) => entry.table).sort(), ['rpc/feature_enabled', 'rpc/journal_access', 'rpc/studio_access'], 'the only POSTs are read functions')
+  assert.deepEqual(asked.filter((entry) => !['GET', 'HEAD'].includes(entry.method)).map((entry) => entry.table).sort(), ['rpc/my_features'], 'the only POST is one read function: every feature in one question')
 })
 
 test('a section that cannot be read is null and leaves the others; without the attended shows there are no figures', async () => {

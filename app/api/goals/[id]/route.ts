@@ -5,12 +5,13 @@ import { goalBody } from '@/lib/goal-schema'
 import { readGoalRows, readGoals } from '@/lib/goals.server'
 import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // Editing and removing one of the member's own goals (WS-J). Row-level security limits both to the member's own rows.
 // An edit is checked against the new definition: a goal that is reached after the edit keeps whatever celebration state it had (so
 // lowering a target never celebrates twice), a goal that is no longer reached has its claimed celebration cleared, so that reaching it
 // again is celebrated once more. The database allows that clearing only in the same update that changes what the goal counts.
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const PATCH = whileOn('goals', async function (request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -44,10 +45,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     console.error('Error in PATCH /api/goals/[id]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 // Removing one of the member's own goals.
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const DELETE = whileOn('goals', async function (_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -64,4 +65,4 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     console.error('Error in DELETE /api/goals/[id]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

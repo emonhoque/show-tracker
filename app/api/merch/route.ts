@@ -16,9 +16,10 @@ import { parsePriceToMinor } from '@/lib/merch'
 import { parsePagination, uuidParam } from '@/lib/api-schemas'
 import { readJsonObject, optionalUuid, containsPattern } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // GET /api/merch — List the signed-in member's own merch items
-export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
+export const GET = whileOn('merch', memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
     const { searchParams } = new URL(request.url)
     const category = searchParams.get('category')
@@ -136,10 +137,10 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-})
+}))
 
 // POST /api/merch — Create a new merch item owned by the signed-in member
-export async function POST(request: NextRequest) {
+export const POST = whileOn('merch', async function (request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
@@ -287,4 +288,4 @@ export async function POST(request: NextRequest) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

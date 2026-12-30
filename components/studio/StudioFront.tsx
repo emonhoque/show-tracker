@@ -12,7 +12,7 @@ import { FestivalList, NewFestivalSheet } from '@/components/studio/FestivalList
 import { MakeDialog, NightDialog } from '@/components/studio/MakeDialog'
 import { PosterPicture, TicketPicture } from '@/components/studio/Drawn'
 import { StubList } from '@/components/studio/StubList'
-import { StudioLink, useShelf, useStudioHost, type Shown } from '@/components/studio/StudioHost'
+import { StudioLink, useMakeable, useShelf, useStudioHost, type Shown } from '@/components/studio/StudioHost'
 import { ProfileShell } from '@/components/ProfileShell'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -29,17 +29,19 @@ import { newestFirst, wholeTickets } from '@/lib/studio/wall'
 import '@/components/journal/journal.css'
 import './studio.css'
 
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const KINDS = [['all', 'Everything'], ['journal', 'Journal'], ['stubs', 'Ticket stubs'], ['festivals', 'Festivals']] as const
 
 /** Studio, with a filter of four and nothing else to find one's way through. `onShow`: another kind was chosen, on the same page. */
 export function StudioFront({ shown: asked = 'all', onShow }: { shown?: Shown; onShow: (shown: Shown) => void }) {
-  const { journal } = useStudioHost(), [making, setMaking] = useState(false), { hold } = useRail(journal), shown = asked === 'journal' && !journal ? 'all' : asked
+  const { journal, stubs, festivals } = useStudioHost(), [making, setMaking] = useState(false), { hold } = useRail(`${journal}${stubs}${festivals}`)
+  const has: Record<Shown, boolean> = { all: true, journal, stubs, festivals }, shown = has[asked] ? asked : 'all'
   const make = shown === 'all' && <Button onClick={() => setMaking(true)}><Plus aria-hidden="true" />New</Button>
   return (
     <ProfileShell title="Studio" actions={make && <span className="st-new-bar">{make}</span>}><div className="st-front">
       <div className="st-top">
         <ChipGroup ref={hold} label="What to show" scroll className="st-kinds">
-          {KINDS.filter(([kind]) => journal || kind !== 'journal').map(([kind, name]) => <FilterChip key={kind} selected={shown === kind} onClick={() => onShow(kind)}>{name}</FilterChip>)}
+          {KINDS.filter(([kind]) => has[kind]).map(([kind, name]) => <FilterChip key={kind} selected={shown === kind} onClick={() => onShow(kind)}>{name}</FilterChip>)}
         </ChipGroup>
         {/* Below 760px it is in the title bar, which is only there for assistive technology on a wide screen. */}
         {make && <span className="st-new">{make}</span>}
@@ -102,12 +104,12 @@ function Sections({ cards: every, studio, onLost }: Parts) {
 }
 
 function Beginning({ onMake }: { onMake: () => void }) {
-  const { journal } = useStudioHost()
+  const { festivals } = useStudioHost(), makeable = useMakeable()
   return (
     <section className="st-beginning">
-      <NewFestivalSheet decorative />
+      {festivals && <NewFestivalSheet decorative />}
       <h2>Make something from the nights you went to.</h2>
-      <p>{journal ? 'A card, a ticket stub, or a festival' : 'A ticket stub, or a festival'} that exists only here. Only you can see them.</p>
+      <p>{upperFirst(makeable('a card', 'a ticket stub', 'a festival that exists only here'))}. Only you can see them.</p>
       <Button onClick={onMake}><Plus aria-hidden="true" />Make the first one</Button>
     </section>
   )
@@ -115,8 +117,8 @@ function Beginning({ onMake }: { onMake: () => void }) {
 
 /** The shows that still have something to be made from them. */
 function FromShows({ cards, journal, studio }: { cards: Journal['cards']; journal: Journal | null; studio: Parts['studio'] }) {
-  const { go } = useStudioHost(), { go: goTo } = useJournalHost(), [night, setNight] = useState<Night | null>(null)
-  const whole = useMemo(() => wholeTickets(studio), [studio])
+  const { go, stubs } = useStudioHost(), { go: goTo } = useJournalHost(), [night, setNight] = useState<Night | null>(null)
+  const whole = useMemo(() => (stubs ? wholeTickets(studio) : []), [studio, stubs])
   const nights = useMemo(() => {
     const carded = new Set(cards.map(({ showId }) => showId)), untorn = new Set(whole.map(({ showId }) => showId))
     return studio.shows.filter(({ showId }) => (journal && !carded.has(showId)) || untorn.has(showId)).slice(0, 12)

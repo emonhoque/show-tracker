@@ -3,13 +3,14 @@ import { uuidParam } from '@/lib/api-schemas'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { readShowWeather, type ShowForWeather } from '@/lib/weather/read.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /**
  * GET /api/shows/[id]/weather: the forecast for the hours of an upcoming show (FT-0393), or `{ weather: null }`
  * whenever there is none: too far away, begun, an unknown place, the service down. The show is read through the member's own session, so
  * row-level security decides which ones exist, and the place comes from its venue: a caller names a show, never a place or an address.
  */
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const GET = whileOn('weather', async function (_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     // It calls another service, so the session is checked first (lib/supabase/member-get.ts).
     const { supabase, user } = await getAuthenticatedUser()
@@ -30,6 +31,6 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-}
+})
 
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })

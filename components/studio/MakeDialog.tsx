@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from 'react'
 import { ChevronLeft, NotebookPen } from 'lucide-react'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import Link from '@/components/PressLink'
 import { JournalLink } from '@/components/journal/JournalHost'
 import { NightList, NightPicture, type Night } from '@/components/journal/Nights'
 import { TicketPicture } from '@/components/studio/Drawn'
 import { NewFestivalSheet } from '@/components/studio/FestivalList'
-import { placeHref, StudioLink, useShelf, useStudioHost } from '@/components/studio/StudioHost'
+import { placeHref, StudioLink, useMakeable, useShelf, useStudioHost } from '@/components/studio/StudioHost'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { dayWords, placeOf } from '@/lib/journal/facts'
@@ -20,14 +21,15 @@ export const ticketHref = ({ showId }: Night) => placeHref({ at: 'ticket', showI
 
 /** "New": what can be made, each with a small picture of itself from the member's own shows. */
 export function MakeDialog({ onClose }: { onClose: () => void }) {
-  const { journal } = useStudioHost(), { shelf } = useShelf(), [choosing, setChoosing] = useState(false)
+  const recap = useAvailable('recap')
+  const { journal, stubs, festivals } = useStudioHost(), makeable = useMakeable(), { shelf } = useShelf(), [choosing, setChoosing] = useState(false)
   const whole = useMemo(() => (shelf ? wholeTickets(shelf.studio) : []), [shelf]), [first] = whole, newest = shelf?.studio.shows[0]
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent size={choosing ? 'picker' : 'form'}>
         <DialogHeader>
           <DialogTitle>{choosing ? 'Which show?' : 'What would you like to make?'}</DialogTitle>
-          <DialogDescription className="sr-only">{choosing ? 'The shows you went to that have no stub yet.' : journal ? 'A Journal card, a ticket stub or a dream festival.' : 'A ticket stub or a dream festival.'}</DialogDescription>
+          <DialogDescription className="sr-only">{choosing ? 'The shows you went to that have no stub yet.' : `One of these: ${makeable('a Journal card', 'a ticket stub', 'a dream festival')}.`}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           {choosing ? (
@@ -41,17 +43,17 @@ export function MakeDialog({ onClose }: { onClose: () => void }) {
                 <span className="st-sample" data-kind="card">{newest ? <NightPicture night={ticketNight(newest)} /> : <NotebookPen aria-hidden="true" />}</span>
                 <span><b>Journal card</b><small>Photos and words from a night, on one page</small></span>
               </JournalLink></li>}
-              <li><button type="button" disabled={!first} onClick={() => setChoosing(true)}>
+              {stubs && <li><button type="button" disabled={!first} onClick={() => setChoosing(true)}>
                 <span className="st-sample" data-kind="stub">{(first ?? newest) && <TicketPicture {...(first ?? newest)!} document={firstStub((first ?? newest)!.facts, Boolean((first ?? newest)!.posterUrl))} decorative />}</span>
                 <span><b>Ticket stub</b><small>{first ? 'A keepsake from a show you went to' : newest ? 'Every show you went to has its stub' : 'After your next show, its stub can go here'}</small></span>
-              </button></li>
-              <li><StudioLink to={{ at: 'festival' }} onClick={onClose}>
+              </button></li>}
+              {festivals && <li><StudioLink to={{ at: 'festival' }} onClick={onClose}>
                 <span className="st-sample" data-kind="festival"><NewFestivalSheet decorative /></span>
                 <span><b>Dream festival</b><small>Your own lineup, on a poster</small></span>
-              </StudioLink></li>
+              </StudioLink></li>}
             </ul>
           )}
-          {!choosing && <p className="st-elsewhere">Pictures of your year are made on the <Link href="/profile/recap" onClick={onClose}>Recap page</Link>.</p>}
+          {!choosing && recap && <p className="st-elsewhere">Pictures of your year are made on the <Link href="/profile/recap" onClick={onClose}>Recap page</Link>.</p>}
         </DialogBody>
       </DialogContent>
     </Dialog>

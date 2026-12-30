@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Palette } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AttendanceNameSettings } from '@/components/AttendanceNameSettings'
 import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
+import { MyCorrections } from '@/components/corrections/MyCorrections'
 import type { EditableProfile } from '@/components/EditProfileDialog'
 import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
 import { useFeature } from '@/components/features/FeatureVisibility'
@@ -37,12 +38,14 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useOpensDrawn } from '@/lib/page-answers'
+import { NO_ACCESS, profileAccess } from '@/lib/permissions'
 import { startSettingsDrafts } from '@/lib/settings-drafts-browser'
 import { defaultSettingsSection, isAdministrationSection, type SettingsSection } from '@/lib/settings-sections'
 
 interface Profile extends EditableProfile {
   id: string
   is_admin: boolean
+  permissions?: readonly string[]
   username: string | null
   bio: string | null
 }
@@ -55,7 +58,8 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   const ready = mounted ? profile : null
   // The Board is drawn with the page. The editors wait for the browser.
   const listed = useOpensDrawn() ? profile : null
-  const { section, navigate } = useSettingsSection(ready ? ready.is_admin : null)
+  const access = useMemo(() => profileAccess(profile), [profile])
+  const { section, navigate } = useSettingsSection(ready ? access : null)
   const [communityUnsaved, setCommunityUnsaved] = useState(false)
   const unsaved: SettingsSection[] = communityUnsaved ? ['account'] : []
   const { pending, leave, stay } = useUnsavedGuard(communityUnsaved, isSettingsPath)
@@ -151,22 +155,28 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
             <LinkSettings />
           </SettingsPanel>
         )
+      case 'your-corrections':
+        return (
+          <SettingsPanel section={id} title="Your corrections" description="Corrections you’ve suggested, and their status.">
+            <MyCorrections />
+          </SettingsPanel>
+        )
       case 'administration':
         return (
-          <SettingsPanel section={id} title="Administration" description="Manage shows, members and badges, and check integrations and data.">
-            {needsProfile((own) => (own.is_admin ? <AdminLinks /> : null))}
+          <SettingsPanel section={id} title="Administration" description={access?.administrator ? 'Manage shows, members and badges, and check integrations and data.' : 'Manage the areas you have access to.'}>
+            {needsProfile(() => <AdminLinks access={access} />)}
           </SettingsPanel>
         )
     }
   }
 
   return (
-    <ProfileShell {...settingsTitleBar(section)} titleId={settingsTitleId} kind="settings"
+    <ProfileShell {...settingsTitleBar(section, access)} titleId={settingsTitleId} kind="settings"
       actions={administration && <div ref={setTitleActions} />} mainClassName="settings-main">
       {/* The administration pages remember their own place, with their search and filters. */}
       {!administration && <ReturnScroll key={section ?? 'menu'} pageKey={`settings:${section ?? 'menu'}`} />}
-      <SettingsLayout section={section} showAdministration={profile ? profile.is_admin === true : loadFailed ? false : null} onNavigate={navigate}
-        board={<SettingsBoard profile={listed} onRetryProfile={loadFailed ? retry : undefined} showAdministration={listed?.is_admin === true}
+      <SettingsLayout section={section} access={profile ? access : loadFailed ? NO_ACCESS : null} onNavigate={navigate}
+        board={<SettingsBoard profile={listed} onRetryProfile={loadFailed ? retry : undefined} access={listed ? access : null}
           unsaved={unsaved} facts={facts} calendar={calendar} onNavigate={navigate} />}>
         {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}
         {/* Keep the route slot rendered so Next can process leaf redirects and errors even for directory routes.

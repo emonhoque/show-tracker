@@ -39,23 +39,25 @@ type Search =
   | { status: 'ready'; candidates: ReleaseCandidateView[]; decision: string; partial: boolean }
   | { status: 'failed'; message: string; seconds: number }
 
-export function ReleaseAppleMusicDialog({ open, onOpenChange, release, onDone }: {
+export function ReleaseAppleMusicDialog({ open, onOpenChange, release, proposed, onDone }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   release: ReleaseDirectoryRow
+  /** A link to begin with: what a correction proposes. */
+  proposed?: string | null
   /** Called with a sentence describing what changed. */
   onDone: (message: string) => void
 }) {
-  return <ReleaseAppleMusicForm key={`${open}-${release.id}`} open={open} onOpenChange={onOpenChange} release={release} onDone={onDone} />
+  return <ReleaseAppleMusicForm key={`${open}-${release.id}`} open={open} onOpenChange={onOpenChange} release={release} proposed={proposed} onDone={onDone} />
 }
 
-function ReleaseAppleMusicForm({ open, onOpenChange, release, onDone }: Parameters<typeof ReleaseAppleMusicDialog>[0]) {
+function ReleaseAppleMusicForm({ open, onOpenChange, release, proposed, onDone }: Parameters<typeof ReleaseAppleMusicDialog>[0]) {
   const generated = useId()
   const linked = Boolean(release.apple_music_id)
-  const [mode, setMode] = useState<'search' | 'url'>('search')
+  const [mode, setMode] = useState<'search' | 'url'>(proposed ? 'url' : 'search')
   const [search, setSearch] = useState<Search>({ status: 'idle' })
   const [selected, setSelected] = useState<ReleaseCandidateView | null>(null)
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(proposed ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const started = useRef(false)

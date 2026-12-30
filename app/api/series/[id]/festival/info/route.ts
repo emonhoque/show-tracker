@@ -1,18 +1,19 @@
 import { NextRequest } from 'next/server'
+import { permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
-import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
+import { companionFailure, jsonBody, reply } from '@/lib/companion/api.server'
 import { INFO_ITEMS_MAX, infoInput } from '@/lib/companion/festival-info'
 
 /*
- * Festival information entries (FT-0174, D-06): an administrator adds a map link, transport, facility, policy or announcement.
- * Runs on the member's own session: the database policies allow only administrators to write. At most 60 entries per festival.
+ * Festival information entries (FT-0174, D-06): a map link, transport, facility, policy or announcement, added by whoever may manage
+ * groups. Runs on their own session: the database policies ask again (MIG-163). At most 60 entries per festival.
  *
  * POST { kind, title, body?, url?, sort_order? }
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await companionSession()
-    if ('refused' in session) return session.refused
+    const session = await permissionSession('groups.manage')
+    if (!session.ok) return session.response
     const seriesId = uuidParam.safeParse((await params).id)
     if (!seriesId.success) return reply({ error: 'Invalid festival ID' }, 400)
     const parsed = infoInput.safeParse(await jsonBody(request))

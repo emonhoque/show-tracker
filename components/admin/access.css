@@ -1,0 +1,153 @@
+/* Access Management (V2.3.6). Theme tokens only. Layout follows the admin content width (the settings-admin container), not the window. */
+.access-features { display: grid; gap: 14px; min-width: 0; }
+.access-columns, .access-columns > div { display: grid; align-content: start; gap: 14px; min-width: 0; }
+@container settings-admin (min-width: 44rem) { .access-columns:has(> div + div) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* One bordered group of hairline rows under its name. */
+.access-group { min-width: 0; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); list-style: none; }
+.access-group > h3 { display: flex; justify-content: space-between; gap: 12px; padding: 11px 14px 5px; font-size: 0.8125rem; font-weight: 700; color: var(--muted-foreground); }
+.access-group > h3 > span { font-weight: 500; font-variant-numeric: tabular-nums; }
+.access-group > ul { margin: 0; padding: 0; list-style: none; }
+
+.access-row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 46px; padding-inline: 14px 6px; border-top: 1px solid var(--border); }
+.access-row:first-child { border-top: 0; }
+.access-row[data-part] { padding-inline-start: 38px; border-top-color: transparent; }
+/* The line from a feature to its parts. */
+.access-row[data-part]::before { position: absolute; inset: 0 auto auto 20px; width: 10px; height: 23px; border: solid var(--input); border-width: 0 0 1.5px 1.5px; border-end-start-radius: 6px; content: ''; }
+.access-row[data-part]:has(+ [data-part])::after { position: absolute; inset: 0 auto 0 20px; border-inline-start: 1.5px solid var(--input); content: ''; }
+.access-name { display: grid; flex: 1; align-content: center; min-width: 0; min-height: 44px; padding-block: 5px; border-radius: var(--radius-chip); font-size: 0.9375rem; font-weight: 600; line-height: 1.3; text-align: start; cursor: pointer; }
+.access-row[data-part] .access-name { font-weight: 500; }
+.access-name svg { display: inline-block; width: 14px; height: 14px; margin-inline-start: 6px; vertical-align: -0.125em; color: var(--muted-foreground); }
+@media (hover: hover) { .access-name:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
+.access-name small { font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+.access-was { flex: none; font-size: 0.8125rem; color: var(--muted-foreground); }
+@container settings-admin (max-width: 30rem) { .access-was { display: none; } }
+.access-state[data-changed] { background: color-mix(in srgb, var(--color-warning) 15%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 60%, transparent); font-weight: 700; }
+.access-state[data-variant='secondary'] { font-weight: 700; }
+.access-state[data-variant='ghost']:not([data-changed]) { color: var(--muted-foreground); }
+.access-menu { min-width: 16rem; max-width: 20rem; }
+.access-menu small { display: block; font-size: 0.8125rem; line-height: 1.35; color: var(--muted-foreground); }
+.access-menu-note { font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+
+/* The dialog of a feature. */
+.access-about { display: grid; gap: 18px; font-size: 0.875rem; }
+.access-about h3 { margin-bottom: 6px; font-size: 0.875rem; font-weight: 700; }
+.access-facts { display: grid; margin: 0; border: 1px solid var(--border); border-radius: var(--radius-card); }
+.access-facts > div { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 46px; padding: 6px 14px; }
+.access-facts > div + div { border-top: 1px solid var(--border); }
+.access-facts > div:has(.access-state) { padding-inline-end: 6px; }
+.access-facts dd > [data-variant='link'] { padding-inline: 0; }
+.access-facts dt { flex: none; color: var(--muted-foreground); }
+.access-facts dd { min-width: 0; margin: 0; text-align: end; font-weight: 600; overflow-wrap: anywhere; }
+.access-facts dd small { display: block; font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+.access-faces { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
+.access-faces > span:last-child { margin-inline-start: 4px; }
+
+/* The confirmation. */
+.access-review { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-card); font-size: 0.875rem; overflow-wrap: anywhere; }
+.access-review > li { display: grid; gap: 4px; min-width: 0; padding: 12px 14px; }
+.access-review > li + li { border-top: 1px solid var(--border); }
+.access-review h3 { font-size: 0.9375rem; font-weight: 700; }
+.access-review-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; }
+.access-review-head p { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; color: var(--muted-foreground); }
+.access-review-head strong { color: var(--foreground); }
+.access-review-head svg { width: 14px; height: 14px; }
+.access-review-also { font-size: 0.8125rem; color: var(--muted-foreground); }
+
+/* Selecting members. */
+.access-pick { display: grid; margin: 8px 0 0; padding: 0; list-style: none; }
+.access-pick label { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border-radius: var(--radius-control); cursor: pointer; }
+@media (hover: hover) { .access-pick label:hover { background: var(--muted); } }
+.access-pick input { flex: none; width: 1.25rem; height: 1.25rem; accent-color: var(--primary); outline: none; cursor: inherit; }
+.access-pick label > span:last-child { display: grid; min-width: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.access-pick small { font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+.access-pick-count { align-self: center; margin-inline-end: auto; font-size: 0.875rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.access-empty { padding: 20px 14px; font-size: 0.875rem; text-align: center; color: var(--muted-foreground); }
+
+/* People: the list, and beside it the person or the areas. On a narrow panel a person takes the place of the list. */
+.access-people { display: grid; gap: 18px; align-items: start; min-width: 0; }
+.access-people-list, .access-people-detail { display: grid; gap: 12px; min-width: 0; }
+.access-people-detail { gap: 20px; }
+.access-people[data-open] .access-people-list, .access-people[data-searching]:not([data-open]) .access-people-detail, .access-people-list > .access-overview-row { display: none; }
+@container settings-admin (min-width: 44rem) {
+  .access-people { grid-template-columns: 17rem minmax(0, 1fr); gap: 24px; }
+  .access-people[data-open] .access-people-list, .access-people[data-searching]:not([data-open]) .access-people-detail { display: grid; }
+  .access-people-list > .access-overview-row { display: flex; border-radius: var(--radius-control); }
+  .access-back { display: none; }
+}
+.access-back { justify-self: start; margin-inline-start: -12px; }
+.access-person-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 7px 14px; font-size: 0.9375rem; font-weight: 600; line-height: 1.3; text-align: start; cursor: pointer; }
+.access-person-row > span:nth-child(2) { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.access-person-row small { font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+@media (hover: hover) { .access-person-row:hover { background: var(--muted); } }
+.access-person-row[aria-current] { background: var(--accent); color: var(--selected-foreground); }
+.access-person-row[aria-current] small { color: inherit; }
+.access-overview-icon { display: grid; place-items: center; width: 36px; height: 36px; }
+.access-overview-icon svg { width: 18px; height: 18px; }
+.access-people li + li { border-top: 1px solid var(--border); }
+.access-people-list > li:last-child .access-person-row, .access-people-groups > .disclosure:last-child li:last-child .access-person-row { border-end-start-radius: calc(var(--radius-card) - 1px); border-end-end-radius: calc(var(--radius-card) - 1px); }
+/* Both lists are one group, closed until they are asked for. */
+.access-people-groups { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
+.access-people-groups > .disclosure:first-child { border-top: 0; }
+.access-people-groups .disclosure-trigger { flex-wrap: nowrap; padding-inline: 14px; }
+.access-people-groups .disclosure-trigger::before { inset-inline: 4px; }
+.access-people-groups .disclosure-text { flex-basis: 0; }
+.access-people-groups .disclosure-status { order: 0; flex: none; padding: 0; font-size: 0.875rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.access-people-groups .disclosure-panel { padding: 0; }
+.access-people-groups ul { margin: 0; padding: 0; list-style: none; }
+.access-people-groups li:first-child { border-top: 1px solid var(--border); }
+.access-more { width: 100%; }
+.access-people-groups .access-more { width: calc(100% - 28px); margin: 10px 14px 14px; }
+
+.access-person { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.access-person > div { flex: 1; min-width: 0; }
+.access-person h3 { font-size: 1.25rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; outline: none; }
+.access-person p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 0.875rem; color: var(--muted-foreground); }
+.access-section { display: grid; gap: 8px; min-width: 0; }
+.access-section > h3, .access-section-head h3 { font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); }
+.access-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.access-section-head p { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.access-note { padding: 12px 14px; font-size: 0.875rem; }
+
+.access-permissions > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 14px; padding: 10px 14px; }
+.access-permissions p { font-size: 0.9375rem; font-weight: 600; line-height: 1.3; }
+.access-permissions small { display: block; font-size: 0.8125rem; line-height: 1.4; color: var(--muted-foreground); }
+.access-permissions [data-slot='checkbox-field'] { grid-column: 1 / -1; justify-self: start; }
+.settings-admin-content .access-reserved { border-top: 0; }
+.access-reserved .disclosure-title { font-size: 0.875rem; font-weight: 600; }
+.access-reserved .disclosure-panel { padding-top: 0; }
+
+.access-links button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 14px; font-size: 0.875rem; text-align: start; cursor: pointer; }
+.access-links button > span { flex: 1; min-width: 0; font-weight: 600; }
+.access-links small { font-size: 0.875rem; color: var(--muted-foreground); text-align: end; }
+.access-links svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
+@media (hover: hover) { .access-links button:hover { background: var(--muted); } }
+.access-links li:first-child button { border-start-start-radius: calc(var(--radius-card) - 1px); border-start-end-radius: calc(var(--radius-card) - 1px); }
+.access-links li:last-child button { border-end-start-radius: calc(var(--radius-card) - 1px); border-end-end-radius: calc(var(--radius-card) - 1px); }
+
+/* Who administers which area: a table, and one short list for each area where three columns do not fit. */
+.access-areas { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); font-size: 0.875rem; }
+.access-areas > [role='row'] { display: grid; gap: 4px 14px; padding: 10px 14px; }
+.access-areas > [role='row'] + [role='row'] { border-top: 1px solid var(--border); }
+.access-areas > [role='row']:first-child { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.access-areas [role='rowheader'] { font-size: 0.9375rem; font-weight: 600; }
+.access-areas [role='cell'] { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); align-items: baseline; gap: 10px; }
+.access-areas [role='cell']::before { color: var(--muted-foreground); content: attr(data-label); }
+.access-areas [role='cell'] > small, .access-areas [data-none] { display: none; }
+@container settings-admin (min-width: 44rem) {
+  .access-areas > [role='row'], .access-areas > [role='row']:first-child { position: static; grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 1fr); align-items: center; width: auto; height: auto; min-height: 46px; padding: 6px 14px; clip-path: none; }
+  .access-areas > [role='row']:first-child { min-height: 38px; font-size: 0.8125rem; color: var(--muted-foreground); }
+  .access-areas [role='cell'], .access-areas [data-none] { display: block; }
+  .access-areas [role='cell']::before { content: none; }
+  .access-areas [role='cell'] > small { display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
+}
+.access-holders { display: grid; margin: 0; padding: 0; list-style: none; }
+.access-people .access-holders li + li { border-top: 0; }
+.access-holders button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; border-radius: var(--radius-chip); text-align: start; cursor: pointer; }
+@media (hover: hover) { .access-holders button:hover { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* What is not saved yet: the same bar as a selection in the directories, above the bottom navigation on a phone. */
+.access-bar { z-index: 2; box-shadow: 0 6px 24px color-mix(in srgb, var(--foreground) 14%, transparent); }
+.access-bar p { flex: 1 1 14rem; }
+.access-bar p > span { display: block; font-weight: 400; }
+.access-bar-actions { display: flex; gap: 8px; margin-inline-start: auto; }

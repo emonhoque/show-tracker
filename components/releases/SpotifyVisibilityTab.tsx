@@ -16,8 +16,11 @@ import { useToast } from '@/components/ui/toast'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { artistPath, isSpotifyArtistUrl, isTrustedArtworkUrl } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { profileAccess } from '@/lib/permissions'
 import { releaseTypeLabel, type ReleaseDirectoryRow } from '@/lib/release-apple-music'
 import { RELEASE_INCONSISTENCY_LABELS, type ReleaseCatalogPage, type ReleaseCatalogRow } from '@/lib/release-directory'
+import { mayOpenSection } from '@/lib/settings-sections'
 import { ReleaseDetailsDialog, safeDate, type CatalogLoad } from '@/components/releases/ReleaseCatalogTab'
 import './release-management.css'
 import '@/components/settings/admin-directory.css'
@@ -35,6 +38,7 @@ export function SpotifyVisibilityTab({
   externalRefresh: number
 }) {
   const { showToast } = useToast()
+  const access = profileAccess(useAdminStatus().profile)
   const [summaryLoad, setSummaryLoad] = useState<CatalogLoad>({ phase: 'loading' })
   const [issuesLoad, setIssuesLoad] = useState<CatalogLoad>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -116,12 +120,12 @@ export function SpotifyVisibilityTab({
           </div>
         </dl>
         <div className="release-matching-actions">
-          <Button variant="outline" asChild>
+          {mayOpenSection(access, 'artist-management') && <Button variant="outline" asChild>
             <Link href="/profile/settings/admin/artists">Manage artist tracking</Link>
-          </Button>
-          <Button variant="ghost" asChild>
+          </Button>}
+          {mayOpenSection(access, 'integrations') && <Button variant="ghost" asChild>
             <Link href="/profile/settings/admin/integrations">Open Integrations &amp; Jobs</Link>
-          </Button>
+          </Button>}
         </div>
       </section>
 

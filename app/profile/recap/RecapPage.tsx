@@ -21,7 +21,7 @@ import { isLifetime, type AnyRecap, type RecapPeriod } from '@/lib/recap-stats'
 import { accomplishment, artworkKeyOf, secretArtworkOf, yearAwards, type Award } from '@/lib/achievements/present'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { useAvailable, useFeature } from '@/components/features/FeatureVisibility'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { RecapStoryPlayer, generateCopySummary, toStoryRecap } from '@/components/recap/stories'
 import type { StoryBadge } from '@/components/recap/stories/types'
@@ -115,7 +115,7 @@ function Recap() {
   const [spendingLoad, setSpendingLoad] = useState<PeriodLoad<CostsSummary>>(firstSpending ? { state: 'ready', period: selectedPeriod, data: firstSpending.data } : { state: 'loading', period: selectedPeriod })
   const [badges, setBadges] = useState<Load<OwnBadges>>(firstBadges ? { state: 'ready', data: firstBadges.data } : { state: 'loading' })
   // Spending and merch counts stand in "Your records"; with both hidden they are not read either (FT-0384).
-  const spendingShown = useFeature('spending'), merchShown = useFeature('merch'), hasRecords = spendingShown || merchShown
+  const spendingShown = useFeature('spending'), merchShown = useFeature('merch'), hasRecords = useAvailable('spending') && (spendingShown || merchShown), badgesOn = useAvailable('badges')
   const copy = useCopy()
   const [showStoryPlayer, setShowStoryPlayer] = useState(false)
   const [showArtwork, setShowArtwork] = useState(false)
@@ -198,8 +198,8 @@ function Recap() {
   const badgesGiven = firstBadges?.current === true
   const badgesKept = firstBadges !== null
   useEffect(() => {
-    if (!badgesGiven) queueMicrotask(() => void fetchBadges(badgesKept))
-  }, [fetchBadges, badgesGiven, badgesKept])
+    if (badgesOn && !badgesGiven) queueMicrotask(() => void fetchBadges(badgesKept))
+  }, [fetchBadges, badgesOn, badgesGiven, badgesKept])
 
   const changePeriod = useCallback((next: RecapPeriod) => {
     periodRef.current = next
@@ -256,10 +256,10 @@ function Recap() {
   }
 
   const quiet = recapData !== null && recapData.personal.totalShows === 0
-  const records = <RecapRecords year={selectedPeriod} load={spending} onRetry={() => void fetchSpending(selectedPeriod)} quiet={quiet} />
+  const records = hasRecords && <RecapRecords year={selectedPeriod} load={spending} onRetry={() => void fetchSpending(selectedPeriod)} quiet={quiet} />
   // That year's editions, lifetime awards achieved that year and the year's earned secrets (MAINT-12 §8), or the whole
   // collection. A lifetime award is never placed in a year by its recorded date.
-  const drawer = <RecapDrawer key={selectedPeriod} period={selectedPeriod} load={awardsList} onRetry={() => void fetchBadges()} quiet={quiet} />
+  const drawer = badgesOn && <RecapDrawer key={selectedPeriod} period={selectedPeriod} load={awardsList} onRetry={() => void fetchBadges()} quiet={quiet} />
   const openCommunity = () => {
     setTab('community')
     // The button that was pressed goes away with the Personal view: keep the keyboard on the view that replaced it.

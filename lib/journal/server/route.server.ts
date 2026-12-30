@@ -10,7 +10,7 @@ export const reply = (body: unknown, status = 200) => NextResponse.json(body, { 
 
 /** What the editor says for each refusal. The browser goes by `code`. */
 const REFUSALS = {
-  off: [403, 'The Journal is turned off at the moment.'],
+  off: [403, 'The Journal is currently unavailable.'],
   not_found: [404, 'This card does not exist.'],
   invalid: [400, 'Something in this card could not be read.'],
   revision: [409, 'This card was changed in another window or on another device.'],

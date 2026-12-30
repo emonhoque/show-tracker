@@ -93,8 +93,12 @@ test('a member who chose nothing gets the registry defaults; their own rows win;
   assert.deepEqual(own.show_changes, { inApp: true, push: false })
   assert.equal('nonsense' in own, false)
   assert.deepEqual(defaults.attendance_review, { inApp: true, push: false }, 'the post-show review is in-app only unless the member chooses push')
-  assert.deepEqual(categories.MEMBER_CATEGORIES.map((c) => c.id), ['show_changes', 'show_reminders', 'achievements', 'attendance_review', 'festival_schedule', 'bucket_list', 'new_shows'])
+  assert.deepEqual(categories.MEMBER_CATEGORIES.map((c) => c.id), ['show_changes', 'show_reminders', 'achievements', 'attendance_review', 'festival_schedule', 'bucket_list', 'new_shows', 'corrections'])
   assert.equal(categories.categoryDefinition('bucket_list').status, 'active')
+  // An answered correction stays in the Center: no stored choice and no request can have it pushed.
+  assert.deepEqual(prefs.effectiveChoices([{ category: 'corrections', in_app: false, push: true }]).corrections, { inApp: false, push: false })
+  assert.equal(prefs.saveSchema.safeParse({ categories: [{ id: 'corrections', inApp: true, push: true }] }).success, false)
+  assert.equal(prefs.saveSchema.safeParse({ categories: [{ id: 'corrections', inApp: false, push: false }] }).success, true)
 })
 
 test('settings fall back to the defaults field by field when a stored value is malformed', () => {

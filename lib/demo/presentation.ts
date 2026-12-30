@@ -30,6 +30,6 @@ export const DEMO_ADMIN_NOTICES: Partial<Record<string, string>> = {
   'registration': 'Demo: invitations are saved to your private copy of the demo and no email is ever sent. Invitation links do not create accounts here.',
   'secret-badges': 'Demo: badge changes are saved to your private copy of the demo. Artwork uploads are not available.',
   'journal': 'Demo: there is no store for photos here. The cards show the demo\'s own fictional artwork, and a new card can be made and saved as an image, but is not kept.',
-  'studio': 'Demo: the stubs and the festival are fictional. New ones can be made and saved as an image, but are not kept.',
+  'access': 'Demo: the members are fictional. Who has access is saved to your private copy of the demo.',
   'integrations': 'Demo: nothing is connected and no job runs. Statuses come from fictional records, and anything you save stays in your own demo copy. Nothing is sent to Discord.',
 }

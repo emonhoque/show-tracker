@@ -8,6 +8,7 @@ export const metadata: Metadata = { title: 'Audit Log' }
 
 export default async function AuditLogPage({ searchParams }: { searchParams: Promise<SettingsSearch> }) {
   await requireSettingsAdmin('audit-log')
-  const importId = uuidParam.safeParse((await searchParams).import)
-  return <AuditLogAdmin importId={importId.success ? importId.data : undefined} />
+  const search = await searchParams
+  const importId = uuidParam.safeParse(search.import), entity = uuidParam.safeParse(search.entity)
+  return <AuditLogAdmin opened={importId.success ? { id: importId.data, of: 'import' } : entity.success ? { id: entity.data, of: 'record' } : undefined} />
 }

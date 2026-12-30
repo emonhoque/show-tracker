@@ -4,6 +4,31 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.6] - 2026-12-30
+
+Members can suggest corrections to shared records, and full administrators can give members access to parts of Administration. The update does not remove or change member data.
+
+### Added
+- **Suggest a correction** — The menu of every show, artist, venue and group lets you suggest a correction, also in the Shows list. Corrections to releases start from the artist. You get a notification when it is reviewed. Your corrections, in Settings, shows what is pending and what was reviewed. You can withdraw a correction while it is pending, and also right after sending it.
+- **Your data when a feature is unavailable** — If the Journal or Studio is not available to you, you can still download and delete what you made there, in Settings, Account.
+
+### Improved
+- **Personal export** — It now includes the corrections you suggested and your administrative access.
+
+### For administrators and maintenance
+- **Access Management: Features** — Each of the 22 optional features is off, a preview for you, available to selected members or available to everyone; Explore can only be off or on. All of them are on one page, and each setting is changed in its row. Sign-in, shows, responses, accounts and administration are always available. The update keeps every feature as it was. Corrections start turned off.
+- **Access Management: People** — Search for a member to see and change their administrative access, and to see which features are unavailable to them and why. Access by area shows who manages what.
+- **Turning a feature off** — Its pages, its saving and its background work stop at once for everyone, except for a full administrator who previews it. Nothing a member made or chose is deleted, and everything returns with the feature. Notifications that would have been sent in the meantime are not sent later.
+- **Changes are saved together** — Before anything is saved you see what changes, who gains or loses access, and which other features are affected. The changes are applied together or not at all. If someone else changed a setting in the meantime, you are told and nothing is overwritten.
+- **Preview for me** — A preview now belongs to your account and works on every device where you are signed in. Nobody else sees it, and it ends when you are no longer a full administrator. Previews chosen before this version are not carried over.
+- **Features within features** — Journal cards, ticket stubs and dream festivals belong to Studio, Festival Mode to Concert Day, and Help me choose to Top Picks. They are unavailable while the feature they belong to is, and keep their own settings.
+- **One page for Studio** — The Journal's settings moved to Administration, Studio: photo storage, limits and deleted photos.
+- **Administrative access for members** — A full administrator can let a member manage shows, artists, releases, venues, groups or secret badges. Merging, deleting and revoking are separate permissions. Groups that were ever a festival, and artists in someone's Top Picks, cannot be deleted this way. Members, registration, imports, time zones, the audit log and permanent deletion stay with full administrators.
+- **Corrections** — One list shows what members suggested, with the current value beside the suggested one. Review opens the record with the suggestion filled in. Nothing changes until you save.
+- **Audit log** — It shows which permission was used, and also records changes to festival branding and information, Concert Day details, other members' presales, permissions and full administrators.
+
+---
+
 ## [2.3.5] - 2026-12-29
 
 A place for what you make yourself: Studio. No member data is removed or changed by the update.

@@ -15,6 +15,10 @@ import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 import { embedPaths, withEmbeds } from '../helpers/app/postgrest-embeds.mjs'
 
+const { EVERYDAY_FEATURES } = await import('../../lib/feature-access.ts')
+/** What members have had all along is on; a test turns one off with store.features. */
+const EVERYDAY = Object.fromEntries(EVERYDAY_FEATURES.map((feature) => [feature, 'on']))
+
 const root = new URL('../../', import.meta.url)
 const A = '20000000-0000-4000-8000-00000000000a' // the signed-in member
 const B = '20000000-0000-4000-8000-00000000000b' // another member
@@ -108,7 +112,7 @@ const handler = async (url, init) => {
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
   if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows' || table === 'rpc/artist_releases') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
-  if (table === 'rpc/venue_guide_access') return Response.json(store.guideAccess ?? 'off')
+  if (table === 'rpc/my_features') return Response.json({ ...EVERYDAY, venue_guides: store.guideAccess ?? 'off', ...store.features })
   if (table === 'rpc/badge_holds_of') return Response.json([])
   // MIG-086: Recap's year list, the distinct Eastern years of the shows started before p_before, newest first.
   if (table === 'rpc/started_show_years') {

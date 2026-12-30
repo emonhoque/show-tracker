@@ -60,15 +60,15 @@ const readTimetable = async (showId: string) => (await readJson<{ items?: Timeta
  */
 interface Agreed { poster: string; group?: MoveQuestion; effect?: string }
 
-export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast = false, isAdmin = false }: {
+export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast = false, mayGroup = false }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Null while the show is read: the dialog is open and says so. */
   show: Show | null
   onShowUpdated: () => void
   isPast?: boolean
-  /** Only an administrator changes the group of a show that exists. */
-  isAdmin?: boolean
+  /** Whether the person may change which group the show is in. */
+  mayGroup?: boolean
 }) {
   const form = useShowForm(() => null)
   const { lookups, dialog } = useAppLookups()
@@ -234,7 +234,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
     <>
       <ShowEditor open={open} title="Edit show" draft={show && draft} onChange={change} lookups={lookups} check={check} poster={form.poster} onSubmit={() => void save()}
         submitLabel="Save changes" busyLabel={form.busyLabel} onClose={leave} hasPresales
-        group={<SeriesField value={draft?.series_id ?? ''} onChange={form.setSeries} onCreated={form.setCreatedSeries} disabled={form.work !== null} current={show?.series ?? null} locked={!isAdmin} />}
+        group={<SeriesField value={draft?.series_id ?? ''} onChange={form.setSeries} onCreated={form.setCreatedSeries} disabled={form.work !== null} current={show?.series ?? null} locked={!mayGroup} />}
         groupType={form.groupType(show?.series)} savedTitle={initial?.title}
         whenNotice={notice}
         lineupNotice={timetable.failed ? <Alert tone="warning">The set times could not be loaded. You can still save everything else.</Alert> : undefined}

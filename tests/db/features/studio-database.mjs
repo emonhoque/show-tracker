@@ -35,7 +35,7 @@ export async function studioChecks(db, ok) {
   const plan = (user, festival, base, document = FESTIVAL, save = next()) => call(user, 'save_studio_festival', [save, festival, base, JSON.stringify(document)], '$1, $2, $3, $4::jsonb')
   const row = (creation) => one('select * from public.studio_creations where id = $1', [creation])
 
-  await step('Studio starts off, an administrator can try it, and its switch and the Journal’s do not touch each other', async () => {
+  await step('Studio starts off, an administrator can try it; the Journal is a part of it, and turning one on does not turn on the other', async () => {
     const before = [await call(MIA, 'studio_access', [true]), await call(ADMIN, 'studio_access', [false]), await call(ADMIN, 'studio_access', [true])].join()
     const refused = (await tear(MIA, next(), S1)).status, tried = next(), preview = (await tear(ADMIN, tried, S1)).status
     const denied = await failure(() => call(MIA, 'set_feature_enabled', ['studio', true]))
@@ -44,8 +44,8 @@ export async function studioChecks(db, ok) {
     await call(ADMIN, 'set_feature_enabled', ['journal', false])
     const on = await call(ADMIN, 'set_feature_enabled', ['studio', true]), again = await call(ADMIN, 'set_feature_enabled', ['studio', true])
     const studioOnly = `${await call(MIA, 'journal_access', [false])},${await call(MIA, 'studio_access', [false])}`
-    const log = (await one(`select count(*)::int n, count(distinct entity_id)::int ids from private.audit_changes where entity_type = 'feature_setting' and entity_label in ('Studio', 'Journal')`))
-    return (before === 'off,off,preview' && refused === 'off' && preview === 'saved' && denied?.code === '42501' && journalOnly === 'on,off' && studioOnly === 'off,on'
+    const log = (await one(`select count(*)::int n, count(distinct entity_id)::int ids from private.audit_changes where entity_type = 'feature_setting' and entity_label in ('Studio', 'Journal cards') and changes ? 'audience'`))
+    return (before === 'off,off,preview' && refused === 'off' && preview === 'saved' && denied?.code === '42501' && journalOnly === 'off,off' && studioOnly === 'off,on'
       && on.status === 'updated' && again.status === 'unchanged' && log.n === 3 && log.ids === 2) || JSON.stringify({ before, refused, preview, denied: denied?.message, journalOnly, studioOnly, on, again, log })
   })
 
@@ -147,6 +147,18 @@ export async function studioChecks(db, ok) {
     const read = (await member(MIA, () => one('select count(*)::int n from public.studio_creations'))).n, stale = (await call(MIA, 'delete_studio_creation', [PLAN, 1])).status, gone = (await call(MIA, 'delete_studio_creation', [PLAN, 2])).status, twice = (await call(MIA, 'delete_studio_creation', [PLAN, 2])).status, foreign = (await call(KAY, 'delete_studio_creation', [TORN, 2])).status
     await call(ADMIN, 'set_feature_enabled', ['studio', true])
     return (refused === 'off,off,off' && read === 3 && stale === 'revision' && gone === 'deleted' && twice === 'not_found' && foreign === 'not_found') || JSON.stringify({ refused, read, stale, gone, twice, foreign })
+  })
+
+  await step('stubs and festivals are turned off each by itself: no change there, the other goes on, and what was made is read and deleted by its member', async () => {
+    const [mine, other] = [next(), next()], says = async () => [(await plan(MIA, mine, 1)).status, (await write(MIA, TORN, 2, 'x')).status].join(), audience = async (feature, audience) => call(ADMIN, 'apply_feature_changes', [(await one('select private.features_revision() r')).r, JSON.stringify([{ feature, audience }])])
+    await plan(MIA, mine, 0); await plan(MIA, other, 0)
+    await audience('dream_festivals', 'nobody')
+    const noFestivals = [(await plan(MIA, mine, 1)).status, (await plan(MIA, next(), 0)).status].join(), read = (await member(MIA, () => one("select count(*)::int n from public.studio_creations where kind = 'festival'"))).n, gone = (await call(MIA, 'delete_studio_creation', [other, 1])).status
+    await audience('dream_festivals', 'everyone'); await audience('ticket_stubs', 'nobody')
+    const noStubs = await says(), torn = (await tear(MIA, next(), S1)).status
+    await audience('ticket_stubs', 'everyone')
+    const left = (await call(MIA, 'delete_studio_creation', [mine, 2])).status
+    return (noFestivals === 'off,off' && read === 2 && gone === 'deleted' && noStubs === 'saved,off' && ['off', 'not_attended'].includes(torn) && left === 'deleted') || JSON.stringify({ noFestivals, read, gone, noStubs, torn, left })
   })
 
   await step('joining two accounts keeps every stub and festival of both; the duplicate’s stub of the same show loses only its link', async () => {

@@ -9,6 +9,7 @@ import {
   auditActorName, auditFieldRows, auditFigures, auditHeadline, auditImportRows, auditLineupLines, auditTimetableLines, formatAuditClock, formatAuditShowDate, recordKey,
   type AuditChange, type AuditEvent, type AuditValue,
 } from '@/lib/audit'
+import { permissionLabel } from '@/lib/permissions'
 import { auditEntityGone, auditEntityLink } from '@/lib/audit-links'
 import './audit.css'
 
@@ -19,6 +20,7 @@ const RECORD_NOUN = {
   show: 'show', lineup: 'show', timetable: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill', show_import: 'import', data_import: 'import', data_export: 'export',
   release: 'release', release_matching: 'setting', invitation: 'invitation',
   member_history: 'historical identity', account_consolidation: 'consolidation', discord_configuration: 'Discord setting', feature_setting: 'feature setting',
+  feature_access: 'member', member_permissions: 'member', administrator: 'member', correction: 'correction',
 } as const
 
 export interface AuditRecordRef { id: string; label: string }
@@ -168,7 +170,7 @@ export function AuditEntry({ event, defaultOpen = false, onShowRecord }: {
   const [open, setOpen] = useState(defaultOpen)
   const panelId = useId()
   const { title, detail, kind } = auditHeadline(event) // the title already says what was done; no separate label
-  const meta = [auditActorName(event), event.actor_is_admin ? 'Administrator' : null, detail || null].filter(Boolean).join(' · ')
+  const meta = [auditActorName(event), event.actor_is_admin ? 'Administrator' : event.permission ? permissionLabel(event.permission) : null, detail || null].filter(Boolean).join(' · ')
   return (
     <li className="audit-event" data-kind={kind}>
       <button type="button" id={`audit-${event.id}`} className="audit-summary focus-inset" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>

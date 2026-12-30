@@ -12,6 +12,7 @@ import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { profileOverviewUrl, type ProfileOverview, type ProfileSummaries } from '@/lib/profile-overview'
 
 const OVERVIEW = profileOverviewUrl(true)
+const ALWAYS = { passport: 'Passport', badges: 'Badges', recap: 'Recap' }
 
 /**
  * Settings → Features (FT-0384): one switch for each optional feature, saved at once, with what the member's Profile then holds. A row says
@@ -19,7 +20,8 @@ const OVERVIEW = profileOverviewUrl(true)
  * so that is asked first, together with a goal that counts the list.
  */
 export function FeatureSettings() {
-  const { features, choices, setVisible } = useFeatures()
+  const { features, choices, off, setVisible } = useFeatures()
+  const always = ['Shows', 'tickets', 'Calendar', 'Music', ...(['passport', 'badges', 'recap'] as const).filter((id) => !off.includes(id)).map((id) => ALWAYS[id])]
   const summaries = useSummaries()
   const [failed, setFailed] = useState<FeatureId | null>(null)
   const [asking, setAsking] = useState(false)
@@ -35,7 +37,7 @@ export function FeatureSettings() {
       <div className="feature-preview">
         <p id="feature-preview-title" className="settings-item-label">Your Profile</p>
         <ul aria-labelledby="feature-preview-title">
-          {shownSections(choices).map(({ href, label, icon: Icon }) => <li key={href}><Icon aria-hidden="true" />{label}</li>)}
+          {shownSections(choices, off).map(({ href, label, icon: Icon }) => <li key={href}><Icon aria-hidden="true" />{label}</li>)}
         </ul>
       </div>
 
@@ -56,7 +58,7 @@ export function FeatureSettings() {
           )
         })}
       </ul>
-      <p className="settings-note">Shows, tickets, Calendar, Music, Passport, Badges and Recap are always there, and badges you earned stay yours. Only you see any of these, so nobody notices a change.</p>
+      <p className="settings-note">{always.slice(0, -1).join(', ')} and {always.at(-1)} are always there, and badges you earned stay yours. Only you see any of these, so nobody notices a change.</p>
 
       <ConfirmDialog open={asking} onOpenChange={setAsking} tone="default" title="Hide your bucket list?" confirmLabel="Hide bucket list"
         description={<>

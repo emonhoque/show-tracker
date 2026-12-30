@@ -29,6 +29,7 @@ const client = createClient('http://localhost:54321', 'fixture-key', {
 globalThis.routeTestSession = { supabase: client, user: { id: member } }
 const stubs = {
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/feature-gate.server': 'export const whileOn = (_feature, handler) => handler',
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `
     // A client is one request's, as in the application, so what one request remembers never answers the next.
@@ -629,13 +630,13 @@ test('the batch Went route marks past shows one by one with a result each, for t
 })
 
 // FT-0304: an administrator's delete of one show is a move to the recycling bin through the function, never a table delete.
-test('deleting a show moves it to the recycling bin through recycle_shows, for administrators only', async (t) => {
+test('deleting a show moves it to the recycling bin through recycle_shows, for whoever may recycle shows', async (t) => {
   t.mock.method(console, 'error', () => {})
   const calls = []
-  let admin = true
+  let access = { administrator: true, permissions: [] }
   let answer = { status: 'recycled', count: 1, ids: [show] }
-  globalThis.routeTestAdminClient = { from: (table) => { assert.equal(table, 'app_admins'); return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: admin ? { user_id: member } : null }) }) }) } } }
   handleRequest = (url, init) => {
+    if (url.pathname.endsWith('/rpc/my_admin_access')) return Response.json(access)
     assert.equal(url.pathname, '/rest/v1/rpc/recycle_shows', 'the show row is never deleted directly')
     assert.equal(init.method, 'POST')
     calls.push(JSON.parse(init.body))
@@ -648,6 +649,11 @@ test('deleting a show moves it to the recycling bin through recycle_shows, for a
   assert.equal(response.status, 200)
   assert.match((await response.json()).message, /recycling bin/)
   assert.deepEqual(calls, [{ p_ids: [show], p_note: null }])
+  access = { administrator: false, permissions: ['shows.manage', 'shows.recycle'] }
+  assert.equal((await del()).status, 200, 'and for whoever holds the permission')
+  access = null
+  assert.equal((await del()).status, 503, 'what cannot be read is never taken for no permission')
+  access = { administrator: true, permissions: [] }
   answer = { status: 'stale', unavailable: [show] }
   assert.equal((await del()).status, 404, 'a show already in the bin, or gone, is not found')
   answer = 'denied'
@@ -666,8 +672,8 @@ test('a member deletes a show they added through delete_my_show; every refusal i
   t.mock.method(console, 'error', () => {})
   const calls = []
   let answer = { status: 'recycled' }
-  globalThis.routeTestAdminClient = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) }
   handleRequest = (url, init) => {
+    if (url.pathname.endsWith('/rpc/my_admin_access')) return Response.json({ administrator: false, permissions: ['shows.manage'] })
     assert.equal(url.pathname, '/rest/v1/rpc/delete_my_show', 'a member never reaches recycle_shows or a table delete')
     calls.push(JSON.parse(init.body))
     if (answer === 'error') return Response.json({ code: 'XX000', message: 'Failed' }, { status: 500 })
@@ -1373,7 +1379,8 @@ test('admin records and mutations reject signed-out visitors and non-admin membe
   const session = globalThis.routeTestSession
   const originalUser = session.user
   const untouched = () => assert.fail('An unauthorized request reached application data')
-  handleRequest = untouched
+  // What the person may administer is the one question that is asked.
+  handleRequest = (url) => (url.pathname.endsWith('/rpc/my_admin_access') ? Response.json({ administrator: false, permissions: [] }) : untouched())
   const routes = [
     [badgeAdmin, ['GET', 'POST', 'PATCH', 'DELETE']],
     [invitationAdmin, ['GET', 'POST']],
@@ -2097,6 +2104,7 @@ test('costs summary carries only the signed-in member\'s own merchandise counts,
   const seen = []
   handleRequest = (url) => {
     const result = (rows) => Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
+    if (url.pathname === '/rest/v1/rpc/my_features') return Response.json({ merch: 'on' })
     if (url.pathname === '/rest/v1/merch_items') {
       seen.push(url.searchParams.get('user_id'))
       return result([

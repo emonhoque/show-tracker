@@ -7,6 +7,7 @@ import { artistKey, artistsAtShow, normalizedArtistName } from '@/lib/artist-att
 import { performancesOf } from '@/lib/performances'
 import { badgesRemovedBySelection, evaluateAndUnlockBadges, readBadgeInputEpoch, type BadgeRemoval } from '@/lib/badges'
 import { artistIdentityLabel, LINEUP_MAX } from '@/lib/entities'
+import { badgesAreLookedFor, featureStateFor } from '@/lib/feature-access.server'
 import { goesAhead } from '@/lib/show-lifecycle'
 import { logStatisticsError, readAll } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -112,6 +113,9 @@ async function readCompanionContext(supabase: SupabaseClient, userId: string, sh
   const scheduled = (items.error ? [] : items.data ?? []) as ScheduledSet[]
   if (scheduled.length) {
     for (const item of scheduled) if (item.entry_id) times.set(item.entry_id, item)
+    // The sets somebody planned to see are Festival Mode's: no hint from them while it is off for the member.
+    const festivalMode = await featureStateFor(supabase, 'festival_mode')
+    if (festivalMode === null || festivalMode === 'off') return { planned, times, review }
     const picks = await supabase.from('companion_set_picks').select('item_id').eq('user_id', userId).in('item_id', scheduled.map((item) => item.id))
     const byItem = new Map(scheduled.map((item) => [item.id, item.entry_id]))
     for (const pick of picks.error ? [] : picks.data ?? []) {
@@ -371,8 +375,9 @@ async function saveSelectionOnly(
       p_revoke: badges.map((badge) => ({ badge_key: badge.key, scope_year: badge.scope_year })),
     })
     if (!error) {
-      // Anything newly earned is awarded as usual. The selection is saved whether or not that succeeds.
-      await evaluateAndUnlockBadges(userId, undefined, new Date(), 'selection').catch(() => {})
+      // Anything newly earned is awarded as usual; while Badges are off it waits for the next look after they are back. What the member agreed to lose
+      // above is taken away in both cases, or a badge would stand for a set they say they did not see. The selection is saved whether or not this succeeds.
+      if (await badgesAreLookedFor(supabase)) await evaluateAndUnlockBadges(userId, undefined, new Date(), 'selection').catch(() => {})
       return { ok: true, stateVersion: Number(data) }
     }
     if ((error.code === 'PT409' && error.message === 'badges_changed') || error.code === '40001' || error.code === '40P01') continue

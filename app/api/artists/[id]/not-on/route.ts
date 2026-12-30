@@ -1,16 +1,16 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { ARTIST_IDENTITY_COLUMNS } from '@/lib/entities'
 
-// FT-0383: mark an artist as having no Spotify (MIG-141), Apple Music or SoundCloud profile, or take the mark back. Administrators only, checked here
+// FT-0383: mark an artist as having no Spotify (MIG-141), Apple Music or SoundCloud profile, or take the mark back. Whoever may manage artists, checked here
 // and again inside the database function, which refuses to mark an artist that has a link for that service.
 const bodySchema = z.strictObject({ platform: z.enum(['spotify', 'apple', 'soundcloud']), absent: z.boolean() })
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('artists.manage')
     if (!session.ok) return session.response
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return adminReply({ error: 'Invalid artist ID' }, 400)
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       p_artist_id: id.data, p_platform: body.data.platform, p_absent: body.data.absent,
     })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'Only administrators can mark an artist.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to mark an artist.' }, 403)
       console.error('Error marking an artist:', error.code ?? 'unknown')
       return adminReply({ error: 'Could not save that. Try again.' }, 500)
     }

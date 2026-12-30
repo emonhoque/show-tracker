@@ -5,6 +5,7 @@ import { logStatisticsError } from '@/lib/statistics-read'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { claimNotifications } from '@/lib/achievements/notify'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /**
  * POST /api/badges/evaluate — evaluates the signed-in member (never an id from the request) and returns their unseen
@@ -17,7 +18,7 @@ const bodySchema = z.object({ origin: z.enum(['home', 'merch']).default('home') 
 const WINDOW_MS = 20_000
 const lastRun = new Map<string, number>()
 
-export async function POST(request: NextRequest) {
+export const POST = whileOn('badges', async function (request: NextRequest) {
   const { supabase, user } = await getActiveMember()
   if (!user) {
     return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -45,4 +46,4 @@ export async function POST(request: NextRequest) {
   const response = NextResponse.json({ items: claim.items })
   response.headers.set('Cache-Control', 'private, no-store')
   return response
-}
+})

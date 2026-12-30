@@ -1,3 +1,4 @@
+import { FeaturePage } from '@/components/features/FeaturePage'
 import { PageAnswers } from '@/lib/page-answers.server'
 import { periodOf, RECAP_BADGES_URL, recapUrl, spendingUrl } from '@/lib/recap-urls'
 import { appYear } from '@/lib/show-calendar'
@@ -24,7 +25,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       { url: spendingUrl(year), handler: readSpending },
       { url: RECAP_BADGES_URL, handler: readBadges },
     ]}>
-      <RecapPage />
+      <FeaturePage feature="recap"><RecapPage /></FeaturePage>
     </PageAnswers>
   )
 }

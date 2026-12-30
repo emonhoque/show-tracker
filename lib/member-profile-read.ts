@@ -9,6 +9,7 @@ import { memberAttendanceStats, type AttendedShowRow } from '@/lib/entity-stats'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { bySlot, LINEUP_COLUMNS, readAll, readOverrides, logStatisticsError, readProjectedBadges, type StatisticsLineupRow } from '@/lib/statistics-read'
 import { entriesSeen } from '@/lib/artist-attendance'
+import { readMyFeatures } from '@/lib/feature-access.server'
 import { EMPTY_HALL, type HallOfFame } from '@/lib/hall-of-fame'
 import { readMemberHallOfFame } from '@/lib/hall-of-fame.server'
 import { artistsInCommon, type ArtistInCommon } from '@/lib/member-shared'
@@ -261,12 +262,14 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
   const viewerId = viewer && viewer !== memberId ? viewer : null
   const readPeople = () => supabase.from('profiles').select(MEMBER_PROFILE_COLUMNS).in('id', viewerId ? [memberId, viewerId] : [memberId])
 
+  // What is off for whoever looks (Access Management) is not read, and the page says nothing of it.
+  const on = await readMyFeatures(supabase)
   // The four are independent, so they are read together; shows, badges and the Hall of Fame each fail on their own.
   const [people, shows, badges, fame] = await Promise.all([
     readPeople(),
     readShows(supabase, memberId, viewerId, now).catch((error) => { logStatisticsError('member attendance', error); return null }),
-    readMemberBadges(supabase, memberId).catch((error) => { logStatisticsError('member badges', error); return null }),
-    readMemberHallOfFame(supabase, memberId, now, viewer).catch((error) => { logStatisticsError('member hall of fame', error); return null }),
+    on.badges === 'off' ? [] : readMemberBadges(supabase, memberId).catch((error) => { logStatisticsError('member badges', error); return null }),
+    on.top_picks === 'off' ? EMPTY_HALL : readMemberHallOfFame(supabase, memberId, now, viewer).catch((error) => { logStatisticsError('member hall of fame', error); return null }),
   ])
   if (people.error) { logStatisticsError('member profile', people.error); return { status: 'error' } }
   const profile = people.data?.find((row) => row.id === memberId)

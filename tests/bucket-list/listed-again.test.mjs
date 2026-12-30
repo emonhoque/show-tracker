@@ -20,6 +20,7 @@ function stand(tables) {
   const client = createClient('http://localhost:54321', 'fixture-key', { auth: { persistSession: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.replace('/rest/v1/', ''), method = init?.method ?? 'GET'
     asked.push({ table, method, params: url.searchParams, body: init?.body ? JSON.parse(init.body) : null })
+    if (table === 'rpc/my_features') return Response.json({ goals: 'on' })
     if (table === 'rpc/relist_bucket_artist') return Response.json(tables.relist?.() ?? false)
     const rows = table.startsWith('rpc/') ? [] : selectRows({ artists: [{ id: ACT, ...act }, { id: NEW, artist_name: 'New Band', image_url: null }], ...tables }, table, url.searchParams)
     if (method === 'POST' && !table.startsWith('rpc/')) return new Response(null, { status: 201 })
@@ -30,7 +31,7 @@ function stand(tables) {
   globalThis.relisted = { client, asked }
   return globalThis.relisted
 }
-const stubs = { '@/lib/supabase/server': `export async function getAuthenticatedUser() { return { user: { id: '${ME}' }, supabase: globalThis.relisted.client } }` }
+const stubs = { 'server-only': '', '@/lib/supabase/server': `export async function getAuthenticatedUser() { return { user: { id: '${ME}' }, supabase: globalThis.relisted.client } }` }
 registerHooks({ resolve(specifier, context, next) {
   if (Object.hasOwn(stubs, specifier)) return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
   return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)

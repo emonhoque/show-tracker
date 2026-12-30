@@ -13,27 +13,16 @@ const BADGE = '0c000000-0000-4000-8000-0000000000b1'
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
 
 // ---- Stubs ---------------------------------------------------------------------------------------------------------------
-globalThis.m19 = { who: 'admin', rpc: null, rpcCalls: [], definition: null, awardRows: [], readError: null, auditActors: [], insertError: null }
+// The gate itself is the real one (lib/admin.ts): the session answers what the person may do, as public.my_admin_access does. The secret-key client may not
+// even be created (DR-475).
+const ACCESS = { admin: { administrator: true, permissions: [] }, member: { administrator: false, permissions: [] }, manager: { administrator: false, permissions: ['badges.manage'] },
+  revoker: { administrator: false, permissions: ['badges.manage', 'badges.revoke'] }, other: { administrator: false, permissions: ['artists.manage', 'venues.manage'] } }
+globalThis.m19 = { who: 'admin', rpc: null, rpcCalls: [], definition: null, readError: null }
 const stubs = {
   'server-only': '',
-  '@/lib/admin': `import { getAuthenticatedUser } from '@/lib/supabase/server'
-  // requireAdmin hands back the session it checked (adminSession reuses it); here, the fixture session.
-  export async function requireAdmin() {
-    const t = globalThis.m19
-    if (t.who === 'anonymous') return { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) }
-    if (t.who === 'member') return { ok: false, response: new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) }
-    return { ok: true, userId: '${ADMIN}', supabase: (await getAuthenticatedUser()).supabase }
-  }`,
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
-  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
-  '@/lib/supabase/server': `export async function getAuthenticatedUser() {
-    const t = globalThis.m19
-    return { user: t.who === 'anonymous' ? null : { id: '${ADMIN}' }, supabase: globalThis.m19Client() }
-  }`,
-  '@/lib/supabase/admin': `export function createSupabaseAdminClient(options) {
-    globalThis.m19.auditActors.push(options?.auditActorId ?? null)
-    return globalThis.m19Client()
-  }`,
+  '@/lib/active-member.server': `export const getActiveMember = async () => ({ user: globalThis.m19.who === 'anonymous' ? null : { id: '${ADMIN}' }, supabase: globalThis.m19Client() })`,
+  '@/lib/supabase/admin': "export function createSupabaseAdminClient() { throw new Error('the secret-key client is not used here') }",
 }
 registerHooks({
   resolve(specifier, context, next) {
@@ -41,98 +30,47 @@ registerHooks({
     return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
   },
 })
-
-/** Only the builder calls the routes under test make. */
 globalThis.m19Client = () => ({
-  rpc(name, args) {
+  async rpc(name, args) {
     const t = globalThis.m19
+    if (name === 'my_admin_access') return t.who === 'unknown' ? { data: null, error: { message: 'down' } } : { data: ACCESS[t.who], error: null }
+    if (name === 'admin_secret_badges') return t.readError ? { data: null, error: t.readError } : { data: t.definition ? [t.definition] : [], error: null }
     t.rpcCalls.push([name, args])
-    return Promise.resolve(t.rpc ? t.rpc(name, args) : { data: null, error: null })
-  },
-  from(table) {
-    const t = globalThis.m19
-    const state = { range: null, filters: [] }
-    const builder = {
-      select() { return builder },
-      insert() { state.insert = true; return builder },
-      single() { return builder },
-      or() { return builder },
-      limit() { return builder },
-      eq(column, value) { state.filters.push((row) => row[column] === value); return builder },
-      in(column, values) { state.filters.push((row) => values.includes(row[column])); return builder },
-      order() { return builder },
-      range(from, to) { state.range = [from, to]; return builder },
-      maybeSingle() { return builder },
-      overrideTypes() { return builder },
-      then(resolve, reject) {
-        if (t.readError) return Promise.resolve({ data: null, error: t.readError }).then(resolve, reject)
-        if (state.insert) return Promise.resolve({ data: null, error: t.insertError }).then(resolve, reject)
-        if (table === 'secret_badge_definitions') {
-          const row = t.definition && state.filters.every((f) => f(t.definition)) ? t.definition : null
-          return Promise.resolve({ data: row, error: null }).then(resolve, reject)
-        }
-        const rows = t.awardRows.filter((row) => state.filters.every((f) => f(row)))
-        const page = state.range ? rows.slice(state.range[0], state.range[1] + 1) : rows
-        return Promise.resolve({ data: page, error: null }).then(resolve, reject)
-      },
-    }
-    return builder
+    return t.rpc ? t.rpc(name, args) : { data: null, error: null }
   },
 })
 
 function reset(overrides = {}) {
-  Object.assign(globalThis.m19, { who: 'admin', rpc: null, rpcCalls: [], definition: null, awardRows: [], readError: null, auditActors: [], insertError: null }, overrides)
+  Object.assign(globalThis.m19, { who: 'admin', rpc: null, rpcCalls: [], definition: null, readError: null }, overrides)
 }
-const awards = await import('../../lib/secret-badge-awards.ts')
 const audit = await import('../../lib/audit.ts')
 const revocation = await import('../../app/api/badges/admin/revocation/route.ts')
 const reactivation = await import('../../app/api/badges/admin/reactivation/route.ts')
 const catalog = await import('../../app/api/badges/admin/route.ts')
 
 // ---- Revocation -----------------------------------------------------------------------------------------------------
-test('counts cover the badge, its merchandise twin and every yearly edition; legacy holders are counted apart', () => {
-  const key = 'secret_halcyon'
-  assert.equal(awards.secretTwinKey(key), 'secret_merch_halcyon')
-  const rows = [
-    { badge_key: key, user_id: 'u1', legacy_user_name: null },
-    { badge_key: key, user_id: 'u1', legacy_user_name: null },
-    { badge_key: 'secret_merch_halcyon', user_id: 'u1', legacy_user_name: null },
-    { badge_key: key, user_id: 'u2', legacy_user_name: null },
-    { badge_key: key, user_id: null, legacy_user_name: 'Lee' },
-    { badge_key: 'secret_other', user_id: 'u3', legacy_user_name: null },
-  ]
-  const counts = awards.countSecretAwards([key, 'secret_quiet'], rows)
-  assert.deepEqual(counts.get(key), { awards: 5, members: 3 })
-  assert.deepEqual(counts.get('secret_quiet'), { awards: 0, members: 0 })
-  assert.equal(counts.has('secret_other'), false, 'keys outside the catalog are ignored')
-})
-
-test('award rows are read in full pages until a short page', async () => {
-  reset({ awardRows: Array.from({ length: 2300 }, (_, i) => ({ badge_key: 'secret_halcyon', user_id: 'u' + (i % 7), legacy_user_name: null })) })
-  const rows = await awards.readSecretAwardRows(globalThis.m19Client(), ['secret_halcyon'])
-  assert.equal(rows.length, 2300)
-  reset({ readError: { message: 'down' } })
-  assert.equal(await awards.readSecretAwardRows(globalThis.m19Client(), ['secret_halcyon']), null, 'a failed read is not zero awards')
-})
-
-const definition = { id: BADGE, key: 'secret_halcyon', name: 'Halcyon Nights', revoked_at: null }
-const heldBy = (n) => Array.from({ length: n }, (_, i) => ({ badge_key: 'secret_halcyon', user_id: 'u' + i, legacy_user_name: null }))
+const definition = { id: BADGE, key: 'secret_halcyon', name: 'Halcyon Nights', revoked_at: null, awards: 2, members: 2 }
 const revoke = (body) => revocation.POST(new NextRequest('http://localhost/api/badges/admin/revocation',
   { method: 'POST', body: JSON.stringify(body) }))
 const confirmBody = { id: BADGE, reason: 'Awarded by mistake', confirmation: '  halcyon nights ', expected_awards: 2, expected_members: 2 }
 
-test('route: only administrators read counts or revoke', async () => {
-  for (const who of ['anonymous', 'member']) {
-    reset({ who, definition, awardRows: heldBy(2) })
+test('route: only full administrators and whoever may revoke badges read counts or revoke', async () => {
+  for (const who of ['anonymous', 'member', 'manager', 'other']) {
+    reset({ who, definition })
     const get = await revocation.GET(new NextRequest(`http://localhost/api/badges/admin/revocation?id=${BADGE}`))
     assert.equal(get.status, who === 'anonymous' ? 401 : 403)
     assert.equal((await revoke(confirmBody)).status, who === 'anonymous' ? 401 : 403)
     assert.deepEqual(globalThis.m19.rpcCalls, [])
   }
+  reset({ who: 'unknown', definition })
+  assert.equal((await revoke(confirmBody)).status, 503, 'a check that could not be made is no refusal and no permission')
+  assert.deepEqual(globalThis.m19.rpcCalls, [])
+  reset({ who: 'revoker', definition, rpc: () => ({ data: { awards: 2, members: 2 }, error: null }) })
+  assert.equal((await revoke(confirmBody)).status, 200)
 })
 
 test('route: the confirmation reads current counts', async () => {
-  reset({ definition, awardRows: heldBy(2) })
+  reset({ definition })
   const response = await revocation.GET(new NextRequest(`http://localhost/api/badges/admin/revocation?id=${BADGE}`))
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { id: BADGE, name: 'Halcyon Nights', revoked: false, awards: 2, members: 2 })
@@ -142,7 +80,7 @@ test('route: the confirmation reads current counts', async () => {
 })
 
 test('route: a missing reason or a name that does not match revokes nothing', async () => {
-  reset({ definition, awardRows: heldBy(2) })
+  reset({ definition })
   for (const body of [{ ...confirmBody, reason: ' x ' }, { ...confirmBody, confirmation: '' }, { ...confirmBody, expected_awards: -1 }]) {
     assert.equal((await revoke(body)).status, 400)
   }
@@ -152,17 +90,16 @@ test('route: a missing reason or a name that does not match revokes nothing', as
   assert.deepEqual(globalThis.m19.rpcCalls, [])
 })
 
-test('route: the database function receives the counts the administrator saw, as that administrator', async () => {
-  reset({ definition, awardRows: heldBy(2), rpc: () => ({ data: { already_revoked: false, awards: 2, members: 2, revoked_at: '2026-12-09T12:00:00Z' }, error: null }) })
+test('route: the database function receives the counts the administrator saw, on their own session', async () => {
+  reset({ definition, rpc: () => ({ data: { already_revoked: false, awards: 2, members: 2, revoked_at: '2026-12-09T12:00:00Z' }, error: null }) })
   const response = await revoke(confirmBody)
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { already_revoked: false, awards: 2, members: 2, revoked_at: '2026-12-09T12:00:00Z' })
   assert.deepEqual(globalThis.m19.rpcCalls, [['revoke_secret_badge', { p_id: BADGE, p_reason: 'Awarded by mistake', p_expected_awards: 2, p_expected_members: 2 }]])
-  assert.deepEqual(globalThis.m19.auditActors, [ADMIN], 'the audited actor is the signed-in administrator')
 })
 
 test('route: changed counts return a 409 with the current figures so the confirmation can be shown again', async () => {
-  reset({ definition, awardRows: heldBy(3), rpc: () => ({ data: null, error: { code: 'PT409', message: 'revocation_changed' } }) })
+  reset({ definition: { ...definition, awards: 3, members: 3 }, rpc: () => ({ data: null, error: { code: 'PT409', message: 'revocation_changed' } }) })
   const response = await revoke(confirmBody)
   assert.equal(response.status, 409)
   const body = await response.json()
@@ -189,7 +126,6 @@ test('audit: a revocation reads as one sentence with its counts, and its fields 
 
 test('a revoked badge cannot be restored through the catalog route, and the catalog reports revocation', () => {
   const route = read('app/api/badges/admin/route.ts')
-  assert.match(route, /revoked_at, revoked_reason|revoked_at',? ?'revoked_reason/)
   assert.match(route, /secret_badge_revoked/)
   assert.match(route, /cannot be restored/)
   const ui = read('app/profile/badges/admin/BadgesAdmin.tsx')
@@ -203,8 +139,8 @@ const reactivate = (body) => reactivation.POST(new NextRequest('http://localhost
   { method: 'POST', body: JSON.stringify(body) }))
 const reactivateBody = { id: BADGE, reason: ' Revoked by mistake ' }
 
-test('reactivation route: only administrators can reactivate, and nothing reaches the database for anyone else', async () => {
-  for (const who of ['anonymous', 'member']) {
+test('reactivation route: only full administrators and whoever may revoke badges can reactivate, and nothing reaches the database for anyone else', async () => {
+  for (const who of ['anonymous', 'member', 'manager', 'other']) {
     reset({ who })
     assert.equal((await reactivate(reactivateBody)).status, who === 'anonymous' ? 401 : 403)
     assert.deepEqual(globalThis.m19.rpcCalls, [])
@@ -226,7 +162,6 @@ test('reactivation route: the database function receives the trimmed reason, as 
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { reactivated: true }, 'the revoked timestamp and reason are not echoed')
   assert.deepEqual(globalThis.m19.rpcCalls, [['reactivate_secret_badge', { p_id: BADGE, p_reason: 'Revoked by mistake' }]])
-  assert.deepEqual(globalThis.m19.auditActors, [ADMIN])
   reset({ rpc: () => ({ data: { reactivated: false }, error: null }) })
   const repeat = await reactivate(reactivateBody)
   assert.equal(repeat.status, 200)
@@ -255,32 +190,48 @@ test('reactivation audit: it reads as its own event, apart from the revocation, 
   assert.ok(audit.auditFieldRows(change).map((row) => row.label).includes('Reactivation reason'))
 })
 
-test('catalog route: only administrators list, create, edit, archive or delete, and nothing reaches the database for anyone else', async () => {
+test('catalog route: only full administrators and whoever may manage secret badges list, create, edit, archive or delete, and nothing reaches the database for anyone else', async () => {
   const call = (method, body) => catalog[method](new NextRequest('http://localhost/api/badges/admin', { method, ...(body ? { body: JSON.stringify(body) } : {}) }))
-  for (const who of ['anonymous', 'member']) {
+  for (const who of ['anonymous', 'member', 'other']) {
     reset({ who })
     for (const [method, body] of [['GET'], ['POST', { spotify_id: '0123456789ABCDEFGHIJKL', name: 'Probe', description: 'Synthetic' }], ['PATCH', { id: BADGE, name: 'Changed' }],
       ['PATCH', { id: BADGE, archived: true }], ['DELETE', { id: BADGE }]]) {
       assert.equal((await call(method, body)).status, who === 'anonymous' ? 401 : 403, `${who} ${method}`)
     }
-    assert.deepEqual(globalThis.m19.auditActors, [], 'the secret-key client is not even created')
+    assert.deepEqual(globalThis.m19.rpcCalls, [])
   }
 })
 
 test('catalog route: creating a badge for an artist whose badge was revoked names that badge so it is reactivated, not duplicated', async () => {
   const create = () => catalog.POST(new NextRequest('http://localhost/api/badges/admin', { method: 'POST',
     body: JSON.stringify({ spotify_id: '4Z8W4fKeB5YxbusRsdQVPb', name: 'Halcyon Nights', description: 'Saw them live' }) }))
-  reset({ insertError: { code: '23505', message: 'duplicate key value violates unique constraint "secret_badge_definitions_spotify_id_key"' },
-    definition: { id: BADGE, name: 'Halcyon Nights', archived_at: '2026-12-09T12:00:00Z', revoked_at: '2026-12-09T12:00:00Z' } })
+  const exists = (revoked) => ({ who: 'manager', rpc: () => ({ data: { status: 'exists', existing: { id: BADGE, name: 'Halcyon Nights', revoked } }, error: null }) })
+  reset(exists(true))
   const revoked = await create()
   assert.equal(revoked.status, 409)
   const body = await revoked.json()
   assert.deepEqual(body.existing, { id: BADGE, name: 'Halcyon Nights', revoked: true })
   assert.match(body.error, /Reactivate it/)
-  reset({ insertError: { code: '23505', message: 'duplicate key' }, definition: { id: BADGE, name: 'Halcyon Nights', archived_at: null, revoked_at: null } })
+  reset(exists(false))
   const active = await (await create()).json()
   assert.equal(active.existing.revoked, false)
   assert.doesNotMatch(active.error, /Reactivate/)
+})
+
+test('catalog route: a delegate changes what is sent and nothing else, and each refusal of the database keeps its meaning', async () => {
+  const patch = (body) => catalog.PATCH(new NextRequest('http://localhost/api/badges/admin', { method: 'PATCH', body: JSON.stringify(body) }))
+  reset({ who: 'manager', rpc: () => ({ data: { ...definition, name: 'New' }, error: null }) })
+  assert.deepEqual(await (await patch({ id: BADGE, name: ' New ' })).json(), { definition: { ...definition, name: 'New' } })
+  assert.deepEqual(globalThis.m19.rpcCalls, [['change_secret_badge', { p_id: BADGE, p_name: 'New', p_description: null, p_scope: null, p_archived: null }]])
+  assert.equal((await patch({ id: BADGE })).status, 400)
+  for (const [error, status, words] of [[{ code: '23514', message: 'secret_badge_locked' }, 409, /locked/], [{ code: '23514', message: 'secret_badge_revoked' }, 409, /Reactivate badge/], [{ code: 'P0002', message: 'x' }, 404, /not found/],
+    [{ code: '42501', message: 'x' }, 403, /no longer have permission/], [{ code: '22023', message: 'x', hint: 'picture' }, 400, /from Spotify/], [{ code: 'XX000', message: 'internal detail' }, 500, /Could not update/]]) {
+    reset({ who: 'manager', rpc: () => ({ data: null, error }) })
+    const response = await patch({ id: BADGE, archived: true }), body = await response.json()
+    assert.equal(response.status, status, error.message)
+    assert.match(body.error, words)
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+  }
 })
 
 test('reactivation UI: a distinct Reactivate badge action with confirmation and reason, offered when creating for a revoked artist', () => {
@@ -291,9 +242,9 @@ test('reactivation UI: a distinct Reactivate badge action with confirmation and 
   assert.match(ui, /not restored/, 'the dialog says awards are not restored')
   assert.match(ui, /including members whose awards were revoked/)
   assert.match(ui, /Reason \(kept in the audit log\)/)
-  assert.match(ui, /was revoked\. Reactivate it/, 'the Create dialog points a revoked artist to Reactivate')
+  assert.match(ui, /was revoked\. \{mayRevoke \? 'Reactivate it/, 'the Create dialog points a revoked artist to Reactivate')
   const catalog = read('app/profile/badges/admin/BadgesAdmin.tsx')
   assert.match(catalog, /Reactivate badge…/, 'a revoked row offers it in the overflow menu')
-  assert.match(catalog, /status === 'revoked' && <DropdownMenuItem onSelect=\{onReactivate\}/)
+  assert.match(catalog, /status === 'revoked' && mayRevoke && <DropdownMenuItem onSelect=\{onReactivate\}/)
   assert.doesNotMatch(ui, /cannot be undone here|Restore is not available\.<\/li>/, 'the Revoke dialog no longer claims it is final')
 })

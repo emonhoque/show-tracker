@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { findNearby, type NearbyFailure } from '@/lib/nearby/openrouteservice.server'
 import { pointOf, readCoordinates } from '@/lib/venue-guide'
 
-// Stations and parking near a venue, with minutes on foot (FT-0143, DEC-969): proposals for the guide form. Administrators only; it saves nothing,
+// Stations and parking near a venue, with minutes on foot (FT-0143, DEC-969): proposals for the guide form. For whoever may manage venues; it saves nothing,
 // and the point is the one in the form, never anybody's own position.
 const bodySchema = z.strictObject({ coordinates: z.string().max(300) })
 
@@ -17,7 +17,7 @@ const SORRY: Record<NearbyFailure, [number, string]> = {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('venues.manage')
     if (!session.ok) return session.response
     const body = bodySchema.safeParse(await request.json().catch(() => null))
     if (!body.success) return adminReply({ error: 'Invalid request' }, 400)

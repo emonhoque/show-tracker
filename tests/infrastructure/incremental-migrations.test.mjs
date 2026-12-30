@@ -202,6 +202,20 @@ const PINNED_INCREMENTAL = {
   '20270121000100_studio_switch_and_accounts.sql': '3cf67b19503c0a4ae1705562169e4a6d2da0056d46a1fff0540a28be0dafb045',
   // MIG-166 (V2.3.5; FT-0395): a festival's location. MIG-156 to MIG-164 belong to V2.3.6.
   '20270121000200_festival_location.sql': 'f583e98edd70167a1d83b8d6e4cc7281bccb5c5ad1292b793fc459986457e54b',
+  // MIG-156 to MIG-164 (V2.3.6; FT-0407 to FT-0409): final and tested locally.
+  '20270122000000_admin_permissions.sql': 'e76f9e68201207d0e9fe1d5bbb9fca86bd9f9ae131e574bbd264af8b7a422d41',
+  '20270122000100_secret_badge_permissions.sql': '2387928a7dacc99fffd1c35fc7c196f81e04d440e5b163ec7bd82feebf479063',
+  '20270122000200_feature_audience.sql': 'c92bef15592109b6d87778bcbffe2bf1319763e7acee3d70a9f7b2c817e3812f',
+  '20270122000300_corrections.sql': '41a87c0299dad8184d5b2a00f59e33dd9a16c349bba9d40e068f89c1c7437664',
+  '20270122000400_artist_permissions.sql': '4164f079219d1b768ed9fd0397d3095eb19dfc52a580068b4f22f6e93a7e4dd7',
+  '20270122000500_release_permissions.sql': '496316056c201bf1264b479181aa1bd0b70de418fdf49950feb63722bf5d5e9a',
+  '20270122000600_venue_permissions.sql': '70f406d7db0723c1e3eef5d57ac4542a42eb47925c02a35ea4b35b2ee12dc86f',
+  '20270122000700_group_permissions.sql': '814103ed5247e4baf831f053ee4c8bbf0a9ee7f3c82d457d7b307c093e9a6846',
+  '20270122000800_show_permissions.sql': '8409c9be7a1c4b94b236edd2695f16b7de34a910cfaca78ceb22e4551fe0a8ab',
+  '20270122000900_feature_switches.sql': 'f28bfeee8250485e2d8da780028516bd3560e3b98c08cb5799321e6d66fa9b6f',
+  '20270122001000_retire_feature_checks.sql': '4b521a31305edb683a8ab92890cccee87eb6755e9c71ad01249aab5beee8e40b',
+  '20270122001100_correction_wording.sql': 'e65f857f5052383d9ee6cf0a7139eb91e0f878cb0fe578abd8630763432be683',
+  '20270122001200_review_corrections.sql': 'c5666802fc29030c3bcba59fa94c98d831c00e815b14cf2e7651edeef4c6ed64',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

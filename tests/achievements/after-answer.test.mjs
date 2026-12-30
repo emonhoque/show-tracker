@@ -14,7 +14,7 @@ globalThis.afterAnswerTest = { queue: [], events, inRequest: true, fail: false }
 const reads = { shows: { date_time: '2020-01-01T17:00:00Z' } }
 globalThis.afterAnswerTest.session = { user: { id: 'member' }, supabase: {
   from: (table) => { const query = new Proxy({}, { get: (_, name) => (name === 'then' ? (resolve) => resolve({ data: reads[table], error: null }) : () => query) }); return query },
-  rpc: async (name) => { events.push(name); return { data: { id: 'saved' }, error: null } },
+  rpc: async (name) => { if (name === 'my_features') return { data: { badges: globalThis.afterAnswerTest.badges ?? 'on' }, error: null }; events.push(name); return { data: { id: 'saved' }, error: null } },
 } }
 const stubs = {
   'server-only': '',

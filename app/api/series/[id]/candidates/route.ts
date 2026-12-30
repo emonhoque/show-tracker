@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
 import { VENUE_PLACE_EMBED } from '@/lib/place-label'
-import { groupAdministrator } from '@/lib/group-membership.server'
+import { toGroup } from '@/lib/group-membership.server'
 
 const LIMIT = 30
 /** How many shows an act's name, or groups a group's name, may point to in one search: their ids travel in the address. */
@@ -9,12 +10,12 @@ const NAMED = 100
 
 /**
  * Shows that can be put into this group: `in=none` (the default) the ones without a group, `in=other` the ones in another group, with
- * that group. Only administrators change a group's shows, so only they get the list. `when` narrows to upcoming (soonest first) or past; otherwise newest first. `q` finds a title, venue, city, an act of the
+ * that group. Only whoever manages groups changes a group's shows, so only they get the list. `when` narrows to upcoming (soonest first) or past; otherwise newest first. `q` finds a title, venue, city, an act of the
  * lineup or, with `in=other`, the other group's name. Shows already in this group are never listed.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await groupAdministrator()
+    const session = await toGroup(permissionSession('groups.manage'))
     if (!session.ok) return session.response
     const { supabase } = session
     const id = uuidParam.safeParse((await params).id)

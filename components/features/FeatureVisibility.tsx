@@ -1,26 +1,29 @@
 'use client'
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
-import { choicesAsOffered, featureChoices, featureVisible, offeredFeatures, type FeatureChoices, type FeatureId } from '@/lib/features'
+import { turnedOff, UNKNOWN_STATES, type AvailableFeature } from '@/lib/feature-access'
+import { choicesAsOffered, featureChoices, featureVisible, NO_PARTS, offeredFeatures, type FeatureChoices, type FeatureId, type StudioParts } from '@/lib/features'
 
 interface FeatureVisibility {
   /** The optional features there are for this member now. A list of features draws these. */
   features: ReturnType<typeof offeredFeatures>
   choices: FeatureChoices
+  /** What an administrator has turned off for this member, or never given them. */
+  off: readonly AvailableFeature[]
   /** Shown or hidden at once, then saved to the account. False when it could not be saved: the earlier choice is back. */
   setVisible: (id: FeatureId, visible: boolean) => Promise<boolean>
 }
 
-/** Outside the provider (the offline page, the UI Kit) nothing is hidden, and there is no Journal and no Studio. */
-const NEITHER = { journal: false, studio: false }
-const FeatureContext = createContext<FeatureVisibility>({ features: offeredFeatures(NEITHER), choices: choicesAsOffered({}, NEITHER), setVisible: async () => false })
+/** Outside the provider (the offline page, the UI Kit) nothing is hidden, and only what members always had is there. */
+const USUAL = turnedOff(UNKNOWN_STATES)
+const FeatureContext = createContext<FeatureVisibility>({ features: offeredFeatures(USUAL), choices: choicesAsOffered({}, USUAL), off: USUAL, setVisible: async () => false })
 
 /**
  * Which optional features this member shows (lib/features.ts), as the layout read them with the account, so a page never draws a hidden
  * feature and then takes it away. The layout persists across client navigations: a choice made here applies at once everywhere, and one
- * made on another device with the next load.
+ * made on another device with the next load. What an administrator turns off or on reaches an open page by FeatureSync; its requests are refused at once.
  */
-export function FeatureVisibilityProvider({ initial, journal, studio, children }: { initial: FeatureChoices; /** Whether the Journal is on for this member, and Studio. */ journal: boolean; studio: boolean; children: ReactNode }) {
+export function FeatureVisibilityProvider({ initial, off = USUAL, children }: { initial: FeatureChoices; off?: readonly AvailableFeature[]; children: ReactNode }) {
   const [choices, setChoices] = useState(initial)
   // The layout is rendered again by sign-in, sign-out and a refresh; another answer from it replaces what is here.
   const text = JSON.stringify(initial)
@@ -48,10 +51,22 @@ export function FeatureVisibilityProvider({ initial, journal, studio, children }
     }
   }, [])
 
-  const value = useMemo(() => ({ features: offeredFeatures({ journal, studio }), choices: choicesAsOffered(choices, { journal, studio }), setVisible }), [choices, journal, studio, setVisible])
+  // The layout makes a new list each time it is rendered; the same features off are the same value.
+  const offText = off.join()
+  const value = useMemo(() => {
+    const gone = offText.split(',') as AvailableFeature[]
+    return { features: offeredFeatures(gone), choices: choicesAsOffered(choices, gone), off: gone, setVisible }
+  }, [choices, offText, setVisible])
   return <FeatureContext.Provider value={value}>{children}</FeatureContext.Provider>
 }
 
 export const useFeatures = () => useContext(FeatureContext)
-/** Whether the member shows this feature. */
+/** Whether the member shows this feature. False as well while it is off for them. */
 export const useFeature = (id: FeatureId) => featureVisible(useContext(FeatureContext).choices, id)
+/** Whether a feature is on for this member (Access Management). For the ones a member may hide, useFeature() says both. */
+export const useAvailable = (feature: AvailableFeature) => !useContext(FeatureContext).off.includes(feature)
+/** What the member has in Studio: nothing while they hide it. */
+export function useStudioParts(): StudioParts {
+  const { choices, off } = useContext(FeatureContext)
+  return featureVisible(choices, 'studio') ? { stubs: !off.includes('ticket_stubs'), festivals: !off.includes('dream_festivals') } : NO_PARTS
+}

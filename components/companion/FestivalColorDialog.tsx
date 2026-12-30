@@ -24,17 +24,19 @@ export const FESTIVAL_COLORS = [
 ] as const
 const HEX = /^#[0-9a-f]{6}$/i
 
-export function FestivalColorDialog({ festivalId, name, accent, poster, onClose, onSaved }: {
+export function FestivalColorDialog({ festivalId, name, accent, proposed = null, poster, onClose, onSaved }: {
   festivalId: string
   name: string
   accent: string | null
+  /** A color to begin with: what a correction proposes. */
+  proposed?: string | null
   /** The festival's artwork: the colors it takes when none is chosen. */
   poster: string | null | undefined
   onClose: () => void
   onSaved: () => void
 }) {
-  const [own, setOwn] = useState(accent !== null)
-  const [value, setValue] = useState(accent ?? FESTIVAL_COLORS[4].value)
+  const [own, setOwn] = useState((proposed ?? accent) !== null)
+  const [value, setValue] = useState<string>(proposed ?? accent ?? FESTIVAL_COLORS[4].value)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const typed = value.trim().toLowerCase()

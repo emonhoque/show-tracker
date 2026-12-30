@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 import { RELEASE_STATUS_FILTERS, RELEASE_SORTS } from '@/lib/release-apple-music'
 
-// MAINT-21 (21E): the Release Management directory. Administrators only, checked here and again inside the database
+// MAINT-21 (21E): the Release Management directory. Whoever may manage releases, checked here and again inside the database
 // function (public.admin_release_apple_music, MIG-051), which filters, sorts and pages on the server. Read-only.
 
 const querySchema = z.object({
@@ -16,7 +16,7 @@ const querySchema = z.object({
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('releases.manage')
     if (!session.ok) return session.response
     const params = new URL(request.url).searchParams
     const parsed = querySchema.safeParse({
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     if (!parsed.success) return adminReply({ error: 'Invalid filter' }, 400)
     const { data, error } = await session.supabase.rpc('admin_release_apple_music', { p_filter: parsed.data })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'Only administrators can manage releases.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to manage releases.' }, 403)
       console.error('Error reading the release directory:', error.code ?? 'unexpected')
       return adminReply({ error: 'Could not load releases. Try again.' }, 500)
     }

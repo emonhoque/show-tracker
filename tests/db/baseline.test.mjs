@@ -48,6 +48,11 @@ import { setOfTheNightChecks } from './features/set-of-the-night-database.mjs'
 import { chosenSetIdentityChecks } from './features/chosen-set-identity-database.mjs'
 import { setOfTheNightApplicationChecks } from './features/set-of-the-night-application.mjs'
 import { studioChecks } from './features/studio-database.mjs'
+import { featureAvailabilityChecks } from './features/feature-availability-database.mjs'
+import { featureSwitchChecks } from './features/feature-switches-database.mjs'
+import { UPDATE_FROM, featureUpgradeChecks } from './features/feature-upgrade-database.mjs'
+import { correctionsChecks } from './features/corrections-database.mjs'
+import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks, artistPermissionsChecks, releasePermissionsChecks, venuePermissionsChecks, groupPermissionsChecks, showPermissionsChecks } from './features/admin-permissions-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -309,12 +314,14 @@ await db.exec(`insert into public.user_badges (user_id, badge_key, metadata) val
 await db.exec(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${BOB}', 'ticket', 777)`)
 // Secret badges: administrators work on them through the server's key alone, so the refusal of everyone else is the database's own.
 const secretBadgesClosed = async (who) => {
-  for (const [what, sql] of [
+  for (const [what, sql, inside] of [
     ['create', "insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_probe', 'sp-probe', 'Probe', 'Synthetic.', 'lifetime')"],
     ['edit', "update public.secret_badge_definitions set name = 'Changed'"], ['archive', 'update public.secret_badge_definitions set archived_at = now()'],
-    ['delete', 'delete from public.secret_badge_definitions'], ['revoke', `select public.revoke_secret_badge('${S1}', 'probe', 0, 0)`], ['reactivate', `select public.reactivate_secret_badge('${S1}', 'probe')`],
+    ['delete', 'delete from public.secret_badge_definitions'],
+    // MIG-157: these two are functions a signed-in person can call since a member may be given badges.revoke; without it the function refuses.
+    ['revoke', `select public.revoke_secret_badge('${S1}', 'probe', 0, 0)`, true], ['reactivate', `select public.reactivate_secret_badge('${S1}', 'probe')`, true],
     ['reach the administrators of', `insert into public.app_admins (user_id) values ('${ALEX}')`],
-  ]) await expectError(`${who} cannot ${what} secret badges directly`, sql, /permission denied/)
+  ]) await expectError(`${who} cannot ${what} secret badges directly`, sql, inside && who !== 'a visitor' ? /^This needs a permission you do not have\.$/ : /permission denied/)
 }
 await as('anon', null, () => secretBadgesClosed('a visitor'))
 console.log('RLS / grants: member (Alex)')
@@ -1187,14 +1194,15 @@ ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
   (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
-ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043); the MAINT-22 data overview only counts and lists groups (MIG-052), and a directory import changes a group only for an administrator (V2.2.5)',
+ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043); the MAINT-22 data overview only counts and lists groups (MIG-052), a directory import changes a group only for an administrator (V2.2.5), and corrections and groups.manage use it behind their own checks (MIG-159, MIG-163)',
   (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
     JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug', 'show_series_guard_recycled')`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')
-    and not (pronamespace = 'private'::regnamespace and proname = 'apply_directory_change')`))[0].c === 0)
+    and not (pronamespace = 'private'::regnamespace and proname in ('apply_directory_change', 'correction_record', 'correction_current', 'correction_topics'))
+    and not (pronamespace = 'public'::regnamespace and proname = 'delete_group' and prosrc like '%private.require_permission(''groups.delete'')%')`))[0].c === 0)
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
   and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') group by privilege_type order by privilege_type`)
@@ -1808,7 +1816,7 @@ await as('anon', null, async () => {
 ok('creating an untracked identity with a Spotify ID adds no Discord follow (tracking is separate)', (await q(`select count(*)::int c from public.discord_artist_follows where artist_id = '${spotifyIdentity.id}'`))[0].c === 0)
 const unused = (await q(`insert into public.artists (artist_name, is_active) values ('Unused Identity', false) returning id`))[0].id
 await as('authenticated', ALEX, async () => {
-  await expectError('a member cannot delete even an unused identity', `select public.delete_unused_artist('${unused}')`, /Only administrators/)
+  await expectError('a member cannot delete even an unused identity', `select public.delete_unused_artist('${unused}')`, /^This needs a permission you do not have\.$/)
 })
 await as('authenticated', ADMIN, async () => {
   await expectError('an administrator cannot delete an identity on a lineup', `select public.delete_unused_artist('${localArtist.id}')`, /on a show lineup/)
@@ -2137,7 +2145,7 @@ await as('authenticated', MAL, async () => { await expectError('a profile-less a
 await as('anon', null, async () => { await expectError('anonymous callers cannot hide a feature', "select public.set_my_feature_visibility('goals', false)", /permission denied/) })
 ok('hiding is never part of access: no policy reads the choices, and of all functions only the setter and the bucket list alerts do',
   (await q("select count(*)::int c from pg_policies where coalesce(qual, '') || coalesce(with_check, '') like '%feature_visibility%'"))[0].c === 0 &&
-  JSON.stringify((await q("select proname from pg_proc where prosrc like '%feature_visibility%' order by 1")).map((r) => r.proname)) === '["notification_bucket_list_candidates","set_my_feature_visibility"]')
+  JSON.stringify((await q("select proname from pg_proc where prosrc like '%feature_visibility%' order by 1")).map((r) => r.proname)) === '["bucket_list_matches","set_my_feature_visibility"]')
 ok('set_my_feature_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_feature_visibility(text, boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
@@ -3172,6 +3180,48 @@ await festivalBranding.exec(STUBS)
 for (const file of files) await festivalBranding.exec(readFileSync(join(dir, file), 'utf8'))
 await festivalBrandingChecks(festivalBranding, ok)
 await festivalBranding.close()
+
+console.log('Permissions for single areas: the inventory, who may do what, and their life with an account (V2.3.6, FT-0408)')
+const administration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await administration.exec(STUBS)
+for (const file of files) await administration.exec(readFileSync(join(dir, file), 'utf8'))
+await administrationChecks(administration, ok)
+await secretBadgePermissionsChecks(administration, ok)
+await artistPermissionsChecks(administration, ok)
+await releasePermissionsChecks(administration, ok)
+await venuePermissionsChecks(administration, ok)
+await groupPermissionsChecks(administration, ok)
+await showPermissionsChecks(administration, ok)
+await adminPermissionsChecks(administration, ok) // removes and joins accounts: last
+await administration.close()
+
+console.log('Who has a feature: nobody, selected members or everyone, and the checks before it (V2.3.6, FT-0407)')
+const availability = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await availability.exec(STUBS)
+for (const file of files) await availability.exec(readFileSync(join(dir, file), 'utf8'))
+await featureAvailabilityChecks(availability, ok)
+await availability.close()
+
+console.log('Every optional feature can be turned off and on again: writes, jobs, alerts, records (V2.3.6, FT-0407, DEC-1080)')
+const switches = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await switches.exec(STUBS)
+for (const file of files) await switches.exec(readFileSync(join(dir, file), 'utf8'))
+await featureSwitchChecks(switches, ok)
+await switches.close()
+
+console.log('The update to 2.3.6 keeps who has which feature (V2.3.6, FT-0407)')
+const featureUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await featureUpgrade.exec(STUBS)
+for (const file of files.filter((name) => name < UPDATE_FROM)) await featureUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+await featureUpgradeChecks(featureUpgrade, dir, files.filter((name) => name >= UPDATE_FROM), ok)
+await featureUpgrade.close()
+
+console.log('Corrections members ask for, and who answers them (V2.3.6, FT-0408)')
+const corrections = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await corrections.exec(STUBS)
+for (const file of files) await corrections.exec(readFileSync(join(dir, file), 'utf8'))
+await correctionsChecks(corrections, ok)
+await corrections.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

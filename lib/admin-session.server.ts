@@ -1,7 +1,8 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { requireAdmin } from '@/lib/admin'
+import { requireAdmin, requirePermission } from '@/lib/admin'
+import type { AdminAccess, NeededPermission } from '@/lib/permissions'
 
 // MAINT-18: the administrator gate for the Artist Management and Group Management routes. Administrator status is
 // checked on the server (session, then app_admins through the retained admin client), never from a hidden control.
@@ -16,4 +17,11 @@ export async function adminSession(): Promise<{ ok: true; supabase: SupabaseClie
   const admin = await requireAdmin()
   if (!admin.ok) return { ok: false, response: adminReply(await admin.response.json(), admin.response.status) }
   return { ok: true, supabase: admin.supabase, userId: admin.userId }
+}
+
+/** The same for what a member with this permission may do too (V2.3.6). */
+export async function permissionSession(permission: NeededPermission | null): Promise<{ ok: true; supabase: SupabaseClient; userId: string; access: AdminAccess } | { ok: false; response: NextResponse }> {
+  const allowed = await requirePermission(permission)
+  if (!allowed.ok) return { ok: false, response: adminReply(await allowed.response.json(), allowed.response.status) }
+  return { ok: true, supabase: allowed.supabase, userId: allowed.userId, access: allowed.access }
 }

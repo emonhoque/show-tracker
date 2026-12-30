@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from '@/components/PressLink'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import { EntityArt } from '@/components/detail/EntityHeader'
 import { longDate } from '@/lib/passport-book'
 import type { VenueStamp } from '@/lib/passport-venues'
@@ -16,7 +17,8 @@ const VenueStampArt = dynamic(() => import('@/components/passport/VenueStampArt'
  */
 export function VenueArt({ image, name, stamp }: { image: string | null; name: string; stamp?: VenueStamp | null }) {
   const [failed, setFailed] = useState('')
-  const drawn = stamp && failed !== stamp.key ? stamp : null
+  const passport = useAvailable('passport')
+  const drawn = passport && stamp && failed !== stamp.key ? stamp : null
   return (
     <div className="venue-art" data-corner={image && drawn ? '' : undefined}>
       {(image || !drawn) && <EntityArt src={image} name={name} shape="square" />}

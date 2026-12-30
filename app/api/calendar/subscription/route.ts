@@ -6,6 +6,8 @@ import { calendarTokenHash, newCalendarToken } from '@/lib/calendar-credential'
 import { calendarFeedBaseUrl, calendarFeedUrl } from '@/lib/calendar-feed'
 import { isSameOriginRequest } from '@/lib/calendar-feed.server'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { featureStateFor } from '@/lib/feature-access.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // A member's own calendar subscription controls (FT-0053): status, issue or replace, revoke. The credential is made here,
 // returned once in the response to the member who asked, and never stored: the database keeps only its digest. The member
@@ -46,8 +48,10 @@ async function manage(request: NextRequest, action: 'status' | 'rotate' | 'revok
     return fail(503, 'Your calendar subscription could not be updated. Try again.')
   }
 
+  // While the feature is off a link can still be turned off, and no calendar gets an answer that would empty it (app/api/calendar/feed).
+  const on = (await featureStateFor(supabase, 'calendar_feed')) !== 'off'
   return NextResponse.json({
-    available: base !== null,
+    available: on && base !== null,
     active: parsed.data.active,
     created_at: parsed.data.created_at ?? null,
     last_fetched_at: parsed.data.last_fetched_at ?? null,
@@ -57,5 +61,5 @@ async function manage(request: NextRequest, action: 'status' | 'rotate' | 'revok
 }
 
 export const GET = (request: NextRequest) => manage(request, 'status')
-export const POST = (request: NextRequest) => manage(request, 'rotate')
+export const POST = whileOn('calendar_feed', (request: NextRequest) => manage(request, 'rotate'))
 export const DELETE = (request: NextRequest) => manage(request, 'revoke')

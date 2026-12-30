@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
-import { groupAdministrator, groupRefusal } from '@/lib/group-membership.server'
+import { toGroup, groupRefusal } from '@/lib/group-membership.server'
 
-/** Removes one show from the series, for administrators (also in the database, MIG-143). The show itself, its RSVPs, tickets and expenses are untouched. */
+/** Removes one show from the series, for whoever may manage groups (also in the database, MIG-163). The show itself, its RSVPs, tickets and expenses are untouched. */
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string; showId: string }> }) {
   try {
-    const session = await groupAdministrator()
+    const session = await toGroup(permissionSession('groups.manage'))
     if (!session.ok) return session.response
     const { supabase } = session
     const { id: rawId, showId: rawShowId } = await params

@@ -1,3 +1,4 @@
+import { FeaturePage } from '@/components/features/FeaturePage'
 import { PageAnswers } from '@/lib/page-answers.server'
 import { GET as readBadges } from '@/app/api/badges/route'
 import { GET as readProfile } from '@/app/api/profile/route'
@@ -11,7 +12,7 @@ export const unstable_dynamicStaleTime = 300
 export default function Page() {
   return (
     <PageAnswers reads={[{ url: '/api/profile', handler: readProfile }, { url: '/api/badges', handler: readBadges }]}>
-      <BadgesPage />
+      <FeaturePage feature="badges"><BadgesPage /></FeaturePage>
     </PageAnswers>
   )
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import {
-  DEFAULT_FESTIVAL_LEAD, NOTIFICATION_CATEGORIES, MEMBER_CATEGORIES, categoryDefinition, isNotificationCategory, isReminderLead,
+  DEFAULT_FESTIVAL_LEAD, NOTIFICATION_CATEGORIES, MEMBER_CATEGORIES, categoryDefinition, isCenterOnly, isNotificationCategory, isReminderLead,
   type NotificationCategory, type ReminderLead,
 } from '@/lib/notifications/categories'
 import { DEFAULT_TIME_ZONE, clockMinutes, isValidTimeZone, type QuietHours } from '@/lib/notifications/timing'
@@ -36,7 +36,7 @@ export function effectiveChoices(rows: readonly PreferenceRow[] | null | undefin
   const explicit = new Map((rows ?? []).filter((row) => isNotificationCategory(row.category)).map((row) => [row.category, row]))
   return Object.fromEntries(NOTIFICATION_CATEGORIES.map((category) => {
     const row = explicit.get(category.id)
-    return [category.id, row ? { inApp: row.in_app, push: row.push } : { ...category.defaults }]
+    return [category.id, row ? { inApp: row.in_app, push: row.push && !isCenterOnly(category.id) } : { ...category.defaults }]
   })) as Record<NotificationCategory, ChannelChoice>
 }
 
@@ -63,7 +63,7 @@ export const saveSchema = z.strictObject({
     id: z.string().refine((id) => isNotificationCategory(id) && MEMBER_CATEGORIES.some((category) => category.id === id), 'Unknown category.'),
     inApp: z.boolean(),
     push: z.boolean(),
-  })).max(NOTIFICATION_CATEGORIES.length).optional(),
+  }).refine(({ id, push }) => !push || !isCenterOnly(id), 'This category is never pushed.')).max(NOTIFICATION_CATEGORIES.length).optional(),
   settings: z.strictObject({
     quietEnabled: z.boolean(),
     quietStart: clockText,

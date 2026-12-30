@@ -26,22 +26,23 @@ async function readPage(params: URLSearchParams, signal: AbortSignal): Promise<A
   return readResponse<AuditPage>(await fetch(`/api/audit/admin?${params}`, { cache: 'no-store', signal }), 'Could not load the audit log')
 }
 
-/** `importId`: opened from the history of Import & Export, to show the changes of one import. */
-export default function AuditLogAdmin({ importId }: { importId?: string }) {
+/** `opened`: one import, from the history of Import & Export, or one record, from Access Management: its changes only. */
+export interface OpenedRecord { id: string; of: 'import' | 'record' }
+export default function AuditLogAdmin({ opened }: { opened?: OpenedRecord }) {
   return (
     <AdminWorkspaceLayout section="audit-log" title="Audit Log" description="Who changed what, and when.">
-      <AuditLog importId={importId} />
+      <AuditLog start={opened} />
     </AdminWorkspaceLayout>
   )
 }
 
-function AuditLog({ importId }: { importId?: string }) {
+function AuditLog({ start }: { start?: OpenedRecord }) {
   const memory = useReturnMemory('admin:audit')
   const [filters, setFilters] = useRememberedIn<Filters>(memory, 'filters', NO_FILTERS)
   const [search, setSearch] = useState(filters.search.trim())
   const [record, setRecord] = useRememberedIn<AuditRecordRef | null>(memory, 'record', null)
-  // The address names the import only until the list is widened again; it wins over what was remembered.
-  const [opened, setOpened] = useState(importId ?? null)
+  // The address names it only until the list is widened again; it wins over what was remembered.
+  const [opened, setOpened] = useState(start ?? null)
   const [filtersOpen, setFiltersOpen] = useRememberedIn(memory, 'filtersOpen', false)
   const [actors, setActors] = useState<AuditPerson[]>([])
   /** FT-0242: people whose changes are hidden from the list. Display only; the log itself is unchanged. */
@@ -61,7 +62,7 @@ function AuditLog({ importId }: { importId?: string }) {
   }, [filters.search])
 
   const { record: type, action, actor, from, to } = filters
-  const only = opened ? { id: opened, label: 'one import' } : record
+  const only = opened ? { id: opened.id, label: opened.of === 'import' ? 'one import' : 'one record' } : record
   const entity = only?.id
   const query = useCallback(() => {
     const params = new URLSearchParams()
@@ -109,6 +110,9 @@ function AuditLog({ importId }: { importId?: string }) {
       if (!controller.signal.aborted) setLoadingMore(false)
     }
   }
+
+  /** An address holds an id only; the log says what the record is called. */
+  const openedLabel = opened?.of === 'record' && load.phase === 'ready' ? load.data.events.flatMap(({ changes }) => changes).find((change) => change.entity_id === opened.id)?.entity_label : undefined
 
   const set = (name: keyof Filters) => (event: { target: { value: string } }) =>
     setFilters((current) => ({ ...current, [name]: event.target.value }))
@@ -185,7 +189,7 @@ function AuditLog({ importId }: { importId?: string }) {
 
       {only && (
         <div className="flex min-w-0 items-center gap-2">
-          <p ref={recordLine} tabIndex={-1} className="audit-record-line min-w-0 text-sm wrap-anywhere">Showing changes {opened ? 'of' : 'to'} <strong>{only.label}</strong></p>
+          <p ref={recordLine} tabIndex={-1} className="audit-record-line min-w-0 text-sm wrap-anywhere">Showing changes {opened?.of === 'import' ? 'of' : 'to'} <strong>{openedLabel ?? only.label}</strong></p>
           <Button variant="ghost" size="sm" onClick={showAll}><X aria-hidden="true" />Show all</Button>
         </div>
       )}

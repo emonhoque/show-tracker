@@ -9,22 +9,39 @@ const sections = await import('../../lib/settings-sections.ts')
 
 const source = (path) => readFileSync(new URL(path, root), 'utf8')
 
+test('navigation: a member with permissions is offered only the entries these open, a member without any none (V2.3.6)', async () => {
+  const { PERMISSIONS } = await import('../../lib/permissions.ts')
+  const offered = (...permissions) => sections.administrationFor({ administrator: false, permissions }).map(({ id }) => id)
+  assert.deepEqual(offered(), [])
+  assert.deepEqual(sections.administrationByGroup({ administrator: false, permissions: [] }), [])
+  assert.deepEqual(sections.administrationByGroup(null), [], 'not known is nothing')
+  assert.deepEqual(offered('badges.manage'), ['secret-badges'])
+  // Whoever manages a kind of record answers what members report about it.
+  assert.deepEqual(offered('venues.manage').slice(0, 1), ['corrections'])
+  // What is never offered to anybody but a full administrator, whatever permissions they hold.
+  const everything = offered(...PERMISSIONS)
+  for (const id of ['bulk-import', 'registration', 'access', 'explore', 'journal', 'integrations', 'data-management', 'audit-log']) assert.ok(!everything.includes(id), id)
+  assert.equal(sections.firstAdministrationSection({ administrator: true, permissions: [] }), 'corrections')
+  assert.equal(sections.firstAdministrationSection({ administrator: false, permissions: ['badges.manage'] }), 'secret-badges')
+})
+
 // ---- Navigation ------------------------------------------------------------------------------------------------------
 
 test('navigation: three administration groups in order, short labels, unchanged URLs, an icon for every section', () => {
   assert.deepEqual(sections.administrationGroups.map((group) => [group.id, group.label]), [['content', 'Content management'], ['community', 'Community'], ['system', 'System']])
-  assert.deepEqual(sections.administrationByGroup().map(({ id, sections: list }) => [id, list.map((s) => s.label)]), [
-    ['content', ['Shows', 'Artists', 'Releases', 'Venues', 'Groups', 'Import & Export']],
-    ['community', ['Registration & Members', 'Explore Show Tracker', 'Journal', 'Studio', 'Secret Badges']],
+  assert.deepEqual(sections.administrationByGroup({ administrator: true, permissions: [] }).map(({ id, sections: list }) => [id, list.map((s) => s.label)]), [
+    ['content', ['Corrections', 'Shows', 'Artists', 'Releases', 'Venues', 'Groups', 'Import & Export']],
+    ['community', ['Registration & Members', 'Access Management', 'Explore Show Tracker', 'Studio', 'Secret Badges']],
     ['system', ['Integrations & Jobs', 'Data Management', 'Audit Log']],
   ])
   const href = Object.fromEntries(sections.administrationSections.map((s) => [s.id, s.href]))
   // Existing destinations keep their addresses; the four new ones live beside them.
   assert.deepEqual(href, {
+    corrections: '/profile/settings/admin/corrections',
     'show-management': '/profile/settings/admin/shows', 'artist-management': '/profile/settings/admin/artists',
     'release-management': '/profile/settings/admin/releases', 'venue-management': '/profile/settings/admin/venues',
     'group-management': '/profile/settings/admin/groups', 'bulk-import': '/profile/settings/admin/bulk-importer',
-    registration: '/profile/settings/admin/registration', explore: '/profile/settings/admin/explore', journal: '/profile/settings/admin/journal', studio: '/profile/settings/admin/studio', 'secret-badges': '/profile/settings/admin/badges',
+    registration: '/profile/settings/admin/registration', access: '/profile/settings/admin/access', explore: '/profile/settings/admin/explore', studio: '/profile/settings/admin/studio', 'secret-badges': '/profile/settings/admin/badges',
     integrations: '/profile/settings/admin/integrations', 'data-management': '/profile/settings/admin/data',
     'audit-log': '/profile/settings/admin/audit',
   })

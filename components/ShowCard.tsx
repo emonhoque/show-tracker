@@ -35,6 +35,7 @@ interface ShowCardProps {
   isPast: boolean
   rsvps: RSVPSummary
   isAdmin?: boolean
+  mayRecycle?: boolean
   onEdit?: (show: Show) => void
   onDelete?: (showId: string) => void
   /** Administrators: opens the dialog that postpones, cancels, reschedules or restores the show. */
@@ -69,7 +70,7 @@ interface ShowCardProps {
   menuPlace?: 'top' | 'row'
 }
 
-export function ShowCard({ show, isPast: started, rsvps, isAdmin = false, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate, menuPlace }: ShowCardProps) {
+export function ShowCard({ show, isPast: started, rsvps, isAdmin = false, mayRecycle = isAdmin, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate, menuPlace }: ShowCardProps) {
   // A postponed show is still to come, whatever its old date. `went`: it is over and took place (FT-0293).
   const isPast = started && show.lifecycle_status !== 'postponed'
   const goes = goesAhead(show), went = isPast && goes, cancelled = show.lifecycle_status === 'cancelled'
@@ -126,7 +127,7 @@ export function ShowCard({ show, isPast: started, rsvps, isAdmin = false, onEdit
   // One set of menu props for both placements: beside the title on phone widths, in the action row from 760px
   // (MAINT-07.4). CSS shows exactly one of them (or `menuPlace` says which to draw), so the items and their conditions are identical.
   const menu = {
-    show, isPast, isAdmin, loading,
+    show, isPast, isAdmin, mayRecycle, loading,
     onCopyInfo: handleCopyShowInfo,
     onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,

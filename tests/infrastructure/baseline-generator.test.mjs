@@ -78,6 +78,7 @@ const INVENTORY = `
   union all select 'schema_acl', 'private:' || (select string_agg(coalesce(a.grantee::regrole::text, 'public') || a.privilege_type, ',' order by a.grantee, a.privilege_type) from aclexplode(n.nspacl) a where a.grantee <> n.nspowner) from pg_namespace n where n.nspname = 'private'
   union all select 'seed', 'registration_policy:' || mode || ':' || revision::text from private.registration_policy
   union all select 'seed', 'badge_input_epoch:' || singleton::text || ':' || epoch::text from private.badge_input_epoch
+  union all select 'seed', 'feature_settings:' || (to_jsonb(f)::text) from private.feature_settings f
   union all select 'seed', 'apple_music_release_matching:' || id::text || ':' || enabled::text from private.apple_music_release_matching`
 const inventory = async (db) => new Set((await db.query(INVENTORY)).rows.map((r) => `${r.k}|${r.x}`))
 
@@ -211,7 +212,7 @@ test('what the generator cannot write is refused with every reason, never left o
   assert.match(refusal(edit((c) => { c.relations[0].kind = 'm' })), /relation of kind m/)
   assert.match(refusal(edit((c) => { c.functions[0].acl = null })), /default privileges/)
   assert.match(refusal(edit((c) => { c.functions[0].acl.push({ grantee: 'anon', privilege: 'EXECUTE', grantor: 'postgres', grantable: true }) })), /grant option/)
-  assert.match(refusal(edit((c) => { c.relations.find((r) => r.kind === 'r').columns[0].generated = 's' })), /generated column/)
+  assert.match(refusal(edit((c) => { c.relations.find((r) => r.kind === 'r').columns[0].generated = 'v' })), /generated column that is not stored/)
   assert.match(refusal(edit((c) => { c.relations.find((r) => r.name === 'registration_policy').rows = 2 })), /registration_policy holds 2 rows/)
   assert.match(refusal(edit((c) => { c.relations.push({ ...c.relations.find((r) => r.kind === 'S'), name: 'stray_seq' }) })), /sequence that no identity column owns/)
   assert.match(refusal(sourceCatalog, { ...OPTIONS, initialization: [...initialization, 'insert into public.profiles (id) values (1);'] }), /initialization statement writes public\.profiles|profiles holds 0 rows/)
@@ -222,7 +223,12 @@ test('what the generator cannot write is refused with every reason, never left o
 test('the repository declares exactly the revision this test generates its successor from', () => {
   assert.equal(baselinesOf(lineages).at(-1)[0], previousLineage)
   assert.equal(initializationOf(schemaText).length, 3)
-  assert.deepEqual(initialization.slice(3), ['insert into private.journal_settings default values;'])
+  assert.equal(initialization[3], 'insert into private.journal_settings default values;')
+  const written = initialization.slice(4).map((line) => /^insert into (private\.\w+) \([^)]*\) values \('(\w+)', '(\w+)/.exec(line).slice(1, 4).join(' '))
+  const feature = (x) => `private.feature_settings ${x}`
+  assert.deepEqual(written, ['explore Explore', 'venue_guides Venue', 'journal Journal', 'studio Studio', 'ticket_stubs Ticket', 'dream_festivals Dream'].concat(
+    ['spending Spending', 'merch Merch', 'goals Goals', 'bucket_list Bucket', 'top_picks Top', 'help_me_choose Help', 'set_of_the_night Set', 'recap Recap', 'passport Passport', 'badges Badges', 'profile_card Profile',
+      'concert_day Concert', 'festival_mode Festival', 'weather Weather', 'calendar_feed Calendar', 'corrections Corrections']).map(feature), 'the rows of a table that is dropped again are not among them')
 })
 
 // The command, run on a catalog file and on the repository's own migrations; it writes only into the new directory it is given.

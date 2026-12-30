@@ -2,6 +2,7 @@ import 'server-only'
 import { after } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { reconcileHistoricalAchievements } from '@/lib/achievements/reconcile'
+import { badgesAreLookedFor } from '@/lib/feature-access.server'
 
 /**
  * Applies administrator-approved historical identity claims for the signed-in
@@ -22,7 +23,8 @@ export async function claimLegacyIdentities(supabase: SupabaseClient): Promise<v
   if (data?.status !== 'ok' || !(data.identities_owned > 0)) return
   try {
     const { data: auth } = await supabase.auth.getUser()
-    if (auth?.user) scheduleReconciliation(auth.user.id)
+    // While badges are off the work stays pending, as after a failure; a later sign-in does it.
+    if (auth?.user && await badgesAreLookedFor(supabase)) scheduleReconciliation(auth.user.id)
   } catch {
     // The marker keeps the work pending; nothing here may disturb a sign-in.
   }

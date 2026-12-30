@@ -30,7 +30,7 @@ async function host(t, show, options, routes, run) {
     const Host = () => {
       const management = useShowManagement({ onChanged() { globalThis.selfDeleteChanged = (globalThis.selfDeleteChanged ?? 0) + 1 }, ...options })
       return createElement('div', null,
-        createElement(ShowActionsMenu, { show, isPast: false, isAdmin: options.isAdmin ?? false, onCopyInfo() {}, onCopyLink() {}, onDelete: () => management.requestDelete(show) }),
+        createElement(ShowActionsMenu, { show, isPast: false, mayRecycle: options.mayRecycle ?? false, onCopyInfo() {}, onCopyLink() {}, onDelete: () => management.requestDelete(show) }),
         management.dialogs)
     }
     return { default: Host }
@@ -123,7 +123,7 @@ test('when another member has already added something, the creator gets an expla
 
 test('an administrator keeps the existing wording and path, even for a show they added', async (t) => {
   deletions.length = 0
-  await host(t, { ...base, selfDelete: { until: soon(), blocked: false } }, { isAdmin: true }, { [`/api/shows/${ID}`]: answer(200, { message: 'Show moved to the recycling bin' }) }, async ({ openMenu, dialog, press }) => {
+  await host(t, { ...base, selfDelete: { until: soon(), blocked: false } }, { mayRecycle: true }, { [`/api/shows/${ID}`]: answer(200, { message: 'Show moved to the recycling bin' }) }, async ({ openMenu, dialog, press }) => {
     await openMenu()
     await press('Move to recycling bin')
     assert.match(dialog().textContent, /Move show to the recycling bin\?/)

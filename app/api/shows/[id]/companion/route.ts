@@ -1,20 +1,22 @@
 import { NextRequest } from 'next/server'
+import { permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
-import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
+import { companionFailure, jsonBody, reply } from '@/lib/companion/api.server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { readShowCompanion } from '@/lib/companion/read.server'
 import { dayOfDetailsInput } from '@/lib/companion/schedule-schemas'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /*
  * Concert Day Mode for one show (FT-0172).
  *
  * GET  the show with the member's RSVP and ticket, its lineup, published timetable, who plans which set, the day-of
  *      information, the venue address and the member's own checklist.
- * PUT  { details, auto_tab }  administrators: the day-of information and whether the companion opens in the navigation
- *      by itself (save_show_companion checks the administrator inside; RLS decides the write).
+ * PUT  { details, auto_tab }  whoever may manage shows: the day-of information and whether the companion opens in the
+ *      navigation by itself (save_show_companion and the table rules ask again, MIG-164).
  */
 
-export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+export const GET = whileOn('concert_day', memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return reply({ error: 'Invalid show ID' }, 400)
@@ -26,12 +28,12 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-})
+}))
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await companionSession()
-    if ('refused' in session) return session.refused
+    const session = await permissionSession('shows.manage')
+    if (!session.ok) return session.response
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return reply({ error: 'Invalid show ID' }, 400)
     const parsed = dayOfDetailsInput.safeParse(await jsonBody(request))

@@ -5,6 +5,7 @@ import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { KeptThings } from '@/components/settings/KeptThings'
 import { downloadFile } from '@/lib/download'
 import type { PersonalFormat } from '@/lib/personal-export/file'
 import { signOutThisDevice } from '@/lib/sign-out-client'
@@ -82,6 +83,7 @@ export function ExportMyData() {
               </div>
             )}
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+            {!signInAgain && <KeptThings />}
             <p role="status" className={done ? 'text-sm' : 'sr-only'}>{done ? 'Your file is ready. Look in your downloads.' : ''}</p>
           </DialogBody>
           <DialogFooter>

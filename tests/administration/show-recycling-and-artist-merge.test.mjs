@@ -216,13 +216,13 @@ test('audit exclusion: a comma-separated list of up to 20 people, sent to the da
   const people = Array.from({ length: 20 }, (_, i) => `f2420000-0000-4000-8000-${String(i).padStart(12, '0')}`)
   const parsed = audit.auditQuerySchema.parse({ exclude_actors: people.slice(0, 2).join(','), record: 'show' })
   assert.deepEqual(parsed.exclude_actors, people.slice(0, 2))
-  assert.deepEqual(audit.auditFilter(parsed), { record: 'show', exclude_actors: people.slice(0, 2) })
+  assert.deepEqual(audit.auditFilter(parsed), { kinds: 'all', record: 'show', exclude_actors: people.slice(0, 2) })
   assert.ok(audit.auditQuerySchema.safeParse({ exclude_actors: people.join(',') }).success)
   for (const bad of [{ exclude_actors: [...people, 'f2420000-0000-4000-8000-0000000000ff'].join(',') }, { exclude_actors: 'not-an-id' }, { exclude_actors: ',' }, { exclude_actors: '' }]) {
     assert.ok(!audit.auditQuerySchema.safeParse(bad).success, JSON.stringify(bad).slice(0, 60))
   }
   assert.ok(audit.auditQuerySchema.safeParse({}).success)
-  assert.deepEqual(audit.auditFilter(audit.auditQuerySchema.parse({ actor: people[0] })), { actor: people[0] })
+  assert.deepEqual(audit.auditFilter(audit.auditQuerySchema.parse({ actor: people[0] })), { kinds: 'all', actor: people[0] })
 })
 
 test('audit exclusion: the page offers it, the route stays administrator-only and read-only, and the log has no write path', () => {

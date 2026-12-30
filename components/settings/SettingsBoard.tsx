@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useRef, useState, useTransition, type ReactNode } from 'react'
-import { ChevronRight, CloudDownload, CloudOff, Eye, IdCard, LogOut, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
+import { ChevronRight, CloudDownload, CloudOff, Eye, IdCard, LogOut, MessageCircleWarning, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { useAppearanceChoice } from '@/components/AppearancePicker'
 import { BrandMark } from '@/components/BrandMark'
 import type { EditableProfile } from '@/components/EditProfileDialog'
@@ -22,12 +22,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import type { CalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import { quietHours, quietText } from '@/lib/settings-quiet-hours'
-import { settingsHref, settingsSections, type SettingsSection } from '@/lib/settings-sections'
+import { NO_ACCESS, type AdminAccess } from '@/lib/permissions'
+import { administrationFor, settingsHref, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { signOutThisDevice } from '@/lib/sign-out-client'
 import { defaultThemeId, resolvePalette, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 import './settings-board.css'
 
-type MemberSection = Exclude<(typeof settingsSections)[number]['id'], 'administration'>
+type MemberSection = Exclude<(typeof settingsSections)[number]['id'], 'administration' | 'your-corrections'>
 
 export interface BoardProfile extends EditableProfile {
   is_admin: boolean
@@ -39,8 +40,8 @@ interface BoardProps {
   /** null while it loads, and when it could not be loaded. */
   profile: BoardProfile | null
   onRetryProfile?: () => void
-  /** Decided by the caller from the member's own profile. Every administrative page checks again on the server. */
-  showAdministration: boolean
+  /** What the member may administer, from their own profile. Every administrative page checks again on the server. */
+  access: AdminAccess | null
   /** Sections holding input that has not been saved. */
   unsaved?: readonly SettingsSection[]
   facts: SettingsFacts
@@ -51,11 +52,14 @@ interface BoardProps {
 /**
  * The first page of Settings (FT-0387): one tile for each section, which says or shows what is saved now, with the choices members change
  * most as controls on the tile itself. Everything else of a section is on its page, one press away. The tiles follow the list in
- * lib/settings-sections.ts; Sign out and, for administrators, Administration close the Board.
+ * lib/settings-sections.ts; Sign out and, for whoever may administer something, Administration close the Board.
  */
 export function SettingsBoard(props: BoardProps) {
-  const { showAdministration, onNavigate } = props
-  const members = settingsSections.map(({ id }) => id).filter((id): id is MemberSection => id !== 'administration')
+  const { onNavigate } = props
+  const entries = administrationFor(props.access ?? NO_ACCESS)
+  // With a single entry the tile leads straight there and carries its name (V2.3.6).
+  const administration = entries.length === 1 ? entries[0] : settingsSections.find(({ id }) => id === 'administration')!
+  const members = settingsSections.map(({ id }) => id).filter((id): id is MemberSection => id !== 'administration' && id !== 'your-corrections')
   return (
     <div className="settings-board">
       {members.map((id) => {
@@ -63,10 +67,11 @@ export function SettingsBoard(props: BoardProps) {
         return <Tile key={id} {...props} />
       })}
       <SignOutTile unsaved={Boolean(props.unsaved?.length)} />
-      {showAdministration && (
-        <SectionLink id="administration" onNavigate={onNavigate} className="settings-tile settings-board-admin">
+      <CorrectionsLine {...props} />
+      {entries.length > 0 && (
+        <SectionLink id={administration.id} onNavigate={onNavigate} className="settings-tile settings-board-admin">
           <ShieldCheck aria-hidden="true" />
-          <span><b>Administration</b><span>{settingsSections.find(({ id }) => id === 'administration')!.summary}</span></span>
+          <span><b>{administration.label}</b><span>{props.access?.administrator || entries.length === 1 ? administration.summary : entries.map(({ label }) => label).join(', ')}</span></span>
           <ChevronRight aria-hidden="true" className="settings-tile-chevron" />
         </SectionLink>
       )}
@@ -244,6 +249,16 @@ function AppTile({ onNavigate }: BoardProps) {
 /** The optional features (FT-0384): each with its picture, the hidden ones struck out. */
 function FeaturesTile({ onNavigate }: BoardProps) {
   return <Tile id="features" wide now={null} detail={featuresNow(useFeatures())} onNavigate={onNavigate}><FeatureIcons /></Tile>
+}
+
+/** A quiet line beside Sign out, only for a member who has suggested a correction (V2.3.6, FT-0408): the tiles stand as they do for everybody else. */
+function CorrectionsLine({ facts: { corrections }, onNavigate }: BoardProps) {
+  if (!corrections?.all) return null
+  return (
+    <SectionLink id="your-corrections" onNavigate={onNavigate} className="settings-board-signout settings-board-corrections">
+      <MessageCircleWarning aria-hidden="true" /><b>Your corrections</b>{corrections.open > 0 && <span>{corrections.open} pending</span>}<ChevronRight aria-hidden="true" />
+    </SectionLink>
+  )
 }
 
 const TILES: Record<MemberSection, (props: BoardProps) => ReactNode> = {

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
 import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /*
  * "I'm Here" (Live Mode, FT-0320, MIG-087): a member tells the others they have arrived at this show. A festival day is its own
@@ -13,10 +14,10 @@ import { companionFailure, companionSession, jsonBody, reply } from '@/lib/compa
  */
 const input = z.strictObject({ arrived: z.boolean() })
 
-export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const PUT = whileOn('concert_day', async function (request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await companionSession()
-    if ('refused' in session) return session.refused
+    if (session.refused) return session.refused
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return reply({ error: 'Invalid show ID' }, 400)
     const parsed = input.safeParse(await jsonBody(request))
@@ -38,4 +39,4 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-}
+})

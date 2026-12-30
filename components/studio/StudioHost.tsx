@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { useFeature, useStudioParts } from '@/components/features/FeatureVisibility'
 import Link from '@/components/PressLink'
 import { useReturnOrigin } from '@/lib/navigation-history'
 import { useFirstAnswer } from '@/lib/page-answers'
@@ -30,6 +30,9 @@ export interface StudioHost {
   store: StudioStore
   /** Whether this member has a Journal beside it: without one its cards, and every way to make one, are left out. */
   journal: boolean
+  /** Whether this member may tear stubs, and make up festivals; what is off is left out in the same way. */
+  stubs: boolean
+  festivals: boolean
   /** `instead`: the present page leaves the history. */
   go: (place: Place, instead?: boolean) => void
   /** The page that is open has a lasting address now: a new festival was saved for the first time. */
@@ -60,9 +63,9 @@ export function StudioHostProvider({ value, children }: { value: StudioHost; chi
 
 /** Studio of the signed-in member, on its own pages and around the front page of the Journal. */
 export function OwnStudio({ member, children }: { member: string; children: ReactNode }) {
-  const router = useRouter(), origin = useReturnOrigin(), journal = useFeature('journal')
+  const router = useRouter(), origin = useReturnOrigin(), journal = useFeature('journal'), { stubs, festivals } = useStudioParts()
   const host = useMemo<StudioHost>(() => ({
-    store: ownStudio(member), journal,
+    store: ownStudio(member), journal, stubs, festivals,
     go(place, instead) {
       const href = placeHref(place)
       if (instead && origin?.split(/[?#]/)[0] === href.split('?')[0]) router.back()
@@ -70,11 +73,17 @@ export function OwnStudio({ member, children }: { member: string; children: Reac
       else router.push(href)
     },
     named: (place) => window.history.replaceState(null, '', placeHref(place)),
-  }), [member, journal, origin, router])
+  }), [member, journal, stubs, festivals, origin, router])
   return <StudioHostProvider value={host}>{children}</StudioHostProvider>
 }
 
 export const StudioLink = ({ to, ...props }: Omit<ComponentProps<typeof Link>, 'href'> & { to: Place }) => <Link {...props} href={placeHref(to)} />
+
+/** What this member can make here, in words: "a card, a ticket stub or a festival". */
+export function useMakeable() {
+  const { journal, stubs, festivals } = useStudioHost()
+  return (card: string, stub: string, festival: string) => { const all = [...(journal ? [card] : []), ...(stubs ? [stub] : []), ...(festivals ? [festival] : [])]; return all.length > 1 ? `${all.slice(0, -1).join(', ')} or ${all.at(-1)}` : all[0] ?? '' }
+}
 
 const nothing = () => null
 /** What the member has made, asked for on the first visit. */

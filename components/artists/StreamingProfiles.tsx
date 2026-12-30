@@ -3,7 +3,7 @@
 // One "Streaming profiles" section (WS-G, FT-0349): Spotify, Apple Music and SoundCloud in one place, inside Edit Artist and, on its
 // own, in Artist Management (FT-0363), so linked and unlinked platforms are managed the same way in both.
 // Each service keeps its own saved-at-once behaviour (FT-0323, FT-0324); nothing here changes how a link is found, validated or
-// saved. Choosing a service replaces what is in the surrounding dialog, so there is never a window on a window (DR-493). Spotify is open to any member as it was; Apple Music and SoundCloud stay administrators only.
+// saved. Choosing a service replaces what is in the surrounding dialog, so there is never a window on a window (DR-493). Spotify is open to any member as it was; Apple Music and SoundCloud are for whoever manages artists.
 
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -16,9 +16,9 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import type { ArtistIdentity } from '@/lib/entities'
 import '@/components/detail/detail.css'
 
-export function StreamingProfiles({ artist, isAdmin, disabled, spotifyName, titled = true, returnedFrom, onOpen }: {
+export function StreamingProfiles({ artist, mayManage, disabled, spotifyName, titled = true, returnedFrom, onOpen }: {
   artist: ArtistIdentity
-  isAdmin: boolean
+  mayManage: boolean
   disabled?: boolean
   /** The name Spotify gives the linked profile, when known. */
   spotifyName?: string | null
@@ -35,7 +35,7 @@ export function StreamingProfiles({ artist, isAdmin, disabled, spotifyName, titl
   }, [returnedFrom])
 
   // Spotify is open to every member; the other two are for administrators.
-  const rows = STREAMING_PLATFORMS.filter((platform) => platform.id === 'spotify' || isAdmin).map(({ id, label, icon, linked: isLinked, href }) => {
+  const rows = STREAMING_PLATFORMS.filter((platform) => platform.id === 'spotify' || mayManage).map(({ id, label, icon, linked: isLinked, href }) => {
     const linked = isLinked(artist)
     const absent = !linked && Boolean(id === 'spotify' ? artist.spotify_absent : id === 'apple' ? artist.apple_music_absent : id === 'soundcloud' && artist.soundcloud_absent)
     return {
@@ -70,12 +70,12 @@ export function StreamingProfiles({ artist, isAdmin, disabled, spotifyName, titl
 }
 
 /** One service's panel, as the content of a dialog that is already open. */
-export function StreamingServicePanel({ platform, isAdmin, ...panel }: ServicePanelProps<ArtistIdentity, ArtistIdentity> & { platform: Platform; isAdmin: boolean }) {
+export function StreamingServicePanel({ platform, mayManage, ...panel }: ServicePanelProps<ArtistIdentity, ArtistIdentity> & { platform: Platform; mayManage: boolean }) {
   return (
     <>
       {platform === 'spotify' && <ArtistSpotifyPanel key={panel.artist.id} {...panel} />}
-      {platform === 'apple' && isAdmin && <ArtistAppleMusicPanel key={panel.artist.id} {...panel} />}
-      {platform === 'soundcloud' && isAdmin && <ArtistSoundCloudPanel key={panel.artist.id} {...panel} />}
+      {platform === 'apple' && mayManage && <ArtistAppleMusicPanel key={panel.artist.id} {...panel} />}
+      {platform === 'soundcloud' && mayManage && <ArtistSoundCloudPanel key={panel.artist.id} {...panel} />}
     </>
   )
 }
@@ -93,7 +93,7 @@ export function StreamingProfilesDialog({ artist, onClose, onChanged }: {
     <Dialog open onOpenChange={(next) => { if (!next && !busy) onClose() }}>
       <DialogContent size={step ? 'complex' : 'form'} busy={busy}>
         {step ? (
-          <StreamingServicePanel platform={step} isAdmin artist={artist} stepped onDone={onChanged} onClose={() => setStep(null)} onBusy={setBusy} />
+          <StreamingServicePanel platform={step} mayManage artist={artist} stepped onDone={onChanged} onClose={() => setStep(null)} onBusy={setBusy} />
         ) : (
           <>
             <DialogHeader>
@@ -101,7 +101,7 @@ export function StreamingProfilesDialog({ artist, onClose, onChanged }: {
               <DialogDescription>{artist.artist_name}</DialogDescription>
             </DialogHeader>
             <DialogBody>
-              <StreamingProfiles artist={artist} isAdmin titled={false} returnedFrom={last} onOpen={(platform) => { setLast(platform); setStep(platform) }} />
+              <StreamingProfiles artist={artist} mayManage titled={false} returnedFrom={last} onOpen={(platform) => { setLast(platform); setStep(platform) }} />
             </DialogBody>
             <DialogFooter>
               <Button type="button" onClick={onClose}>Done</Button>

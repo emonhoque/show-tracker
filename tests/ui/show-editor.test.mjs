@@ -249,7 +249,7 @@ test('Edit Show: a show that leaves its group and gets an artist is asked about 
     await answer('Save changes')
     assert.deepEqual(sent.map((body) => [body.series_id, body.series_from, body.effect_print]), [['', undefined, undefined], ['', OLD.id, undefined], ['', OLD.id, 'c'.repeat(64)]])
     assert.deepEqual(closed, [false])
-  }, { isPast: true, isAdmin: true })
+  }, { isPast: true, mayGroup: true })
 })
 
 test('a festival lineup can be filtered, and reordering waits until the filter is cleared', async (t) => {

@@ -29,15 +29,17 @@ const CONFIRMATION = 'MERGE'
 
 interface Candidate { id: string; name: string; disambiguation: string | null }
 
-export function ArtistMergeDialog({ artist, suggestions, onClose, onMerged }: {
+export function ArtistMergeDialog({ artist, suggestions, proposed = null, onClose, onMerged }: {
   /** The artist the administrator started from. */
   artist: Candidate
   /** Other artists that look like the same act (same name); a shortcut only. */
   suggestions: Candidate[]
+  /** The other artist, when a correction names it. */
+  proposed?: Candidate | null
   onClose: () => void
   onMerged: (kept: string, summary: string) => void
 }) {
-  const [other, setOther] = useState<Candidate | null>(null)
+  const [other, setOther] = useState<Candidate | null>(proposed)
   // The started-from artist is removed by default; either can stay.
   const [keepStarted, setKeepStarted] = useState(false)
   const [plan, setPlan] = useState<ArtistMergePlan | null>(null)

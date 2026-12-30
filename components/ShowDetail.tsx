@@ -9,7 +9,10 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarX } from 'lucide-react'
+import { CorrectionWorkCard } from '@/components/corrections/ReportCorrection'
+import { useCorrectionWork } from '@/components/corrections/useCorrectionWork'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
@@ -23,6 +26,7 @@ import { ShowExpenses } from '@/components/ShowExpenses'
 import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted, tookPlace } from '@/lib/attendance'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
@@ -67,8 +71,12 @@ export function ShowDetail({ showId }: { showId: string }) {
   }, [festivalId, festivalUrl, festivalGiven, festivalReads])
   const readAgain = () => { reload(); setFestivalReads((count) => count + 1) }
 
+  const access = profileAccess(profile), mayRecycle = mayWith(access, 'shows.recycle')
   // Changing the show reloads it; deleting it leaves the page for the list.
-  const management = useShowManagement({ onChanged: readAgain, onDeleted: () => router.replace('/shows'), isAdmin: profile?.is_admin ?? false })
+  const management = useShowManagement({ onChanged: readAgain, onDeleted: () => router.replace('/shows'), mayRecycle, mayGroup: mayWith(access, 'groups.manage') })
+
+  // Opened from a correction, by whoever answers it.
+  const work = useCorrectionWork(mayWith(access, 'shows.manage'))
 
   const updates = showUpdates<LoadedShow>({
     patchShow: (_showId, change) => patchShow(change),
@@ -102,9 +110,14 @@ export function ShowDetail({ showId }: { showId: string }) {
     const show = state.data
     content = (
       <>
+        {work.state && (
+          <CorrectionWorkCard work={work}>
+            <Button type="button" variant="outline" onClick={() => management.editShow(show)}>Edit show</Button>
+          </CorrectionWorkCard>
+        )}
         <ShowOverview
           show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)}
-          isAdmin={profile?.is_admin ?? false}
+          isAdmin={profile?.is_admin ?? false} mayRecycle={mayRecycle}
           festivalDays={festival?.id === festivalId ? festival?.days : undefined}
           onEdit={management.editShow}
           onDelete={() => management.requestDelete(show)}

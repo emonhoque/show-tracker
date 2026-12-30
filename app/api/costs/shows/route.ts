@@ -8,8 +8,9 @@ import { withCurrentLineupArtists } from '@/lib/show-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
 import { memberDirectory, readAttendanceMembers } from '@/lib/statistics-read'
 import { type FestivalWithCosts, type MyShowStatus, type ShowCost, type ShowMemberRef, type ShowWithCosts } from '@/lib/costs'
+import { whileOn } from '@/lib/feature-gate.server'
 
-export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
+export const GET = whileOn('spending', memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
     const now = new Date()
     // `year=all` is every show of the member's, whatever its date (the same rule as the spending summary, MAINT-14).
@@ -124,4 +125,4 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-})
+}))

@@ -2,12 +2,13 @@
 
 import { Fragment, useState } from 'react'
 import Link from '@/components/PressLink'
-import { ArrowRight, CalendarClock, CalendarPlus, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, CalendarClock, CalendarPlus, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, MessageCircleWarning, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { ArtistsSeen } from '@/components/ArtistsSeen'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { CorrectionDialog, REPORT_LABEL } from '@/components/corrections/ReportCorrection'
+import { useAvailable, useFeature } from '@/components/features/FeatureVisibility'
 import { AddToCalendarDialog, ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
 import { goesAhead } from '@/lib/show-lifecycle'
@@ -20,7 +21,10 @@ import type { Show } from '@/lib/types'
 interface ShowActionsProps {
   show: Show
   isPast: boolean
+  /** Full administrators: postponing and cancelling. */
   isAdmin?: boolean
+  /** Whoever may move any show into the recycling bin. */
+  mayRecycle?: boolean
   /** The show has a structured lineup (so the single Apple Music link is hidden). */
   hasLineup: boolean
   /** A past show with a lineup that the member marked Going: offers "Artists Seen" (MAINT-09). */
@@ -67,14 +71,15 @@ type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | '
  * Four groups with a line between them (FT-0370): your evening, share, change, remove. An empty group leaves no line.
  */
 export function ShowActionsMenu({
-  show, isPast, isAdmin = false, loading = false, placement = 'row',
+  show, isPast, isAdmin = false, mayRecycle = isAdmin, loading = false, placement = 'row',
   onCopyInfo, onCopyLineup, onCopyLink, onEdit, onChangeStatus, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
 }: ShowMenuProps) {
   const { DropdownMenuItem: Item } = DropdownMenu
   const [open, setOpen] = useState(false)
   const [calendar, setCalendar] = useState(false)
   const calendarMounted = useOnceOpen(calendar)
-  const merch = useFeature('merch')
+  const [correcting, setCorrecting] = useState(false)
+  const merch = useFeature('merch'), corrections = useAvailable('corrections')
   // The items are made for an open menu only: a list has a menu on every card. Closing keeps them until the exit has played.
   const mounted = useOnceOpen(open)
   const groups = !mounted ? [] : [
@@ -95,12 +100,13 @@ export function ShowActionsMenu({
       onChangeStatus && isAdmin && <Item key="status" onSelect={() => onChangeStatus(show)}><CalendarClock />{goesAhead(show) ? 'Postpone or cancel' : 'Change status'}</Item>,
       onDuplicate && !isPast && <Item key="duplicate" onSelect={onDuplicate} disabled={loading}><CopyPlus />Duplicate</Item>,
       onRemoveFromSeries && <Item key="group" onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</Item>,
+      corrections && <Item key="correction" onSelect={() => setCorrecting(true)}><MessageCircleWarning />{REPORT_LABEL}</Item>,
     ] },
-    // Administrators always; the member who added the show only while the 60-minute window the server reported is open
+    // Whoever may recycle shows always; the member who added the show only while the 60-minute window the server reported is open
     // (FT-0058). Each reads what its own confirmation says: only an administrator can take a show back out of the bin.
     { name: 'Remove', items: [
-      onDelete && (isAdmin || offersSelfDelete(show)) && (
-        <Item key="delete" variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />{isAdmin ? 'Move to recycling bin' : 'Delete show'}</Item>
+      onDelete && (mayRecycle || offersSelfDelete(show)) && (
+        <Item key="delete" variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />{mayRecycle ? 'Move to recycling bin' : 'Delete show'}</Item>
       ),
     ] },
   ].filter((group) => group.items.some(Boolean))
@@ -123,6 +129,7 @@ export function ShowActionsMenu({
       </DropdownMenu.DropdownMenuContent>}
     </DropdownMenu.DropdownMenu>
     {calendarMounted && <AddToCalendarDialog show={show} open={calendar} onOpenChange={setCalendar} />}
+    {correcting && <CorrectionDialog kind="show" id={show.id} name={show.title} onEdit={onEdit && (() => onEdit(show))} onClose={() => setCorrecting(false)} />}
     </>
   )
 }

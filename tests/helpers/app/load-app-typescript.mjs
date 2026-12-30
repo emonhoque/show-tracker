@@ -25,9 +25,14 @@ const MEMBER_GET = 'data:text/javascript,' + encodeURIComponent(`
     return user ? handler({ supabase, user }, request, context) : Response.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'private, no-store' } })
   }`)
 
+// A feature's route first asks whether the feature is on (lib/feature-gate.server.ts, tested in tests/administration/feature-switches.test.mjs together with
+// which route belongs to what). The suites test what the route does while it is.
+const FEATURE_GATE = 'data:text/javascript,' + encodeURIComponent('export const whileOn = (_feature, handler) => handler; export const featureRefusal = async () => null')
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@/lib/supabase/member-get') return { url: MEMBER_GET, shortCircuit: true }
+    if (specifier === '@/lib/feature-gate.server') return { url: FEATURE_GATE, shortCircuit: true }
     // Next's own file, whose extension only the bundler leaves out. Outside a request its cookies() throws.
     if (specifier === 'next/headers') return nextResolve('next/headers.js', context)
     const fromApp = context.parentURL && sourceRoots.some(root => context.parentURL.startsWith(root))

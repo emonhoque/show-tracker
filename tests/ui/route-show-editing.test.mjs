@@ -4,13 +4,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { act, createElement } from 'react'
-import { root, profile, json, pending, mount, failure, page, alertText, SERIES_A, listShow, cards, shows } from '../helpers/ui/route-harness.mjs'
+import { root, profile, json, pending, mount, failure, page, alertText, SERIES_A, listShow, cards, shows, withFeatures } from '../helpers/ui/route-harness.mjs'
 
 const SHOW_ID = '10000000-0000-4000-8000-000000000d01'
 
 const showPage = () => import(new URL('components/ShowDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.ShowDetail, { showId: SHOW_ID }) }))
 
-const seriesPageComponent = () => import(new URL('components/SeriesDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.SeriesDetail, { seriesId: SERIES_A.id }) }))
+const seriesPageUsual = () => import(new URL('components/SeriesDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.SeriesDetail, { seriesId: SERIES_A.id }) }))
+const seriesPageComponent = withFeatures(seriesPageUsual)
 
 test('Show page: loading, missing, error with retry, and the Detailed card as the page heading with the member\'s own expenses', async (t) => {
   await mount(t, showPage, { [`/api/shows/${SHOW_ID}`]: pending }, async (view) => { assert.ok(view.has('[aria-label="Loading show"]')) })
@@ -68,7 +69,7 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
     assert.ok(view.container.querySelector('button[aria-label="Share group"]'))
     assert.match(view.text(), /Every show in Show Tracker already belongs to a group/)
     const menuLabels = await openGroupMenu(view)
-    assert.deepEqual(menuLabels, ['Edit group', 'Delete group'])
+    assert.deepEqual(menuLabels, ['Edit group', 'Suggest a correction', 'Delete group'])
   })
   const dates = [
     listShow('10000000-0000-4000-8000-000000000e01', 'Opening Night', '05', { date_time: '2020-01-05T01:00:00Z', myStatus: 'going' }),
@@ -83,11 +84,14 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
     assert.ok(!view.has('.whos-going'), 'one date ahead needs no table')
     assert.ok(!view.has('.series-date, .series-date-actions'), 'no standalone Remove button or spacing wrapper beneath the cards')
     assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from group/.test(button.textContent)), 'the action lives in each card\'s overflow menu')
-    assert.deepEqual(await openGroupMenu(view), ['Edit group'], 'delete is for administrators only')
+    assert.deepEqual(await openGroupMenu(view), ['Edit group', 'Suggest a correction'], 'delete is for administrators only')
     assert.ok(![...view.container.querySelectorAll('a.show-series-link')].length, 'the page itself already names the series')
   })
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': adminProfile }, async (view) => {
-    assert.deepEqual(await openGroupMenu(view), ['Edit group', 'Delete group'])
+    assert.deepEqual(await openGroupMenu(view), ['Edit group', 'Suggest a correction', 'Delete group'])
+  })
+  await mount(t, seriesPageUsual, { [seriesUrl]: json({ series: SERIES_A, shows: dates }) }, async (view) => {
+    assert.deepEqual(await openGroupMenu(view), ['Edit group'], 'nobody is offered a report while corrections are off')
   })
 })
 
@@ -536,7 +540,7 @@ async function showEditor(t, extraRoutes, run, listCopy = { ...persistedShow, ti
   const load = async () => {
     const { useShowManagement } = await import(new URL('components/ShowManagement.tsx', root).href)
     const Host = () => {
-      const management = useShowManagement({ onChanged() {}, isAdmin })
+      const management = useShowManagement({ onChanged() {}, mayGroup: isAdmin, mayRecycle: isAdmin })
       return createElement('div', null,
         createElement('button', { type: 'button', onClick: () => management.editShow(listCopy) }, 'Open editor'),
         management.dialogs)

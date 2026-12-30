@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic'
 
 type Context = { params: Promise<{ id: string }> }
 
-export const GET = (_request: Request, { params }: Context) => journalRoute('reading a card', true, async (db, userId) => {
+/** It works while the Journal is off, for the pictures beside the export of a member's data (V2.3.6). */
+export const GET = (_request: Request, { params }: Context) => journalRoute('reading a card', false, async (db, userId) => {
   const id = z.uuid().safeParse((await params).id)
   const card = id.success ? await readCard(db, userId, id.data) : null
   return card ? reply(card) : refuse('not_found')

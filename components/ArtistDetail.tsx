@@ -10,13 +10,14 @@ import { ListChecks, ListPlus, Music, Pencil, Share2, Trash2 } from 'lucide-reac
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { useAvailable, useFeature } from '@/components/features/FeatureVisibility'
 import { useLinkServices } from '@/components/links/LinkServices'
 import { preferredFirst } from '@/lib/link-services'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { AppleMusicLogo } from '@/components/AppleMusicLogo'
+import { CorrectionDialog, reportItem } from '@/components/corrections/ReportCorrection'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { CommunityFacts } from '@/components/detail/CommunityFacts'
 import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHistory'
@@ -33,6 +34,7 @@ import { failureText } from '@/lib/failure-text'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { useOpensDrawn } from '@/lib/page-answers'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
@@ -59,12 +61,15 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const { showToast } = useToast()
   const share = useShareLink()
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
+  const access = profileAccess(profile), mayManage = mayWith(access, 'artists.manage'), mayMerge = mayWith(access, 'artists.merge')
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
   const listing = useFeature('bucket_list')
   const withGoals = useFeature('goals')
   const { music } = useLinkServices().services
   const bucket = useBucketEntry(artistId, listing)
   const [editing, setEditing] = useState(false)
+  const [reporting, setReporting] = useState(false)
+  const corrections = useAvailable('corrections')
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -166,7 +171,8 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                   onSelect: toggleBucket,
                 },
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
-                profile?.is_admin && {
+                ...(corrections ? [reportItem(() => setReporting(true))] : []),
+                mayMerge && {
                   label: 'Delete artist',
                   icon: <Trash2 aria-hidden="true" />,
                   danger: true,
@@ -182,7 +188,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
 
         <EntityShowSections
           shows={shows}
-          isAdmin={profile?.is_admin ?? false}
+          access={access}
           patchShow={page.patchShow}
           onChanged={page.reload}
           emptyText="No shows list this artist yet."
@@ -203,11 +209,12 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
     )
     dialogs = (
       <>
-        <ArtistEditDialog open={editing} onOpenChange={setEditing} value={artist} isAdmin={profile?.is_admin ?? false}
+        <ArtistEditDialog open={editing} onOpenChange={setEditing} value={artist} mayManage={mayManage}
           onSaved={(saved) => {
             page.setData((data) => ({ ...data, artist: saved }))
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
           }} />
+        {reporting && <CorrectionDialog kind="artist" id={artist.id} name={artist.artist_name} releases={releases} onClose={() => setReporting(false)} />}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this artist?"
           description={`“${artist.artist_name}” can be deleted only when no show, release, tracking, follow, merchandise or badge uses it.`}

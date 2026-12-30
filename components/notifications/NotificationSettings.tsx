@@ -12,7 +12,7 @@ import { PushPreview } from '@/components/settings/SettingsPreviews'
 import { useToast } from '@/components/ui/toast'
 import { useFeatures } from '@/components/features/FeatureVisibility'
 import { shownCategories } from '@/lib/features'
-import { FESTIVAL_LEAD_CHOICES, type ReminderLead } from '@/lib/notifications/categories'
+import { FESTIVAL_LEAD_CHOICES, isCenterOnly, type ReminderLead } from '@/lib/notifications/categories'
 import { createChoiceSaves, type SaveResult } from '@/lib/notifications/choice-saves'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
 import { selfTestMessage } from '@/lib/notifications/self-test-message'
@@ -56,7 +56,7 @@ export function NotificationSettings() {
   const say = (title: string, type: 'success' | 'error' = 'success') => showToast({ title, type })
   const quietId = useId()
   const [choices, setChoices] = useState<Choices | null>(null)
-  const { choices: features } = useFeatures()
+  const { choices: features, off } = useFeatures()
   const [push, setPush] = useState<PushInfo | null>(null)
   const [state, setState] = useState<{ state: PushState; digest: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -167,7 +167,7 @@ export function NotificationSettings() {
         <Card className="notification-card">
           <div className="notification-category-head" aria-hidden="true"><span>Category</span><span>In the app</span><span>Push</span></div>
           <ul className="notification-categories">
-            {shownCategories(choices.categories, features).map((category) => (
+            {shownCategories(choices.categories, features, off).map((category) => (
               <li key={category.id} className="notification-category-row">
                 <div>
                   <p className="notification-category-name">{category.label}</p>
@@ -179,9 +179,9 @@ export function NotificationSettings() {
                     onCheckedChange={(checked) => changeCategory(category.id, { inApp: checked })} />
                 </div>
                 <div className="notification-switch">
-                  <Switch checked={category.push} disabled={demo}
+                  {!isCenterOnly(category.id) && <Switch checked={category.push} disabled={demo}
                     aria-label={`${category.label}, push to your devices`}
-                    onCheckedChange={(checked) => changeCategory(category.id, { push: checked })} />
+                    onCheckedChange={(checked) => changeCategory(category.id, { push: checked })} />}
                 </div>
               </li>
             ))}

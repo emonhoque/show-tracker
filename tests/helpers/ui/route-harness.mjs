@@ -69,7 +69,7 @@ const stubs = {
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
   '@/app/auth/actions': 'export const signOut = async () => globalThis.routeSignOut?.()',
   // Only the Registration Settings server-render test uses these.
-  '@/lib/admin': 'export const requireAdmin = async () => globalThis.routeStatesAccess ?? ({ ok: true, userId: "fixture-admin" })',
+  '@/lib/admin': 'const ask = async () => ({ access: { administrator: true, permissions: [] }, ...(globalThis.routeStatesAccess ?? { ok: true, userId: "fixture-admin" }) }); export const requireAdmin = ask, requirePermission = ask',
   // The reset page reads the isolated recovery session, not the ordinary one (AUTH-D02).
   '@/lib/supabase/link-session': 'export const getRecoverySession = async () => ({ user: globalThis.routeStatesRecovery ?? null })',
   // A server component: the browser suites render what is inside it, which then reads its data itself (tests/ui/page-answers.test.mjs covers given answers).
@@ -207,6 +207,11 @@ export async function mount(t, loadPage, routes, run, storage = {}, viewportWidt
 export const failure = () => json({ error: 'Internal server error' }, 500)
 
 export const page = (path) => () => import(new URL(path, root).href)
+/** A page as it is while everything is on except `off`. Without this a page has what members always had, and nothing that is given out one by one. */
+export const withFeatures = (loadPage, off = []) => async () => {
+  const [{ default: Page }, { FeatureVisibilityProvider }] = [await loadPage(), await import(new URL('components/features/FeatureVisibility.tsx', root).href)]
+  return { default: () => createElement(FeatureVisibilityProvider, { initial: {}, off }, createElement(Page)) }
+}
 
 export const alertText = (view) => view.container.querySelector('[role="alert"]')?.textContent ?? ''
 
@@ -240,7 +245,8 @@ export const cards = (view) => [...view.container.querySelectorAll('article.show
 
 export const shows = { '/api/shows/upcoming': json(upcomingFixture), '/api/shows/past': json(none) }
 
-export function adminPage(path, registrationSearch = '?tab=invitations') {
+/** `props`: what the server page hands to the component, such as what this person may do. */
+export function adminPage(path, registrationSearch = '?tab=invitations', props = {}) {
   return async () => {
     const id = path.includes('/registration/') ? 'registration' : path.includes('/audit/') ? 'audit-log' : 'secret-badges'
     const { settingsHref, registrationTabFromSearch } = await import(new URL('lib/settings-sections.ts', root).href)
@@ -256,11 +262,13 @@ export function adminPage(path, registrationSearch = '?tab=invitations') {
       return { default: () => createElement(Workspace, null, createElement(Content)) }
     }
     const Content = (await page(path)()).default
-    return { default: () => createElement(Workspace, null, createElement(Content)) }
+    return { default: () => createElement(Workspace, null, createElement(Content, props)) }
   }
 }
 
 export const memberProfile = { ...profile, username: 'fixture', bio: 'Synthetic bio.' }
+/** A member who may administer one thing (V2.3.6): not an administrator. */
+export const delegateProfile = (...permissions) => ({ ...memberProfile, permissions })
 
 export const adminProfile = { ...memberProfile, is_admin: true }
 

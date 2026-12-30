@@ -2,15 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { artworkKeyOf, collectionTotals, recentAwards, secretArtworkOf } from '@/lib/achievements/present'
 import { readBucketList } from '@/lib/bucket-list.server'
 import { dashboardAwards, fetchEarnedBadges, fetchSecretBadgeRows } from '@/lib/dashboard/queries'
-import { readExploreEnabled } from '@/lib/explore/enabled.server'
+import { ALL_OFF, type AvailableFeature } from '@/lib/feature-access'
+import { askMyFeatures } from '@/lib/feature-access.server'
 import { exploreAvailable } from '@/lib/explore/load'
 import { readAttendedFacts, readGoalRows, readGoals } from '@/lib/goals.server'
-import { readJournalAccess } from '@/lib/journal/server/access.server'
 import { countCards } from '@/lib/journal/server/cards.server'
 import { buildPassport } from '@/lib/passport'
 import { appYear } from '@/lib/show-calendar'
 import { bucketSummary, goalsSummary, lifetimeFigures, recapYear, type ProfileOverview, type ProfileSummaries } from '@/lib/profile-overview'
-import { readStudioAccess } from '@/lib/studio/server/access.server'
 import { countCreations } from '@/lib/studio/server/creations.server'
 import { logStatisticsError, readAll } from '@/lib/statistics-read'
 
@@ -24,16 +23,23 @@ export async function readProfileOverview(db: SupabaseClient, userId: string, no
   const facts = readAttendedFacts(db, userId, now)
   const figures = settled('figures', facts.then(lifetimeFigures))
   if (!withSections) return { figures: await figures, sections: null }
+  const access = askMyFeatures(db).then((states) => states ?? ALL_OFF)
+  // A section that is off for the member, or that nobody could ask about, is not read at all; its row is not there either.
+  const whileOn = <T>(feature: AvailableFeature, read: () => Promise<T>) => access.then((states) => (states[feature] === 'off' ? null : read()))
   const [passport, badges, goals, bucketList, recap, merch, spending, journal, studio] = await Promise.all([
-    settled('passport', facts.then((own) => { const { venues, cities } = buildPassport(own).totals; return { venues, cities } })),
-    settled('badges', readBadges(db, userId)),
-    settled('goals', readGoalRows(db, userId).then((rows) => readGoals(db, userId, now, rows, facts)).then(goalsSummary)),
-    settled('bucket list', readBucketList(db, userId).then(bucketSummary)),
-    settled('recap', facts.then((own) => readRecap(db, recapYear(own, now), now))),
-    settled('merch', readMerch(db, userId)),
-    settled('spending', readSpending(db, userId)),
-    settled('journal', readJournalAccess(db).then(async (access) => (access === 'off' ? null : { cards: await countCards(db, userId) }))),
-    settled('studio', readStudioAccess(db).then((access) => (access === 'off' ? null : countCreations(db, userId)))),
+    settled('passport', whileOn('passport', () => facts.then((own) => { const { venues, cities } = buildPassport(own).totals; return { venues, cities } }))),
+    settled('badges', whileOn('badges', () => readBadges(db, userId, access.then(({ explore }) => explore !== 'off')))),
+    settled('goals', whileOn('goals', () => readGoalRows(db, userId).then((rows) => readGoals(db, userId, now, rows, facts)).then(goalsSummary))),
+    settled('bucket list', whileOn('bucket_list', () => readBucketList(db, userId).then(bucketSummary))),
+    settled('recap', whileOn('recap', () => facts.then((own) => readRecap(db, recapYear(own, now), now)))),
+    settled('merch', whileOn('merch', () => readMerch(db, userId))),
+    settled('spending', whileOn('spending', () => readSpending(db, userId))),
+    settled('journal', whileOn('journal', async () => ({ cards: await countCards(db, userId) }))),
+    settled('studio', access.then(async ({ studio, ticket_stubs, dream_festivals }) => {
+      if (studio === 'off') return null
+      const { stubs, festivals } = await countCreations(db, userId)
+      return { stubs: ticket_stubs === 'off' ? 0 : stubs, festivals: dream_festivals === 'off' ? 0 : festivals }
+    })),
   ])
   return { figures: await figures, sections: { passport, badges, goals, bucketList, recap, merch, spending, journal, studio } }
 }
@@ -45,8 +51,8 @@ async function settled<T>(section: string, work: Promise<T>): Promise<T | null> 
   }
 }
 
-async function readBadges(db: SupabaseClient, userId: string): Promise<ProfileSummaries['badges']> {
-  const [rows, exploreEnabled] = await Promise.all([fetchEarnedBadges(db, userId), exploreAvailable(false) ? readExploreEnabled(db) : false])
+async function readBadges(db: SupabaseClient, userId: string, explore: Promise<boolean>): Promise<ProfileSummaries['badges']> {
+  const [rows, exploreEnabled] = await Promise.all([fetchEarnedBadges(db, userId), exploreAvailable(false) ? explore : false])
   const awards = dashboardAwards(rows, await fetchSecretBadgeRows(db, userId, rows))
   // The same total as the Badges page: an achievement nobody can earn while Explore is off is not counted.
   const { discovered, conceptTotal } = collectionTotals(awards, !exploreEnabled)

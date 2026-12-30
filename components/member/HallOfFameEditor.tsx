@@ -12,6 +12,7 @@ import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { pickLine } from '@/components/member/HallOfFame'
 import { PickArt, shapeOf } from '@/components/member/PickArt'
 import { useMusicSearch } from '@/components/member/use-music-search'
+import { useAvailable } from '@/components/features/FeatureVisibility'
 import { Showdown } from '@/components/showdown/Showdown'
 import { useShowdown } from '@/components/showdown/use-showdown'
 import { Button, IconButton } from '@/components/ui/button'
@@ -71,6 +72,7 @@ export function HallOfFameEditor({ start = 'concerts', onClose, onSaved }: { sta
   const [release, setRelease] = useState<SongSource | null>(null)
   const places = useRef<HTMLElement>(null)
   const showdown = useShowdown()
+  const helps = useAvailable('help_me_choose')
   const helpButton = useRef<HTMLButtonElement>(null)
 
   /** Shows what was read. With `edited`, what the member had chosen stays, as far as it can still be chosen; music needs no history. */
@@ -204,7 +206,7 @@ export function HallOfFameEditor({ start = 'concerts', onClose, onSaved }: { sta
                     <>
                       <div className="ed-find">
                         <SearchField label={SEARCH[category].label} placeholder={SEARCH[category].hint} value={query} onValueChange={(value) => { setQuery(value); setShown(PAGE) }} />
-                        {candidates.length >= SHOWDOWN_FROM && <Button ref={helpButton} type="button" variant="outline" onClick={compare}>Help me choose</Button>}
+                        {helps && candidates.length >= SHOWDOWN_FROM && <Button ref={helpButton} type="button" variant="outline" onClick={compare}>Help me choose</Button>}
                       </div>
                       <div className="ed-list" aria-busy={found?.waiting || undefined}>
                         {found?.waiting ? <div className="member-dialog-wait"><Spinner label="Searching" /></div>

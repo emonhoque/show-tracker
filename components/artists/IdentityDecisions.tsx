@@ -26,7 +26,7 @@ interface Decision {
   candidates: Candidate[]
 }
 
-export function IdentityDecisions() {
+export function IdentityDecisions({ mayMerge }: { mayMerge: boolean }) {
   const { showToast } = useToast()
   const [decisions, setDecisions] = useState<Decision[]>([])
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -76,7 +76,7 @@ export function IdentityDecisions() {
     <Disclosure as="h3" defaultOpen title={decisions.length === 1 ? '1 artist choice to review' : `${decisions.length} artist choices to review`}>
       <p className="admin-card-lede">
         A member added a Spotify artist next to an artist with the same name and no Spotify profile, and said they are different.
-        Confirm it, or dismiss it if nothing more is needed. If they are the same act, use “Merge with another artist…” in the artist’s menu below.
+        Confirm it, or dismiss it if nothing more is needed.{mayMerge && ' If they are the same act, use “Merge with another artist…” in the artist’s menu below.'}
       </p>
       <ul className="grid gap-3">
         {decisions.map((decision) => (

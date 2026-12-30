@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 
 // WP-02 (B-91, MIG-053, option A of the review model): close an open "different artist" decision as Keep separate or
-// Dismiss. Administrators only. Consolidating two identities is not part of this (it stays a runbook step).
+// Dismiss. Whoever may manage artists. Consolidating two identities is not part of this (it stays a runbook step).
 const reviewSchema = z.strictObject({
   action: z.enum(['keep_separate', 'dismiss']),
   note: z.string().trim().max(500, 'A note is at most 500 characters.').nullable().optional(),
@@ -12,7 +12,7 @@ const reviewSchema = z.strictObject({
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('artists.manage')
     if (!session.ok) return session.response
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return adminReply({ error: 'Invalid decision ID' }, 400)
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     })
     if (error) {
       console.error('Error reviewing identity decision:', error.code ?? 'unexpected')
-      return adminReply({ error: error.code === '42501' ? 'Only administrators can review decisions.' : 'Could not save the review' }, error.code === '42501' ? 403 : 500)
+      return adminReply({ error: error.code === '42501' ? 'You don’t have permission to review decisions.' : 'Could not save the review' }, error.code === '42501' ? 403 : 500)
     }
     const status = (data as { status?: string } | null)?.status
     if (status === 'not_found') return adminReply({ error: 'Decision not found' }, 404)

@@ -4,6 +4,7 @@ import { getActiveMember } from '@/lib/active-member.server'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { chooseSchema, chooseSetOfTheNight, clearSetOfTheNight, readSetOfTheNight } from '@/lib/set-of-the-night.server'
 import { memberGet } from '@/lib/supabase/member-get'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /*
  * Set of the Night of one show (FT-0391). The member is the session; the show id is the only key a client supplies, and the
@@ -19,7 +20,7 @@ import { memberGet } from '@/lib/supabase/member-get'
 
 const noStore = { 'Cache-Control': 'private, no-store' }
 
-export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+export const GET = whileOn('set_of_the_night', memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   const showId = uuidParam.safeParse((await params).id)
   if (!showId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400, headers: noStore })
   try {
@@ -30,7 +31,7 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     console.error('Set of the Night read failed:', error instanceof Error ? error.message : 'unknown')
     return NextResponse.json({ error: 'Could not load the Sets of the Night' }, { status: 500, headers: noStore })
   }
-})
+}))
 
 async function write(request: NextRequest, params: Promise<{ id: string }>, choose: boolean) {
   try {
@@ -56,10 +57,10 @@ async function write(request: NextRequest, params: Promise<{ id: string }>, choo
   }
 }
 
-export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const PUT = whileOn('set_of_the_night', async function (request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   return write(request, params, true)
-}
+})
 
-export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const DELETE = whileOn('set_of_the_night', async function (request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   return write(request, params, false)
-}
+})

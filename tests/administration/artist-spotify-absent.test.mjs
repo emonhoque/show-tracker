@@ -83,9 +83,9 @@ test('route: a linked artist is refused (409), an unknown service is refused (40
   } finally { member.restore() }
 })
 
-test('the Spotify dialog offers the mark to administrators only, for an unlinked artist, and stops searching on its own once marked', () => {
+test('the Spotify dialog offers the mark only to whoever manages artists, for an unlinked artist, and stops searching on its own once marked', () => {
   const ui = readFileSync(new URL('../../components/ArtistSpotifyDialog.tsx', import.meta.url), 'utf8')
-  assert.match(ui, /\{!linked && isAdmin && <NotOnPlatform artist=\{artist\} platform="spotify"/)
+  assert.match(ui, /\{!linked && mayManage && <NotOnPlatform artist=\{artist\} platform="spotify"/)
   assert.match(ui, /autoSearch=\{!artist\.spotify_absent\}/)
   assert.doesNotMatch(ui, /spotify_absent[^\n]*is_active|is_active[^\n]*spotify_absent/, 'the mark never touches tracking')
 })

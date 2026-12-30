@@ -6,12 +6,13 @@ import { GOAL_MAX } from '@/lib/goals'
 import { readGoalPage } from '@/lib/goals.server'
 import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 // Personal concert goals (WS-J, FT-0201): the member's own, private goals. Everything runs on the member's session, so row-level
 // security (own rows only, no administrator exception) is the gate; there is no elevated client here. Progress is computed per read.
 // An artist picked from Spotify is found or added last, once the goal itself is known to be valid (lib/spotify-identity.server.ts).
 
-export const GET = memberGet(async ({ supabase, user }) => {
+export const GET = whileOn('goals', memberGet(async ({ supabase, user }) => {
   try {
     const page = await readGoalPage(supabase, user.id, new Date())
     return NextResponse.json({ ...page, max: GOAL_MAX }, { headers: { 'Cache-Control': 'private, no-store' } })
@@ -19,9 +20,9 @@ export const GET = memberGet(async ({ supabase, user }) => {
     console.error('Error in GET /api/goals:', error)
     return NextResponse.json({ error: 'Could not load your goals' }, { status: 500 })
   }
-})
+}))
 
-export async function POST(request: NextRequest) {
+export const POST = whileOn('goals', async function (request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -49,4 +50,4 @@ export async function POST(request: NextRequest) {
     console.error('Error in POST /api/goals:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

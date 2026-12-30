@@ -195,6 +195,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     migrationRel('20270120000000_show_lifecycle.sql'), 'tests/db/features/show-lifecycle-database.mjs',
     // The Studio migration (V2.3.5) does the same, adding only the ticket stubs and dream festivals.
     migrationRel('20270121000100_studio_switch_and_accounts.sql'),
+    // V2.3.6 (MIG-156, MIG-159): the same joining of two accounts again, with permissions and corrections in it.
+    migrationRel('20270122000000_admin_permissions.sql'), migrationRel('20270122000300_corrections.sql'),
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])

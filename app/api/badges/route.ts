@@ -10,6 +10,7 @@ import { readExploreEnabled } from '@/lib/explore/enabled.server'
 import { claimNotifications } from '@/lib/achievements/notify'
 import { resolveEvidence } from '@/lib/achievements/evidence'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { whileOn } from '@/lib/feature-gate.server'
 
 /**
  * GET /api/badges — the signed-in member's own achievements (MAINT-12 §6, §8).
@@ -20,7 +21,7 @@ import { signInNotChecked } from '@/lib/auth/refusal'
  * member has not seen yet, wherever they were first announced; the page takes them off with POST /api/badges/reveals.
  * Recap uses `?acknowledge=false` for the awards alone.
  */
-export async function GET(request: NextRequest) {
+export const GET = whileOn('badges', async function (request: NextRequest) {
   try {
     const { supabase, user } = await getActiveMember()
     if (!user) {
@@ -70,4 +71,4 @@ export async function GET(request: NextRequest) {
     logStatisticsError('Badges API', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

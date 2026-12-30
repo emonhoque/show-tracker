@@ -19,11 +19,12 @@ export type ListedShowActions = {
 }
 
 /** One show of the Shows list. It is drawn again only when this show, its answers or the way the list is shown changes. */
-export const ListedShowCard = memo(function ListedShowCard({ show, rsvps, isPast, isAdmin, compact, inSeries, wide, actions }: {
+export const ListedShowCard = memo(function ListedShowCard({ show, rsvps, isPast, isAdmin, mayRecycle, compact, inSeries, wide, actions }: {
   show: Show
   rsvps: RSVPSummary
   isPast: boolean
   isAdmin: boolean
+  mayRecycle: boolean
   compact: boolean
   /** Inside a tour or festival's group, which names it and can stand under another month. */
   inSeries: boolean
@@ -31,7 +32,7 @@ export const ListedShowCard = memo(function ListedShowCard({ show, rsvps, isPast
   actions: ListedShowActions
 }) {
   return (
-    <ShowCard show={show} isPast={isPast} rsvps={rsvps} isAdmin={isAdmin}
+    <ShowCard show={show} isPast={isPast} rsvps={rsvps} isAdmin={isAdmin} mayRecycle={mayRecycle}
       onEdit={actions.edit}
       onDelete={() => actions.remove(show)}
       onChangeStatus={actions.changeStatus}

@@ -60,8 +60,9 @@ export async function journalChecks(db, ok) {
   })
   await step('MIG-137: only an administrator turns it on, once, and the change is in the audit log', async () => {
     const refused = await failure(() => call(MIA, 'set_feature_enabled', ['journal', true]))
+    await call(ADMIN, 'set_feature_enabled', ['studio', true]) // the Journal is a part of it (MIG-158)
     const on = await call(ADMIN, 'set_feature_enabled', ['journal', true]), again = await call(ADMIN, 'set_feature_enabled', ['journal', true])
-    const log = (await one(`select count(*)::int n from private.audit_changes where entity_type = 'feature_setting' and entity_label = 'Journal'`)).n
+    const log = (await one(`select count(*)::int n from private.audit_changes where entity_type = 'feature_setting' and entity_label = 'Journal cards' and changes ? 'audience'`)).n
     return (refused?.code === '42501' && on.status === 'updated' && again.status === 'unchanged' && log === 1 && await call(MIA, 'journal_access', [false]) === 'on') || JSON.stringify({ refused: refused?.message, on, again, log })
   })
 

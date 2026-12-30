@@ -6,7 +6,7 @@ import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
 import { deleteOwnedBlob, ProfilePhotoError, readLimitedBody, uploadProfilePhoto } from '@/lib/profile-photo.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getActiveMember } from '@/lib/active-member.server'
-import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { readAdminAccess } from '@/lib/admin-access.server'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
 const editableProfile = 'display_name, avatar_url, pronouns'
@@ -119,21 +119,15 @@ export async function GET() {
       return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    // app_admins is service-role-only (no authenticated grant), so the admin
-    // check runs here, after the session is already verified above. It does not
+    // What the member may administer, for drawing controls only: every administrative page, request and function asks again. It does not
     // depend on the profile row, so the two reads run together (P9-27).
-    const admin = createSupabaseAdminClient()
-    const [{ data: profile, error }, { data: adminRow }] = await Promise.all([
+    const [{ data: profile, error }, access] = await Promise.all([
       supabase
         .from('profiles')
         .select('id, display_name, avatar_url, username, bio, pronouns')
         .eq('id', user.id)
         .single(),
-      admin
-        .from('app_admins')
-        .select('user_id')
-        .eq('user_id', user.id)
-        .maybeSingle(),
+      readAdminAccess(supabase),
     ])
 
     if (error || !profile) {
@@ -148,7 +142,8 @@ export async function GET() {
       username: profile.username ?? null,
       bio: profile.bio ?? null,
       pronouns: profile.pronouns ?? null,
-      is_admin: !!adminRow,
+      is_admin: access?.administrator ?? false,
+      permissions: access?.permissions ?? [],
     })
     response.headers.set('Cache-Control', 'private, no-store')
     return response

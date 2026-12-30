@@ -9,7 +9,7 @@ import { signInNotChecked } from '@/lib/auth/refusal'
 
 /*
  * One presale (FT-0314). Same rules as the collection route: the session is the identity, the database functions
- * decide who may change a presale (its creator or an administrator) and whether its reminder can still change.
+ * decide who may change a presale (its creator, or whoever may manage shows) and whether its reminder can still change.
  *
  * PUT     the full presale again, to correct it (a changed start moves the one reminder; it never adds another)
  * DELETE  cancel the presale and its reminder, while the reminder has not been claimed for delivery

@@ -78,6 +78,10 @@ export async function personalExportChecks(db, ok) {
   await q('insert into public.show_attendance_selections (user_id, show_id, reviewed_revision) values ($1, $2, 1)', [BEN, DAY])
   await q('insert into public.show_attendance_entries (user_id, show_id, entry_id) values ($1, $2, $3)', [BEN, DAY, lineup[DAY][0]])
   await q('update public.shows set recycled_at = now(), recycled_by = $2 where id = $1', [BINNED, ADA])
+  // V2.3.6: what each reported, and what an administrator let them look after.
+  await q("update private.feature_settings set audience = 'everyone' where feature = 'corrections'")
+  for (const [user, mark] of [[BEN, 'BENMARK'], [CAL, 'CALMARK']]) await member(user, () => q("select public.send_correction('artist', $1, 'soundcloud', $3, $2, 'https://example.test/source')", [NOVA, `${mark} report`, '{"value":"https://soundcloud.com/nova-lane"}']))
+  await member(ADA, () => q("select public.set_admin_permissions($1, array['venues.manage'], '{}'), public.set_admin_permissions($2, array['badges.manage'], '{}')", [BEN, CAL]))
 
   const api = pgliteApi(db, { cap: 3 })
   const exportOf = async (user) => {
@@ -93,7 +97,7 @@ export async function personalExportChecks(db, ok) {
     const { json } = ben
     const [night, day, ahead] = json.shows
     const facts = [
-      json.show_tracker_personal_export.version === 3, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio',
+      json.show_tracker_personal_export.version === 4, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio',
       json.shows.length === 3, night.date === '2026-03-01' && night.time === '22:00' && night.guests === 2 && night.ticket === 'Secured' && night.ticket_access === 'Physical ticket' && night.attended === true,
       night.artists_seen.join() === 'Nova Lane,Low Tide', day.artists_seen.join() === 'Nova Lane' && day.arrived_at.startsWith('2026-07-04T18:02') && Boolean(day.reviewed_at),
       day.set_of_the_night === 'Nova Lane' && night.set_of_the_night === null,
@@ -109,6 +113,7 @@ export async function personalExportChecks(db, ok) {
       json.help_me_choose.length === 2 && json.help_me_choose[0].first.startsWith('Lake Fest Day') && json.help_me_choose[0].answer === 'The first' && json.help_me_choose[1].second === 'No longer in your history',
       json.goals.length === 1 && json.goals[0].target === 14 && json.goals[0].counted === 2, json.bucket_list.length === 2 && json.bucket_list.every((row) => row.artist === 'Low Tide'),
       json.settings.time_zone === 'America/Denver' && json.settings.spending_shown === true, json.features.find((row) => row.feature === 'Merch').shown === false && json.features.find((row) => row.feature === 'Goals').shown === true, json.notifications.find((row) => row.about === 'Show changes').push === false, json.guides[0].guide === 'benmark',
+      json.corrections.length === 1 && json.corrections[0].record === 'Nova Lane' && json.corrections[0].note === 'BENMARK report' && json.corrections[0].state === 'Pending' && json.administration.map((row) => row.may).join() === 'Manage venues',
       json.ticket_stubs.length === 1 && json.ticket_stubs[0].note === 'BENMARK seat' && json.ticket_stubs[0].number === 2, json.dream_festivals.length === 1 && json.dream_festivals[0].name === 'BENMARK Fields' && json.dream_festivals[0].location === 'BENMARK Quarry' && JSON.stringify(json.dream_festivals[0].lineup) === JSON.stringify(['Low Tide (Headliners)', 'Fen b2b Low Tide (Vinyl Set, Undercard)']),
     ]
     return facts.every(Boolean) || { failed: facts.map((fact, index) => (fact ? null : index)).filter((index) => index !== null), json }
@@ -120,9 +125,9 @@ export async function personalExportChecks(db, ok) {
   })
   await step('an administrator’s export holds only their own data, and asking with another member’s id does not show that member’s private rows', async () => {
     const ada = await exportOf(ADA)
-    const empty = ['shows', 'planned_sets', 'show_expenses', 'festival_expenses', 'merch', 'goals', 'bucket_list', 'artists_followed', 'badges', 'hall_of_fame', 'help_me_choose', 'ticket_stubs', 'dream_festivals'].every((key) => ada.json[key].length === 0)
+    const empty = ['shows', 'planned_sets', 'show_expenses', 'festival_expenses', 'merch', 'goals', 'bucket_list', 'artists_followed', 'badges', 'hall_of_fame', 'help_me_choose', 'ticket_stubs', 'dream_festivals', 'corrections'].every((key) => ada.json[key].length === 0)
     const forged = await readPersonalExport(api.client('authenticated', ADA), CAL).then((data) => JSON.stringify(data.sections), () => '')
-    const leaked = ['CALMARK ticket', 'CALMARK hotel', 'CALMARK shirt', 'CALMARK earplugs', 'CALMARK seat', 'CALMARK Fields'].filter((text) => forged.includes(text))
+    const leaked = ['CALMARK ticket', 'CALMARK hotel', 'CALMARK shirt', 'CALMARK earplugs', 'CALMARK seat', 'CALMARK Fields', 'CALMARK report'].filter((text) => forged.includes(text))
     return (empty && !/CALMARK|BENMARK/.test(ada.all) && leaked.length === 0) || { empty, leaked }
   })
   await step('every question to a table with rows of members names the member', async () => {

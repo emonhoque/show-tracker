@@ -1,15 +1,15 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { adminReply, permissionSession } from '@/lib/admin-session.server'
 
-// WP-02 (B-91, MIG-053): the administrator's review list of members' "this is a different artist" choices. Administrators
-// only, checked on the server; the read runs on the administrator's own session through a SECURITY DEFINER function that
-// checks the role again, so a decision record is never readable by a member by any route.
+// WP-02 (B-91, MIG-053): the administrator's review list of members' "this is a different artist" choices. Whoever may
+// manage artists, checked on the server; the read runs on their own session through a SECURITY DEFINER function that asks
+// again, so a decision record is never readable by a member by any route. Who made the choice is named to full administrators only.
 const statusParam = z.enum(['open', 'confirmed_separate', 'linked', 'consolidated', 'dismissed'])
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await adminSession()
+    const session = await permissionSession('artists.manage')
     if (!session.ok) return session.response
     const status = statusParam.safeParse(new URL(request.url).searchParams.get('status') ?? 'open')
     if (!status.success) return adminReply({ error: 'Unknown status' }, 400)

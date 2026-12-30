@@ -4,16 +4,16 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { act, createElement } from 'react'
-import { root, json, mount, failure, page, alertText, adminPage, memberProfile, adminProfile, type } from '../helpers/ui/route-harness.mjs'
+import { root, json, mount, failure, page, alertText, adminPage, memberProfile, adminProfile, delegateProfile, type } from '../helpers/ui/route-harness.mjs'
 
 const settingsPage = async () => { if (window.location.pathname === '/') window.history.replaceState(null, '', '/profile/settings'); return page('components/settings/SettingsWorkspace.tsx')() }
 
-const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }), '/api/profile/attendance-name-sharing': json({ share_attendance_names: true }) })
+const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/corrections': json({ corrections: [] }), '/api/admin/corrections': json({ kinds: ['show'], total: 0, open: 0, corrections: [] }), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }), '/api/profile/attendance-name-sharing': json({ share_attendance_names: true }) })
 
 const registrationTabsPath = 'app/profile/settings/registration/RegistrationMembersTabs.tsx'
 
 // MAINT-22 (22E): grouped as Content management, Community and System, in that order.
-const adminHrefs = ['/profile/settings/admin/shows', '/profile/settings/admin/artists', '/profile/settings/admin/releases', '/profile/settings/admin/venues', '/profile/settings/admin/groups', '/profile/settings/admin/bulk-importer', '/profile/settings/admin/registration', '/profile/settings/admin/explore', '/profile/settings/admin/journal', '/profile/settings/admin/studio', '/profile/settings/admin/badges', '/profile/settings/admin/integrations', '/profile/settings/admin/data', '/profile/settings/admin/audit']
+const adminHrefs = ['/profile/settings/admin/corrections', '/profile/settings/admin/shows', '/profile/settings/admin/artists', '/profile/settings/admin/releases', '/profile/settings/admin/venues', '/profile/settings/admin/groups', '/profile/settings/admin/bulk-importer', '/profile/settings/admin/registration', '/profile/settings/admin/access', '/profile/settings/admin/explore', '/profile/settings/admin/studio', '/profile/settings/admin/badges', '/profile/settings/admin/integrations', '/profile/settings/admin/data', '/profile/settings/admin/audit']
 
 const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
 
@@ -326,6 +326,28 @@ test('Settings: Administration is one entry that closes the Board for administra
   }
 })
 
+test('Settings: a member who may administer one thing has a tile of that name straight to it, and nothing of the rest (V2.3.6)', async (t) => {
+  await mount(t, settingsPage, settingsRoutes(delegateProfile('badges.manage')), async (view) => {
+    for (const width of [390, 1440]) {
+      await view.resize(width)
+      assert.equal(view.container.querySelectorAll(category('administration')).length, 0, `${width}px: no tile for a directory`)
+      assert.match(view.container.querySelector(`.settings-board-admin${category('secret-badges')}`).textContent, /^Secret Badges/)
+      await follow(view, category('secret-badges'))
+      assert.equal(view.window.location.pathname, '/profile/settings/admin/badges', `${width}px: straight there`)
+      assert.deepEqual(adminLinks(view).filter((href) => href !== '/profile/settings/admin/badges'), [], 'no other entry is named')
+      assert.equal(view.container.querySelector('a.profile-back')?.getAttribute('href'), '/profile/settings')
+      for (const other of ['/admin/shows', '/admin/audit', '/admin/registration']) {
+        await go(view, other)
+        assert.equal(view.window.location.pathname, '/profile/settings', `${other} leads back`)
+      }
+      await go(view, '/admin')
+      assert.equal(view.window.location.pathname, '/profile/settings/admin/badges', 'a directory of one entry says nothing')
+      await board(view)
+      assert.equal(view.window.document.activeElement, view.container.querySelector(category('secret-badges')), 'focus is back on the tile')
+    }
+  }, {}, 390)
+})
+
 test('Administration on a computer opens on its first page: the phone\'s directory is never on the way there', async (t) => {
   await mount(t, settingsPage, settingsRoutes(adminProfile), async (view) => {
     const visited = []
@@ -334,7 +356,7 @@ test('Administration on a computer opens on its first page: the phone\'s directo
       view.window.history[method] = (state, title, url) => { if (url) visited.push(new URL(url, view.window.location.href).pathname); return original(state, title, url) }
     }
     await follow(view, category('administration'))
-    assert.equal(view.window.location.pathname, adminHrefs[0], 'Shows, the first of the sidebar')
+    assert.equal(view.window.location.pathname, adminHrefs[0], 'Corrections, the first of the sidebar')
     assert.ok(!visited.includes('/profile/settings/admin'), visited.join(', '))
   }, {}, 1440)
   const css = await readFile(new URL('components/settings/settings.css', root), 'utf8')
@@ -834,6 +856,7 @@ test('Settings: the Board on a phone opens with what is saved now, never an amou
     '/api/calendar/subscription': (on) => ({ available: true, active: on }),
     '/api/profile/expense-visibility': (on) => ({ show_expenses_by_default: on }),
     '/api/profile/attendance-name-sharing': (on) => ({ share_attendance_names: on }),
+    '/api/corrections': () => ({ corrections: [] }),
   }
   const now = Object.fromEntries(Object.entries(facts).map(([url, answer]) => [url, json(answer(true))]))
   const answers = { '/api/profile': JSON.stringify(memberProfile), ...Object.fromEntries(Object.entries(facts).map(([url, answer]) => [url, JSON.stringify(answer(false))])) }

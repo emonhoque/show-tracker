@@ -169,11 +169,20 @@ export async function sessionGateChecks(db, ok) {
     const viaLink = await read(sessions(MEMBER).link)
     return (viaPassword > 0 && viaLink === 0) || { viaPassword, viaLink }
   })
+  // V2.3.6: a gate is also one of these helpers. Each asks is_member() or is_admin() itself, checked first, so the list cannot become a way round.
+  const HELPERS = ['require_permission', 'may', 'feature_open', 'feature_state', 'correction_kinds', 'require_badge_revoker']
+  const GATES = `is_member|is_admin|has_primary_session|private\\.(${HELPERS.join('|')})\\(`
+  await step('the permission and feature helpers other functions rely on check membership or administration themselves, and only reach it through each other', async () => {
+    const rows = await q("select p.proname n, p.prosecdef d, p.prosrc s from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname = any ($1)", [HELPERS])
+    const direct = rows.filter((x) => /private\.is_(member|admin)\(\)/.test(x.s)).map((x) => x.n).sort()
+    const through = rows.filter((x) => !direct.includes(x.n))
+    return (rows.length === HELPERS.length && rows.every((x) => x.d) && through.every((x) => /private\.(may|require_permission)\(/.test(x.s)) && direct.includes('may')) || { direct, through: through.map((x) => x.n), rows: rows.map((x) => [x.n, x.d]) }
+  })
   await step('every function the API roles can run that decides on auth.uid() alone is SECURITY INVOKER (bound by the policies above); no definer function trusts a bare subject', async () => {
     const rows = await q(`select p.oid::regprocedure::text fn, p.prosecdef definer from pg_proc p
       where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind = 'f'
         and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))
-        and p.prosrc ~ 'auth\\.uid\\(\\)' and p.prosrc !~ 'is_member|is_admin|has_primary_session'
+        and p.prosrc ~ 'auth\\.uid\\(\\)' and p.prosrc !~ '${GATES}'
       order by 1`)
     const definers = rows.filter((r) => r.definer).map((r) => r.fn)
     return definers.length === 0 || definers
@@ -187,7 +196,7 @@ export async function sessionGateChecks(db, ok) {
     const rows = await q(`select p.pronamespace::regnamespace::text || '.' || p.proname fn from pg_proc p
       where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind = 'f' and p.prosecdef
         and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))
-        and p.prosrc !~ 'is_member|is_admin|has_primary_session'
+        and p.prosrc !~ '${GATES}'
       order by 1`)
     const ungated = rows.map((r) => r.fn).filter((fn) => !intentional.includes(fn))
     return ungated.length === 0 || ungated

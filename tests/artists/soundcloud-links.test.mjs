@@ -23,6 +23,14 @@ const stubs = {
     if (t.who === 'anonymous') return { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) }
     if (t.who === 'member') return { ok: false, response: new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) }
     return { ok: true, userId: '${ADMIN}', supabase: (await getAuthenticatedUser()).supabase }
+  }
+  // Whoever holds the permission in the fixture passes too (V2.3.6), on the same fixture session.
+  export async function requirePermission(permission) {
+    const t = globalThis.fx, held = t.permissions ?? [], who = t.who
+    if (held.includes(permission)) t.who = 'admin'
+    const gate = await requireAdmin()
+    t.who = who
+    return gate.ok ? { ...gate, access: { administrator: !held.length, permissions: held } } : gate
   }`,
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `export async function getAuthenticatedUser() {
@@ -207,13 +215,13 @@ test('source: the SoundCloud code never requests SoundCloud and holds no key or 
   assert.match(dialog, /fetch\(`\/api\/artists\/\$\{artist\.id\}\/soundcloud`/, 'the dialog calls only Show Tracker’s own route')
 })
 
-test('source: the artist page offers the link to everyone and the editing only to administrators; the link opens safely in a new tab', () => {
+test('source: the artist page offers the link to everyone and the editing only to whoever manages artists; the link opens safely in a new tab', () => {
   const page = readFileSync(new URL('../../components/ArtistDetail.tsx', import.meta.url), 'utf8')
   assert.match(page, /isSoundCloudProfileUrl\(artist\.soundcloud_url\) && \(\s*<ActionButton asChild className="platform-action" data-platform="soundcloud">\s*<a href=\{artist\.soundcloud_url\} target="_blank" rel="noopener noreferrer"/)
-  // V2.2 WS-G (FT-0349): the three profile entries became one Streaming profiles section in Edit Artist; SoundCloud stays administrators only.
+  // V2.2 WS-G (FT-0349): the three profile entries became one Streaming profiles section in Edit Artist; SoundCloud is for whoever manages artists.
   const streaming = readFileSync(new URL('../../components/artists/StreamingProfiles.tsx', import.meta.url), 'utf8')
-  assert.match(streaming, /platform\.id === 'spotify' \|\| isAdmin/)
-  assert.match(streaming, /platform === 'soundcloud' && isAdmin && <ArtistSoundCloudPanel/)
+  assert.match(streaming, /platform\.id === 'spotify' \|\| mayManage/)
+  assert.match(streaming, /platform === 'soundcloud' && mayManage && <ArtistSoundCloudPanel/)
   assert.doesNotMatch(page, /SoundCloud profile…|Add SoundCloud profile/)
   const order = ['Open on Spotify', 'Open on Apple Music', 'Open on SoundCloud'].map((label) => page.indexOf(label))
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'Spotify, then Apple Music, then SoundCloud')

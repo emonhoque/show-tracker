@@ -12,6 +12,7 @@ import { readFestivalBranding } from '@/lib/companion/branding.server'
 import { INFO_ITEMS_MAX, isFestivalInfoKind, type FestivalBranding, type FestivalInfoItem } from '@/lib/companion/festival-info'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 import { VENUE_GUIDE_COLUMNS, type VenueGuide } from '@/lib/venue-guide'
+import { featureStateFor, readMyFeatures } from '@/lib/feature-access.server'
 import { readGuideAccess, venueAsShown } from '@/lib/venue-guide-access.server'
 
 /*
@@ -146,6 +147,8 @@ async function readPicks(supabase: SupabaseClient, rows: readonly PlannedSet[], 
  */
 export async function readCompanionNav(supabase: SupabaseClient, viewerId: string, now: Date = new Date()): Promise<CompanionNavEvent[]> {
   try {
+    const { concert_day: concertDay, festival_mode: festivalMode } = await readMyFeatures(supabase)
+    if (concertDay === 'off') return []
     const range = candidateStartRange(now)
     // One read: the member's own Going shows near now, widened by FESTIVAL_REACH_DAYS so that a festival edition whose only
     // Going day is later (or earlier) in the edition still qualifies. Nothing Going means no tab.
@@ -166,7 +169,7 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     const nearShows = goingShows.filter((show) => { const at = Date.parse(show.date_time); return at >= nearFrom && at <= nearTo })
 
     // Every day of a festival, planned or not, arrives with its group: the festival's window runs from its first day to its last.
-    const groups = new Map(found.flatMap(({ group }) => (group?.type === 'festival' ? [[group.id, group] as const] : [])))
+    const groups = new Map(found.flatMap(({ group }) => (group?.type === 'festival' && festivalMode !== 'off' ? [[group.id, group] as const] : [])))
     const festivals: Festival[] = [...groups.values()]
     const festivalDays = [...groups.values()].flatMap((group) => group.days ?? []).sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
     const festivalIds = new Set(festivals.map((group) => group.id))
@@ -266,7 +269,11 @@ function readBeside(supabase: SupabaseClient, viewerId: string, showIds: readonl
 }
 
 async function assembleShowCompanions(supabase: SupabaseClient, viewerId: string, shows: readonly ShowWithMemberData[], { days, schedule, picks, scheduleEdits, arrivals }: Awaited<ReturnType<typeof readBeside>>): Promise<ShowCompanion[]> {
-  const { planners, mine } = await readPicks(supabase, picks, viewerId)
+  // What somebody wants to see belongs to Festival Mode, also on a Concert Day page.
+  const festivalMode = await featureStateFor(supabase, 'festival_mode')
+  // Without an answer nothing is said: "nobody plans anything" would be kept as the truth, also in the copy for offline.
+  if (festivalMode === null) throw new Error('Could not ask what is on')
+  const { planners, mine } = festivalMode !== 'off' ? await readPicks(supabase, picks, viewerId) : { planners: {}, mine: [] as string[] }
   return shows.map((show) => {
     const items = schedule.filter((item) => item.show_id === show.id)
     const itemIds = new Set(items.map((item) => item.id))

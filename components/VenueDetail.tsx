@@ -18,7 +18,10 @@ import { CommunityFacts } from '@/components/detail/CommunityFacts'
 import { EntityHeader } from '@/components/detail/EntityHeader'
 import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHistory'
 import { VenueArt } from '@/components/detail/VenueArt'
+import { useAvailable } from '@/components/features/FeatureVisibility'
+import { CorrectionDialog, reportItem } from '@/components/corrections/ReportCorrection'
 import { VenueEditDialog } from '@/components/EntityDialogs'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { useLinkServices } from '@/components/links/LinkServices'
 import { VenueWays } from '@/components/venue/VenueWays'
 import {
@@ -65,6 +68,8 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   const page = useEntityPage<VenuePayload>(`/api/venues/${venueId}?view=page`)
   const [editing, setEditing] = useState(false)
   const [guiding, setGuiding] = useState(false)
+  const [reporting, setReporting] = useState(false)
+  const corrections = useAvailable('corrections')
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -88,6 +93,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
     }
   }
 
+  const access = profileAccess(profile), mayManage = mayWith(access, 'venues.manage')
   const { state } = page
   let content
   let dialogs = null
@@ -127,8 +133,9 @@ export function VenueDetail({ venueId }: { venueId: string }) {
               menu={[
                 { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${placeLabel(venue)}`, path: venuePath(venue) }) },
                 { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
-                profile?.is_admin && { label: 'Edit getting there', icon: <Navigation aria-hidden="true" />, onSelect: () => setGuiding(true) },
-                profile?.is_admin && {
+                mayManage && { label: 'Edit getting there', icon: <Navigation aria-hidden="true" />, onSelect: () => setGuiding(true) },
+                ...(corrections ? [reportItem(() => setReporting(true))] : []),
+                mayWith(access, 'venues.merge') && {
                   label: 'Delete venue',
                   icon: <Trash2 aria-hidden="true" />,
                   danger: true,
@@ -151,7 +158,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
 
         <EntityShowSections
           shows={shows}
-          isAdmin={profile?.is_admin ?? false}
+          access={access}
           patchShow={page.patchShow}
           onChanged={page.reload}
           emptyText="No shows are linked to this venue yet."
@@ -167,7 +174,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
     )
     dialogs = (
       <>
-        <VenueEditDialog canSetTimeZone={profile?.is_admin ?? false} open={editing} onOpenChange={setEditing} value={venue}
+        <VenueEditDialog mayManage={mayManage} canSetTimeZone={profile?.is_admin ?? false} open={editing} onOpenChange={setEditing} value={venue}
           onSaved={(saved) => {
             // The shows below write their place from the same record, so they follow a changed region or country at once.
             const venue_place = { region: saved.region ?? null, country: saved.country ?? null }
@@ -184,6 +191,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
               showToast({ title: 'Guide saved', type: 'success', duration: 3000 })
             }} />
         )}
+        {reporting && <CorrectionDialog kind="venue" id={venue.id} name={venue.name} onClose={() => setReporting(false)} />}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this venue?"
           description={`“${venue.name}” can be deleted only when no show uses it.`}

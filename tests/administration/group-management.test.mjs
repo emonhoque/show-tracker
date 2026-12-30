@@ -51,13 +51,13 @@ test('removal: each group goes through the established removal on its own; one f
   const seen = []
   const outcomes = await groupModel.removeGroups([{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }, { id: 'c', name: 'Gamma' }, { id: 'd', name: 'Delta' }], async (id) => {
     seen.push(id)
-    if (id === 'b') return { ok: false, error: 'Only admins can delete a group' }
+    if (id === 'b') return { ok: false, error: 'You don’t have permission to delete groups.' }
     if (id === 'c') throw new Error('network')
     return { ok: true }
   })
   assert.deepEqual(seen, ['a', 'b', 'c', 'd'], 'sequential, in the order shown, none skipped after a failure')
   assert.deepEqual(outcomes.map((o) => [o.name, o.ok]), [['Alpha', true], ['Beta', false], ['Gamma', false], ['Delta', true]])
-  assert.equal(outcomes[1].error, 'Only admins can delete a group')
+  assert.equal(outcomes[1].error, 'You don’t have permission to delete groups.')
   assert.equal(outcomes[2].error, 'Could not reach Show Tracker.')
   assert.equal(outcomes[0].error, undefined)
 })
@@ -84,7 +84,7 @@ test('route: administrators only; reports count, cities (sorted, distinct) and E
   assert.deepEqual(globalThis.m18.calls.filter(([, op]) => op !== 'select'), [])
 })
 
-test('page: administration-only; removal reuses DELETE /api/series/[id] (database-authorized), one confirmation with Cancel focused, and nothing is pre-selected', () => {
+test('page: administration-only; removal reuses DELETE /api/series/[id] (the database asks again), one confirmation with Cancel focused, and nothing is pre-selected', () => {
   const page = readFileSync(new URL('../../app/profile/settings/admin/groups/page.tsx', import.meta.url), 'utf8')
   assert.match(page, /requireSettingsAdmin\('group-management'\)/)
   const ui = readFileSync(new URL('../../components/groups/GroupManagement.tsx', import.meta.url), 'utf8')
@@ -93,6 +93,7 @@ test('page: administration-only; removal reuses DELETE /api/series/[id] (databas
   assert.doesNotMatch(ui, /Select all|select all/, 'there is no select-all shortcut')
   assert.match(ui, /cancelRef\.current\?\.focus\(\)/)
   assert.match(ui, /each show stays, with its RSVPs, attendance, expenses and achievements/)
+  assert.match(ui, /type === 'festival'\) \? ' Expenses members recorded for a whole festival are deleted with it/, 'what is lost is said before')
   const route = readFileSync(new URL('../../app/api/series/[id]/route.ts', import.meta.url), 'utf8')
-  assert.match(route, /from\('show_series'\)\.delete\(\)/, 'the established removal is unchanged')
+  assert.match(route, /permissionSession\('groups\.delete'\)[\s\S]*rpc\('delete_group'/, 'asked in the route and again in the database')
 })

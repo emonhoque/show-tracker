@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { SearchField } from '@/components/ui/search-field'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { DIRECTORY_PAGE_SIZE, countLabel } from '@/lib/admin-directories'
 import { failureText } from '@/lib/failure-text'
 import { PURGE_CONFIRMATION, dependencySummary, sumDependencies, type RecycledPage, type RecycledShow } from '@/lib/show-recycling'
@@ -29,6 +30,7 @@ type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; page: 
 
 export function RecyclingBin() {
   const { showToast } = useToast()
+  const administrator = useAdminStatus().profile?.is_admin ?? false
   const [query, setQuery] = useState('')
   const [text, setText] = useState('')
   const [offset, setOffset] = useState(0)
@@ -123,7 +125,7 @@ export function RecyclingBin() {
         <>
           <IdentityList className="admin-directory admin-show-list admin-bin-list">
             {page.shows.map((show) => <BinRow key={show.id} show={show} selected={selected.has(show.id)} busy={busy} onToggle={() => toggle(show.id)}
-              onRestore={() => void restore([show])} onPurge={() => setPurging([show])} />)}
+              onRestore={() => void restore([show])} onPurge={administrator ? () => setPurging([show]) : undefined} />)}
           </IdentityList>
           <DirectoryPager offset={page.offset} limit={page.limit} total={page.total} noun="Recycled show" onPage={setOffset} />
         </>
@@ -132,7 +134,7 @@ export function RecyclingBin() {
         <div className="admin-selection" role="region" aria-label="Selected shows">
           <p role="status">{countLabel(chosen.length, 'show')} selected</p>
           <Button variant="outline" disabled={busy} onClick={() => void restore(chosen)}><ArchiveRestore aria-hidden="true" />Restore</Button>
-          <Button variant="outline" disabled={busy} onClick={() => setPurging(chosen)}><Trash2 aria-hidden="true" />Delete permanently</Button>
+          {administrator && <Button variant="outline" disabled={busy} onClick={() => setPurging(chosen)}><Trash2 aria-hidden="true" />Delete permanently</Button>}
           <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
         </div>
       )}
@@ -150,7 +152,9 @@ export function RecyclingBin() {
 }
 
 function BinRow({ show, selected, busy, onToggle, onRestore, onPurge }: {
-  show: RecycledShow; selected: boolean; busy: boolean; onToggle: () => void; onRestore: () => void; onPurge: () => void
+  show: RecycledShow; selected: boolean; busy: boolean; onToggle: () => void; onRestore: () => void
+  /** Full administrators. */
+  onPurge?: () => void
 }) {
   const kept = dependencySummary(show)
   const who = show.recycled_by?.name || show.recycled_by?.username
@@ -180,7 +184,7 @@ function BinRow({ show, selected, busy, onToggle, onRestore, onPurge }: {
       actions={(
         <>
           <Button variant="outline" disabled={busy} aria-label={`Restore ${show.title}`} onClick={onRestore}><ArchiveRestore aria-hidden="true" />Restore</Button>
-          <Button variant="outline" disabled={busy} aria-label={`Delete ${show.title} permanently`} onClick={onPurge}><Trash2 aria-hidden="true" />Delete permanently</Button>
+          {onPurge && <Button variant="outline" disabled={busy} aria-label={`Delete ${show.title} permanently`} onClick={onPurge}><Trash2 aria-hidden="true" />Delete permanently</Button>}
         </>
       )}
     />

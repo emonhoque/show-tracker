@@ -15,6 +15,8 @@ import { useRemembered } from '@/lib/page-memory'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { FestivalExpenses } from '@/components/FestivalExpenses'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { CorrectionDialog, CorrectionWorkCard, reportItem } from '@/components/corrections/ReportCorrection'
+import { useCorrectionWork } from '@/components/corrections/useCorrectionWork'
 import { FestivalLogo } from '@/components/companion/FestivalArt'
 import type { FestivalBranding } from '@/lib/companion/festival-info-items'
 import { FirstShows } from '@/components/detail/FirstShows'
@@ -24,7 +26,7 @@ import { EntityLoading, I_WENT, NAMES_IN_HISTORY } from '@/components/EntityPage
 import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { useAvailable, useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
 import { AddShowDialog } from '@/components/ShowForms'
 import { PageContent } from '@/components/PageContent'
@@ -46,6 +48,7 @@ import { festivalCompanionPath, festivalDoor } from '@/lib/companion/navigation'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { useOpensDrawn } from '@/lib/page-answers'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
+import { mayWith, profileAccess } from '@/lib/permissions'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useFocusAfterShowRemoval } from '@/lib/hooks/use-focus-after-show-removal'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
@@ -213,11 +216,19 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const spending = useFeature('spending')
   const share = useShareLink()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
+  const access = profileAccess(profile), mayManage = mayWith(access, 'groups.manage'), mayRecycle = mayWith(access, 'shows.recycle')
   const [isCompact] = useShowDensity()
   const { state, reload, retry, setData } = usePageLoad<GroupAnswer>(`/api/series/${seriesId}`, { subject: 'group' })
   const [editingSeries, setEditingSeries] = useState(false)
   const [addingExisting, setAddingExisting] = useState(false)
   const [choosingColor, setChoosingColor] = useState(false)
+  const [reporting, setReporting] = useState(false)
+  const corrections = useAvailable('corrections'), festivalMode = useAvailable('festival_mode')
+  // Opened from a correction, by whoever answers it: a color starts with the one proposed, everything else is told in words.
+  const work = useCorrectionWork(mayManage)
+  const asksColor = work.correction?.topic === 'color'
+  const [colorOpened, setColorOpened] = useState(false)
+  if (!colorOpened && asksColor && work.state === 'open') { setColorOpened(true); setChoosingColor(true) }
   const [addDate, setAddDate] = useState<{ key: number; startFrom: Show | null } | null>(null)
   const [addDateKey, setAddDateKey] = useState(1)
   const [removing, setRemoving] = useState<Show | null>(null)
@@ -233,7 +244,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   // A festival's own color (FT-0174) runs through its page; every other group keeps the plain page.
   const brand = state.phase === 'ready' ? state.data.branding?.accent ?? null : null
   const brandAccent = useCompanionAccent(null, null, brand)
-  const management = useShowManagement({ onChanged: reload, isAdmin: profile?.is_admin ?? false })
+  const management = useShowManagement({ onChanged: reload, mayRecycle, mayGroup: mayManage })
 
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
     setData(group => ({ ...group, shows: group.shows.map(show => show.id === showId ? change(show) : show) }))
@@ -335,13 +346,13 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         key={show.id}
         show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)} compact={compact} headingLevel={headingLevel} hideSeries
         attendanceSummary={history && show.rsvps.going.length > NAMES_IN_HISTORY}
-        isAdmin={profile?.is_admin ?? false}
+        isAdmin={profile?.is_admin ?? false} mayRecycle={mayRecycle}
         detailHref={showPath(show)}
         onEdit={management.editShow}
         onDelete={() => management.requestDelete(show)}
         onChangeStatus={management.changeStatus}
         onAddMerch={tookPlace(show) ? management.addMerch : undefined}
-        onRemoveFromSeries={profile?.is_admin ? () => { setRemoveError(''); setRemoving(show) } : undefined}
+        onRemoveFromSeries={mayManage ? () => { setRemoveError(''); setRemoving(show) } : undefined}
         onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
         onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
         onGuestsUpdate={(guests) => updates.updateGuests(show.id, guests)}
@@ -364,6 +375,11 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
 
     content = (
       <>
+        {work.state && (
+          <CorrectionWorkCard work={work} automatic={asksColor && Boolean(work.correction?.proposed)}>
+            {asksColor && <ActionButton type="button" onClick={() => setChoosingColor(true)}><Palette aria-hidden="true" />Festival color</ActionButton>}
+          </CorrectionWorkCard>
+        )}
         <EntityHeader
           variant="tour"
           art={<EntityArt src={seriesArtwork(series, orderedShows)} name={series.name} shape="poster" />}
@@ -384,14 +400,14 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
               label="Group actions"
               primary={(
                 // FT-0372: a group mostly gathers shows that already exist, so that comes first; creating one stays beside it. Which
-                // group an existing show is in is an administrator's decision; a member adds new ones.
+                // group an existing show is in is for whoever manages groups; a member adds new ones.
                 <>
-                  {profile?.is_admin && (
+                  {mayManage && (
                     <ActionButton type="button" variant="default" className="group-action" data-order="1" title="Add shows" onClick={() => setAddingExisting(true)}>
                       <ListPlus aria-hidden="true" /><span>Add shows</span>
                     </ActionButton>
                   )}
-                  <ActionButton type="button" variant={profile?.is_admin ? undefined : 'default'} className="group-action" data-order="2" title="New show" aria-label="New show"
+                  <ActionButton type="button" variant={mayManage ? undefined : 'default'} className="group-action" data-order="2" title="New show" aria-label="New show"
                     onClick={newShow}>
                     <Plus aria-hidden="true" /><span>New show</span>
                   </ActionButton>
@@ -403,8 +419,9 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
               )}
               menu={[
                 { label: 'Edit group', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditingSeries(true) },
-                profile?.is_admin && series.type === 'festival' && { label: 'Festival color', icon: <Palette aria-hidden="true" />, onSelect: () => setChoosingColor(true) },
-                profile?.is_admin && {
+                mayManage && series.type === 'festival' && { label: 'Festival color', icon: <Palette aria-hidden="true" />, onSelect: () => setChoosingColor(true) },
+                ...(corrections ? [reportItem(() => setReporting(true))] : []),
+                mayWith(access, 'groups.delete') && {
                   label: 'Delete group',
                   icon: <Trash2 aria-hidden="true" />,
                   danger: true,
@@ -417,7 +434,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           aside={roomBeside && going}
         />
 
-        {door && (
+        {door && festivalMode && (
           // Festival Mode (FT-0174): the same doorway as Concert Day, offered until the last day is over.
           <CompanionEntry kind="festival" href={festivalCompanionPath(series)}
             open={door.open}
@@ -425,7 +442,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         )}
 
         {orderedShows.length === 0 ? (
-          !profile?.is_admin ? (
+          !mayManage ? (
             <EmptyState icon={Layers} title="No shows yet" description="Add a new show here. An administrator can add shows that already exist."
               actionLabel="New show" onAction={newShow} />
           ) : <FirstShows seriesId={series.id} onAdded={() => {
@@ -484,10 +501,10 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
       <>
         <SeriesDialog open={editingSeries} onOpenChange={setEditingSeries} series={series} onSaved={() => { reload(); showToast({ title: 'Group saved', type: 'success', duration: 4000 }) }} />
         {choosingColor && (
-          <FestivalColorDialog festivalId={series.id} name={series.name} accent={accent} poster={seriesArtwork(series, orderedShows)}
-            onClose={() => setChoosingColor(false)} onSaved={() => { setChoosingColor(false); reload(); showToast({ title: 'Festival color saved', type: 'success', duration: 4000 }) }} />
+          <FestivalColorDialog festivalId={series.id} name={series.name} accent={accent} proposed={asksColor && work.state === 'open' ? work.correction?.proposed?.value : null} poster={seriesArtwork(series, orderedShows)}
+            onClose={() => setChoosingColor(false)} onSaved={() => { setChoosingColor(false); reload(); showToast({ title: 'Festival color saved', type: 'success', duration: 4000 }); void work.saved() }} />
         )}
-        {profile?.is_admin && <SeriesAddShowsDialog open={addingExisting} onOpenChange={setAddingExisting}
+        {mayManage && <SeriesAddShowsDialog open={addingExisting} onOpenChange={setAddingExisting}
           seriesId={series.id} seriesName={series.name} onCreateShow={() => { setAddingExisting(false); newShow() }}
           onAdded={(count) => { reload(); showToast({ title: addedText(count), type: 'success', duration: 4000 }) }} />}
         {addDate && (
@@ -503,6 +520,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           description={removing ? `“${removing.title}” stays in Shows. It just stops being part of “${series.name}”. Attendance, tickets, expenses, reviews and Journal cards are not affected. Earned badges stay, with their dates.${leavingNotes({ id: series.id, name: series.name, type: series.type ?? null }, orderedShows, [removing]).map((note) => ` ${note}`).join('')}` : ''}
           confirmLabel="Remove" loadingLabel="Removing…" loading={removeBusy} tone="default" error={removeError} onConfirm={() => void removeFromSeries()}
           onCloseAutoFocus={focusAfter.onCloseAutoFocus} />
+        {reporting && <CorrectionDialog kind="group" id={series.id} name={series.name} onClose={() => setReporting(false)} />}
         <ConfirmDialog open={deletingSeries} onOpenChange={setDeletingSeries}
           title="Delete this group?"
           description={`“${series.name}” will be deleted. Its ${orderedShows.length} show${orderedShows.length === 1 ? ' is' : 's are'} kept, and attendance, day expenses, badges and show counts do not change.${series.type === 'festival' ? ' Expenses members recorded for the whole festival are deleted with it, and cannot be restored.' : ''}`}

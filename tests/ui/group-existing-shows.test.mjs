@@ -138,7 +138,7 @@ test('Show Management asks before a selected show leaves its group; cancelling c
     id: `s${n}`, slug: null, title: `Fixture show ${n}`, date_time: '2027-03-01T01:00:00Z', time_local: null, venue: 'Lantern Room', city: 'Boston', venue_id: null, venue_identity: null, poster_url: null, group, lineup: [], lineup_count: 0, headliner_count: 0,
   })
   const routes = {
-    ...store.routes, '/api/profile': json(adminProfile), '/api/series/directory': json({ groups: [{ id: GROUP, name: 'Winter Tour', show_count: 2 }] }),
+    ...store.routes, '/api/profile': json(adminProfile), '/api/series': json({ series: [{ id: GROUP, name: 'Winter Tour', show_count: 2 }] }),
     '/api/shows/directory': json({ shows: [row(1), row(3, FEST)], total: 2, total_all: 2, years: ['2027'], offset: 0, limit: 25 }),
   }
   await mount(t, adminPage('components/admin/ShowManagementDirectory.tsx'), routes, async (view) => {
