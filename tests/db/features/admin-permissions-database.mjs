@@ -245,6 +245,12 @@ export async function artistPermissionsChecks(db, ok) {
   const deleting = async (who) => (await failure(() => member(who, () => q('select public.delete_unused_artist($1)', [held]))))?.message ?? ''
   check('the same for deleting', /full administrator/.test(await deleting(stronger)) && !/badge/i.test(await deleting(stronger)) && /badge/i.test(await deleting(admin)))
 
+  const picked = await make(5, 'Picked Artist')
+  await db.query('insert into public.member_preferences (user_id, hall_of_fame) values ($1, $2::jsonb) on conflict (user_id) do update set hall_of_fame = excluded.hall_of_fame', [plain, JSON.stringify({ artists: [{ artist: picked, label: 'Picked Artist' }] })])
+  const pickedDeleted = await failure(() => member(stronger, () => q('select public.delete_unused_artist($1)', [picked])))
+  await db.query("update public.member_preferences set hall_of_fame = '{}' where user_id = $1", [plain])
+  check('an artist in somebody’s Top Picks is not deleted; without that they are', pickedDeleted?.code === '23503' && /Top Picks/.test(pickedDeleted.message) && !(await failure(() => member(stronger, () => q('select public.delete_unused_artist($1)', [picked])))), pickedDeleted?.message)
+
   // Merging
   const second = await make(4, 'Badge Artist (live)')
   const bin = 'efac0000-0000-4000-8000-00000000b001'
@@ -428,6 +434,10 @@ export async function groupPermissionsChecks(db, ok) {
   const renamed = await drop(stronger, fest)
   await db.query("update public.show_series set type = 'festival' where id = $1", [fest])
   check('a festival stays, with the same answer without expenses and for one that is called a tour now, and nothing of the expenses goes', await drop(stronger, bare) === 'festival' && renamed === 'festival' && await drop(stronger, fest) === 'festival' && Number((await one('select count(*) n from public.festival_costs where series_id = $1', [fest])).n) === 1)
+  const former = (await one("insert into public.show_series (name, type) values ('Former Fest', 'festival') returning id")).id
+  await member(plain, () => q("update public.show_series set type = 'tour' where id = $1", [former]))
+  await member(stronger, () => q("update public.show_series set type = 'other' where id = $1", [former]))
+  check('nor does calling it a tour first help, for one without expenses: the answer is the same', await drop(stronger, former) === 'festival' && (await q('select 1 from public.show_series where id = $1', [former])).length === 1)
   const binned = await show(3, tour)
   await db.query('update public.shows set recycled_at = now() where id = $1', [binned])
   check('one with a show in the recycling bin stays', await drop(stronger, tour) === 'recycled_show')

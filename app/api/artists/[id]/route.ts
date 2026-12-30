@@ -9,6 +9,7 @@ import { bySlot, memberDirectory, readAll, readOverrides, rsvpsByShow } from '@/
 import { rowRsvps, SHOW_WITH_MEMBER_DATA, shapeShows, type ShowRow } from '@/lib/show-read'
 import { isAttended } from '@/lib/attendance'
 import { goesAhead, type LifecycleStatus, type ShowLifecycle } from '@/lib/show-lifecycle'
+import { featureStateFor } from '@/lib/feature-access.server'
 import { GOAL_COLUMNS } from '@/lib/goals.server'
 import { goalProgress, periodState, type AttendedFact, type GoalRow } from '@/lib/goals'
 import { showDay, appDay } from '@/lib/show-calendar'
@@ -70,6 +71,8 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
 
     // The viewer's own goals for this artist (FT-0201). The page works without them, so a failed read only leaves the line out.
     const readGoals = async (): Promise<GoalRow[]> => {
+      const state = await featureStateFor(supabase, 'goals')
+      if (state === null || state === 'off') return []
       const { data: goals, error: goalsError } = await supabase.from('member_goals').select(GOAL_COLUMNS)
         .eq('user_id', user.id).eq('kind', 'artist').eq('artist_id', id).order('created_at').order('id')
       if (goalsError) console.error('Error reading artist goals:', goalsError)

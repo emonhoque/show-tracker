@@ -560,6 +560,11 @@ begin
      or exists (select 1 from public.member_goals g where g.artist_id = p_artist_id) then
     raise exception using errcode = '23503', message = 'Members keep this artist in private lists. Merge it into another artist instead.';
   end if;
+  -- Top Picks name the artist without a reference, so nothing would hold the delete back.
+  if exists (select 1 from public.member_preferences m cross join lateral jsonb_array_elements(coalesce(m.hall_of_fame -> 'artists', '[]'::jsonb)) e
+              where e ->> 'artist' = p_artist_id::text) then
+    raise exception using errcode = '23503', message = 'Members have this artist in their Top Picks. Merge it into another artist instead.';
+  end if;
   delete from public.artists a where a.id = p_artist_id;
 end;
 $function$;

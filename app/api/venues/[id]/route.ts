@@ -10,6 +10,7 @@ import { rowRsvps, SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
 import { lineupsByShow, memberDirectory, readAll, readLineups, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
 import { isAttended } from '@/lib/attendance'
 import { artistsSeenHere } from '@/lib/artists-seen-here'
+import { featureStateFor } from '@/lib/feature-access.server'
 import { readVenueStamp } from '@/lib/passport.server'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { readGuideAccess, venueAsShown } from '@/lib/venue-guide-access.server'
@@ -86,7 +87,10 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest, { 
     const [shows, seen, stamp] = await Promise.all([
       shapeShows(supabase, showRows, user.id, rsvps),
       optional('artists seen at the venue', attended.length > 0, readSeenHere),
-      optional('the venue stamp', going.length > 0, () => readVenueStamp(supabase, user.id, data, now)),
+      optional('the venue stamp', going.length > 0, async () => {
+        const passport = await featureStateFor(supabase, 'passport')
+        return passport === 'on' || passport === 'preview' ? readVenueStamp(supabase, user.id, data, now) : null
+      }),
     ])
     const attendedIds = new Set(attended.map((show) => show.id))
     const seenHere = attended.length === 0 ? [] : seen && artistsSeenHere(shows.filter((show) => attendedIds.has(show.id)), seen.lineups, seen.mine)

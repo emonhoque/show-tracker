@@ -2,8 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { artworkKeyOf, collectionTotals, recentAwards, secretArtworkOf } from '@/lib/achievements/present'
 import { readBucketList } from '@/lib/bucket-list.server'
 import { dashboardAwards, fetchEarnedBadges, fetchSecretBadgeRows } from '@/lib/dashboard/queries'
-import type { AvailableFeature } from '@/lib/feature-access'
-import { readMyFeatures } from '@/lib/feature-access.server'
+import { ALL_OFF, type AvailableFeature } from '@/lib/feature-access'
+import { askMyFeatures } from '@/lib/feature-access.server'
 import { exploreAvailable } from '@/lib/explore/load'
 import { readAttendedFacts, readGoalRows, readGoals } from '@/lib/goals.server'
 import { countCards } from '@/lib/journal/server/cards.server'
@@ -23,8 +23,8 @@ export async function readProfileOverview(db: SupabaseClient, userId: string, no
   const facts = readAttendedFacts(db, userId, now)
   const figures = settled('figures', facts.then(lifetimeFigures))
   if (!withSections) return { figures: await figures, sections: null }
-  const access = readMyFeatures(db)
-  // A section that is off for the member is not read at all; its row is not there either.
+  const access = askMyFeatures(db).then((states) => states ?? ALL_OFF)
+  // A section that is off for the member, or that nobody could ask about, is not read at all; its row is not there either.
   const whileOn = <T>(feature: AvailableFeature, read: () => Promise<T>) => access.then((states) => (states[feature] === 'off' ? null : read()))
   const [passport, badges, goals, bucketList, recap, merch, spending, journal, studio] = await Promise.all([
     settled('passport', whileOn('passport', () => facts.then((own) => { const { venues, cities } = buildPassport(own).totals; return { venues, cities } }))),

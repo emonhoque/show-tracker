@@ -12,6 +12,7 @@ const state = globalThis.switchesTest = { member: null, admin: true, answers: {}
 const stubs = {
   'server-only': '',
   '@/lib/supabase/server': `export const claimedMember = async () => { const { member } = globalThis.switchesTest; if (member instanceof Error) throw member; return member }
+    export const memberCheckFailed = async () => globalThis.switchesTest.unchecked === true
     export const getAuthenticatedUser = async () => ({ user: null })`,
   '@/lib/supabase/member-get': `export const memberGet = (handler) => (request) => handler({ supabase: globalThis.switchesTest.db }, request)`,
   '@/lib/admin-session.server': `export const adminReply = (body, status = 200) => Response.json(body, { status })
@@ -117,6 +118,9 @@ test('the gate: off is refused before the handler begins, without an answer noth
   })
   assert.equal(ran, 2, 'refused or unknown: the handler never began')
   assert.equal((await ask(null))[0], 200, 'nobody is signed in: the handler refuses in its own words')
+  state.unchecked = true
+  try { assert.equal((await ask(null))[0], 503, 'the session could not be checked: that is not the same as nobody') } finally { state.unchecked = false }
+  assert.equal(ran, 3)
   const shared = { supabase: db(on('recap', 'goals')) }; state.calls = []; state.member = shared
   assert.deepEqual([await featureRefusal('recap'), await featureRefusal('goals'), state.calls.length], [null, null, 1], 'one question for one session')
 })

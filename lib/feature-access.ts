@@ -22,7 +22,8 @@ const statesOf = (state: (feature: AvailableFeature) => FeatureState) => Object.
 export const ALL_OFF: FeatureStates = statesOf(() => 'off')
 /**
  * What a page shows when nobody could say what is on: what members always had stays, so that a moment without an answer takes nothing away, and what is
- * given out one by one does not appear by accident. No request is let through on this (lib/feature-gate.server.ts).
+ * given out one by one does not appear by accident. Only for the frame, Home, the Concert Day tab and a member's page, where the database answers for what
+ * is somebody else's; no request of a feature, no copy for offline and no picture is made on this (lib/feature-gate.server.ts).
  */
 export const UNKNOWN_STATES: FeatureStates = statesOf((feature) => (EVERYDAY_FEATURES as readonly string[]).includes(feature) ? 'on' : 'off')
 

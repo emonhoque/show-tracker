@@ -52,8 +52,8 @@ $$;
 comment on function private.require_feature(text) is
   'Refuses the caller (403, "feature_off") while a feature is not there for them.';
 revoke all on function private.require_feature(text) from public, anon, authenticated, service_role;
--- Policies, and functions that run with the member's own rights, ask on the member's session. The schema is not reachable through the API.
-grant execute on function private.feature_open(text), private.require_feature(text) to authenticated;
+-- The policies below are evaluated with the member's own rights. Nothing else needs a right of theirs: every function that asks runs with its owner's.
+grant execute on function private.feature_open(text) to authenticated;
 
 -- Written by members themselves. Restrictive: beside every rule there already is. Reading and deleting ask for no feature.
 create policy show_costs_insert_while_available on public.show_costs as restrictive for insert to authenticated with check ((select private.feature_open('spending')));
@@ -74,21 +74,26 @@ create policy companion_checklist_items_insert_while_available on public.compani
 create policy companion_checklist_items_update_while_available on public.companion_checklist_items as restrictive for update to authenticated using (true) with check ((select private.feature_open('concert_day')));
 create policy companion_set_picks_insert_while_available on public.companion_set_picks as restrictive for insert to authenticated with check ((select private.feature_open('festival_mode')));
 create policy companion_set_picks_update_while_available on public.companion_set_picks as restrictive for update to authenticated using (true) with check ((select private.feature_open('festival_mode')));
+-- These two are also read by others: who is there, and who wants to see which set.
+create policy companion_arrivals_others_while_available on public.companion_arrivals as restrictive for select to authenticated using (user_id = (select auth.uid()) or (select private.feature_open('concert_day')));
+create policy companion_set_picks_others_while_available on public.companion_set_picks as restrictive for select to authenticated using (user_id = (select auth.uid()) or (select private.feature_open('festival_mode')));
 
 -- Choices of a feature that stand in the member's one row of preferences. Whether amounts are shown at once is none: Merch and Recap ask it too. Asked only for what the member changes themselves: a function that keeps a choice
 -- in step with a changed lineup runs with other rights and goes on.
 create function private.preferences_while_available()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 declare
   v_old public.member_preferences;
 begin
   if tg_op = 'UPDATE' then v_old := old; end if;
-  if coalesce(new.passport_stamped, '{}') is distinct from coalesce(v_old.passport_stamped, '{}') then perform private.require_feature('passport'); end if;
-  if coalesce(new.recap_posters, '{}') is distinct from coalesce(v_old.recap_posters, '{}') then perform private.require_feature('recap'); end if;
-  if coalesce(new.showdown, '{}') is distinct from coalesce(v_old.showdown, '{}') then perform private.require_feature('help_me_choose'); end if;
+  -- Taking something out of one's own is always possible: only what was not there before needs the feature.
+  if not coalesce(v_old.passport_stamped, '{}') @> coalesce(new.passport_stamped, '{}') then perform private.require_feature('passport'); end if;
+  if not coalesce(v_old.recap_posters, '{}') @> coalesce(new.recap_posters, '{}') then perform private.require_feature('recap'); end if;
+  if not coalesce(v_old.showdown, '{}') @> coalesce(new.showdown, '{}') then perform private.require_feature('help_me_choose'); end if;
   return new;
 end;
 $$;
@@ -172,7 +177,6 @@ begin
   if v_user is null or not (select private.is_member()) then
     raise exception using errcode = '42501', message = 'Only members have a Hall of Fame.';
   end if;
-  perform private.require_feature('top_picks');
   -- The shape: optional lists of at most three choices, each choice exactly the ids its kind needs, no repeats. A list that is not named stays.
   if p_value is null or jsonb_typeof(p_value) <> 'object' or (p_value - v_all) <> '{}'::jsonb then
     raise exception using errcode = '22023', message = 'This is not a Hall of Fame.';
@@ -238,6 +242,8 @@ begin
   v_next := v_stored || v_next;
   -- The same save again (its answer was lost on the way) is done already.
   if not v_unknown and v_next = v_stored then return v_stored; end if;
+  -- Without the feature a member can still take their choices away, and nothing else.
+  if v_unknown or not v_stored @> v_next then perform private.require_feature('top_picks'); end if;
   if v_stored is distinct from p_expected then
     raise exception using errcode = 'PT409', hint = 'changed', message = 'Your Hall of Fame was changed since it was opened.';
   end if;
@@ -327,7 +333,8 @@ begin
 end;
 $function$;
 
--- What others chose.
+-- What others chose. Seen by whoever has the feature, of whoever has it: somebody without it shows nothing to others and sees their own as before.
+-- A full administrator sees all of it, to try a feature out.
 CREATE OR REPLACE FUNCTION public.member_hall_of_fame(p_member uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -337,6 +344,7 @@ AS $function$
   select private.hall_of_fame_kept(m.user_id, m.hall_of_fame)
     from public.member_preferences m
    where m.user_id = p_member and (select private.feature_open('top_picks'))
+     and (p_member = (select auth.uid()) or (select private.is_admin()) or private.member_has_feature('top_picks', p_member))
 $function$;
 
 CREATE OR REPLACE FUNCTION public.show_sets_of_the_night(p_show_id uuid)
@@ -349,9 +357,116 @@ AS $function$
     from (select t.user_id, t.entry_ids, t.label, t.updated_at, private.set_of_the_night_state(t.user_id, t.show_id, t.entry_ids) as state
             from public.sets_of_the_night t
             join public.shows s on s.id = t.show_id and s.recycled_at is null
-           where t.show_id = p_show_id and (select private.feature_open('set_of_the_night'))) v
+           where t.show_id = p_show_id and (select private.feature_open('set_of_the_night'))
+             and (t.user_id = (select auth.uid()) or (select private.is_admin()) or private.member_has_feature('set_of_the_night', t.user_id))) v
    where v.state = 'current' or v.user_id = (select auth.uid())
    order by v.updated_at, v.user_id
+$function$;
+
+CREATE OR REPLACE function public.member_badges(p_member uuid)
+ RETURNS TABLE(badge_key text, scope_year integer, unlocked_at timestamp with time zone, secret_kind text, secret_name text, secret_description text, secret_image_url text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with earned as (
+    select b.badge_key, b.scope_year, b.unlocked_at, b.metadata
+    from public.user_badges b
+    where (select private.is_member()) and (select private.feature_open('badges'))
+      and (p_member = (select auth.uid()) or (select private.is_admin()) or private.member_has_feature('badges', p_member))
+      and b.user_id = p_member
+      and exists (select 1 from public.profiles p where p.id = p_member)
+  )
+  select e.badge_key, e.scope_year, e.unlocked_at, null::text, null::text, null::text, null::text
+  from earned e
+  where e.badge_key in (select r.key from private.badge_registry() r where r.status in ('active', 'superseded'))
+  union all
+  select e.badge_key, e.scope_year, e.unlocked_at, 'artist', d.name, d.description, coalesce(d.image_url, e.metadata ->> 'image_url')
+  from earned e
+  join public.secret_badge_definitions d
+    on d.key = e.badge_key and (d.scope = 'year') = (e.scope_year is not null)
+  union all
+  select e.badge_key, e.scope_year, e.unlocked_at, 'merch', d.name, d.description, coalesce(d.image_url, e.metadata ->> 'image_url')
+  from earned e
+  join public.secret_badge_definitions d
+    on e.badge_key = private.secret_twin_key(d.key) and e.scope_year is null
+  order by 3 desc, 1, 2 nulls first;
+$function$;
+
+CREATE OR REPLACE function public.claim_badge_notifications()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_user uuid := (select auth.uid());
+  v_through timestamptz;
+  v_items jsonb;
+  v_newest timestamptz;
+  v_reveal text[];
+begin
+  if v_user is null or not (select private.is_member()) then
+    raise exception using errcode = '42501', message = 'Only members have achievements.';
+  end if;
+  -- Nothing is delivered and nothing counts as seen while badges are off: it is announced when they are there again.
+  if not (select private.feature_open('badges')) then
+    return jsonb_build_object('items', '[]'::jsonb, 'through', null, 'to_reveal', '[]'::jsonb);
+  end if;
+  perform 1 from private.badge_input_epoch e where e.singleton for share;
+  insert into public.member_preferences (user_id) values (v_user) on conflict (user_id) do nothing;
+  select m.badges_acknowledged_through into v_through
+    from public.member_preferences m where m.user_id = v_user for update;
+
+  with unseen as (
+    select b.badge_key, b.scope_year, b.unlocked_at, b.metadata ->> 'achievedOn' as achieved_on,
+           b.metadata ->> 'image_url' as recorded_image
+      from public.user_badges b
+     where b.user_id = v_user
+       and b.unlocked_at > coalesce(v_through, '-infinity'::timestamptz)
+       and b.metadata ->> 'v' = '1'
+       and coalesce(b.metadata ->> 'origin', '') <> 'backfill'
+  ), shown as (
+    select u.*, null::text as secret_kind, null::text as secret_name, null::text as secret_image_url
+      from unseen u
+     where u.badge_key in (select r.key from private.badge_registry() r where r.status in ('active', 'superseded'))
+    union all
+    select u.*, 'artist', d.name, coalesce(d.image_url, u.recorded_image)
+      from unseen u join public.secret_badge_definitions d on d.key = u.badge_key
+    union all
+    select u.*, 'merch', d.name, coalesce(d.image_url, u.recorded_image)
+      from unseen u join public.secret_badge_definitions d on private.secret_twin_key(d.key) = u.badge_key
+  )
+  select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+           'badge_key', s.badge_key, 'scope_year', s.scope_year, 'unlocked_at', s.unlocked_at,
+           'achieved_on', s.achieved_on, 'secret_kind', s.secret_kind, 'secret_name', s.secret_name,
+           'secret_image_url', s.secret_image_url))
+           order by s.unlocked_at, s.badge_key, s.scope_year), '[]'::jsonb),
+         max(s.unlocked_at)
+    into v_items, v_newest
+    from shown s;
+
+  -- What still waits for its reveal on the Badges page: the earlier ones, then what this claim delivered, oldest first. An award
+  -- that has gone since (a correction, a revoked secret) leaves the list here.
+  select coalesce(array_agg(w.id order by w.n), '{}'::text[]) into v_reveal
+    from (
+      select p.id, min(p.n) as n
+        from (
+          select e.id, e.n from public.member_preferences m, unnest(m.badges_to_reveal) with ordinality e(id, n) where m.user_id = v_user
+          union all
+          select (i.item ->> 'badge_key') || '|' || coalesce(i.item ->> 'scope_year', ''), 1000000 + i.n
+            from jsonb_array_elements(v_items) with ordinality i(item, n)
+        ) p
+       where exists (select 1 from public.user_badges b
+                      where b.user_id = v_user and b.badge_key || '|' || coalesce(b.scope_year::text, '') = p.id)
+       group by p.id
+    ) w;
+
+  update public.member_preferences m
+     set badges_acknowledged_through = coalesce(v_newest, m.badges_acknowledged_through), badges_to_reveal = v_reveal
+   where m.user_id = v_user and (v_newest is not null or m.badges_to_reveal is distinct from v_reveal);
+  return jsonb_build_object('items', v_items, 'through', coalesce(v_newest, v_through), 'to_reveal', to_jsonb(v_reveal));
+end;
 $function$;
 
 -- The calendar programs of members ask without a session. "off" is not "gone": the application answers so that they keep the subscription and ask again.

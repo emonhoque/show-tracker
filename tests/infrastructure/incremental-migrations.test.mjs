@@ -206,13 +206,13 @@ const PINNED_INCREMENTAL = {
   '20270122000000_admin_permissions.sql': 'e76f9e68201207d0e9fe1d5bbb9fca86bd9f9ae131e574bbd264af8b7a422d41',
   '20270122000100_secret_badge_permissions.sql': '2387928a7dacc99fffd1c35fc7c196f81e04d440e5b163ec7bd82feebf479063',
   '20270122000200_feature_audience.sql': 'c92bef15592109b6d87778bcbffe2bf1319763e7acee3d70a9f7b2c817e3812f',
-  '20270122000300_corrections.sql': '9940b516bd92d5b51c183d959d1bfeac31f9ccc5d51b53e98d1d15f3a28aa781',
-  '20270122000400_artist_permissions.sql': '4b7f3aeeccc91a0c6548c55d006fc4574c98f0931227d60b2aaabe605c3d0b3b',
+  '20270122000300_corrections.sql': '41a87c0299dad8184d5b2a00f59e33dd9a16c349bba9d40e068f89c1c7437664',
+  '20270122000400_artist_permissions.sql': '4164f079219d1b768ed9fd0397d3095eb19dfc52a580068b4f22f6e93a7e4dd7',
   '20270122000500_release_permissions.sql': '496316056c201bf1264b479181aa1bd0b70de418fdf49950feb63722bf5d5e9a',
   '20270122000600_venue_permissions.sql': '70f406d7db0723c1e3eef5d57ac4542a42eb47925c02a35ea4b35b2ee12dc86f',
-  '20270122000700_group_permissions.sql': '81f3be081fb731a601ce1b9054c9541ee05fd70c10e6fd6030fe12db1e34a70b',
+  '20270122000700_group_permissions.sql': '814103ed5247e4baf831f053ee4c8bbf0a9ee7f3c82d457d7b307c093e9a6846',
   '20270122000800_show_permissions.sql': '8409c9be7a1c4b94b236edd2695f16b7de34a910cfaca78ceb22e4551fe0a8ab',
-  '20270122000900_feature_switches.sql': 'e598dc67b9d497869a504b1d7e9b6492b6371631adbc2f435cbecf332ba789ed',
+  '20270122000900_feature_switches.sql': '24a44682f7db746aa0f1ce62a2084200c3533105e3c5245792027dd46d9826ba',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

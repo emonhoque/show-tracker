@@ -10,6 +10,7 @@ import '../helpers/app/load-app-typescript.mjs'
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'server-only' ? { shortCircuit: true, url: 'data:text/javascript,' } : next(specifier, context)) })
 
 const { bucketSummary, goalsSummary, lifetimeFigures, recapYear, sectionFact } = await import('../../lib/profile-overview.ts')
+const { AVAILABLE_FEATURES } = await import('../../lib/feature-access.ts')
 const { readProfileOverview } = await import('../../lib/profile-overview.server.ts')
 
 const ME = '10000000-0000-4000-8000-000000000001'
@@ -86,6 +87,7 @@ function stand(store, broken = null) {
         asked.push({ table, method: init?.method ?? 'GET', params: url.searchParams })
         const joined = [...embedPaths(url.searchParams.get('select'))]
         if (table === broken || joined.some((path) => path.split('.').at(-1) === broken)) return Response.json({ code: 'XX000', message: 'synthetic failure' }, { status: 500 })
+        if (table === 'rpc/my_features') return Response.json(Object.fromEntries(AVAILABLE_FEATURES.map((feature) => [feature, 'on'])))
         const rows = table.startsWith('rpc/') ? [] : selectRows(store, table, url.searchParams)
         if (new Headers(init?.headers).get('accept')?.includes('vnd.pgrst.object')) return Response.json(rows[0] ?? null, { status: 200 })
         return Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })

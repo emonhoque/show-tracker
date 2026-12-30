@@ -102,8 +102,11 @@ begin
   if exists (select 1 from public.shows s where s.series_id = p_id and s.recycled_at is not null) then
     return 'recycled_show';
   end if;
+  -- Every member may change a group's type, so what counts is also whether it was a festival once: the audit log knows.
   if not (select private.is_admin())
-     and (exists (select 1 from public.show_series g where g.id = p_id and g.type = 'festival') or exists (select 1 from public.festival_costs c where c.series_id = p_id)) then
+     and (exists (select 1 from public.show_series g where g.id = p_id and g.type = 'festival')
+       or exists (select 1 from private.audit_changes c where c.entity_type = 'group' and c.entity_id = p_id and c.changes #>> '{type,from}' = 'festival')
+       or exists (select 1 from public.festival_costs c where c.series_id = p_id)) then
     return 'festival';
   end if;
   delete from public.show_series g where g.id = p_id;

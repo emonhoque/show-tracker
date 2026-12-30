@@ -34,7 +34,8 @@ export async function studioStore({ rec, psql, rows, rest, rpc, API, PUB, invite
   const off = [await readStudioAccess(db), said(await keep(stub(first)))], refused = (await rpc('set_feature_enabled', { p_feature: 'studio', p_enabled: true }, eva.token)).status
   const journal = psql(`select enabled from private.feature_settings where feature = 'journal'`)
   await rpc('set_feature_enabled', { p_feature: 'studio', p_enabled: true }, admin)
-  const on = await readStudioAccess(db), journalAfter = psql(`select enabled from private.feature_settings where feature = 'journal'`), visitor = await rest('/studio_creations?select=id', {}), anonymous = await rpc('studio_access', { p_preview: true })
+  // A session client belongs to one request, which asks once; the next request is another one.
+  const on = await readStudioAccess(own(eva)), journalAfter = psql(`select enabled from private.feature_settings where feature = 'journal'`), visitor = await rest('/studio_creations?select=id', {}), anonymous = await rpc('studio_access', { p_preview: true })
   rec('LR-170', 'Studio starts off and only an administrator turns it on, without touching the Journal; a visitor reads nothing',
     off.join() === 'off,off' && refused >= 400 && on === 'on' && journal === journalAfter && visitor.status >= 400 && anonymous.status >= 400, JSON.stringify({ off, refused, on, journal, journalAfter, visitor: visitor.status, anonymous: anonymous.status }))
 
@@ -73,7 +74,7 @@ export async function studioStore({ rec, psql, rows, rest, rpc, API, PUB, invite
   // The table itself: own rows to read, nobody else's, and no writing around the functions.
   const at = `/studio_creations?id=eq.${torn.id}`, read = await rest('/studio_creations?select=id', { token: eva.token }), others = [await rest('/studio_creations?select=id', { token: ben.token }), await rest('/studio_creations?select=id', { token: admin })].map((r) => r.json?.length)
   const direct = [await rest(at, { token: eva.token, method: 'PATCH', body: { document } }), await rest(at, { token: eva.token, method: 'DELETE' }), await rest('/studio_creations', { token: eva.token, method: 'POST', body: { id: uuid(), user_id: eva.id, kind: 'festival', document: {}, last_save: uuid() } })].map((r) => r.status)
-  const deleted = [await rpc('delete_studio_creation', { p_creation: torn.id, p_revision: 3 }, ben.token), await rpc('delete_studio_creation', { p_creation: torn.id, p_revision: 1 }, eva.token), await rpc('delete_studio_creation', { p_creation: torn.id, p_revision: 3 }, eva.token)].map((r) => r.json?.status)
+  const deleted = [await rpc('delete_studio_creation', { p_creation: torn.id, p_revision: 3 }, ben.token), await rpc('delete_studio_creation', { p_creation: torn.id, p_revision: 1 }, eva.token), await rpc('delete_studio_creation', { p_creation: torn.id, p_revision: 4 }, eva.token)].map((r) => r.json?.status)
   rec('LR-174', 'a member reads their own creations only, an administrator reads none of them, nobody writes to the table directly, and only its member deletes one',
     read.json?.length === limit + 2 && others.join() === '0,0' && direct.every((status) => status >= 400) && deleted.join() === 'not_found,revision,deleted', JSON.stringify({ read: read.json?.length, others, direct, deleted }))
 

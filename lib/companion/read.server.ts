@@ -12,7 +12,7 @@ import { readFestivalBranding } from '@/lib/companion/branding.server'
 import { INFO_ITEMS_MAX, isFestivalInfoKind, type FestivalBranding, type FestivalInfoItem } from '@/lib/companion/festival-info'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 import { VENUE_GUIDE_COLUMNS, type VenueGuide } from '@/lib/venue-guide'
-import { readMyFeatures } from '@/lib/feature-access.server'
+import { featureStateFor, readMyFeatures } from '@/lib/feature-access.server'
 import { readGuideAccess, venueAsShown } from '@/lib/venue-guide-access.server'
 
 /*
@@ -269,7 +269,9 @@ function readBeside(supabase: SupabaseClient, viewerId: string, showIds: readonl
 }
 
 async function assembleShowCompanions(supabase: SupabaseClient, viewerId: string, shows: readonly ShowWithMemberData[], { days, schedule, picks, scheduleEdits, arrivals }: Awaited<ReturnType<typeof readBeside>>): Promise<ShowCompanion[]> {
-  const { planners, mine } = await readPicks(supabase, picks, viewerId)
+  // What somebody wants to see belongs to Festival Mode, also on a Concert Day page.
+  const festivalMode = await featureStateFor(supabase, 'festival_mode')
+  const { planners, mine } = festivalMode === 'on' || festivalMode === 'preview' ? await readPicks(supabase, picks, viewerId) : { planners: {}, mine: [] as string[] }
   return shows.map((show) => {
     const items = schedule.filter((item) => item.show_id === show.id)
     const itemIds = new Set(items.map((item) => item.id))

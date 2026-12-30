@@ -455,7 +455,9 @@ begin
        order by case when p_state = 'open' then g.created_at end, g.answered_at desc, g.id limit p_limit
     )
     select jsonb_build_object('kinds', to_jsonb(v_kinds), 'total', (select count(*) from grouped), 'corrections', coalesce((
-      select jsonb_agg(jsonb_build_object('id', g.id, 'kind', g.kind, 'topic', g.topic, 'state', g.state, 'record_label', g.record_label,
+      select jsonb_agg(jsonb_build_object('id', g.id, 'kind', g.kind, 'topic', g.topic, 'state', g.state,
+          -- What a show was called that is in the recycling bin, or was deleted from there, is for whoever may open the bin.
+          'record_label', case when g.kind = 'show' and private.correction_record(g.kind, g.record_id) is null and not (select private.may('shows.recycle')) then 'A removed show' else g.record_label end,
           'record', private.correction_record(g.kind, g.record_id),
           'gone', g.record_id is null, 'recycled', g.record_id is not null and private.correction_record(g.kind, g.record_id) is null,
           'proposed', g.proposed, 'other', case when g.topic = 'duplicate' then private.correction_record(g.kind, (g.proposed ->> 'id')::uuid) end,

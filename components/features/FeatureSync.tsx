@@ -12,7 +12,7 @@ export const ADMIN_EVERY_MS = 15_000
 const IDLE_MS = 5 * 60_000
 
 /**
- * Keeps an open page in step with Access Management (DEC-1087). A feature that was turned on or off, or a preview its administrator chose on another
+ * Keeps an open page in step with Access Management (DEC-1089). A feature that was turned on or off, or a preview its administrator chose on another
  * device, is there or gone without a reload: the frame and the page are read again, and what somebody is typing stays. Every member's device asks when
  * they come back to the app; an administrator's also asks while the page is open. Nothing depends on it: a feature that is off refuses by itself.
  */

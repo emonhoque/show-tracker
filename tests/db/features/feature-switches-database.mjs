@@ -87,7 +87,7 @@ export async function featureSwitchChecks(db, ok) {
   await member(ada, () => q("select public.set_my_hall_of_fame($1::jsonb, '{}'::jsonb)", [concerts]))
   const off = []
   for (const [feature, sql, params] of [
-    ['top_picks', "select public.set_my_hall_of_fame($1::jsonb, '{}'::jsonb)", [concerts]], ['set_of_the_night', 'select public.save_set_of_the_night($1, $2)', [PAST, [entry]]],
+    ['top_picks', "select public.set_my_hall_of_fame($1::jsonb, '{}'::jsonb)", [JSON.stringify({ concerts: [{ show: PAST }], artists: [{ artist: ARTIST }] })]], ['set_of_the_night', 'select public.save_set_of_the_night($1, $2)', [PAST, [entry]]],
     ['bucket_list', 'select public.relist_bucket_artist($1)', [ARTIST]], ['bucket_list', "select public.restore_bucket_artist($1, now() - interval '1 day', false)", [ARTIST]],
     ['calendar_feed', 'select public.rotate_my_calendar_feed($1)', [DIGEST]],
   ]) {
@@ -97,6 +97,31 @@ export async function featureSwitchChecks(db, ok) {
     await turn(feature, true)
   }
   check('every function that writes for a member asks first, with one answer the application knows; what others chose is not read out', off.every(([, answer]) => same(answer, ['PT403', 'feature_off'])), off)
+  // For selected members: whoever is not among them shows nothing to those who are, keeps it, and can take it away.
+  const picks = (who, of) => member(who, async () => JSON.stringify((await one('select public.member_hall_of_fame($1) r', [of])).r ?? {})), nights = (who) => member(who, async () => (await q('select user_id u from public.show_sets_of_the_night($1)', [PAST])).map((r) => r.u))
+  await db.query("insert into public.user_badges (user_id, badge_key, metadata) select $1, r.key, '{\"v\": \"1\"}' from private.badge_registry() r where r.status = 'active' order by r.key limit 1", [ada])
+  const badges = (who, of) => member(who, async () => (await q('select badge_key from public.member_badges($1)', [of])).length)
+  const seenBefore = [(await picks(ben, ada)).includes(PAST), await nights(ben), await badges(ben, ada)]
+  await change({ feature: 'top_picks', audience: 'selected', add: [ben] }, { feature: 'set_of_the_night', audience: 'selected', add: [ben] }, { feature: 'badges', audience: 'selected', add: [ben] })
+  const seenAfter = [(await picks(ben, ada)).includes(PAST), await nights(ben), await badges(ben, ada)], byAdministrator = [(await picks(admin, ada)).includes(PAST), await nights(admin), await badges(admin, ada)]
+  check('selected members do not see what somebody without the feature chose or earned; an administrator does', same(seenBefore, [true, [ada], 1]) && same(seenAfter, [false, [], 0]) && same(byAdministrator, seenBefore), { seenBefore, seenAfter, byAdministrator })
+  const whileOff = await member(ada, async () => (await one('select public.claim_badge_notifications() r')).r)
+  await change({ feature: 'top_picks', audience: 'everyone', remove: [ben] }, { feature: 'set_of_the_night', audience: 'everyone', remove: [ben] }, { feature: 'badges', audience: 'everyone', remove: [ben] })
+  const later = await member(ada, async () => (await one('select public.claim_badge_notifications() r')).r)
+  check('a new badge is not announced and not counted as seen while badges are off; it is announced once they are there', whileOff.items.length === 0 && later.items.length === 1, { whileOff, later })
+  await turn('top_picks', false); await turn('set_of_the_night', false)
+  const taken = await rpc(ada, "select public.set_my_hall_of_fame('{\"concerts\": []}'::jsonb, $1::jsonb)", [JSON.stringify((await one('select hall_of_fame h from public.member_preferences where user_id = $1', [ada])).h)])
+  await turn('top_picks', true); await turn('set_of_the_night', true)
+  check('without the feature a member can still take their choices away', taken === null && !(await picks(ben, ada)).includes(PAST), taken)
+  // Who is there and who wants to see what is read by others too.
+  await member(ada, () => q('insert into public.companion_set_picks (user_id, item_id) values ($1, $2) on conflict do nothing', [ada, SET_B]))
+  await db.query('insert into public.companion_arrivals (user_id, show_id) values ($1, $2) on conflict do nothing', [ada, SOON])
+  const others = (who, table) => member(who, async () => (await q(`select user_id u from public.${table} where user_id = $1`, [ada])).length)
+  const plans = [await others(ben, 'companion_set_picks'), await others(ben, 'companion_arrivals')]
+  await turn('concert_day', false)
+  const hiddenPlans = [await others(ben, 'companion_set_picks'), await others(ben, 'companion_arrivals'), await others(ada, 'companion_set_picks'), await others(ada, 'companion_arrivals')]
+  await turn('concert_day', true)
+  check('with Concert Day off nobody reads another member’s arrival or planned sets; their own stay', same(plans, [2, 1]) && same(hiddenPlans, [0, 0, 2, 1]), { plans, hiddenPlans })
   check('on again, others see the kept choice', JSON.stringify(await member(ben, () => q('select public.show_sets_of_the_night($1) r', [PAST]))).includes(ada))
 
   await member(ada, () => q("insert into public.member_preferences (user_id) values ($1) on conflict do nothing", [ada])).catch(() => db.query('insert into public.member_preferences (user_id) values ($1) on conflict do nothing', [ada]))

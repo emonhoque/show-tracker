@@ -86,7 +86,8 @@ export default function PrivacyPolicy() {
           checklists, Journal and Studio are not shown to other members.
           Administrators can see member email addresses and manage invitations, accounts and shared records.</p>
         <p>An administrator can let a member look after part of the shared records, such as venues, artists or shows. That member
-          sees what the work needs, never your email address or your private records. What they change is recorded with their name.</p>
+          sees what the work needs, never your email address or your private records. What they change is recorded with their name.
+          What an administrator turns on for themselves to try it out is kept with their account.</p>
         <p>When you report that something is wrong, the people who look after that kind of record see your name, your proposal, your note
           and the link you add. Other members do not. You see what became of it, and you can take a report back while it is open.</p>
         <p><strong>Your Journal is yours alone.</strong> No page shows your cards, photos or notes to anyone else, administrators
@@ -137,8 +138,7 @@ export default function PrivacyPolicy() {
           <li>authentication session cookies that keep you signed in;</li>
           <li>a short-lived cookie used while you reset your password;</li>
           <li>a cookie that remembers you have finished account setup;</li>
-          <li>a cookie that remembers your theme and appearance;</li>
-          <li>for administrators, a cookie that remembers that they are previewing something not yet shown to members.</li>
+          <li>a cookie that remembers your theme and appearance.</li>
         </ul>
         <p>Your browser&rsquo;s storage also keeps some display settings, cached application files, your upcoming shows for
           use without a connection, and copies of pages and pictures you opened recently, so pages load faster. A Journal card you have not finished is kept, with its

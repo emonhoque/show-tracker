@@ -137,7 +137,13 @@ export async function correctionsChecks(db, ok) {
   await q('update public.shows set recycled_at = now() where id = $1', [OTHER_SHOW])
   const inBin = await open(admin)
   check('a show in the bin: known to the administrator, and the wish to delete it is met', inBin.corrections.every((c) => c.recycled && !c.gone && c.record_label === 'Northern Lights, March') && inBin.corrections.find((c) => c.topic === 'delete').met === true, inBin)
+  await holdPermissions(db, manager, ['shows.manage'])
+  const unnamed = JSON.stringify((await open(manager)).corrections)
+  await holdPermissions(db, manager, ['shows.manage', 'shows.recycle'])
+  check('what it was called is told only to whoever may open the recycling bin', unnamed.includes('A removed show') && !unnamed.includes('Northern Lights') && (await open(manager)).corrections.every((c) => c.record_label === 'Northern Lights, March'), unnamed)
   await q('delete from public.shows where id = $1', [OTHER_SHOW])
+  await holdPermissions(db, manager, ['shows.manage'])
+  check('nor is it told once the show is deleted for good', (await open(manager)).corrections.every((c) => c.gone && c.record_label === 'A removed show'))
   check('gone: the name is kept, and it can only be closed', (await open(admin)).corrections.every((c) => c.gone && c.record === null && c.record_label === 'Northern Lights, March') && await code(() => call(admin, 'answer_correction', gone.id, 'done', null)) === '22023'
     && (await call(admin, 'answer_correction', gone.id, 'declined', null)).status === 'declined' && (await call(admin, 'answer_correction', bin.id, 'done', null)).status === 'done')
 

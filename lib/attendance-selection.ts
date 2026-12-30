@@ -7,7 +7,7 @@ import { artistKey, artistsAtShow, normalizedArtistName } from '@/lib/artist-att
 import { performancesOf } from '@/lib/performances'
 import { badgesRemovedBySelection, evaluateAndUnlockBadges, readBadgeInputEpoch, type BadgeRemoval } from '@/lib/badges'
 import { artistIdentityLabel, LINEUP_MAX } from '@/lib/entities'
-import { badgesAreLookedFor } from '@/lib/feature-access.server'
+import { badgesAreLookedFor, featureStateFor } from '@/lib/feature-access.server'
 import { goesAhead } from '@/lib/show-lifecycle'
 import { logStatisticsError, readAll } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -113,6 +113,9 @@ async function readCompanionContext(supabase: SupabaseClient, userId: string, sh
   const scheduled = (items.error ? [] : items.data ?? []) as ScheduledSet[]
   if (scheduled.length) {
     for (const item of scheduled) if (item.entry_id) times.set(item.entry_id, item)
+    // The sets somebody planned to see are Festival Mode's: no hint from them while it is off for the member.
+    const festivalMode = await featureStateFor(supabase, 'festival_mode')
+    if (festivalMode === null || festivalMode === 'off') return { planned, times, review }
     const picks = await supabase.from('companion_set_picks').select('item_id').eq('user_id', userId).in('item_id', scheduled.map((item) => item.id))
     const byItem = new Map(scheduled.map((item) => [item.id, item.entry_id]))
     for (const pick of picks.error ? [] : picks.data ?? []) {

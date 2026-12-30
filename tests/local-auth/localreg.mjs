@@ -380,6 +380,9 @@ const ROUTINES = {
     'public.revoke_secret_badge(uuid, text, integer, integer)', 'public.reactivate_secret_badge(uuid, text)',
     // V2.3.6 (MIG-158): who has a feature. The first answers for the caller; the others require a full administrator inside.
     'public.my_features()', 'public.admin_features()', 'public.apply_feature_changes(text, jsonb)', 'public.record_feature_requirement(text, text, boolean, text)',
+    // V2.3.6 (MIG-167): the restrictive rules on what members write themselves (expenses, merchandise, goals, bucket list, Concert Day) ask it with the member's
+    // own rights. It answers yes or no about the caller alone, no more than public.my_features() tells them. private.require_feature() stays without a right.
+    'private.feature_open(text)',
     // V2.3.6 (MIG-159): corrections. The first four answer an active member about their own requests; the last three ask for the "manage" permission of the kind of record.
     'public.correction_form(text, uuid)', 'public.send_correction(text, uuid, text, jsonb, text, text)', 'public.my_corrections()', 'public.withdraw_correction(uuid)',
     'public.count_open_corrections()', 'public.admin_corrections(text, text, integer, uuid)', 'public.answer_correction(uuid, text, text)',

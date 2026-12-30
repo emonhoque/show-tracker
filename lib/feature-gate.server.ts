@@ -2,7 +2,7 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { FEATURE_OFF, type AvailableFeature } from '@/lib/feature-access'
 import { featureStateFor } from '@/lib/feature-access.server'
-import { claimedMember } from '@/lib/supabase/server'
+import { claimedMember, memberCheckFailed } from '@/lib/supabase/server'
 
 const reply = (status: number, error: string, code?: string) => NextResponse.json({ error, ...(code && { code }) }, { status, headers: { 'Cache-Control': 'private, no-store' } })
 
@@ -11,7 +11,8 @@ export async function featureRefusal(feature: AvailableFeature): Promise<NextRes
   let member
   try { member = await claimedMember() } catch { return reply(503, 'Something went wrong. Try again.') }
   // Without a session there is nobody to ask about: the handler refuses by itself, in its own words.
-  if (!member) return null
+  // A session that could not be checked is another matter: it may be somebody's, so nothing runs.
+  if (!member) return (await memberCheckFailed()) ? reply(503, 'Something went wrong. Try again.') : null
   const state = await featureStateFor(member.supabase, feature)
   return state === null ? reply(503, 'Something went wrong. Try again.') : state === 'off' ? reply(403, FEATURE_OFF, 'feature_off') : null
 }

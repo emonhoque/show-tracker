@@ -1,4 +1,4 @@
-// V2.3.6 (DEC-1087): a page that is open follows Access Management, so that a preview turned on or off on one device is there or gone on the others without
+// V2.3.6 (DEC-1089): a page that is open follows Access Management, so that a preview turned on or off on one device is there or gone on the others without
 // a reload. The question itself (GET /api/profile/features), and when an open page asks it. Synthetic data only.
 import assert from 'node:assert/strict'
 import test from 'node:test'

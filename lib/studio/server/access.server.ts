@@ -6,7 +6,7 @@ import type { FeatureState, StudioPart } from '@/lib/feature-access'
 import { readMyFeatures } from '@/lib/feature-access.server'
 import { readAsMember } from '@/lib/supabase/server'
 
-/** Whether the caller is shown Studio: on for them, a preview for a full administrator who asked for it in this browser, or off. */
+/** Whether the caller is shown Studio: on for them, a preview for a full administrator who asked for it, or off. */
 export type StudioAccess = FeatureState
 export const readStudioAccess = async (db: SupabaseClient): Promise<StudioAccess> => (await readMyFeatures(db)).studio
 
