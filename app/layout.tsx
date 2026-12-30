@@ -22,6 +22,7 @@ import { DeviceChoices } from "@/components/DeviceChoices";
 import { AnswerMemory } from "@/lib/page-answers";
 import { AdminStatusProvider } from "@/components/account/AccountStatus";
 import { exploreAvailable } from "@/lib/explore/load";
+import { FeatureSync } from "@/components/features/FeatureSync";
 import { FeatureVisibilityProvider } from "@/components/features/FeatureVisibility";
 import { LinkServicesProvider } from "@/components/links/LinkServices";
 import { ExploreAvailabilityProvider } from "@/components/explore/ExploreAvailability";
@@ -158,6 +159,8 @@ export default async function RootLayout({
           <AdminStatusProvider access={access}>
           {/* FT-0384: the optional features this member hides, known before anything of theirs is drawn. */}
           <FeatureVisibilityProvider initial={features} off={off}>
+          {/* What an administrator turns on or off, and their own previews, reach a page that is already open. Demo Mode has one device only. */}
+          {member && !demo && <FeatureSync administrator={access?.administrator === true} />}
           {/* FT-0286: the music service and the maps app the member wants first. */}
           <LinkServicesProvider initial={links}>
           {/* FT-0227: the unread count for the account menu. Off for a signed-out visitor and in Demo Mode (no notifications there). */}

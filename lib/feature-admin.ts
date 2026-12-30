@@ -77,7 +77,7 @@ export const FEATURE_GROUPS: ReadonlyArray<{ title: string; features: readonly A
 
 // -- The four states ----------------------------------------------------------------------------------------------
 
-/** What an administrator chooses. "Preview" is off for every member, and on in the administrator's own browser. */
+/** What an administrator chooses. "Preview" is off for every member, and on for this administrator, on all their devices. */
 export type Choice = 'off' | 'preview' | 'selected' | 'everyone'
 export const CHOICES = ['off', 'preview', 'selected', 'everyone'] as const satisfies readonly Choice[]
 export const CHOICE_LABEL: Record<Choice, string> = { off: 'Off', preview: 'Preview for me', selected: 'Selected members', everyone: 'Everyone' }
@@ -139,16 +139,16 @@ export function problem(now: FeaturesNow, draft: Draft): string | null {
   return null
 }
 
-/** What is sent: the changes for the database, all or none, and the previews of this browser. */
+/** What is sent: everything at once, for the database to take all of it or nothing. "preview" is about the administrator who sends it. */
 export function requestOf(now: FeaturesNow, draft: Draft, revision: string) {
-  const changes: { feature: AvailableFeature; audience?: Audience; add?: string[]; remove?: string[] }[] = [], previews: Partial<Record<AvailableFeature, boolean>> = {}
+  const changes: { feature: AvailableFeature; audience?: Audience; add?: string[]; remove?: string[]; preview?: boolean }[] = []
   for (const feature of now.features) {
     const { choice, add, remove } = stagedOf(draft, feature.feature)
     const audience = choice && audienceOf(choice) !== feature.audience ? audienceOf(choice) : undefined
-    if (audience || add.length || remove.length) changes.push({ feature: feature.feature, ...(audience && { audience }), ...(add.length && { add: add.map(({ id }) => id) }), ...(remove.length && { remove: [...remove] }) })
-    if (choice && (choice === 'preview') !== now.previews.includes(feature.feature)) previews[feature.feature] = choice === 'preview'
+    const preview = choice && (choice === 'preview') !== now.previews.includes(feature.feature) ? choice === 'preview' : undefined
+    if (audience || add.length || remove.length || preview !== undefined) changes.push({ feature: feature.feature, ...(audience && { audience }), ...(add.length && { add: add.map(({ id }) => id) }), ...(remove.length && { remove: [...remove] }), ...(preview !== undefined && { preview }) })
   }
-  return { change: 'features' as const, revision, changes, previews }
+  return { change: 'features' as const, revision, changes }
 }
 
 // -- What it means, before it is saved ----------------------------------------------------------------------------
@@ -221,7 +221,7 @@ export function effects(now: FeaturesNow, draft: Draft): Effect[] {
     const choice = chosen(now, draft, feature), was = chosen(now, {}, feature), staged = stagedOf(draft, id)
     const who = [...(loses ? [loses] : []), ...(gains ? [gains] : [])]
     if (!who.length) who.push(whole && audienceOf(choice) !== 'nobody' && size(after, now.members) === 0 ? `Nobody has it yet: ${size(holders(now, draft, whole), now.members) === 0 ? `${whole.label} is off for members` : `nobody chosen has ${whole.label}`}.` : 'Nothing changes for members.')
-    if (choice === 'preview') who.push('You see it, in this browser only.')
+    if (choice === 'preview') who.push('You alone see it, on every device you are signed in on.')
     else if (was === 'preview' && choice === 'off') who.push('You no longer see it either.')
     const parts = now.features.filter(({ part_of }) => part_of === id).flatMap((part) => {
       const had = holders(now, {}, part), has = holders(now, draft, part), partLoses = moved(had, has, now.members, 'loses', 'lose'), partGains = moved(has, had, now.members, 'gets', 'get')

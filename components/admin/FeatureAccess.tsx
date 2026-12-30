@@ -154,7 +154,7 @@ function FeaturePanel({ status, draft, onDraft, onReread, busy: saving, feature,
   const reason = (to: Choice): string | null => (audienceOf(to) === 'nobody' || audienceOf(to) === feature.audience || !open.length ? null : `Not while a check is open: ${open.map(({ code }) => code).join(', ')}.`)
   const says: Record<Choice, string> = {
     off: text.off,
-    preview: `You alone, in this browser. No member has it.${whole && chosen(status, draft, whole) === 'off' ? ` ${whole.label} comes along.` : ''}`,
+    preview: `You alone, on every device you are signed in on. No member has it.${whole && chosen(status, draft, whole) === 'off' ? ` ${whole.label} comes along.` : ''}`,
     selected: 'Only the members on the list below.',
     everyone: whole ? `Every member who has ${whole.label}.` : `Every member.${(FEATURE_IDS as string[]).includes(feature.feature) ? ' Each can hide it for themselves.' : ''}`,
   }

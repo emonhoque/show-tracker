@@ -10,7 +10,7 @@ export const AVAILABLE_FEATURES = ['studio', 'journal', 'ticket_stubs', 'dream_f
 export type AvailableFeature = (typeof AVAILABLE_FEATURES)[number]
 export const AUDIENCES = ['nobody', 'selected', 'everyone'] as const
 export type Audience = (typeof AUDIENCES)[number]
-/** on: the member has it. preview: a full administrator who asked for it in this browser. */
+/** on: the member has it. preview: a full administrator who asked for it, on all their devices. */
 export type FeatureState = 'on' | 'preview' | 'off'
 export type FeatureStates = Readonly<Record<AvailableFeature, FeatureState>>
 

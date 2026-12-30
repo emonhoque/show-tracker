@@ -5,12 +5,12 @@ import { AUDIENCES, AVAILABLE_FEATURES, type AvailableFeature, type AvailableToR
 import type { FeatureAdmin } from '@/lib/feature-admin'
 
 /** Every feature with who has it, for full administrators (public.admin_features asks again). What this version does not know is left out. */
-export async function readFeatures(db: SupabaseClient): Promise<{ members: number; /** Names the state these features are in; a change is only made on the newest. */ revision: string; features: FeatureAdmin[] }> {
+export async function readFeatures(db: SupabaseClient): Promise<{ members: number; /** Names the state these features are in; a change is only made on the newest. */ revision: string; features: FeatureAdmin[]; /** What the caller sees before members do. */ previews: AvailableFeature[] }> {
   const { data, error } = await db.rpc('admin_features')
   if (error || !data) throw error ?? new Error('No answer about the features')
-  const { members, revision, features } = data as { members: number; revision: string; features: FeatureAdmin[] }
+  const { members, revision, features, previews } = data as { members: number; revision: string; features: FeatureAdmin[]; previews?: string[] }
   return {
-    members, revision,
+    members, revision, previews: AVAILABLE_FEATURES.filter((id) => previews?.includes(id)),
     features: AVAILABLE_FEATURES.flatMap((id) => features.filter((row) => row.feature === id && AUDIENCES.includes(row.audience)))
       .map((row) => ({ ...row, selected: row.selected.map((member) => ({ ...member, avatar_url: trustedAvatarUrl(member.avatar_url) })) })),
   }

@@ -11,6 +11,7 @@ import { readAccess } from '@/components/admin/access'
 import { AccessAreas } from '@/components/admin/AccessAreas'
 import { AccessPeople } from '@/components/admin/AccessPeople'
 import { FeatureAccess } from '@/components/admin/FeatureAccess'
+import { useFeatures } from '@/components/features/FeatureVisibility'
 import type { Draft } from '@/lib/feature-admin'
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
 import './access.css'
@@ -31,8 +32,9 @@ export function AccessManagement() {
   const { pending, leave, stay } = useUnsavedGuard(Object.keys(draft).length > 0)
   useEffect(() => {
     const request = new AbortController()
-    readAccess(request.signal).then((data) => { if (!request.signal.aborted) setStatus(data ?? 'failed') })
-      .catch(() => { if (!request.signal.aborted) setStatus('failed') })
+    // What is shown stays when it cannot be read again.
+    const failed = () => { if (!request.signal.aborted) setStatus((shown) => shown ?? 'failed') }
+    readAccess(request.signal).then((data) => { if (!data) failed(); else if (!request.signal.aborted) setStatus(data) }).catch(failed)
     return () => request.abort()
   }, [attempt])
   // After a change: what is shown stays until the new state is here, also when it cannot be read.
@@ -43,6 +45,10 @@ export function AccessManagement() {
   }
   // Who has a feature also decides what the administrator's own navigation holds, so the layout is read again and nothing has to be reloaded by hand.
   const featureChanged = () => { router.refresh(); return reread() }
+  // Changed on another device (FeatureSync): the page follows, unless something here is not saved yet. That stands on what was seen, and saving it says so.
+  const off = useFeatures().off.join()
+  const [seen, setSeen] = useState(off)
+  if (off !== seen) { setSeen(off); if (!Object.keys(draft).length) setAttempt((value) => value + 1) }
   const open = (next: View, member?: string) => window.history[next === view && !member ? 'replaceState' : 'pushState'](null, '', addressOf(next, member))
   return (
     <AdminWorkspaceLayout section="access" title="Access Management" description="Who has which feature, and who may administer what.">

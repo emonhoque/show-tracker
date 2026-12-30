@@ -166,7 +166,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
-  feature_setting: { audience: 'Available to', enabled: 'Available to members', check: 'Check', passed: 'Passed', note: 'Note' },
+  feature_setting: { audience: 'Available to', enabled: 'Available to members', check: 'Check', passed: 'Passed', note: 'Note', preview: 'Preview for themselves' },
   feature_access: { feature: 'Feature' },
   member_permissions: { permissions: 'May' },
   administrator: {},
@@ -387,12 +387,19 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
       return { title: passed ? `Recorded check ${code} of ${change.entity_label} as passed` : `Took back check ${code} of ${change.entity_label}`, detail: '', kind: 'updated' }
     }
     const audience = (change.changes.audience as { to?: string } | undefined)?.to
+    if ('preview' in change.changes && !audience) {
+      return { title: `${(change.changes.preview as { to?: boolean }).to ? 'Started' : 'Stopped'} previewing ${change.entity_label} for themselves`, detail: 'No member is affected', kind: 'updated' }
+    }
     if (audience === 'selected') return { title: `Turned on ${change.entity_label} for selected members`, detail: '', kind: 'updated' }
     const on = audience ? audience === 'everyone' : (change.changes.enabled as { to?: boolean } | undefined)?.to === true
     return { title: `Turned ${on ? 'on' : 'off'} ${change.entity_label}${audience === 'everyone' ? ' for everyone' : ''}`, detail: '', kind: 'updated' }
   }
   if (change.entity_type === 'feature_access') {
     const given = change.operation === 'created', feature = change.entity_detail ?? 'a feature'
+    if (change.operation === 'updated') {
+      const { from, to } = (change.changes.feature ?? {}) as { from?: string; to?: string }
+      return { title: `Gave ${to ?? 'a feature'} to ${quoted(change.entity_label)} and took ${from ?? 'a feature'}`, detail: '', kind: 'updated' }
+    }
     return { title: given ? `Gave ${feature} to ${quoted(change.entity_label)}` : `Took ${feature} from ${quoted(change.entity_label)}`, detail: '', kind: change.operation }
   }
   if (change.entity_type === 'member_permissions') {

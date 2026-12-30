@@ -21,7 +21,7 @@ const FeatureContext = createContext<FeatureVisibility>({ features: offeredFeatu
 /**
  * Which optional features this member shows (lib/features.ts), as the layout read them with the account, so a page never draws a hidden
  * feature and then takes it away. The layout persists across client navigations: a choice made here applies at once everywhere, and one
- * made on another device with the next load. What an administrator turns off is gone with the next page; its requests are refused at once.
+ * made on another device with the next load. What an administrator turns off or on reaches an open page by FeatureSync; its requests are refused at once.
  */
 export function FeatureVisibilityProvider({ initial, off = USUAL, children }: { initial: FeatureChoices; off?: readonly AvailableFeature[]; children: ReactNode }) {
   const [choices, setChoices] = useState(initial)

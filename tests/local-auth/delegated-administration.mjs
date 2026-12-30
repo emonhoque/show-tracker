@@ -4,7 +4,7 @@
 /** A refusal or an answer in a word or two, for the report. */
 const summaryOf = ({ status, json }) => `${status} ${json?.code ?? json?.status ?? ''}`.trim()
 
-export async function delegatedAdministration({ rec, psql, rows, rest, rpc, invited, admin }) {
+export async function delegatedAdministration({ rec, psql, psqlAsync, rows, rest, rpc, invited, admin, signIn, password }) {
   const dana = await invited('delegate-dana@example.test'), eric = await invited('delegate-eric@example.test')
   const venue = (name) => psql(`insert into public.venues (name, city) values ('${name}', 'Lakeport') returning id`).split('\n')[0]
   const [hall, spare, empty] = [venue('Delegate Hall'), venue('Delegate Hall Two'), venue('Delegate Empty')]
@@ -21,7 +21,7 @@ export async function delegatedAdministration({ rec, psql, rows, rest, rpc, invi
     rpc('admin_secret_badges', {}, dana.token), rpc('admin_show_directory', { p: {} }, dana.token),
     give(['venues.manage', 'venues.merge'], ['venues.manage'], dana.id, dana.token), give(['venues.manage'], [], eric.id, dana.token), rpc('add_venue_alias', { p_venue_id: hall, p_alias: 'Eric' }, eric.token),
   ])
-  const tables = await Promise.all(['admin_permissions', 'feature_access', 'correction_requests', 'audit_events'].map((table) => rest(`/${table}?select=*`, { token: dana.token })))
+  const tables = await Promise.all(['admin_permissions', 'feature_access', 'feature_previews', 'correction_requests', 'audit_events'].map((table) => rest(`/${table}?select=*`, { token: dana.token })))
   const left = Number(psql(`select count(*) from public.venues where id in ('${spare}', '${empty}')`))
   rec('LR-176', 'a permission works at once with the token a member already has, for its own area alone: merging, deleting, other areas, the audit log and giving rights stay closed, and so do the tables behind it',
     refused(before) && given.json?.status === 'updated' && during.status < 300 && others.every(refused) && tables.every(({ status }) => status >= 400) && left === 2,
@@ -78,4 +78,24 @@ export async function delegatedAdministration({ rec, psql, rows, rest, rpc, invi
   const reports = Number(psql(`select count(*) from private.correction_requests where requester = '${eric.id}' or requester is null`))
   await give([], ['venues.manage'])
   rec('LR-181', 'removing a member removes what they reported', removed === 'removed' && reports === 0, JSON.stringify({ removed, reports }))
+
+  // "Preview for me" on two devices of one administrator, beside another administrator, and a role that is taken away in the moment a preview is saved.
+  const pass = password(), finn = await invited('delegate-finn@example.test', pass), phone = await signIn('delegate-finn@example.test', pass)
+  const studio = async (token) => (await rpc('my_features', {}, token)).json?.studio
+  const preview = async (token, on) => { const { revision: seen } = (await rpc('admin_features', {}, admin)).json; return rpc('apply_feature_changes', { p_revision: seen, p_changes: [{ feature: 'studio', preview: on }] }, token) }
+  const member = await preview(finn.token, true)
+  psql(`insert into public.app_admins (user_id) values ('${finn.id}')`)
+  const chosen = await preview(finn.token, true), seenBy = await Promise.all([finn.token, phone.token, admin, dana.token].map(studio))
+  const ended = await preview(phone.token, false), after2 = await Promise.all([finn.token, phone.token].map(studio)), left2 = []
+  for (let i = 0; i < 4; i += 1) {
+    psql(`insert into public.app_admins (user_id) values ('${finn.id}') on conflict do nothing`)
+    const [saved] = await Promise.all([preview(finn.token, true), psqlAsync(`select pg_sleep(${i * 0.03}); delete from public.app_admins where user_id = '${finn.id}'`)])
+    left2.push([saved.json?.status ?? saved.json?.code, Number(psql(`select count(*) from private.feature_previews where user_id = '${finn.id}'`))])
+  }
+  psql(`insert into public.app_admins (user_id) values ('${finn.id}')`)
+  const back2 = await studio(phone.token)
+  psql(`delete from public.app_admins where user_id = '${finn.id}'`)
+  rec('LR-184', 'a preview turned on with one sign-in is there with another of the same administrator and for nobody else, ends the same way, and leaves nothing behind when the role is taken away, also in the same moment',
+    refused(member) && chosen.json?.status === 'updated' && seenBy.join() === 'preview,preview,off,off' && ended.json?.status === 'updated' && after2.join() === 'off,off' && left2.every(([word, count]) => ['updated', '42501'].includes(word) && count === 0) && back2 === 'off',
+    JSON.stringify({ member: summaryOf(member), chosen: summaryOf(chosen), seenBy, ended: summaryOf(ended), after2, left2, back2 }))
 }

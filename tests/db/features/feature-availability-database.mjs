@@ -21,9 +21,16 @@ export async function featureAvailabilityChecks(db, ok) {
   const setTo = async (who, feature, audience, seen) => call(who, 'apply_feature_changes', seen ?? await revision(), [{ feature, audience }])
   const list = async (who, feature, user, on) => call(who, 'apply_feature_changes', await revision(), [{ feature, [on ? 'add' : 'remove']: [user] }])
   const code = async (fn) => { const e = await failure(fn); return e && [e.code, e.hint ?? null] }
-  const mine = async (who, previews = []) => { const r = await call(who, 'my_features', previews); return ['explore', 'journal', 'studio', 'venue_guides'].map((f) => r[f]).join() }
+  /** What a member is shown while these previews are written for them, whoever they are: only a full administrator may gain anything by it. */
+  const shown = async (who, previews = []) => {
+    for (const feature of previews) await db.query('insert into private.feature_previews (feature, user_id) values ($1, $2)', [feature, who])
+    const r = await call(who, 'my_features')
+    await db.query('delete from private.feature_previews where user_id = $1', [who])
+    return r
+  }
+  const mine = async (who, previews = []) => { const r = await shown(who, previews); return ['explore', 'journal', 'studio', 'venue_guides'].map((f) => r[f]).join() }
   /** The parts of Studio: cards, stubs, festivals. */
-  const parts = async (who, previews = []) => { const r = await call(who, 'my_features', previews); return ['journal', 'ticket_stubs', 'dream_festivals'].map((f) => r[f]).join() }
+  const parts = async (who, previews = []) => { const r = await shown(who, previews); return ['journal', 'ticket_stubs', 'dream_festivals'].map((f) => r[f]).join() }
   const row = (feature) => one('select audience, enabled from private.feature_settings where feature = $1', [feature])
 
   const seeded = await q("select feature, label, audit_id::text, selectable, part_of, audience, enabled, changed_at from private.feature_settings where audit_id < '00000000-0000-4000-8000-000000000107' order by audit_id")
@@ -33,8 +40,8 @@ export async function featureAvailabilityChecks(db, ok) {
   const open = await q("select feature, code, passed_at from private.feature_requirements order by position")
   check('the Journal’s four checks are written as open', same(open.map((r) => [r.feature, r.code, r.passed_at]), JOURNAL_CHECKS.map((c) => ['journal', c, null])), open)
   const rights = await q(`select c.relname, r.rolname, p.privilege from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join (values ('anon'), ('authenticated'), ('service_role')) r(rolname)
-    cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) p(privilege) where n.nspname = 'private' and c.relname in ('feature_settings', 'feature_access', 'feature_requirements') and has_table_privilege(r.rolname, c.oid, p.privilege)`)
-  check('no API role has any right on the three tables', rights.length === 0, rights)
+    cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) p(privilege) where n.nspname = 'private' and c.relname in ('feature_settings', 'feature_access', 'feature_previews', 'feature_requirements') and has_table_privilege(r.rolname, c.oid, p.privilege)`)
+  check('no API role has any right on the four tables', rights.length === 0, rights)
 
   // Off
   check('off: nobody has anything, an administrator only what they asked to preview, and Explore has no preview', await mine(ada, ['journal', 'studio']) === 'off,off,off,off' && await mine(admin) === 'off,off,off,off'
@@ -105,7 +112,7 @@ export async function featureAvailabilityChecks(db, ok) {
   check('Studio off takes every part along and leaves their audiences', await parts(ada) === 'off,off,off' && (await row('journal')).audience === 'selected' && (await row('ticket_stubs')).audience === 'everyone' && await writing() === 'false,false,true,false,false,true')
   check('a part of something that is not there is open to nobody', await (async () => {
     await db.query("insert into private.feature_settings (feature, label, audit_id, audience, part_of) values ('lost', 'Lost', gen_random_uuid(), 'everyone', 'nothing')")
-    const seen = (await call(ada, 'my_features', ['lost', 'nothing'])).lost, open = await may('lost')(ada)
+    const seen = (await shown(ada, ['lost', 'nothing'])).lost, open = await may('lost')(ada)
     await db.query("delete from private.feature_settings where feature = 'lost'")
     return seen === 'off' && open === false
   })())
@@ -128,12 +135,45 @@ export async function featureAvailabilityChecks(db, ok) {
   check('every change is in the audit log: who has it, whose access, each check with its note', log.length === 19 && same(log[0].changes, { feature: { to: 'Studio' } }) && log[0].entity_label === 'Access member' && log[0].entity_detail === 'Studio' && same(log[1].changes, { audience: { to: 'selected', from: 'nobody' } })
     && same(log[2].changes, { enabled: { to: true, from: false }, audience: { to: 'everyone', from: 'selected' } }) && log[2].actor_id === second && log.at(-1).changes.note.to === 'It failed on another phone', log)
 
+  // "Preview for me" is kept with the administrator's account.
+  const previews = async (who) => (await call(who, 'admin_features')).previews.join()
+  const before = await revision(), events = async () => (await one('select count(*)::int n from private.audit_events')).n, was = await events()
+  const asked = await call(admin, 'apply_feature_changes', before, [{ feature: 'studio', preview: true }, { feature: 'journal', preview: true }])
+  check('a preview is there on every session of its administrator, for nobody else, and makes no other draft outdated', asked.status === 'updated' && same([await call(admin, 'my_features'), await call(admin, 'my_features')].map((r) => `${r.studio},${r.journal}`), ['preview,preview', 'preview,preview'])
+    && same((await Promise.all([second, ada, manager, suspended].map((who) => call(who, 'my_features')))).map((r) => `${r.studio},${r.journal}`), Array(4).fill('off,off')) && await previews(admin) === 'journal,studio' && await previews(second) === '' && await revision() === before && await events() === was + 1)
+  check('asked for again it changes nothing', (await call(admin, 'apply_feature_changes', before, [{ feature: 'studio', preview: true }])).status === 'unchanged' && await events() === was + 1)
+  const refused = await code(() => call(admin, 'apply_feature_changes', before, [{ feature: 'venue_guides', preview: true }, { feature: 'explore', preview: true }]))
+  const wrong = []
+  for (const preview of ['yes', 1, null]) wrong.push((await code(() => call(admin, 'apply_feature_changes', before, [{ feature: 'venue_guides', preview }])))?.[0])
+  check('Explore has no preview, a preview is yes or no, and one refusal refuses all', same(refused, ['22023', null]) && wrong.every((c) => c === '22023') && await previews(admin) === 'journal,studio', [refused, wrong])
+  check('nobody else can ask for one', (await Promise.all([ada, manager, suspended].map((who) => code(() => call(who, 'apply_feature_changes', before, [{ feature: 'studio', preview: true }]))))).every((c) => c?.[0] === '42501') && (await one('select count(*)::int n from private.feature_previews')).n === 2)
+  await call(admin, 'apply_feature_changes', before, [{ feature: 'studio', preview: false }])
+  check('without what it is a part of, a part’s preview shows nothing and is kept', same(Object.values(await (async () => { const r = await call(admin, 'my_features'); return { studio: r.studio, journal: r.journal } })()), ['off', 'off']) && await previews(admin) === 'journal')
+  await call(admin, 'apply_feature_changes', before, [{ feature: 'studio', preview: true }])
+  await call(admin, 'apply_feature_changes', before, [{ feature: 'venue_guides', audience: 'everyone', preview: true }])
+  const together = await one("select changes from private.audit_changes where entity_label = 'Venue guides' order by id desc limit 1")
+  check('together with an audience it is one line of the audit log', same(['audience', 'enabled', 'preview'].map((field) => together.changes[field]?.to), ['everyone', true, true]) && Object.keys(together.changes).length === 3, together)
+  await call(admin, 'apply_feature_changes', await revision(), [{ feature: 'venue_guides', audience: 'nobody', preview: false }])
+  // Two features given to one person at once, and one given while another is taken.
+  await call(admin, 'apply_feature_changes', await revision(), [{ feature: 'recap', add: [manager] }, { feature: 'merch', add: [manager] }])
+  await call(admin, 'apply_feature_changes', await revision(), [{ feature: 'recap', remove: [manager] }, { feature: 'goals', add: [manager] }])
+  const lines = await q("select operation, entity_detail, changes from private.audit_changes where entity_type = 'feature_access' and entity_id = $1 order by id", [manager])
+  check('several features of one member in one save are one line that names them', lines.length === 2 && lines[0].operation === 'created' && same(lines[0].changes, { feature: { to: 'Merch, Recap' } }) && lines[1].operation === 'updated' && same(lines[1].changes, { feature: { to: 'Goals', from: 'Recap' } }), lines)
+  await call(admin, 'apply_feature_changes', await revision(), [{ feature: 'merch', remove: [manager] }, { feature: 'goals', remove: [manager] }])
+
   // Accounts
   await list(admin, 'studio', ben, true)
   const remove = async (user) => { const plan = await call(admin, 'admin_member_removal_preview', user); await call(admin, 'admin_remove_member', user, plan.confirm_with, plan.digest); return plan }
   const plan = await call(admin, 'admin_member_removal_preview', ben)
   check('the plan of a removal names it', plan.also_removed?.feature_access === 2, plan)
+  await call(second, 'apply_feature_changes', await revision(), [{ feature: 'studio', preview: true }])
+  const previewed = (await call(second, 'my_features')).studio
   await db.query('delete from public.app_admins where user_id = $1', [second])
+  const without = (await call(second, 'my_features')).studio, rowsLeft = (await one('select count(*)::int n from private.feature_previews where user_id = $1', [second])).n
+  await db.query('insert into public.app_admins (user_id) values ($1)', [second])
+  const again2 = (await call(second, 'my_features')).studio, others = await previews(admin)
+  await db.query('delete from public.app_admins where user_id = $1', [second])
+  check('a preview ends with the administrator’s role at once, does not come back with it, and touches nobody else’s', same([previewed, without, rowsLeft, again2, others], ['preview', 'off', 0, 'off', 'journal,studio']), [previewed, without, rowsLeft, again2, others])
   await remove(second)
   check('a removed administrator leaves what they gave and recorded, without a name', same(await one("select passed_at is not null as passed, passed_by from private.feature_requirements where code = 'V4'"), { passed: true, passed_by: null }))
   await remove(ben)

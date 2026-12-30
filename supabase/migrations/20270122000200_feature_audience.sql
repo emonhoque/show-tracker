@@ -8,7 +8,7 @@
 -- Journal cards, ticket stubs and dream festivals are parts of Studio ("part_of"): each has its own audience, and nobody has a part who does not have
 -- Studio. Studio's writers ask for the part they write; reading, downloading and deleting one's own never depends on any of it.
 --   private.feature_open(feature)     active member, and: everyone, or selected and on the list, or a full administrator
---   public.my_features(previews)      every feature of the caller in one answer, instead of one question for each
+--   public.my_features()              every feature of the caller in one answer, instead of one question for each
 --   private.member_has_feature(feature, member)   the same question for work nobody asked for (the jobs)
 --   public.admin_features(), apply_feature_changes, record_feature_requirement   full administrators; each change is audited
 -- Changes are saved together: apply_feature_changes takes every changed audience and list at once, does all of it or nothing, and refuses when anything
@@ -16,11 +16,14 @@
 -- feature_enabled, set_feature_enabled, venue_guide_access, journal_access and studio_access stay for the version before and answer from the same place.
 -- Explore cannot be given to single members and keeps asking for "everyone" (private.explore_progress_enabled, public.award_show_tracker_expert).
 --
+-- "Preview for me" belongs to the administrator's account and not to a browser (private.feature_previews): it is there on every device they are signed in on,
+-- is saved together with the rest, shows nothing to anybody else, and ends for good with the administrator's role.
+--
 -- Accounts: access goes with a removed account, rests while it is suspended, and is carried over when two accounts are joined.
 -- Compatibility: nobody gains or loses anything while Studio and the Journal are off for members, as on every database this meets. A feature without a row
 -- until now gets one with "nobody"; ticket stubs and dream festivals start with "everyone", as they came with Studio before. The previous application works on
 -- this database; its switches set everyone or nobody, its switch of the Journal is refused while a check is open, and the Journal needs Studio there too.
--- Rollback: set every audience to everyone or nobody, drop the new functions and the two tables, add "enabled" again as an ordinary column from
+-- Rollback: set every audience to everyone or nobody, drop the trigger on public.app_admins, the new functions and the three tables, add "enabled" again as an ordinary column from
 -- audience = 'everyone' with the constraint of MIG-155, then drop the new columns and restore the replaced functions
 -- (private.studio_open first) from their earlier files.
 begin;
@@ -75,6 +78,32 @@ comment on table private.feature_access is
 alter table private.feature_access enable row level security;
 revoke all on table private.feature_access from public, anon, authenticated, service_role;
 
+create table private.feature_previews (
+  feature text not null,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  since   timestamp with time zone not null default now(),
+  constraint feature_previews_pkey primary key (user_id, feature)
+);
+comment on table private.feature_previews is
+  'What a full administrator asked to see while members do not have it ("Preview for me"), on all their devices. It counts for them alone, only while they are a full administrator (private.feature_state), and is deleted when they stop being one. Written only by public.apply_feature_changes. No API role has any right on it.';
+alter table private.feature_previews enable row level security;
+revoke all on table private.feature_previews from public, anon, authenticated, service_role;
+
+-- Whoever becomes an administrator again starts without previews.
+create function private.end_feature_previews()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from private.feature_previews p where p.user_id = old.user_id;
+  return null;
+end;
+$$;
+revoke all on function private.end_feature_previews() from public, anon, authenticated, service_role;
+create trigger app_admins_previews after delete or update of user_id on public.app_admins for each row execute function private.end_feature_previews();
+
 create table private.feature_requirements (
   feature   text not null references private.feature_settings (feature) on delete cascade,
   code      text not null,
@@ -125,7 +154,7 @@ as $$
                   where f.feature = p_feature and private.feature_given(f.feature, p_member) and (f.part_of is null or private.feature_given(f.part_of, p_member)))
 $$;
 comment on function private.member_has_feature(text, uuid) is
-  'Whether a feature is there for this member, for work that runs without them. An administrator''s preview is a matter of their browser and counts for nothing here.';
+  'Whether a feature is there for this member, for work that runs without them. An administrator''s preview is what they are shown and counts for nothing here.';
 revoke all on function private.member_has_feature(text, uuid) from public, anon, authenticated, service_role;
 
 create function private.feature_open(p_feature text)
@@ -170,20 +199,21 @@ comment on function private.feature_state(text, text[]) is
   'What the caller is shown of a feature: "on", "preview" for a full administrator who asked for it, or "off". A part follows what it belongs to. A preview exists for the features that can be given to single members.';
 revoke all on function private.feature_state(text, text[]) from public, anon, authenticated, service_role;
 
-create function public.my_features(p_previews text[] default '{}')
+create function public.my_features()
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_object_agg(f.feature, private.feature_state(f.feature, coalesce(p_previews, '{}'))), '{}'::jsonb)
+  select coalesce(jsonb_object_agg(f.feature, private.feature_state(f.feature, mine.previews)), '{}'::jsonb)
     from private.feature_settings f
+   cross join (select coalesce(array_agg(p.feature), '{}') as previews from private.feature_previews p where p.user_id = (select auth.uid())) mine
 $$;
-comment on function public.my_features(text[]) is
-  'What the caller is shown of each feature: "on", "preview" or "off". Everything a page needs to know about availability, in one answer.';
-revoke all on function public.my_features(text[]) from public, anon, authenticated, service_role;
-grant execute on function public.my_features(text[]) to authenticated;
+comment on function public.my_features() is
+  'What the caller is shown of each feature: "on", "preview" (kept with their account) or "off". Everything a page needs to know about availability, in one answer.';
+revoke all on function public.my_features() from public, anon, authenticated, service_role;
+grant execute on function public.my_features() to authenticated;
 
 -- The members whose upcoming shows have an artist of their bucket list, whom nobody told yet: what the job announces, and what turning the alerts on
 -- again settles without a word.
@@ -234,6 +264,7 @@ comment on function private.settle_features(text[], text[]) is
   'After a change of who has a feature: nothing of it stays in the notification queue for whoever lost it, and whoever has it again is not told everything that happened meanwhile. "before" names feature and member of who had it.';
 revoke all on function private.settle_features(text[], text[]) from public, anon, authenticated, service_role;
 
+-- What an administrator previews is not part of it: it changes nothing for anybody else, so it makes nobody's changes outdated.
 create function private.features_revision()
 returns text
 language sql
@@ -301,9 +332,16 @@ begin
       else
         delete from private.feature_access a where a.feature = v_row.feature and a.user_id = v_member;
       end if;
-      insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, entity_detail, operation, changes)
+      -- One line for each member, also when several features change for them at once.
+      insert into private.audit_changes as c (event_id, entity_type, entity_id, entity_label, entity_detail, operation, changes)
         values (private.audit_event(), 'feature_access', v_member, coalesce(nullif(pg_catalog.btrim(v_name), ''), 'Member'), v_row.label,
-                case when v_given then 'created' else 'deleted' end, jsonb_build_object('feature', jsonb_build_object(case when v_given then 'to' else 'from' end, v_row.label)));
+                case when v_given then 'created' else 'deleted' end, jsonb_build_object('feature', jsonb_build_object(case when v_given then 'to' else 'from' end, v_row.label)))
+        on conflict (event_id, entity_type, entity_id) do update set
+          entity_detail = c.entity_detail || ', ' || excluded.entity_detail,
+          operation = case when c.operation = excluded.operation then c.operation else 'updated' end,
+          changes = jsonb_build_object('feature', pg_catalog.jsonb_strip_nulls(jsonb_build_object(
+            'from', nullif(pg_catalog.concat_ws(', ', c.changes #>> '{feature,from}', excluded.changes #>> '{feature,from}'), ''),
+            'to', nullif(pg_catalog.concat_ws(', ', c.changes #>> '{feature,to}', excluded.changes #>> '{feature,to}'), ''))));
       v_done := v_done + 1;
     end loop;
 
@@ -331,6 +369,31 @@ begin
     v_done := v_done + 1;
   end loop;
   if v_done > 0 then perform private.settle_features(v_features, v_before); end if;
+
+  -- What the caller themselves is shown, last: a role that is being taken away is waited for, in the order its removal takes the accounts and the administrators.
+  if exists (select 1 from jsonb_array_elements(p_changes) c where c ? 'preview') then
+    perform 1 from public.app_admins a where a.user_id = (select auth.uid()) for key share;
+    if not found then
+      raise exception using errcode = '42501', message = 'Only administrators can change feature availability.';
+    end if;
+    for v_change in select c from jsonb_array_elements(p_changes) c where c ? 'preview' order by c ->> 'feature' loop
+      select * into v_row from private.feature_settings f where f.feature = v_change ->> 'feature';
+      v_given := (v_change ->> 'preview')::boolean;
+      if v_given and not v_row.selectable then
+        raise exception using errcode = '22023', message = v_row.label || ' has no preview.';
+      end if;
+      if v_given then
+        insert into private.feature_previews (feature, user_id) values (v_row.feature, (select auth.uid())) on conflict do nothing;
+      else
+        delete from private.feature_previews p where p.feature = v_row.feature and p.user_id = (select auth.uid());
+      end if;
+      continue when not found;
+      insert into private.audit_changes as c (event_id, entity_type, entity_id, entity_label, operation, changes)
+        values (private.audit_event(), 'feature_setting', v_row.audit_id, v_row.label, 'updated', jsonb_build_object('preview', jsonb_build_object('from', not v_given, 'to', v_given)))
+        on conflict (event_id, entity_type, entity_id) do update set changes = private.audit_merge(c.changes, excluded.changes);
+      v_done := v_done + 1;
+    end loop;
+  end if;
   return v_done;
 end;
 $$;
@@ -351,9 +414,9 @@ begin
   end if;
   if p_revision is null or p_changes is null or not coalesce(jsonb_typeof(p_changes) = 'array' and jsonb_array_length(p_changes) between 1 and 60, false) or exists (
       select 1 from jsonb_array_elements(p_changes) c
-       where not coalesce(jsonb_typeof(c) = 'object' and (c - array['feature', 'audience', 'add', 'remove']) = '{}'::jsonb and jsonb_typeof(c -> 'feature') = 'string'
+       where not coalesce(jsonb_typeof(c) = 'object' and (c - array['feature', 'audience', 'add', 'remove', 'preview']) = '{}'::jsonb and jsonb_typeof(c -> 'feature') = 'string'
                           and jsonb_typeof(coalesce(c -> 'audience', '""'::jsonb)) = 'string' and jsonb_typeof(coalesce(c -> 'add', '[]'::jsonb)) = 'array'
-                          and jsonb_typeof(coalesce(c -> 'remove', '[]'::jsonb)) = 'array', false)) then
+                          and jsonb_typeof(coalesce(c -> 'remove', '[]'::jsonb)) = 'array' and jsonb_typeof(coalesce(c -> 'preview', 'true'::jsonb)) = 'boolean', false)) then
     raise exception using errcode = '22023', message = 'These changes could not be understood.';
   end if;
   if (select count(distinct c ->> 'feature') <> count(*) from jsonb_array_elements(p_changes) c) or exists (
@@ -376,7 +439,7 @@ begin
 end;
 $$;
 comment on function public.apply_feature_changes(text, jsonb) is
-  'Full administrators: who has which features, all changes at once or none: [{"feature", "audience", "add": [members], "remove": [members]}]. It names the state that was seen (public.admin_features, "revision"; an outdated one is refused), refuses while a required check is open, and writes the audit log.';
+  'Full administrators: who has which features, all changes at once or none: [{"feature", "audience", "add": [members], "remove": [members], "preview": true or false, for the caller alone}]. It names the state that was seen (public.admin_features, "revision"; an outdated one is refused), refuses while a required check is open, and writes the audit log.';
 revoke all on function public.apply_feature_changes(text, jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.apply_feature_changes(text, jsonb) to authenticated;
 
@@ -467,6 +530,7 @@ begin
   return jsonb_build_object(
     'revision', private.features_revision(),
     'members', (select count(*) from public.profiles p where private.account_is_active(p.id)),
+    'previews', (select coalesce(jsonb_agg(v.feature order by v.feature), '[]'::jsonb) from private.feature_previews v where v.user_id = (select auth.uid())),
     'features', (select jsonb_agg(jsonb_build_object('feature', f.feature, 'label', f.label, 'audit_id', f.audit_id, 'audience', f.audience, 'selectable', f.selectable, 'part_of', f.part_of,
         'changed_at', f.changed_at, 'changed_by', (select c.display_name from public.profiles c where c.id = f.changed_by),
         'selected', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.display_name, 'username', p.username, 'avatar_url', p.avatar_url,
@@ -478,7 +542,7 @@ begin
 end;
 $$;
 comment on function public.admin_features() is
-  'Full administrators: each feature with who has it, the selected members and the required checks, how many active members there are, and the revision a change has to name.';
+  'Full administrators: each feature with who has it, the selected members and the required checks, what the caller previews, how many active members there are, and the revision a change has to name.';
 revoke all on function public.admin_features() from public, anon, authenticated, service_role;
 grant execute on function public.admin_features() to authenticated;
 

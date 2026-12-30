@@ -8,12 +8,12 @@ import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
 const root = new URL('../../', import.meta.url)
-const state = globalThis.switchesTest = { member: null, admin: true, cookies: new Map(), answers: {}, calls: [] }
+const state = globalThis.switchesTest = { member: null, admin: true, answers: {}, calls: [] }
 const stubs = {
   'server-only': '',
-  'next/headers': `const { cookies: held } = globalThis.switchesTest
-    export const cookies = async () => ({ get: (name) => (held.has(name) ? { value: held.get(name) } : undefined), set: (name, value, options) => held.set(name, value) && (globalThis.switchesTest.options = options), delete: (name) => held.delete(name) })`,
-  '@/lib/supabase/server': `export const claimedMember = async () => { const { member } = globalThis.switchesTest; if (member instanceof Error) throw member; return member }`,
+  '@/lib/supabase/server': `export const claimedMember = async () => { const { member } = globalThis.switchesTest; if (member instanceof Error) throw member; return member }
+    export const getAuthenticatedUser = async () => ({ user: null })`,
+  '@/lib/supabase/member-get': `export const memberGet = (handler) => (request) => handler({ supabase: globalThis.switchesTest.db }, request)`,
   '@/lib/admin-session.server': `export const adminReply = (body, status = 200) => Response.json(body, { status })
     export const adminSession = async () => (globalThis.switchesTest.admin ? { ok: true, supabase: globalThis.switchesTest.db } : { ok: false, response: adminReply({ error: 'Administrator access required' }, 403) })`,
 }
@@ -25,7 +25,7 @@ registerHooks({
 })
 const { AVAILABLE_FEATURES, EVERYDAY_FEATURES, featureStatesOf, turnedOff, UNKNOWN_STATES } = await import('../../lib/feature-access.ts')
 const { featureRefusal, whileOn } = await import(new URL('lib/feature-gate.server.ts', root).href)
-const { badgesAreLookedFor, previewCookie, PREVIEW_FEATURES } = await import('../../lib/feature-access.server.ts')
+const { badgesAreLookedFor } = await import('../../lib/feature-access.server.ts')
 const admin = await import('../../lib/feature-admin.ts')
 const access = await import('../../app/api/admin/access/route.ts')
 
@@ -136,30 +136,43 @@ const patch = async (body, answer = { data: { status: 'updated' }, error: null }
   const response = await access.PATCH({ json: async () => body, nextUrl: new URL('http://x/') })
   return [response.status, await response.json()]
 }
-const features = (changes, previews = {}, revision = 'seen') => ({ change: 'features', revision, changes, previews })
+const features = (changes, revision = 'seen') => ({ change: 'features', revision, changes })
 
-test('saving: one call with everything, the previews only after it, and only for a full administrator', async () => {
-  state.cookies.clear()
-  assert.deepEqual(await patch(features([{ feature: 'merch', audience: 'nobody' }, { feature: 'goals', audience: 'selected', add: ['10000000-0000-4000-8000-000000000001'] }], { recap: true })), [200, { status: 'updated' }])
-  assert.deepEqual(state.calls, [['apply_feature_changes', { p_revision: 'seen', p_changes: [{ feature: 'merch', audience: 'nobody' }, { feature: 'goals', audience: 'selected', add: ['10000000-0000-4000-8000-000000000001'] }] }]])
-  assert.deepEqual([...state.cookies], [[previewCookie('recap'), '1']])
-  assert.deepEqual([state.options.httpOnly, state.options.sameSite], [true, 'lax'])
-  const [status, body] = await patch(features([{ feature: 'merch', audience: 'nobody' }], { recap: false, badges: true }), { data: null, error: { code: 'PT409', hint: 'stale' } })
-  assert.deepEqual([status, body.stale, [...state.cookies.keys()]], [409, true, [previewCookie('recap')]], 'refused: the previews stay too')
-  assert.deepEqual([(await patch(features([], { recap: false })))[0], state.calls, state.cookies.size], [200, [], 0], 'a preview alone asks the database nothing')
+test('saving: one call with everything, the own preview included, and only for a full administrator', async () => {
+  const changes = [{ feature: 'merch', audience: 'nobody', preview: true }, { feature: 'goals', audience: 'selected', add: ['10000000-0000-4000-8000-000000000001'] }, { feature: 'recap', preview: false }]
+  assert.deepEqual(await patch(features(changes)), [200, { status: 'updated' }])
+  assert.deepEqual(state.calls, [['apply_feature_changes', { p_revision: 'seen', p_changes: changes }]])
+  const [status, body] = await patch(features(changes), { data: null, error: { code: 'PT409', hint: 'stale' } })
+  assert.deepEqual([status, body.stale], [409, true])
   state.admin = false
-  assert.deepEqual([(await patch(features([{ feature: 'merch', audience: 'nobody' }], { recap: true })))[0], state.calls, state.cookies.size], [403, [], 0])
+  assert.deepEqual([(await patch(features(changes)))[0], state.calls], [403, []])
   state.admin = true
-  assert.equal((await patch(features([{ feature: 'merch', audience: 'nobody' }]), { data: null, error: { code: '42501' } }))[0], 403, 'the database asks again')
+  assert.equal((await patch(features(changes), { data: null, error: { code: '42501' } }))[0], 403, 'the database asks again')
 })
 
 test('saving: what is not understood is refused before anything is called', async () => {
   for (const wrong of [features([{ feature: 'accounts', audience: 'nobody' }]), features([{ feature: 'merch', audience: 'all' }]), features([{ feature: 'merch', add: ['x'] }]), features([{ feature: 'merch', extra: 1 }]),
-    features([], { explore: true }), features([], { accounts: true }), { change: 'features', changes: [], previews: {} }, { change: 'audience', feature: 'merch', audience: 'nobody', expected: 'everyone' }, null]) {
+    features([{ feature: 'merch', preview: 'yes' }]), features([]), { change: 'features', changes: [{ feature: 'merch', preview: true }] }, { ...features([{ feature: 'merch', preview: true }]), previews: {} },
+    { change: 'audience', feature: 'merch', audience: 'nobody', expected: 'everyone' }, null]) {
     assert.deepEqual([(await patch(wrong))[0], state.calls], [400, []], JSON.stringify(wrong))
   }
-  assert.ok(!PREVIEW_FEATURES.includes('explore'))
-  assert.equal(new Set(PREVIEW_FEATURES.map(previewCookie)).size, PREVIEW_FEATURES.length)
+})
+
+test('an open page asks what is off: one question, never a guess', async () => {
+  const { GET } = await import('../../app/api/profile/features/route.ts')
+  const ask = async (answer) => { state.db = db(answer); const response = await GET(); return [response.status, response.headers.get('cache-control'), await response.json()] }
+  assert.deepEqual(await ask({ data: { recap: 'on', goals: 'preview' }, error: null }), [200, 'private, no-store', { off: AVAILABLE_FEATURES.filter((id) => !['recap', 'goals'].includes(id)) }])
+  assert.equal((await hush(() => ask({ data: null, error: { code: '57014' } })))[0], 503)
+})
+
+test('a preview is a matter of the account: no cookie and no browser storage holds one, and nothing about it is sent with the question', async () => {
+  for (const file of ['lib/feature-access.server.ts', 'lib/feature-gate.server.ts', 'app/api/admin/access/route.ts', 'app/api/profile/features/route.ts', 'components/features/FeatureSync.tsx', 'components/admin/FeatureAccess.tsx']) {
+    assert.doesNotMatch(readFileSync(new URL(file, root), 'utf8'), /cookies\(|localStorage|sessionStorage|p_previews/, file)
+  }
+  const asking = db(on('recap'))
+  state.calls = []; state.member = { supabase: asking }
+  await featureRefusal('recap')
+  assert.deepEqual(state.calls, [['my_features', undefined]])
 })
 
 // ---- What the administrator is told -----------------------------------------------------------------------------
@@ -185,16 +198,16 @@ test('Access Management lists every feature once, under a heading or inside what
 test('staging: back to how it was is no change, a list knows who was on it, a preview of a part brings the whole along', () => {
   const state = now({ goals: { audience: 'selected', selected: [person(1), person(2)] }, top_picks: { audience: 'nobody' }, help_me_choose: { audience: 'nobody' } })
   let draft = admin.stage(state, {}, 'merch', { choice: 'off' })
-  assert.deepEqual(admin.requestOf(state, draft, 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'merch', audience: 'nobody' }], previews: {} })
+  assert.deepEqual(admin.requestOf(state, draft, 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'merch', audience: 'nobody' }] })
   assert.deepEqual(admin.stage(state, draft, 'merch', { choice: 'everyone' }), {})
   draft = admin.stageMember(state, {}, 'goals', person(1), false)
   draft = admin.stageMember(state, draft, 'goals', person(3), true)
   assert.deepEqual(admin.requestOf(state, draft, 'r').changes, [{ feature: 'goals', add: ['m3'], remove: ['m1'] }])
   assert.deepEqual(admin.stageMember(state, admin.stageMember(state, draft, 'goals', person(1), true), 'goals', person(3), false), {})
   assert.equal(admin.problem(state, admin.stageMember(state, admin.stageMember(state, {}, 'goals', person(1), false), 'goals', person(2), false)), 'goals: add at least one member, or choose Off.')
-  assert.deepEqual(admin.requestOf(state, admin.stage(state, {}, 'help_me_choose', { choice: 'preview' }), 'r'), { change: 'features', revision: 'r', changes: [], previews: { top_picks: true, help_me_choose: true } })
+  assert.deepEqual(admin.requestOf(state, admin.stage(state, {}, 'help_me_choose', { choice: 'preview' }), 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'top_picks', preview: true }, { feature: 'help_me_choose', preview: true }] })
   const previewed = { ...state, previews: ['top_picks'] }
-  assert.deepEqual(admin.requestOf(previewed, admin.stage(previewed, {}, 'top_picks', { choice: 'everyone' }), 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'top_picks', audience: 'everyone' }], previews: { top_picks: false } }, 'on for everybody ends the preview')
+  assert.deepEqual(admin.requestOf(previewed, admin.stage(previewed, {}, 'top_picks', { choice: 'everyone' }), 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'top_picks', audience: 'everyone', preview: false }] }, 'on for everybody ends the preview')
   // On a newer state, what somebody else did as well is gone from the draft.
   assert.deepEqual(admin.carryOver(admin.stage(state, {}, 'merch', { choice: 'off' }), now({ merch: { audience: 'nobody' } })), {})
 })
