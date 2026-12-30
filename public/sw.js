@@ -1,4 +1,4 @@
-const VERSION = 'v2026-12-30T23-37-52-87360294';
+const VERSION = 'v2026-12-07T00-34-36-c2cb7b0';
 const ASSETS = 'show-tracker-assets-' + VERSION;
 // The offline page and the scripts it needs, stored together per version so it never mixes builds (FT-0275).
 const SHELL = 'show-tracker-shell-' + VERSION;
