@@ -763,13 +763,17 @@ $$;
 comment on function public.request_deletion_code(uuid, uuid, text) is
   'Server only: notes the code that the server sends to the confirmed address before a member can plan the deletion of their own account.';
 
+-- A duplicate that was joined into another account counts as kept when it goes: a backup from before the joining still has the person's history in it, and
+-- they are still here. It is joined again after such a restore.
 create function private.note_deletion(p_user uuid, p_state text, p_by_member boolean, p_due timestamp with time zone)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  insert into private.deletion_records (user_sha256, state, by_member, due_at) values (encode(sha256(convert_to(p_user::text, 'UTF8')), 'hex'), p_state, p_by_member, p_due)
+  insert into private.deletion_records (user_sha256, state, by_member, due_at)
+  select h.hash, case when p_state = 'done' and exists (select 1 from private.account_consolidations c where c.secondary_sha256 = h.hash) then 'stopped' else p_state end, p_by_member, p_due
+    from (select encode(sha256(convert_to(p_user::text, 'UTF8')), 'hex') as hash) h
   on conflict (user_sha256) do update set state = excluded.state, by_member = excluded.by_member, due_at = excluded.due_at, noted_at = clock_timestamp(), written_at = null
 $$;
 revoke all on function private.note_deletion(uuid, text, boolean, timestamp with time zone) from public, anon, authenticated, service_role;

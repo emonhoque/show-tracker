@@ -100,6 +100,7 @@ export async function removeMember(input: unknown): Promise<RemoveMemberOutcome>
     if (error.code === '22023') return { error: 'The text does not match the username. Check it and try again.' }
     if (error.code === '23503' && error.hint === 'self') return { error: 'You cannot remove your own account.' }
     if (error.code === '23503' && error.hint === 'last_admin') return { error: 'The last administrator cannot be removed.' }
+    if (error.code === '23503' && error.hint === 'appeal_open') return { error: 'This member’s appeal is still open. Answer it first, in Appeals.' }
     return { error: 'The database refused the removal and nothing was changed. Try again.' }
   }
   const result = removalResultSchema.safeParse(data)

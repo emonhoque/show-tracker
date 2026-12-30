@@ -151,6 +151,20 @@ end;
 $function$;
 
 -- Everything of one account, in the caller's transaction. Never called for an account that may stay.
+-- With an account that goes, the duplicates once joined into it go for good as well, also those removed long ago (private.note_deletion).
+create function private.note_joined_deletions(p_user uuid, p_by_member boolean)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  insert into private.deletion_records (user_sha256, state, by_member)
+  select c.secondary_sha256, 'done', p_by_member from private.account_consolidations c
+   where c.canonical_user_id = p_user and not exists (select 1 from auth.users u where encode(sha256(convert_to(u.id::text, 'UTF8')), 'hex') = c.secondary_sha256)
+  on conflict (user_sha256) do update set state = excluded.state, by_member = excluded.by_member, due_at = null, noted_at = clock_timestamp(), written_at = null
+$$;
+revoke all on function private.note_joined_deletions(uuid, boolean) from public, anon, authenticated, service_role;
+
 create function private.erase_account(p_user uuid, p_by_member boolean)
 returns void
 language plpgsql
@@ -178,6 +192,7 @@ begin
                    where c.canonical_user_id = p_user loop
     perform private.erase_account(v_joined, p_by_member);
   end loop;
+  perform private.note_joined_deletions(p_user, p_by_member);
   delete from private.consolidation_archive a using private.account_consolidations c where a.consolidation_id = c.id and c.canonical_user_id = p_user;
 
   perform set_config('show_tracker.erasing', 'on', true);
@@ -442,10 +457,14 @@ begin
   -- Locks in the documented order (section 4); everything below, the plan included, is read after them.
   perform private.lock_member_for_removal(p_user);
 
+  if private.appeal_is_open(p_user) then
+    raise exception using errcode = '23503', message = 'This member has appealed. Answer the appeal first.', hint = 'appeal_open';
+  end if;
   select p.avatar_url into v_avatar from public.profiles p where p.id = p_user;
   v_result := private.remove_member_data(p_user, v_actor, p_confirm, p_digest);
 
   perform set_config('show_tracker.member_removal', p_user::text, true);
+  perform private.note_joined_deletions(p_user, false);
   delete from auth.users where id = p_user;
   if not found then
     raise exception using errcode = 'PT409', hint = 'stale', message = 'This member changed while the removal was running. Nothing was removed. Review the impact again.';

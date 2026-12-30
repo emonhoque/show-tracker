@@ -139,6 +139,26 @@ export async function accountDeletionChecks(db, ok) {
     return (await failure(() => call(ada, 'admin_remove_member', CAL, plan.confirm_with, plan.digest)))?.hint === 'planned_only'
   })
 
+  await step('while deletion is off, a member who has appealed is not removed before the answer; removing one leaves a record', async () => {
+    await db.exec('begin'); await q(`update private.account_functions set is_on = false where name = 'deletion'`)
+    await q(`insert into private.account_appeals (user_id, about, decision_id, message) values ($1, 'suspension', gen_random_uuid(), 'Wait')`, [CAL])
+    await db.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)", [ADA, JSON.stringify({ sub: ADA, role: 'authenticated', session_id: ada.session })])
+    await db.exec('savepoint s')
+    const remove = async () => { const { r } = await one('select public.admin_member_removal_preview($1) r', [CAL]); return q('select public.admin_remove_member($1, $2, $3)', [CAL, r.confirm_with, r.digest]) }
+    const held = await remove().then(() => 'removed', (e) => e.hint); await db.exec('rollback to savepoint s')
+    await q(`update private.account_appeals set state = 'declined', answer = 'No', answered_at = now() where user_id = $1`, [CAL])
+    const then = await remove().then(() => 'removed', (e) => e.message)
+    const record = then !== 'removed' ? null : await one('select state from private.deletion_records where user_sha256 = $1', [sha(CAL)]); await db.exec('rollback')
+    return (held === 'appeal_open' && then === 'removed' && record?.state === 'done') || { held, then, record }
+  })
+  await step('a joined duplicate that goes is noted as kept, so that a backup from before the joining keeps the person’s history; it goes for good with the account itself', async () => {
+    const twin = 'fe000000-0000-4000-8000-0000000000ac', state = async () => (await one('select state from private.deletion_records where user_sha256 = $1', [sha(twin)]))?.state
+    await db.exec('begin'); await q(`insert into private.account_consolidations (canonical_user_id, secondary_sha256, ownership_basis, counts) values ($1, $2, 'signed_in_to_both', '{}')`, [CAL, sha(twin)])
+    await q(`select private.note_deletion($1, 'done', false, null)`, [twin]); const joined = await state()
+    await q('select private.erase_account($1, true)', [CAL]); const after = await state(); await db.exec('rollback')
+    return (joined === 'stopped' && after === 'done') || { joined, after }
+  })
+
   // ---- A backup from before the deletion is restored
   const { PGlite } = await import('@electric-sql/pglite'); const { pgcrypto } = await import('@electric-sql/pglite/contrib/pgcrypto'); const { uuid_ossp } = await import('@electric-sql/pglite/contrib/uuid_ossp'); const { unaccent } = await import('@electric-sql/pglite/contrib/unaccent')
   const records = await q('select user_sha256, state, by_member, due_at from private.deletion_records')
