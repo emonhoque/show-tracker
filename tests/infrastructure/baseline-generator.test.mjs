@@ -226,7 +226,7 @@ test('the repository declares exactly the revision this test generates its succe
   assert.equal(initializationOf(schemaText).length, 3)
   assert.equal(initialization[3], 'insert into private.journal_settings default values;')
   const written = initialization.slice(4).map((line) => /^insert into (private\.\w+) \([^)]*\) values \('(\w+)', '(\w+)/.exec(line).slice(1, 4).join(' '))
-  assert.deepEqual(written, ['explore Explore', 'venue_guides Venue', 'journal Journal', 'studio Studio'].map((x) => `private.feature_settings ${x}`).concat(['S1', 'S2', 'S7', 'V4'].map((x) => `private.feature_requirements journal ${x}`)))
+  assert.deepEqual(written, ['explore Explore', 'venue_guides Venue', 'journal Journal', 'studio Studio', 'ticket_stubs Ticket', 'dream_festivals Dream'].map((x) => `private.feature_settings ${x}`).concat(['S1', 'S2', 'S7', 'V4'].map((x) => `private.feature_requirements journal ${x}`)))
 })
 
 // The command, run on a catalog file and on the repository's own migrations; it writes only into the new directory it is given.
