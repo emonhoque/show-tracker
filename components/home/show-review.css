@@ -1,0 +1,33 @@
+/* The review after a show (FT-0074): short questions under each other, a line between them. Theme roles only. */
+
+.show-review-parts { display: grid; align-content: start; }
+.show-review-parts > * + * { border-top: 1px solid var(--border); }
+.show-review-loading { display: grid; gap: 10px; }
+
+.show-review-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding-block: 12px; }
+.show-review-row > button { min-height: 44px; }
+.show-review-icon > svg { width: 1.125rem; height: 1.125rem; color: var(--muted-foreground); }
+.show-review-text { min-width: 0; font-size: 0.8125rem; line-height: 1.4; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.show-review-text > h3 { font-size: 0.9375rem; font-weight: 650; color: var(--foreground); }
+
+.show-review-saved { display: flex; align-items: center; gap: 8px; padding-block: 16px; font-size: 0.875rem; }
+.show-review-saved > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--success); }
+
+/* The two questions that the show's page draws as boxes and sections of its own are rows here. */
+.show-review-parts > .show-sotn { margin: 0; padding-block: 14px; }
+.show-review-parts > .show-ticket-question { padding: 14px 0; border-width: 1px 0 0; border-radius: 0; background: none; }
+.show-review-parts > :first-child { padding-top: 0; border-top: 0; }
+.show-review-parts > :last-child { padding-bottom: 0; }
+.show-review :is(.night-ask, .show-ticket-question-label) { font-size: 0.9375rem; font-weight: 650; }
+.show-review .show-ticket-question-actions button { min-height: 44px; }
+
+/* One line at every width: the way out at the start, Done at the end. A short phone keeps its height for the questions. */
+.show-review-foot { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; }
+.show-review-foot button { min-height: 44px; }
+.show-review-foot > :last-child { min-width: 7rem; }
+
+/* Large text or a very narrow phone: the button goes under its question. */
+@media (max-width: 339.98px) {
+  .show-review-row { grid-template-columns: auto minmax(0, 1fr); }
+  .show-review-row > button { grid-column: 2; justify-self: start; }
+}
