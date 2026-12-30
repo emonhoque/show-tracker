@@ -25,14 +25,13 @@ import { matchesShowSearch, UNMARKED_PAGE as PAGE, unmarkedListUrl } from '@/lib
 import { useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { ReturningPage } from '@/components/ReturningPage'
 import { formatUserTime } from '@/lib/time'
+import { HISTORY_TICKS_KEY } from '@/lib/this-member'
 import type { RSVPSummary, Show as ListedShow } from '@/lib/types'
 import '@/app/shows/shows.css'
 import './history-builder.css'
 
 /** How much of a long list a return reads again at once. */
 const MAX_RETURN_PAGES = 5
-/** The ticks survive opening a show and coming back (this tab only; nothing is sent anywhere). */
-const TICKS_KEY = 'show-tracker-history-ticks'
 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready' }
 
@@ -167,7 +166,7 @@ function Builder() {
   useEffect(() => {
     queueMicrotask(() => {
       try {
-        const saved = JSON.parse(sessionStorage.getItem(TICKS_KEY) ?? '[]')
+        const saved = JSON.parse(sessionStorage.getItem(HISTORY_TICKS_KEY) ?? '[]')
         if (Array.isArray(saved) && saved.length > 0) setSelected(new Set(saved.filter((id): id is string => typeof id === 'string')))
       } catch { /* private mode or an unreadable value: start with no ticks */ }
       restored.current = true
@@ -175,7 +174,7 @@ function Builder() {
   }, [])
   useEffect(() => {
     if (!restored.current) return
-    try { sessionStorage.setItem(TICKS_KEY, JSON.stringify([...selected])) } catch { /* not kept; the ticks still work on this page */ }
+    try { sessionStorage.setItem(HISTORY_TICKS_KEY, JSON.stringify([...selected])) } catch { /* not kept; the ticks still work on this page */ }
   }, [selected])
 
   // Marked shows leave the server's unanswered list too, so the next page is worked out from what is still listed: counting pages

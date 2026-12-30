@@ -53,3 +53,11 @@ export function pushRecent(list: readonly RecentItem[], ...items: RecentItem[]):
   for (const item of items) next = [item, ...next.filter((entry) => !(entry.type === item.type && entry.id === item.id))]
   return next.slice(0, RECENT_MAX)
 }
+
+/** Removes every account's list from this browser (the end of a session, like the offline copy). */
+export function clearAllRecentlyViewed(): void {
+  try {
+    const store = window.localStorage
+    for (const key of Array.from({ length: store.length }, (_, i) => store.key(i))) if (key?.startsWith(RECENT_KEY_PREFIX)) store.removeItem(key)
+  } catch { /* storage refused: nothing to clear */ }
+}

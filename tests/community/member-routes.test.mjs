@@ -66,7 +66,7 @@ const stubs = {
   `,
   'server-only': '',
   'next/navigation': 'export function redirect(path) { throw new Error(path) }',
-  'next/headers': 'export const cookies = async () => ({ get() {}, set(...a) { (globalThis.routeTestCookieOps ??= []).push(["set", ...a]) }, delete(...a) { (globalThis.routeTestCookieOps ??= []).push(["delete", ...a]) } }); export const headers = async () => new Headers({ origin: "http://localhost" })',
+  'next/headers': 'export const cookies = async () => ({ get() {}, set(...a) { (globalThis.routeTestCookieOps ??= []).push(["set", ...a]) }, delete(...a) { (globalThis.routeTestCookieOps ??= []).push(["delete", ...a]) } }); export const headers = async () => new Headers({ origin: "http://localhost", ...(globalThis.routeTestSession?.user ? { "x-show-tracker-member": globalThis.routeTestPage ?? globalThis.routeTestSession.user.id } : {}) })',
   // Link renders a plain anchor: the real component needs the App Router context.
   '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
@@ -2696,6 +2696,10 @@ test('member removal actions require a session, validate input and map every dat
   assert.match((await previewMemberRemoval('not-a-uuid')).error, /Choose a member/)
   assert.match((await removeMember({ userId: 'not-a-uuid', confirm: 'x', digest })).error, /Type the username/)
   assert.match((await removeMember({ userId: target, confirm: 'x', digest: 'short' })).error, /Type the username/)
+  // A page that was made for another administrator, or does not say for whom, removes nobody (DR-554).
+  globalThis.routeTestPage = target
+  assert.match((await removeMember({ userId: target, confirm: 'x', digest })).error, /Reload it/)
+  delete globalThis.routeTestPage
 
   // Preview: the RPC name and argument, the parsed shape, and the three refusal states.
   let reply

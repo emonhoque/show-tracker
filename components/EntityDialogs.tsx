@@ -204,7 +204,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, mayManage = false 
           </form>
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="artist" onDiscard={() => onOpenChange(false)} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && isDirty} onOpenChange={setDiscardOpen} subject="artist" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }
@@ -508,7 +508,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
           </form>
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="venue" onDiscard={() => onOpenChange(false)} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && isDirty} onOpenChange={setDiscardOpen} subject="venue" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }

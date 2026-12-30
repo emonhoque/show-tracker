@@ -559,7 +559,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
         <ConfirmDialog open={joining !== null} onOpenChange={(next) => { if (!next) setJoining(null) }} tone="default" title="Combine two stages?"
           confirmLabel="Combine stages" onConfirm={() => { if (joining) giveName(joining.from, joining.to, true) }}
           description={joining && <JoinText {...joining} days={[{ label: dayName, schedule: ownDay }, ...festivalDays]} />} />
-        <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="schedule" onDiscard={() => onOpenChange(false)} />
+        <DiscardConfirmDialog open={discardOpen} unsaved={open && written !== opened} onOpenChange={setDiscardOpen} subject="schedule" onDiscard={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )

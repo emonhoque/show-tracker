@@ -81,7 +81,7 @@ export function AddShowDialog({ open, onOpenChange, onShowAdded, startFrom, seri
         group={<SeriesField value={draft.series_id} onChange={form.setSeries} onCreated={form.setCreatedSeries} disabled={form.work !== null} />}
         groupType={form.groupType()} savedTitle={form.initial?.title}
         whenNotice={<SimilarShowsNotice date={draft.date} title={draft.title} time={draft.time} venue={draft.venue.name} city={draft.venue.city} venueId={draft.venue.id} showArtists={draft.lineup} />} />
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="show" onDiscard={() => onOpenChange(false)}
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && form.changed} onOpenChange={setDiscardOpen} subject="show" onDiscard={() => onOpenChange(false)}
         extra={form.createdSeries ? `The group “${form.createdSeries.name}” was created and will stay.` : undefined} />
       {dialog}
     </>

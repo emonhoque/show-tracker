@@ -5,6 +5,7 @@ import { COMPANION_REFRESH } from '@/lib/companion/navigation'
 import { useNotificationOpens } from '@/components/offline/useNotificationOpens'
 import { guardDrafts } from '@/lib/journal/drafts'
 import { dropKept } from '@/lib/kept/store'
+import { checkSessionEnded } from '@/lib/member-session'
 import { readOfflineCopy } from '@/lib/offline/store'
 import { OFFLINE_SHELL_ID, syncOfflineCopy } from '@/lib/offline/sync'
 
@@ -29,6 +30,7 @@ export function OfflineSync({ signedIn }: { signedIn: boolean }) {
     if (!signedIn) {
       // The kept answers go with the copy when the server confirms it (clearOfflineCopy); without a copy, at once.
       void readOfflineCopy().then((copy) => { void (copy.status === 'ok' ? syncOfflineCopy({ force: true }) : dropKept(null)) })
+      void checkSessionEnded()
       return
     }
     let changeTimer: ReturnType<typeof setTimeout> | undefined

@@ -249,7 +249,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
             )}
           </div>
         ) : undefined} />
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="show" onDiscard={() => onOpenChange(false)}
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && form.changed} onOpenChange={setDiscardOpen} subject="show" onDiscard={() => onOpenChange(false)}
         extra={form.createdSeries ? `The group “${form.createdSeries.name}” was created and will stay.` : undefined} />
       <Dialog open={effect !== null} onOpenChange={(next) => { if (!next && form.work === null) setEffect(null) }}>
         <DialogContent size="confirm" busy={form.work !== null}>

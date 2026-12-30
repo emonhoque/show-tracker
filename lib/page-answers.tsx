@@ -27,6 +27,8 @@ import { DEMO_UI } from '@/lib/demo/presentation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { keptPolicy, type KeptGroup } from '@/lib/kept/policy'
 import { dropKept, onKeptEnded, openKept, putKept, touchKept } from '@/lib/kept/store'
+import { anotherMemberHere, pageIsCurrent, pageMember, sessionEnded } from '@/lib/member-session'
+import { OTHER_MEMBER_HEADER, PAGE_MEMBER_HEADER } from '@/lib/page-member'
 
 /** Answers a page was given, by the address the browser would have asked, as the JSON text the route answered with. */
 export type PageAnswerTexts = Readonly<Record<string, string>>
@@ -348,6 +350,8 @@ function watchRequests() {
     const url = new URL(request?.url ?? String(input), window.location.href)
     const { origin, pathname } = url
     if (origin !== window.location.origin) return send.call(window, input, init)
+    // Another member may be signed in here by now, or nobody: this page is about to go, and asks for and sends nothing more.
+    if (!pageIsCurrent()) return Response.json({ error: 'Unauthorized' }, { status: 401 })
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
     const changing = !SAFE.has(method) && !HARMLESS.some((path) => path.test(pathname))
     if (changing) forgetChanged(pathname)
@@ -357,8 +361,13 @@ function watchRequests() {
     }
     const page = method === 'GET' && !request && url.searchParams.has('_rsc') ? pageRequests?.(url, init) ?? null : null
     try {
-      const response = await send.call(window, input, page?.headers ? { ...init, headers: { ...init?.headers as Record<string, string>, ...page.headers } } : init)
-      if (response.status === 401 && pathname.startsWith('/api/')) { forgetAnswers(); void dropKept(null) }
+      const headers = new Headers(init?.headers ?? request?.headers)
+      for (const [name, value] of Object.entries(page?.headers ?? {})) headers.set(name, value)
+      const member = pageMember() ?? account
+      if (member) headers.set(PAGE_MEMBER_HEADER, member)
+      const response = await send.call(window, input, { ...init, headers })
+      if (response.headers.has(OTHER_MEMBER_HEADER)) { forgetAnswers(); anotherMemberHere() }
+      if (response.status === 401 && pathname.startsWith('/api/')) { forgetAnswers(); void dropKept(null); sessionEnded() }
       if (response.ok) page?.answered()
       // A refusal (401, 403, 404) is an answer: the page shows it in place of what was kept.
       if (method === 'GET' && GONE.has(response.status)) forgetRefused(askedFor(url))

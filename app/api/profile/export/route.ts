@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getActiveMember } from '@/lib/active-member.server'
+import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
 import { RECENT_SIGN_IN_MS, signedInWithin } from '@/lib/auth/session-kind'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { PERSONAL_FORMATS, writePersonalExport } from '@/lib/personal-export/file'
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
   if (!user) return signInNotChecked(supabase) ?? refuse(401, 'Unauthorized')
   const parsed = bodySchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return refuse(400, 'Choose a format.')
+  if (!await pageNames(user.id)) return refuse(409, PAGE_NOT_NAMED)
   // Every visitor of the demo has made-up data and no password to enter again.
   if (!isDemoMode() && !signedInWithin((await supabase.auth.getClaims()).data?.claims, RECENT_SIGN_IN_MS)) {
     return refuse(403, 'For your security, sign in again before downloading your data.', { signInAgain: true })

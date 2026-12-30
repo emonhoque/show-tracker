@@ -8,6 +8,7 @@ import { CRON_PATH_PREFIX, isGuestOnlyRequest, isPublicPath, isUiKitPath } from 
 import { sessionCookieOptions } from './session-cookie'
 import { sessionNotChecked, sessionRenewal } from './session-renewal'
 import { calendarFeedPath } from '@/lib/calendar-subscription'
+import { isForAnotherMember, OTHER_MEMBER_HEADER, OTHER_MEMBER_TEXT } from '@/lib/page-member'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { appearanceCookie, appearanceCookieName, parseAppearanceCookie } from '@/lib/theme-registry'
@@ -85,6 +86,12 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     const redirect = withCookies(NextResponse.redirect(loginUrl), response)
     if (request.cookies.has(appearanceCookieName)) redirect.cookies.delete(appearanceCookieName)
     return redirect
+  }
+
+  // The page that asks was made for the member who was signed in here before: nothing of it runs as this one (DR-554). A renewed session
+  // is still stored. Before everything below, so that no page or step of this member's answers it either.
+  if (isAuthenticated && claims?.sub && isForAnotherMember(request.headers, claims.sub)) {
+    return withCookies(NextResponse.json({ error: OTHER_MEMBER_TEXT, code: 'other_member' }, { status: 412, headers: { [OTHER_MEMBER_HEADER]: '1' } }), response)
   }
 
   // Guest-only pages (DEC-273): a signed-in member goes Home, before anything renders. The destination is fixed, so a

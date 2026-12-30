@@ -260,7 +260,7 @@ export function HallOfFameEditor({ start = 'concerts', onClose, onSaved }: { sta
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="list" onDiscard={onClose} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={changed} onOpenChange={setDiscardOpen} subject="list" onDiscard={onClose} />
     </>
   )
 }

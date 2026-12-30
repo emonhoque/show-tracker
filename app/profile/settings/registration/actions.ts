@@ -2,6 +2,7 @@
 
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
 import { registrationModeSchema, registrationSettingsSchema } from '@/lib/auth/registration'
 import { getMemberPage, type MemberPage } from '@/app/profile/settings/registration/members.server'
 import { deleteOwnedBlob } from '@/lib/profile-photo.server'
@@ -75,6 +76,7 @@ export async function previewMemberRemoval(userId: unknown): Promise<{ preview: 
 export async function removeMember(input: unknown): Promise<RemoveMemberOutcome> {
   const { user, supabase } = await getAuthenticatedUser()
   if (!user) return { error: 'Sign in again to remove a member.' }
+  if (!await pageNames(user.id)) return { error: PAGE_NOT_NAMED }
   const request = removalRequest.safeParse(input)
   if (!request.success) return { error: 'Type the username to confirm.' }
 

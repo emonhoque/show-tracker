@@ -66,7 +66,8 @@ test('each account has its own key, and sign-out removes the shared prefix', () 
   assert.ok(lib.recentStorageKey('a').startsWith(lib.RECENT_KEY_PREFIX))
   const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
   // The account menu and Settings both sign out through the shared path (FT-0354), which clears the list.
-  assert.match(source('lib/sign-out-client.ts'), /clearAllRecentlyViewed\(\)/)
+  assert.match(source('lib/member-session.ts'), /clearAllRecentlyViewed\(\)/)
+  assert.match(source('lib/sign-out-client.ts'), /forgetMember\(\)/)
   for (const file of ['components/ShowDetail.tsx', 'components/ArtistDetail.tsx', 'components/VenueDetail.tsx']) assert.match(source(file), /useRecordRecentlyViewed\(/, file)
 })
 

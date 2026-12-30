@@ -11,11 +11,12 @@ const root = new URL('../../', import.meta.url)
 const state = globalThis.switchesTest = { member: null, admin: true, answers: {}, calls: [] }
 const stubs = {
   'server-only': '',
+  'next/headers': `export const headers = async () => new Headers({ 'x-show-tracker-member': globalThis.switchesTest.page ?? 'admin' })`,
   '@/lib/supabase/server': `export const claimedMemberOrUnchecked = async () => { const { member, unchecked } = globalThis.switchesTest; if (member instanceof Error) throw member; return unchecked === true ? 'unchecked' : member }
     export const getAuthenticatedUser = async () => ({ user: null })`,
   '@/lib/supabase/member-get': `export const memberGet = (handler) => (request) => handler({ supabase: globalThis.switchesTest.db }, request)`,
   '@/lib/admin-session.server': `export const adminReply = (body, status = 200) => Response.json(body, { status })
-    export const adminSession = async () => (globalThis.switchesTest.admin ? { ok: true, supabase: globalThis.switchesTest.db } : { ok: false, response: adminReply({ error: 'Administrator access required' }, 403) })`,
+    export const adminSession = async () => (globalThis.switchesTest.admin ? { ok: true, supabase: globalThis.switchesTest.db, userId: 'admin' } : { ok: false, response: adminReply({ error: 'Administrator access required' }, 403) })`,
 }
 registerHooks({
   resolve(specifier, context, next) {
@@ -147,6 +148,9 @@ test('saving: one call with everything, the own preview included, and only for a
   assert.deepEqual(state.calls, [['apply_feature_changes', { p_revision: 'seen', p_changes: changes }]])
   const [status, body] = await patch(features(changes), { data: null, error: { code: 'PT409', hint: 'stale' } })
   assert.deepEqual([status, body.stale], [409, true])
+  state.page = 'another administrator'
+  assert.deepEqual([(await patch(features(changes)))[0], state.calls], [409, []], 'the page was made for somebody else')
+  delete state.page
   state.admin = false
   assert.deepEqual([(await patch(features(changes)))[0], state.calls], [403, []])
   state.admin = true

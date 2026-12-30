@@ -10,6 +10,7 @@ registerHooks({ resolve: (specifier, context, next) => stubResolution({
   'server-only': '',
   '@/lib/active-member.server': 'export const getActiveMember = async () => ({ supabase: globalThis.personalExport.db, user: globalThis.personalExport.user })',
   '@/lib/supabase/project-guard': 'export const isDemoMode = () => globalThis.personalExport.demo === true',
+  'next/headers': `export const headers = async () => new Headers(globalThis.personalExport.page ? { 'x-show-tracker-member': globalThis.personalExport.page } : {})`,
   '@/lib/auth/refusal': 'export const signInNotChecked = () => null',
   '@/lib/personal-export/read.server': 'export const readPersonalExport = async (db, userId) => { globalThis.personalExport.read.push(userId); if (globalThis.personalExport.broken) throw new Error("secret note"); return globalThis.personalExport.data }',
 }, specifier) ?? next(specifier === 'next/server' ? 'next/server.js' : specifier, context) })
@@ -65,7 +66,7 @@ test('the spreadsheets are one CSV for each list, in a ZIP', () => {
 })
 
 const ask = async ({ body = { format: 'json' }, user = { id: 'me' }, signedIn = 5, wait = 0, limitError = null, ...more } = {}) => {
-  Object.assign(state, { demo: false, broken: false, read: [], limits: 0, data, user, ...more })
+  Object.assign(state, { demo: false, broken: false, read: [], limits: 0, data, user, page: 'me', ...more })
   state.db = {
     auth: { getClaims: async () => ({ data: { claims: { amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) - signedIn * 60 }] } } }) },
     rpc: async (name, args) => { assert.equal(name, 'begin_personal_export'); assert.equal(args, undefined); state.limits += 1; return { data: limitError ? null : wait, error: limitError } },
@@ -94,7 +95,9 @@ test('signed out, signed in long ago, too often or without an answer about it: n
   assert.equal(often.status, 429)
   assert.match((await often.json()).error, /in 2 minutes/)
   assert.equal((await ask({ limitError: { message: 'x' } })).status, 503)
-  assert.deepEqual(state.read, [])
+  // Signed in a moment ago, but the page is the last member's or says nothing (DR-554).
+  for (const page of ['somebody-else', null]) assert.equal((await ask({ page })).status, 409)
+  assert.deepEqual([state.read, state.limits], [[], 0])
   assert.equal((await ask({ signedIn: 500, demo: true })).status, 200)
 })
 

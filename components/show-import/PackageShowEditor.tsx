@@ -133,7 +133,7 @@ export function PackageShowEditor({ state, ctx, show, queue, posterFor, onAddPos
           </>
         )}
         onSubmit={() => onSave(result().state)} submitLabel="Done" onClose={() => (changed ? setDiscard(true) : onClose())} error={error ? <Alert tone="danger">{error}</Alert> : undefined} />
-      <DiscardConfirmDialog open={discard} onOpenChange={setDiscard} subject="show" onDiscard={onClose} />
+      <DiscardConfirmDialog open={discard} unsaved={changed} onOpenChange={setDiscard} subject="show" onDiscard={onClose} />
     </>
   )
 }

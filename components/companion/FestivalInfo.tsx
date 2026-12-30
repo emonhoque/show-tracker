@@ -143,7 +143,7 @@ export function FestivalInfoDialog({ festivalId, info, onClose, onChanged }: {
         {editing
           ? <EntryForm festivalId={festivalId} item={editing.item} kind={editing.kind} onBusy={setBusy} onDirty={setDirty} onBack={() => tryLeave('list')} onSaved={() => { leave('list'); onChanged() }} />
           : <EntryList info={info} onEdit={setEditing} onClose={onClose} />}
-        <DiscardConfirmDialog open={asking !== null} onOpenChange={(open) => { if (!open) setAsking(null) }} subject="entry" onDiscard={() => { if (asking) leave(asking) }} />
+        <DiscardConfirmDialog open={asking !== null} unsaved={dirty} onOpenChange={(open) => { if (!open) setAsking(null) }} subject="entry" onDiscard={() => { if (asking) leave(asking) }} />
       </DialogContent>
     </Dialog>
   )

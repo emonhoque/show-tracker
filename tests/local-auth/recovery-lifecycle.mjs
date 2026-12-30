@@ -66,7 +66,7 @@ async function install(ctx) {
           delete: (name) => w.store(name, '', { path: '/' }),
         }
       }
-      export const headers = async () => new Headers({ origin: 'http://127.0.0.1:3000' })`,
+      export const headers = async () => new Headers({ origin: 'http://127.0.0.1:3000', ...(globalThis.__lifecycleBrowser.page ? { 'x-show-tracker-member': globalThis.__lifecycleBrowser.page } : {}) })`,
     'next/navigation': `export function redirect(path) { const e = new Error('NEXT_REDIRECT'); e.digest = 'NEXT_REDIRECT'; e.location = String(path); throw e }`,
   }
   registerHooks({
@@ -95,11 +95,12 @@ export async function recoveryLifecycle(ctx) {
   const where = (location) => { if (!location) return null; const u = new URL(location, origin); return u.pathname + u.search }
   const stand = (world, path = '/') => { globalThis.__lifecycleBrowser = world; world.path = path }
   const redirectOf = async (fn) => { try { const v = await fn(); return { returned: v } } catch (e) { if (e?.digest === 'NEXT_REDIRECT') return { redirect: e.location }; throw e } }
-  /** A page or API request the way a deployment serves it: the proxy first, then the handler when the proxy lets it through. */
-  async function request(world, method, path, handlers) {
+  /** A page or API request the way a deployment serves it: the proxy first, then the handler when the proxy lets it through. `world.page`: the member the page was made for. */
+  async function request(world, method, path, handlers, sent) {
     const url = new URL(path, origin)
     stand(world, url.pathname)
-    const req = new NextRequest(url, { method, headers: world.header(url.pathname) ? { cookie: world.header(url.pathname) } : {} })
+    const headers = { ...(world.header(url.pathname) ? { cookie: world.header(url.pathname) } : {}), ...(world.page ? { 'x-show-tracker-member': world.page } : {}) }
+    const req = new NextRequest(url, { method, headers, ...(sent ? { body: sent } : {}) })
     const gate = await proxy.updateSession(req)
     world.applyResponse(gate)
     if (gate.headers.get('x-middleware-next') !== '1') return { status: gate.status, location: where(gate.headers.get('location')), gated: true }
@@ -670,6 +671,21 @@ export async function recoveryLifecycle(ctx) {
   await redirectOf(() => actions.login('', form({ email: changerEmail, password: changer.pass, next: '/' })))
   stand(wChanger, '/')
   await clearMail()
+  // ---- LR-185 two members on one browser (DR-554): the page made for the first acts for nobody once the second has signed in ----------------
+  const nameOf = (id) => one(`select display_name from public.profiles where id = '${id}'`).display_name
+  wChanger.page = holder.signIn.id // an old tab of the other member
+  const strayEdit = await request(wChanger, 'PATCH', '/api/profile', profileRoute, form({ display_name: 'Wrong Tab' }))
+  const strayEmail = await emailChange.requestEmailChange(null, form({ email: targetEmail }))
+  wChanger.page = undefined // a page of before this release
+  const unnamedEmail = await emailChange.requestEmailChange(null, form({ email: targetEmail }))
+  const nobodyMoved = one(`select nullif(email_change, '') as new_email from auth.users where id = '${changer.signIn.id}'`).new_email === null
+  rec('LR-185a', 'with real sessions of two members: a change from the first one\'s page is refused by the server (412, not 401), and neither profile changes',
+    strayEdit.gated && strayEdit.status === 412 && [holder, changer].every((one) => nameOf(one.signIn.id) !== 'Wrong Tab'), `${strayEdit.status}`)
+  rec('LR-185b', 'changing the sign-in email from that page, or from one that does not say whose it is, starts nothing, although the member has just signed in',
+    [strayEmail, unnamedEmail].every((answer) => !answer.ok && /Reload it/.test(answer.message)) && nobodyMoved, `${strayEmail.message} | ${unnamedEmail.message}`)
+  wChanger.page = changer.signIn.id
+  const ownEdit = await request(wChanger, 'PATCH', '/api/profile', profileRoute, form({ display_name: 'Own Tab' }))
+  rec('LR-185c', 'the member\'s own page saves as before, and the refusals did not end their session', ownEdit.status === 200 && nameOf(changer.signIn.id) === 'Own Tab', `${ownEdit.status} ${ownEdit.body?.slice(0, 80)}`)
   const started = await emailChange.requestEmailChange(null, form({ email: targetEmail.toUpperCase() }))
   const viewPending = await emailChange.readEmailChange()
   const stillOld = (await signIn(changerEmail, changer.pass)).status === 200
