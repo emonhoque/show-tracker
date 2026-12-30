@@ -10,7 +10,7 @@ import { topicLabel, type AdminCorrection } from '@/lib/corrections'
 import { failureText } from '@/lib/failure-text'
 
 /** Declines a correction with a reason its members read. One about a deleted record is closed, with or without one. */
-export function DeclineDialog({ correction, onClose, onDone }: { correction: AdminCorrection; onClose: () => void; onDone: (notified: number) => void }) {
+export function DeclineDialog({ correction, onClose, onDone }: { correction: AdminCorrection; onClose: () => void; onDone: (notified: number | null) => void }) {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

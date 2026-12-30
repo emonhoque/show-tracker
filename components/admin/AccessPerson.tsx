@@ -20,9 +20,8 @@ import { PermissionReview } from '@/components/admin/AccessReview'
 import { failureText } from '@/lib/failure-text'
 import type { AvailableFeature } from '@/lib/feature-access'
 import { accessOf } from '@/lib/feature-admin'
-import { grantableAreas, isPermission, PERMISSION_AREAS, PERMISSION_SETS, PERMISSIONS, RESERVED, type Permission, type PermissionArea } from '@/lib/permissions'
-
-const ordered = (list: readonly string[]): Permission[] => PERMISSIONS.filter((permission) => list.includes(permission))
+import { requestUnsavedExitDecision } from '@/lib/confirm-unsaved-exit'
+import { grantableAreas, orderedPermissions as ordered, PERMISSION_AREAS, PERMISSION_SETS, permissionDraft, RESERVED, withDraft, type Permission, type PermissionArea } from '@/lib/permissions'
 
 interface Shared { status: AccessStatus; drafts: PermissionDrafts; onDrafts: (drafts: PermissionDrafts) => void; onFeature: (feature: AvailableFeature) => void; onChanged: () => Promise<void> }
 
@@ -32,13 +31,16 @@ export function AccessPersonPage({ id, onBack, ...shared }: Shared & { id: strin
   const [read, setRead] = useState<AccessPerson | 'gone' | 'failed' | null>(null)
   const [attempt, setAttempt] = useState(0)
   const found = known ?? administrator, missing = !found
+  // Somebody whose last permission went meanwhile stays on the page, with what it says, while they are read again.
+  const [kept, setKept] = useState<AccessPerson | null>(found ?? null)
+  if (found && found !== kept) setKept(found)
   useEffect(() => {
     if (!missing) return
     const request = new AbortController()
     readPerson(id, request.signal).then((person) => { if (!request.signal.aborted) setRead(person ?? 'gone') }).catch(() => { if (!request.signal.aborted) setRead('failed') })
     return () => request.abort()
   }, [id, missing, attempt])
-  const person = found ?? (read && typeof read === 'object' ? read : null)
+  const person = found ?? (read && typeof read === 'object' ? read : read === 'gone' ? null : kept)
   return (
     <>
       <Button type="button" variant="ghost" className="access-back" onClick={onBack}><ArrowLeft aria-hidden="true" />All people</Button>
@@ -54,28 +56,28 @@ function Person({ person, held, administrator, status, drafts, onDrafts, onFeatu
   const { showToast } = useToast(), router = useRouter()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [])
-  const has = ordered(held.map(({ permission }) => permission).filter(isPermission))
-  const wanted = drafts[person.id] ?? has
-  /** What the confirmation is about: the switches, or nothing at all. */
-  const [reviewing, setReviewing] = useState<readonly Permission[] | null>(null)
+  const has = ordered(held.map(({ permission }) => permission))
+  const wanted = withDraft(has, drafts[person.id])
+  /** What the confirmation shows, before and after: exactly this is sent, whatever is read again meanwhile. */
+  const [reviewing, setReviewing] = useState<{ has: readonly Permission[]; wanted: readonly Permission[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const draft = (next: readonly Permission[] | null) => {
     setError('')
-    const rest = { ...drafts }
+    const rest = { ...drafts }, change = next && permissionDraft(has, next)
     delete rest[person.id]
-    onDrafts(next && next.join() !== has.join() ? { ...rest, [person.id]: next } : rest)
+    onDrafts(change ? { ...rest, [person.id]: change } : rest)
   }
   const set = (area: PermissionArea, permission: Permission, on: boolean) => {
     // The additional permission goes with the ordinary one.
     const without = permission === area.manage.permission ? [permission, area.stronger?.permission] : [permission]
     draft(ordered(on ? [...wanted, permission] : wanted.filter((one) => !without.includes(one))))
   }
-  const save = async (permissions: readonly Permission[]) => {
+  const save = async ({ has: expected, wanted: permissions }: { has: readonly Permission[]; wanted: readonly Permission[] }) => {
     setBusy(true)
     setError('')
     try {
-      await changeAccess({ change: 'permissions', member: person.id, permissions, expected: has })
+      await changeAccess({ change: 'permissions', member: person.id, permissions, expected })
       await onChanged()
       draft(null)
       setReviewing(null)
@@ -88,7 +90,9 @@ function Person({ person, held, administrator, status, drafts, onDrafts, onFeatu
       setError(failureText(caught, TRY_AGAIN))
     } finally { setBusy(false) }
   }
-  const areas = grantableAreas(status.grantable), changed = person.id in drafts
+  /** A menu item is no link, so the page asks for itself what the guard asks at a link. */
+  const history = async () => { if (await (requestUnsavedExitDecision() ?? true)) router.push(`/profile/settings/admin/audit?entity=${person.id}`) }
+  const areas = grantableAreas(status.grantable), changed = permissionDraft(has, wanted) !== null
   const sets = PERMISSION_SETS.map(({ label, permissions }) => ({ label, permissions: ordered(permissions).filter((one) => status.grantable.includes(one)) })).filter(({ permissions }) => permissions.length > 0)
   const areaNames = (permissions: readonly Permission[]) => PERMISSION_AREAS.filter(({ manage }) => permissions.includes(manage.permission)).map(({ label }) => label).join(', ')
   return (
@@ -103,8 +107,8 @@ function Person({ person, held, administrator, status, drafts, onDrafts, onFeatu
           <DropdownMenu>
             <DropdownMenuTrigger asChild><IconButton type="button" variant="outline" label={`More actions for ${person.name}`} disabled={busy}><MoreHorizontal aria-hidden="true" /></IconButton></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => router.push(`/profile/settings/admin/audit?entity=${person.id}`)}><History aria-hidden="true" />Change history</DropdownMenuItem>
-              {has.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => { setError(''); setReviewing([]) }}><UserMinus aria-hidden="true" />Remove all administrative access</DropdownMenuItem></>}
+              <DropdownMenuItem onSelect={() => void history()}><History aria-hidden="true" />Change history</DropdownMenuItem>
+              {has.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => { setError(''); setReviewing({ has, wanted: [] }) }}><UserMinus aria-hidden="true" />Remove all administrative access</DropdownMenuItem></>}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -131,8 +135,8 @@ function Person({ person, held, administrator, status, drafts, onDrafts, onFeatu
         )}
       </section>
       <FeaturesOf person={person} status={status} onFeature={onFeature} />
-      {(changed || error) && <AccessBar text={changed ? `Unsaved changes for ${person.name}` : 'No unsaved changes'} note={error} blocked={!changed} busy={busy} onDiscard={() => draft(null)} onSave={() => { setError(''); setReviewing(wanted) }} />}
-      {reviewing && <PermissionReview name={person.name} has={has} wanted={reviewing} busy={busy} onCancel={() => setReviewing(null)} onConfirm={() => void save(reviewing)} />}
+      {(changed || error) && <AccessBar text={changed ? `Unsaved changes for ${person.name}` : 'No unsaved changes'} note={error} blocked={!changed} busy={busy} onDiscard={() => draft(null)} onSave={() => { setError(''); setReviewing({ has, wanted }) }} />}
+      {reviewing && <PermissionReview name={person.name} {...reviewing} busy={busy} onCancel={() => setReviewing(null)} onConfirm={() => void save(reviewing)} />}
     </>
   )
 }

@@ -99,3 +99,19 @@ export const areasText = (permissions: readonly string[]): string => PERMISSION_
 
 /** The areas whose permissions can be given now: the database says which (public.admin_access_overview). */
 export const grantableAreas = (grantable: readonly string[]): PermissionArea[] => PERMISSION_AREAS.filter((area) => grantable.includes(area.manage.permission))
+
+/** These permissions in the order of the list, without what is unknown. */
+export const orderedPermissions = (list: readonly string[]): Permission[] => PERMISSIONS.filter((permission) => list.includes(permission))
+/** What is not saved yet for one member: only what the administrator changed, so that it can stand on a newer state without undoing somebody else's change. */
+export interface PermissionDraft { add: readonly Permission[]; remove: readonly Permission[] }
+/** The permissions a member will have. An additional permission goes with the ordinary one of its area. */
+export function withDraft(has: readonly Permission[], draft: PermissionDraft | undefined): Permission[] {
+  if (!draft) return [...has]
+  const next = orderedPermissions([...has.filter((one) => !draft.remove.includes(one)), ...draft.add])
+  return next.filter((one) => !PERMISSION_AREAS.some(({ manage, stronger }) => stronger?.permission === one && !next.includes(manage.permission)))
+}
+/** The change that leads from one list to the other; null when they are the same. */
+export function permissionDraft(has: readonly Permission[], wanted: readonly Permission[]): PermissionDraft | null {
+  const add = wanted.filter((one) => !has.includes(one)), remove = has.filter((one) => !wanted.includes(one))
+  return add.length || remove.length ? { add, remove } : null
+}

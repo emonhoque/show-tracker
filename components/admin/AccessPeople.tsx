@@ -11,11 +11,11 @@ import type { AccessPerson, AccessStatus } from '@/app/api/admin/access/route'
 import { usePeople, type People } from '@/components/admin/access'
 import { AccessPersonPage } from '@/components/admin/AccessPerson'
 import type { AvailableFeature } from '@/lib/feature-access'
-import { areasText, grantableAreas, type Permission } from '@/lib/permissions'
+import { areasText, grantableAreas, type Permission, type PermissionDraft } from '@/lib/permissions'
 import { matchesSearch } from '@/lib/search'
 
 /** What is not saved yet, by member. */
-export type PermissionDrafts = Readonly<Record<string, readonly Permission[]>>
+export type PermissionDrafts = Readonly<Record<string, PermissionDraft>>
 
 const count = (n: number) => n.toLocaleString('en-US')
 

@@ -15,12 +15,15 @@ export async function readCorrections(query: Record<string, string>, signal?: Ab
   return await response.json() as CorrectionPage
 }
 
-/** Closes a request, with every other one that proposes the same. It changes no record. */
-export async function answerCorrection(id: string, state: 'done' | 'declined', reason?: string): Promise<number> {
+/** "2 members notified." Whoever turned these notifications off gets none. Nothing is said when the database does not tell (before MIG-170). */
+export const notifiedText = (notified: number | null) => (notified === null ? undefined : `${notified || 'No'} ${notified === 1 ? 'member' : 'members'} notified.`)
+
+/** Closes a request, with every other one that proposes the same, and says how many members were notified. It changes no record. */
+export async function answerCorrection(id: string, state: 'done' | 'declined', reason?: string): Promise<number | null> {
   const response = await fetch('/api/admin/corrections', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, state, reason: reason?.trim() || null }) })
-  const data = await response.json().catch(() => ({})) as { error?: string; answered?: number }
+  const data = await response.json().catch(() => ({})) as { error?: string; notified?: number }
   if (!response.ok) throw new Error(data.error || TRY_AGAIN)
-  return data.answered ?? 1
+  return data.notified ?? null
 }
 
 export type WorkState = 'reading' | 'failed' | 'gone' | 'open' | 'closing' | 'done' | 'declined'
@@ -32,8 +35,10 @@ export interface CorrectionWork {
   error: string
   /** The record is right now: the request is resolved and its members are notified. A failure leaves the record as saved and the request pending. */
   finish: () => Promise<void>
+  /** How many members were notified, once it is reviewed; null when that is not known. */
+  notified: number | null
   /** It was declined from the card. */
-  declined: () => void
+  declined: (notified: number | null) => void
   /** Something was saved in the editor. When the record now is as the request asks, it is done; otherwise it stays open with today's value. */
   saved: () => Promise<void>
 }
@@ -49,6 +54,7 @@ export function useCorrectionWork(enabled = true): CorrectionWork {
   const [correction, setCorrection] = useState<AdminCorrection | null>(null)
   const [state, setState] = useState<WorkState>('reading')
   const [error, setError] = useState('')
+  const [notified, setNotified] = useState<number | null>(null)
   useEffect(() => {
     if (!id) return
     const request = new AbortController()
@@ -62,10 +68,10 @@ export function useCorrectionWork(enabled = true): CorrectionWork {
   const close = useCallback(async (one: AdminCorrection) => {
     setState('closing')
     setError('')
-    try { await answerCorrection(one.id, 'done'); setState('done'); openCorrectionsChanged() } catch (caught) { setError(failureText(caught, TRY_AGAIN)); setState('open') }
+    try { setNotified(await answerCorrection(one.id, 'done')); setState('done'); openCorrectionsChanged() } catch (caught) { setError(failureText(caught, TRY_AGAIN)); setState('open') }
   }, [])
   const finish = useCallback(async () => { if (correction) await close(correction) }, [correction, close])
-  const declined = useCallback(() => { setState('declined'); openCorrectionsChanged() }, [])
+  const declined = useCallback((told: number | null) => { setNotified(told); setState('declined'); openCorrectionsChanged() }, [])
   const saved = useCallback(async () => {
     if (!id || !correction) return
     try {
@@ -75,5 +81,5 @@ export function useCorrectionWork(enabled = true): CorrectionWork {
       if (now.met) await close(now)
     } catch { setError('Your change was saved, but the correction could not be refreshed.') }
   }, [id, correction, close])
-  return { correction, state: id ? state : null, error, finish, declined, saved }
+  return { correction, state: id ? state : null, error, notified, finish, declined, saved }
 }

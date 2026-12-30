@@ -51,10 +51,10 @@ export async function PATCH(request: NextRequest) {
     if (error?.code === '22023') return adminReply({ error: error.message }, 400)
     if (error?.code === '42501') return adminReply(NOT_YOURS, 403)
     if (error) throw error
-    const { status, state, answered } = data as { status: string; state?: string; answered?: number }
+    const { status, state, answered, notified } = data as { status: string; state?: string; answered?: number; /** From MIG-170 on. */ notified?: number }
     if (status === 'answered') return adminReply({ error: NOW[state ?? ''] ?? 'This correction was already reviewed.', stale: true }, 409)
     if (status === 'not_found') return adminReply({ error: 'This correction could not be found.' }, 404)
-    return adminReply({ status, answered })
+    return adminReply({ status, answered, notified })
   } catch (error) {
     console.error('Error in PATCH /api/admin/corrections:', (error as { code?: string })?.code ?? 'unexpected')
     return adminReply({ error: 'Could not save this. Try again.' }, 500)

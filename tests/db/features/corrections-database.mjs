@@ -113,7 +113,7 @@ export async function correctionsChecks(db, ok) {
   check('a record that is right by now says so', (await open(admin, 'artist')).corrections[0].met === true)
   await q("insert into public.notification_preferences (user_id, category, in_app, push) values ($1, 'corrections', false, false)", [ada])
   const answered = await call(manager, 'answer_correction', also.id, 'done', null)
-  check('a delegate of the area closes both at once', answered.status === 'done' && answered.answered === 2 && (await open(admin, 'artist')).corrections.length === 0, answered)
+  check('a delegate of the area closes both at once', answered.status === 'done' && answered.answered === 2 && answered.notified === 1 && (await open(admin, 'artist')).corrections.length === 0, answered)
   check('each member is told, without a name of who answered; who turned it off is not', same(await notes(ben), [{ kind: 'corrections.done', title: 'Correction resolved: Northern Lights', body: null, url: '/profile/settings/your-corrections' }]) && (await notes(ada)).length === 0, await notes(ben))
   check('answering twice says it is answered', same(await call(admin, 'answer_correction', also.id, 'declined', 'No'), { state: 'done', status: 'answered' }))
   const log = await one("select c.entity_label, c.changes, e.actor_id, e.permission from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = 'correction'")
@@ -171,6 +171,15 @@ export async function correctionsChecks(db, ok) {
   for (const band of extra.slice(10)) later.push((await send(ada, 'artist', band, 'apple_music', null, 'It is another band')).status)
   for (const c of (await call(ada, 'my_corrections')).filter((c) => c.state === 'open')) await call(ada, 'withdraw_correction', c.id)
   check('twenty in a day, however many were withdrawn', later.filter((s) => s === 'sent').length === 10 && (await send(ada, 'artist', ARTIST, 'spotify', null, 'x')).status === 'too_many_today' && (await send(ben, 'artist', ARTIST, 'spotify', null, 'x')).status === 'sent', later)
+
+  // MIG-170: a long name with a space where the title is cut
+  await clear()
+  await q('update public.artists set artist_name = $2 where id = $1', [ARTIST, `${'N'.repeat(98)} Lights over the bay`])
+  const [long, longer] = [await send(ben, 'artist', ARTIST, 'spotify', null, 'x'), await send(ben, 'artist', ARTIST, 'soundcloud', null, 'x')]
+  const resolved = await failure(() => call(admin, 'answer_correction', long.id, 'done', null)), refusedToo = await failure(() => call(admin, 'answer_correction', longer.id, 'declined', 'No'))
+  const titles = (await notes(ben)).map((n) => n.title).filter((title) => title.includes('NNN')).toSorted()
+  check('a name that is cut at a space is resolved and declined like every other', !resolved && !refusedToo && same(titles, [`Correction declined: ${'N'.repeat(98)}`, `Correction resolved: ${'N'.repeat(98)}`]), [resolved?.message, refusedToo?.message, titles])
+  await q("update public.artists set artist_name = 'Northern Lights' where id = $1", [ARTIST])
 
   // Accounts
   await clear()

@@ -163,7 +163,7 @@ test('the queue: two members with the same request are one row; the answer names
   globalThis.routeStatesToasts = []
   let row = asked()
   const routes = { '/api/profile': json(adminProfile), '/api/admin/corrections': (init, url) => {
-    if (init?.method === 'PATCH') { answers.push(JSON.parse(init.body)); return json({ status: answers.at(-1).state, answered: 2 }) }
+    if (init?.method === 'PATCH') { answers.push(JSON.parse(init.body)); return json({ status: answers.at(-1).state, answered: 2, notified: 2 }) }
     return json(url.searchParams.has('count') ? { open: 1 } : { kinds: ['venue'], total: 1, corrections: [row] })
   } }
   const queue = workspace('components/admin/CorrectionsAdmin.tsx', 'CorrectionsAdmin', '/profile/settings/admin/corrections')
@@ -202,7 +202,7 @@ test('Venue Management opened from a correction: the window has the proposal, an
   const routes = {
     '/api/profile': json(adminProfile),
     '/api/admin/corrections': (init) => {
-      if (init?.method === 'PATCH') { answers.push(JSON.parse(init.body)); return json({ status: 'done', answered: 2 }) }
+      if (init?.method === 'PATCH') { answers.push(JSON.parse(init.body)); return json({ status: 'done', answered: 2, notified: 2 }) }
       return json({ kinds: ['venue'], total: 1, corrections: [now] })
     },
     '/api/venues/directory': json({ venues: [listed], total: 1, offset: 0, limit: 50 }),

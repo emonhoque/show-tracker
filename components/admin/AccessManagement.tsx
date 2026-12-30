@@ -13,10 +13,19 @@ import { FeatureAccess } from '@/components/admin/FeatureAccess'
 import { useFeatures } from '@/components/features/FeatureVisibility'
 import type { Draft } from '@/lib/feature-admin'
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
+import { orderedPermissions, permissionDraft, withDraft } from '@/lib/permissions'
 import './access.css'
 
 const PATH = '/profile/settings/admin/access'
 const addressOf = (part: { feature?: string | null; member?: string | null } | 'people') => (part === 'people' ? `${PATH}?tab=people` : part.member ? `${PATH}?tab=people&member=${part.member}` : part.feature ? `${PATH}?feature=${part.feature}` : PATH)
+
+/** The drafts on a newer state: what has happened meanwhile is no change any more, and nothing is left for somebody who became a full administrator. */
+const carryPermissions = (drafts: PermissionDrafts, now: AccessStatus): PermissionDrafts => Object.fromEntries(Object.entries(drafts).flatMap(([id, draft]) => {
+  if (now.administrators.some((one) => one.id === id)) return []
+  const has = orderedPermissions(now.people.find((one) => one.id === id)?.permissions.map(({ permission }) => permission) ?? [])
+  const next = permissionDraft(has, withDraft(has, draft))
+  return next ? [[id, next]] : []
+}))
 
 /** Who has which feature, and who may administer what (V2.3.6, FT-0407 and FT-0408). The view, the feature and the person are part of the address. */
 export function AccessManagement() {
@@ -30,17 +39,18 @@ export function AccessManagement() {
   const [permissions, setPermissions] = useState<PermissionDrafts>({})
   const unsaved = Object.keys(draft).length > 0
   const { pending, leave, stay } = useUnsavedGuard(unsaved || Object.keys(permissions).length > 0)
+  const show = (data: AccessStatus) => { setStatus(data); setPermissions((drafts) => carryPermissions(drafts, data)) }
   useEffect(() => {
     const request = new AbortController()
     // What is shown stays when it cannot be read again.
     const failed = () => { if (!request.signal.aborted) setStatus((shown) => shown ?? 'failed') }
-    readAccess(request.signal).then((data) => { if (!data) failed(); else if (!request.signal.aborted) setStatus(data) }).catch(failed)
+    readAccess(request.signal).then((data) => { if (!data) failed(); else if (!request.signal.aborted) show(data) }).catch(failed)
     return () => request.abort()
   }, [attempt])
   // After a change: what is shown stays until the new state is here, also when it cannot be read.
   const reread = async () => {
     const data = await readAccess(new AbortController().signal).catch(() => null)
-    if (data) setStatus(data)
+    if (data) show(data)
     return data
   }
   // Who has a feature also decides what the administrator's own navigation holds, so the layout is read again and nothing has to be reloaded by hand.

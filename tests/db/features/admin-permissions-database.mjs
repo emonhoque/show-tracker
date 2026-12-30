@@ -122,6 +122,7 @@ export async function adminPermissionsChecks(db, ok) {
   const overview = await member(admin, async () => (await one('select public.admin_access_overview() o')).o)
   const row = overview.people.find((p) => p.id === manager)
   check('the overview shows them, says that the account is suspended, and from whom the rights came', row?.active === false && same(row.permissions.map((p) => [p.permission, p.given_by]), [['badges.manage', 'Access admin'], ['badges.revoke', 'Access admin']]), row)
+  check('MIG-170: it names everybody who is suspended, and nobody else', same(overview.suspended.toSorted(), [manager, suspended].toSorted()), overview.suspended)
   check('it lists full administrators apart, and the rights that can be given', overview.administrators.some((p) => p.id === second) && !overview.people.some((p) => p.id === admin) && overview.grantable.includes('badges.manage'), overview.grantable)
   check('from a suspended account rights can be taken away', (await set(admin, manager, ['badges.manage'], ['badges.manage', 'badges.revoke'])).status === 'updated')
   await db.query('update auth.users set banned_until = null where id = $1', [manager])

@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
       if (!id.success) return adminReply({ error: 'This member could not be found.' }, 404)
       const { data, error } = await session.supabase.from('profiles').select('id, display_name, username, avatar_url').eq('id', id.data).maybeSingle()
       if (error) throw error
-      return data ? adminReply({ person: personOf(data as ProfileRow) }) : adminReply({ error: 'This member could not be found.' }, 404)
+      return data ? adminReply({ person: personOf(data as ProfileRow, await suspendedMembers(session.supabase)) }) : adminReply({ error: 'This member could not be found.' }, 404)
     }
     const [features, overview, accounts] = await Promise.all([
       readFeatures(session.supabase), session.supabase.rpc('admin_access_overview'), session.supabase.from('profiles').select('id', { count: 'exact', head: true }),
@@ -65,18 +65,26 @@ export async function GET(request: NextRequest) {
 }
 
 interface ProfileRow { id: string; display_name: string; username: string | null; avatar_url: string | null }
-const personOf = (row: ProfileRow): AccessPerson => ({ id: row.id, name: row.display_name, username: row.username, avatar_url: trustedAvatarUrl(row.avatar_url), active: true })
+type Session = Extract<Awaited<ReturnType<typeof adminSession>>, { ok: true }>['supabase']
+/** Who is suspended, from the function that only full administrators may call. A database before MIG-170 does not name them yet. */
+async function suspendedMembers(db: Session): Promise<ReadonlySet<string>> {
+  const { data, error } = await db.rpc('admin_access_overview')
+  if (error) throw error
+  return new Set((data as { suspended?: string[] } | null)?.suspended ?? [])
+}
+const personOf = (row: ProfileRow, suspended: ReadonlySet<string>): AccessPerson => ({ id: row.id, name: row.display_name, username: row.username, avatar_url: trustedAvatarUrl(row.avatar_url), active: !suspended.has(row.id) })
 
 /**
  * One page of the members, by name. Without a text the database counts and cuts. With one, names and usernames are compared here with the folding of the
  * whole app ("Zoe" finds "Zoë"), over all accounts, however many reads that takes.
  */
-async function search(db: Extract<Awaited<ReturnType<typeof adminSession>>, { ok: true }>['supabase'], text: string, offset: number): Promise<PeoplePage> {
+async function search(db: Session, text: string, offset: number): Promise<PeoplePage> {
   const rows = (from: number, size: number) => db.from('profiles').select('id, display_name, username, avatar_url', { count: 'exact' }).order('display_name').order('id').range(from, from + size - 1)
+  const waiting = suspendedMembers(db)
   if (!text) {
-    const { data, error, count } = await rows(offset, PAGE)
+    const [{ data, error, count }, suspended] = await Promise.all([rows(offset, PAGE), waiting])
     if (error) throw error
-    return { people: (data as ProfileRow[]).map(personOf), total: count ?? 0 }
+    return { people: (data as ProfileRow[]).map((row) => personOf(row, suspended)), total: count ?? 0 }
   }
   const found: ProfileRow[] = []
   for (let from = 0, all = 1; from < all;) {
@@ -87,7 +95,8 @@ async function search(db: Extract<Awaited<ReturnType<typeof adminSession>>, { ok
     from += data.length
     all = count ?? 0
   }
-  return { people: found.slice(offset, offset + PAGE).map(personOf), total: found.length }
+  const suspended = await waiting
+  return { people: found.slice(offset, offset + PAGE).map((row) => personOf(row, suspended)), total: found.length }
 }
 
 const feature = z.enum(AVAILABLE_FEATURES)

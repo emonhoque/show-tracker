@@ -5,7 +5,7 @@ import test from 'node:test'
 import { act, createElement } from 'react'
 import { root, json, mount, type } from '../helpers/ui/route-harness.mjs'
 
-const MARA = '10000000-0000-4000-8000-000000000001', THEO = '10000000-0000-4000-8000-000000000002', AVA = '10000000-0000-4000-8000-000000000003', AUDIT = '20000000-0000-4000-8000-000000000001'
+const MARA = '10000000-0000-4000-8000-000000000001', THEO = '10000000-0000-4000-8000-000000000002', AVA = '10000000-0000-4000-8000-000000000003', SARA = '10000000-0000-4000-8000-000000000004', AUDIT = '20000000-0000-4000-8000-000000000001'
 const person = (id, name, extra = {}) => ({ id, name, username: name.toLowerCase(), avatar_url: null, active: true, ...extra })
 const feature = (id, label, extra = {}) => ({ feature: id, label, audit_id: AUDIT, audience: 'nobody', selectable: id !== 'explore', changed_at: null, changed_by: null, selected: [], part_of: null, ...extra })
 const MEMBERS = Array.from({ length: 30 }, (_, n) => person(`30000000-0000-4000-8000-0000000000${String(n + 10)}`, `Guest ${n + 10}`))
@@ -19,7 +19,7 @@ const status = (extra = {}) => ({
 async function open(t, address, start, run, answers = []) {
   globalThis.routeStatesToasts = []
   const sent = [], asked = [], state = { now: start }
-  const everybody = [person(MARA, 'Mara'), person(THEO, 'Theo'), person(AVA, 'Ava'), ...MEMBERS]
+  const everybody = [person(MARA, 'Mara'), person(THEO, 'Theo'), person(AVA, 'Ava'), person(SARA, 'Sara', { active: false }), ...MEMBERS.slice(0, -1)]
   const route = (init, url) => {
     if (init?.method === 'PATCH') { sent.push(JSON.parse(init.body)); return answers.length ? answers.shift() : json({ status: 'updated' }) }
     if (url.searchParams.has('find')) {
@@ -27,7 +27,7 @@ async function open(t, address, start, run, answers = []) {
       asked.push(`${text}@${offset}`)
       return json({ people: found.slice(offset, offset + 25), total: found.length })
     }
-    if (url.searchParams.has('member')) return url.searchParams.get('member') === THEO ? json({ person: person(THEO, 'Theo') }) : json({ error: 'no' }, 404)
+    if (url.searchParams.has('member')) return [THEO, MARA].includes(url.searchParams.get('member')) ? json({ person: everybody.find(({ id }) => id === url.searchParams.get('member')) }) : json({ error: 'no' }, 404)
     return state.now === null ? json({ error: 'no' }, 500) : json(state.now)
   }
   const load = async () => {
@@ -156,7 +156,7 @@ test('Save shows what every change means for whom; Cancel leaves everything, and
     await press('Save changes')
     const said = dialog().textContent
     assert.match(said, /^Save 2 changes\?Changes apply immediately\. No member data is deleted\./)
-    assert.match(said, /Studiofrom Everyone to OffAll 24 members lose access\.Also affects Journal cards, Ticket stubs and Dream festivals\. Their settings are kept\.Scheduled cleanup of unused photos continues\./)
+    assert.match(said, /Studiofrom Everyone to OffAll 24 members lose access\.Also removes access to Journal cards \(Mara\)\. Also removes access to Ticket stubs and Dream festivals\. Their settings are kept\.Scheduled cleanup of unused photos continues\./)
     assert.match(said, /Venue guidesfrom Off to EveryoneAll 24 members get access\./)
     assert.equal(document.activeElement.textContent, 'Cancel', 'an Enter too many confirms nothing')
     assert.deepEqual(sent, [])
@@ -310,6 +310,72 @@ test('People: a member without a permission gets one by a preset; giving an area
     await press('Save changes', dialog())
     assert.equal(sent.length, 1)
     assert.deepEqual([sent[0].member, sent[0].expected, sent[0].permissions.includes('shows.manage'), sent[0].permissions.includes('badges.manage')], [THEO, [], true, true])
+  })
+})
+
+test('People: "Change history" asks first while something is not saved, and leaves at once otherwise', async (t) => {
+  await open(t, `?tab=people&member=${MARA}`, status(), async ({ press, dialog, button, menu, items, pick, toggle, text }) => {
+    const history = async () => { await menu(button('More actions for Mara')); await pick(items().find((node) => node.textContent === 'Change history')) }
+    globalThis.routeStatesPushed = []
+    await toggle('Revoke secret badges')
+    await history()
+    assert.deepEqual(globalThis.routeStatesPushed, [])
+    assert.match(dialog().textContent, /Discard changes\?/)
+    await press('Keep editing', dialog())
+    assert.match(text(), /Unsaved changes for Mara/)
+    await history()
+    await press('Discard', dialog())
+    assert.deepEqual(globalThis.routeStatesPushed, [`/profile/settings/admin/audit?entity=${MARA}`])
+  })
+  await open(t, `?tab=people&member=${MARA}`, status(), async ({ button, menu, items, pick, dialog }) => {
+    globalThis.routeStatesPushed = []
+    await menu(button('More actions for Mara')); await pick(items().find((node) => node.textContent === 'Change history'))
+    assert.deepEqual([globalThis.routeStatesPushed.length, dialog()], [1, null])
+  })
+})
+
+test('People: a draft on a newer state undoes nothing somebody else did, and one that has come true is no change any more', async (t) => {
+  const grantable = ['shows.manage', 'venues.manage', 'badges.manage', 'badges.revoke'], given = (...list) => [{ ...person(MARA, 'Mara'), permissions: list.map((permission) => ({ permission, given_at: '2027-01-12T12:00:00Z', given_by: 'Ava' })) }]
+  await open(t, `?tab=people&member=${MARA}`, status({ grantable }), async ({ document, sent, state, press, dialog, choose, show, toggle, openPerson, bar }) => {
+    await toggle('Manage shows')
+    // Another administrator takes the badges away and gives the venues; saving a feature reads the state again.
+    state.now = status({ grantable, people: given('venues.manage') })
+    await show('Features'); await choose('Venue guides', 'Everyone'); await press('Save changes'); await press('Save changes', dialog())
+    await show('People')
+    if (!document.querySelector('.access-person')) await openPerson(MARA)
+    await press('Save changes')
+    assert.match(dialog().textContent, /AddingManage shows/)
+    assert.doesNotMatch(dialog().textContent, /badges|venues|Removing/)
+    await press('Save changes', dialog())
+    assert.deepEqual([sent.at(-1).permissions.toSorted(), sent.at(-1).expected], [['shows.manage', 'venues.manage'], ['venues.manage']])
+    await toggle('Manage secret badges')
+    state.now = status({ grantable, people: given('badges.manage', 'venues.manage', 'shows.manage') })
+    await show('Features'); await choose('Venue guides', 'Everyone'); await press('Save changes'); await press('Save changes', dialog())
+    assert.equal(document.documentElement.dataset.unsavedChanges, undefined, 'nothing is left to save')
+    assert.equal(bar(), '')
+  })
+})
+
+test('People: when somebody else changed the same member, nothing is saved and the newest state is shown', async (t) => {
+  await open(t, `?tab=people&member=${MARA}`, status(), async ({ sent, state, press, dialog, toggle, switchOf, text }) => {
+    await toggle('Revoke secret badges')
+    await press('Save changes')
+    state.now = status({ people: [] })
+    await press('Save changes', dialog())
+    assert.equal(sent.length, 1)
+    assert.equal(dialog(), null)
+    assert.match(text(), /Someone else changed this/)
+    assert.equal(switchOf('Manage secret badges').getAttribute('aria-checked'), 'false')
+  }, [json({ error: 'Someone else changed this. Review the latest version and try again.', stale: true }, 409)])
+})
+
+test('members are selected in one window: who is suspended is marked and cannot be added', async (t) => {
+  await open(t, '', status(), async ({ dialog, choose }) => {
+    await choose('Venue guides', 'Selected members')
+    const input = (name) => [...dialog().querySelectorAll('label')].find((node) => node.textContent.includes(name)).querySelector('input')
+    assert.match(dialog().textContent, /SaraSuspended/)
+    assert.equal(input('Sara').disabled, true)
+    assert.equal(input('Theo').disabled, false)
   })
 })
 

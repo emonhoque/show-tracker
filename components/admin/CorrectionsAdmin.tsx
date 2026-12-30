@@ -5,7 +5,7 @@ import { CircleCheck } from 'lucide-react'
 import { AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { CorrectionValues, OutsideLink } from '@/components/corrections/CorrectionValues'
 import { DeclineDialog } from '@/components/corrections/DeclineDialog'
-import { answerCorrection, readCorrections, TRY_AGAIN } from '@/components/corrections/useCorrectionWork'
+import { answerCorrection, notifiedText, readCorrections, TRY_AGAIN } from '@/components/corrections/useCorrectionWork'
 import { openCorrectionsChanged } from '@/components/corrections/useOpenCorrections'
 import Link from '@/components/PressLink'
 import { Avatar } from '@/components/ui/avatar'
@@ -49,8 +49,8 @@ export function CorrectionsAdmin() {
   const rows = page?.corrections.filter((one) => !kind || one.kind === kind) ?? []
   const count = (one: CorrectionKind) => (page && !split && view === 'open' ? page.corrections.filter((row) => row.kind === one).length : 0)
 
-  const reviewed = (state: 'done' | 'declined', notified: number) => {
-    showToast({ title: `Correction ${STATE_LABELS[state].toLowerCase()}`, description: `${notified} ${notified === 1 ? 'member' : 'members'} notified.`, type: 'success', duration: 4000 })
+  const reviewed = (state: 'done' | 'declined', notified: number | null) => {
+    showToast({ title: `Correction ${STATE_LABELS[state].toLowerCase()}`, description: notifiedText(notified), type: 'success', duration: 4000 })
     openCorrectionsChanged()
     reload()
   }

@@ -105,8 +105,8 @@ test('the queue: only who manages a kind of record; the browser cannot say who a
   // A permission that manages no kind of record is not enough; any that does is.
   fixture({ permissions: ['badges.manage'] })
   assert.equal((await admin.GET(request('/api/admin/corrections'))).status, 403)
-  fixture({ permissions: ['venues.manage'], rpc: () => ({ data: { status: 'done', answered: 2 }, error: null }) })
-  assert.deepEqual((await answer(await admin.PATCH(request('/api/admin/corrections', 'PATCH', { id: ID, state: 'done', reason: null })))).body, { status: 'done', answered: 2 })
+  fixture({ permissions: ['venues.manage'], rpc: () => ({ data: { status: 'done', answered: 2, notified: 1 }, error: null }) })
+  assert.deepEqual((await answer(await admin.PATCH(request('/api/admin/corrections', 'PATCH', { id: ID, state: 'done', reason: null })))).body, { status: 'done', answered: 2, notified: 1 })
   assert.deepEqual(t().rpcCalls[0], ['answer_correction', { p_id: ID, p_state: 'done', p_reason: null }])
   t().rpcCalls.length = 0
   for (const wrong of [{ id: ID, state: 'open' }, { id: 'x', state: 'done' }, { id: ID, state: 'done', kind: 'show' }, { id: ID, state: 'declined', reason: 'x'.repeat(1400) }]) {

@@ -197,16 +197,21 @@ export function accessOf(now: FeaturesNow, feature: FeatureAdmin, person: string
   return whole && accessOf(now, whole, person) !== null ? `No access to ${whole.label}` : null
 }
 
-/** Who has it in `from` and not in `to`, as a sentence. The verb for one member, and for several. */
-function moved(from: Holders, to: Holders, members: number, one: string, many: string): string | null {
+/** Who has it in `from` and not in `to`, and whether that is one member. */
+function movedWho(from: Holders, to: Holders, members: number): { who: string; one: boolean } | null {
   if (to === 'everyone') return null
   if (from !== 'everyone') {
     const gone = [...from].filter(([id]) => !to.has(id)).map(([, name]) => name)
-    return gone.length ? `${names(gone)} ${gone.length === 1 ? one : many} access.` : null
+    return gone.length ? { who: names(gone), one: gone.length === 1 } : null
   }
   if (members <= to.size) return null
-  if (to.size) return `All members except ${names([...to.values()])} ${many} access.`
-  return members === 1 ? `1 member ${one} access.` : `All ${membersCount(members)} ${many} access.`
+  if (to.size) return { who: `all members except ${names([...to.values()])}`, one: false }
+  return { who: members === 1 ? '1 member' : `all ${membersCount(members)}`, one: members === 1 }
+}
+/** The same as a sentence. The verb for one member, and for several. */
+function moved(from: Holders, to: Holders, members: number, one: string, many: string): string | null {
+  const gone = movedWho(from, to, members)
+  return gone && `${gone.who.charAt(0).toUpperCase()}${gone.who.slice(1)} ${gone.one ? one : many} access.`
 }
 
 export interface Effect {
@@ -226,22 +231,30 @@ export function effects(now: FeaturesNow, draft: Draft): Effect[] {
     if (!feature || !draft[id]) return []
     const before = holders(now, {}, feature), after = holders(now, draft, feature), choice = chosen(now, draft, feature), was = chosen(now, {}, feature)
     const loses = moved(before, after, now.members, 'loses', 'lose'), gains = moved(after, before, now.members, 'gets', 'get'), left = size(after, now.members)
-    const limit = limitText(now, draft, feature), suspended = stagedOf(draft, id).add.filter(({ active }) => !active).map(({ name }) => name)
+    const limit = limitText(now, draft, feature)
+    // The administrator's own preview ends with every other setting, and with it what is seen inside it.
+    const inside = now.features.filter((part) => part.part_of === id && !draft[part.feature] && now.previews.includes(part.feature)).map(({ label }) => label)
+    const ended = was === 'preview' && choice !== 'everyone' && choice !== 'preview' ? [`Your preview ends${inside.length ? `, also of ${names(inside)}` : ''}.`] : []
     const who = [
       ...(loses ? [choice === 'preview' ? `${before === 'everyone' ? 'All other members lose access.' : loses} You keep it as a preview.` : loses] : []), ...(gains ? [gains] : []),
-      ...(suspended.length ? [`${names(suspended)} ${suspended.length === 1 ? 'is' : 'are'} suspended and will have access once reinstated.`] : []),
+      ...ended,
     ]
-    if (!who.length) who.push(choice === 'preview' ? 'Only you can see it.' : was === 'preview' && choice === 'off' ? 'You no longer see it either.' : limit ? `No effect yet. ${limit}.` : 'No change for members.')
+    const whole = find(now, feature.part_of)
+    if (!who.length) who.push(choice === 'preview' ? (whole && chosen(now, draft, whole) === 'selected' ? `Only you can see it, and only while you are selected for ${whole.label}.` : 'Only you can see it.') : limit ? `No effect yet. ${limit}.` : 'No change for members.')
     const follow = now.features.filter((part) => part.part_of === id && !draft[part.feature])
       .map((part) => ({ part, had: holders(now, {}, part), has: holders(now, draft, part) }))
-      .map(({ part, had, has }) => ({ part, loses: moved(had, has, now.members, 'x', 'x') !== null, gains: moved(has, had, now.members, 'x', 'x') !== null }))
-    const touched = follow.filter((one) => one.loses || one.gains)
+      .map(({ part, had, has }) => ({ part, loses: movedWho(had, has, now.members)?.who, gains: movedWho(has, had, now.members)?.who }))
+    // Its parts by who is concerned: the same members as above are not named again.
+    const parts = (way: 'loses' | 'gains', own: string | undefined) => [...new Set(follow.flatMap((one) => one[way] ?? []))]
+      .map((people) => `Also ${way === 'gains' ? 'gives access to' : 'removes access to'} ${names(follow.filter((one) => one[way] === people).map(({ part }) => part.label))}${people === own ? '' : ` (${people})`}.`)
+    const gone = parts('loses', movedWho(before, after, now.members)?.who), given = parts('gains', movedWho(after, before, now.members)?.who)
     const text = (one: AvailableFeature, which: 'stops' | 'again') => [FEATURE_TEXT[one][which] ?? []].flat()
     const stops = [...(loses ? text(id, 'stops') : []), ...follow.flatMap((one) => (one.loses ? text(one.part.feature, 'stops') : []))]
     return [{
       feature: id, label: feature.label, from: stateText(now, {}, feature), to: stateText(now, draft, feature), who: who.join(' '),
       also: [
-        ...(touched.length ? [`Also affects ${names(touched.map(({ part }) => part.label))}. ${touched.length === 1 ? 'Its setting is' : 'Their settings are'} kept.`] : []),
+        ...given,
+        ...(gone.length ? [`${gone.join(' ')} ${follow.filter((one) => one.loses).length === 1 ? 'Its setting is' : 'Their settings are'} kept.`] : []),
         ...(stops.length ? [`${left > 0 ? 'For members who lose access: ' : ''}${stops.join(' ')}`] : []),
         ...[...(gains ? text(id, 'again') : []), ...follow.flatMap((one) => (one.gains ? text(one.part.feature, 'again') : []))],
       ],
