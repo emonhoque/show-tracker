@@ -10,7 +10,7 @@ import { stubResolution } from '../helpers/app/tsx-loader.mjs'
 
 
 /** A browser: a cookie jar that sends cookies by path and drops expired or emptied ones. */
-class Browser {
+export class Browser {
   jar = new Map()
   path = '/'
   store(name, value, options = {}) {
@@ -44,7 +44,7 @@ class Browser {
 }
 
 let installed = false
-async function install(ctx) {
+export async function install(ctx) {
   if (installed) return
   installed = true
   Object.assign(process.env, {

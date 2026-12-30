@@ -1245,7 +1245,7 @@ await as('authenticated', BOB, async () => {
   ok('a second member can edit and reclassify the first member\'s group',
     (await db.query(`update public.show_series set description = 'Edited by Bob', type = 'festival' where id = $1 returning type`, [SER1])).rows[0].type === 'festival')
   await expectError('a second member cannot detach a show', `update public.shows set series_id = null where id = '${SB}'`, /Only administrators can change the group/)
-  ok('a member cannot delete a series (administrators only)', (await db.query('delete from public.show_series where id = $1', [SER1])).affectedRows === 0)
+  await expectError('a member cannot delete a series from the table', `delete from public.show_series where id = '${SER1}'`, /permission denied/)
 })
 await as('authenticated', ADMIN, async () => {
   ok('an administrator detaches a show', (await db.query(`update public.shows set series_id = null where id = $1`, [SB])).affectedRows === 1)
@@ -1258,7 +1258,8 @@ await as('authenticated', MAL, async () => {
 })
 ok('assigning shows to a series, and editing the series, changed no RSVP, attendance, expense, badge, ticket record or show detail', await seriesRecords() === seriesBefore)
 await as('authenticated', ADMIN, async () => {
-  ok('an administrator deletes the series', (await db.query('delete from public.show_series where id = $1', [SER1])).affectedRows === 1)
+  await expectError('nor can an administrator (MIG-176)', `delete from public.show_series where id = '${SER1}'`, /permission denied/)
+  ok('an administrator deletes the series through its function', (await db.query('select public.delete_group($1) r', [SER1])).rows[0].r !== null && (await db.query('select 1 from public.show_series where id = $1', [SER1])).rows.length === 0)
 })
 ok('deleting the series detached its shows and deleted nothing else: all three shows remain with no series',
   (await q(`select count(*)::int c from public.shows where id in ('${SA}', '${SB}', '${SC}') and series_id is null`))[0].c === 3)
@@ -1857,11 +1858,12 @@ await as('authenticated', ALEX, async () => {
   await db.exec(`update public.venues set name = 'The Room (renamed)' where id = '${venue}'`)
   ok('renaming a venue keeps the show\'s historical venue text', (await q(`select venue from public.shows where id = '${LN}'`))[0].venue === 'The Room')
   await expectError('venue artwork must be in the trusted store', `update public.venues set image_url = 'https://evil.example/v.png' where id = '${venue}'`, /venues_image_url_trusted/)
-  ok('a member cannot delete a venue (0 rows)', (await q(`delete from public.venues where id = '${venue}' returning id`)).length === 0)
+  await expectError('a member cannot delete a venue from the table', `delete from public.venues where id = '${venue}'`, /permission denied/)
 })
 await as('authenticated', ADMIN, async () => {
-  await expectError('an administrator cannot delete a venue a show references', `delete from public.venues where id = '${venue}'`, /shows_venue_id_fkey/)
-  ok('an administrator deletes an unused venue', (await q(`delete from public.venues where name = 'The Room' and id <> '${venue}' returning id`)).length === 1)
+  await expectError('nor can an administrator (MIG-176)', `delete from public.venues where id = '${venue}'`, /permission denied/)
+  ok('an administrator cannot delete a venue a show references', (await q(`select public.delete_unused_venue('${venue}') r`))[0].r === 'in_use')
+  ok('an administrator deletes an unused venue', (await q(`select public.delete_unused_venue((select id from public.venues where name = 'The Room' and id <> '${venue}')) r`))[0].r === 'deleted')
 })
 await as('anon', null, async () => { await expectError('anonymous callers cannot read venues', 'select * from public.venues', /permission denied/) })
 

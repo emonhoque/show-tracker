@@ -79,15 +79,14 @@ export const TELLS_LESS_WITHOUT = {
 /** Functions that ask through a shared one: what that one asks for counts as theirs. */
 export const THROUGH = { require_badge_revoker: 'badges.revoke' }
 
-/** For one more release the previous application may call these with the server's key, naming an administrator (MIG-157). */
-export const ALSO_SERVER = ['public.revoke_secret_badge', 'public.reactivate_secret_badge']
+/** Functions with a rule for people that the server's key may call too. None since MIG-176. */
+export const ALSO_SERVER = []
 
 /** Table rules, as `table.rule`. */
 export const POLICIES = {
   'festival_branding.festival_branding_insert_managers': 'groups.manage', 'festival_branding.festival_branding_update_managers': 'groups.manage', 'festival_branding.festival_branding_delete_managers': 'groups.manage',
   'festival_info_items.festival_info_items_insert_managers': 'groups.manage', 'festival_info_items.festival_info_items_update_managers': 'groups.manage', 'festival_info_items.festival_info_items_delete_managers': 'groups.manage',
-  'show_series.show_series_delete_admins': 'administrator',
   'show_companion.show_companion_insert_managers': 'shows.manage', 'show_companion.show_companion_update_managers': 'shows.manage',
-  'shows.shows_delete_admins': 'administrator', 'venues.venues_delete_admins': 'administrator',
+  'shows.shows_delete_admins': 'administrator',
   'job_runs.job_runs_select_admins': 'administrator', 'notification_deliveries.notification_deliveries_select_admins': 'administrator',
 }

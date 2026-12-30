@@ -406,12 +406,13 @@ export async function showRecyclingChecks(db, ok) {
     const S7 = 'f7041000-0000-4000-8000-000000000007'
     await db.query("insert into public.shows (id, title, date_time, time_local, venue, city, series_id) values ($1, 'Recycle Fixture Seven', now() + interval '34 days', '20:00', 'Hall', 'City', $2)", [S7, group])
     await recycle(ADA, [S7])
-    const e = await failure(() => member(ADA, () => q('delete from public.show_series where id = $1', [group])))
+    const drop = () => member(ADA, async () => (await one('select public.delete_group($1) r', [group])).r)
+    const refused = await drop(), key = await failure(() => db.query('delete from public.show_series where id = $1', [group]))
     const kept = Number((await one('select count(*) n from public.show_series where id = $1', [group])).n)
     await purge(ADA, [S7])
-    await member(ADA, () => q('delete from public.show_series where id = $1', [group]))
+    await drop()
     const gone = Number((await one('select count(*) n from public.show_series where id = $1', [group])).n)
-    return (e?.code === '23503' && kept === 1 && gone === 0) || JSON.stringify({ e: code(e), kept, gone })
+    return (refused === 'recycled_show' && key?.code === '23503' && kept === 1 && gone === 0) || JSON.stringify({ refused, key: code(key), kept, gone })
   })
   await step('the guard exception for account consolidation is set by that one function and nothing else', async () => {
     const holders = await q("select n.nspname || '.' || p.proname f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.prosrc like '%show_tracker.recycled_writes%' and p.proname <> 'refuse_recycled_show_reference'")

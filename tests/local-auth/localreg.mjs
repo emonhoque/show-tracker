@@ -144,7 +144,7 @@ const ALLOW = new Set()
 const allow = (k, o, g, privs, into = ALLOW) => into.add(`${k} ${o} ${g} ${[...privs].sort().join('')}`)
 const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'merch_item_images', 'merch_items', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
-for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' ? 'r' : 'arwd')
+for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' || t === 'secret_badge_definitions' ? 'r' : 'arwd')
 allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
 // G-07a (MIG-054): the Discord RSVP bot is retired. Its two tables are preserved history, read-only for the service role; the
 // music and presale bots never write them.
@@ -171,7 +171,7 @@ for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', '
 // Discord bot service (service_role, select only) gets going counts and consent-filtered names evaluated at read time.
 const OWNER_RIGHTS_VIEWS = ['public.show_attendance_public_summary']
 allow('rel', 'public.show_attendance_public_summary', 'service_role', 'r')
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', festival_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', festival_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'r', show_lineup: 'r', venues: 'r', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
   // FT-0171 (event companion): the timetable and day-of information are member-readable under RLS; any member writes the timetable
   // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
   // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
@@ -442,9 +442,7 @@ const ROUTINES = {
     // MAINT-15 (MIG-042): achieved-date corrections of held awards.
     'public.correct_badge_dates(uuid, text, jsonb)',
     // MAINT-19F (MIG-048): global secret badge revocation; the function also requires an administrator as the audited actor.
-    'public.revoke_secret_badge(uuid, text, integer, integer)',
     // MIG-049: the deliberate reversal of a revocation, same actor rules.
-    'public.reactivate_secret_badge(uuid, text)',
     // MAINT-21 (MIG-051): the scheduled release-matching worker (claims, results, summary) and its background request budget.
     'public.claim_apple_music_worker_request(text)', 'public.apple_music_release_worker_begin(text, integer, integer, uuid)',
     'public.apple_music_release_worker_record(bigint, uuid, uuid, text, text, text, text)', 'public.apple_music_release_worker_finish(bigint, jsonb, integer, text)',
@@ -2653,6 +2651,10 @@ await studioStore({ rec, psql, rows, rest, rpc, API, PUB, admin: T, invited })
 // Permissions for members and corrections (V2.3.6).
 const { delegatedAdministration } = await import('./delegated-administration.mjs')
 await delegatedAdministration({ rec, psql, psqlAsync, rows, rest, rpc, admin: T, invited, signIn, password })
+
+// Suspended members, planned deletions, appeals and sign-in methods (V2.3.7).
+const { heldAccounts } = await import('./held-accounts.mjs')
+await heldAccounts({ rec, psql, one, auth, http, rest, rpc, API, PUB, SEC, PORT: PORT_BASE + 8, rand, sha, password, signIn, pause, addInvitation, admin: T, invited })
 
 // Everything the Data API offers, asked for by someone who may not have it. Last, because it needs the rows the checks above leave behind.
 const { authorizationSweep } = await import('./authorization-sweep.mjs')
