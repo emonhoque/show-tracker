@@ -28,8 +28,8 @@ async function open(t, state, run, refuse = () => null) {
 
 test('off for the member: what is kept is said, and it goes only after a confirmation, each with the revision that was seen', async (t) => {
   await open(t, kept(), async ({ view, sent, now, press, body }) => {
-    assert.match(view.text(), /The Journal is off for you at the moment\. Your 2 Journal cards are kept\./)
-    assert.match(view.text(), /Ticket stubs are off for you at the moment\. Your 1 ticket stub is kept\./)
+    assert.match(view.text(), /The Journal is currently unavailable\. Your 2 Journal cards are saved\./)
+    assert.match(view.text(), /Ticket stubs are currently unavailable\. Your 1 ticket stub is saved\./)
     await press('Delete 2 Journal cards')
     assert.deepEqual(sent, [])
     assert.match(body(), /Delete your 2 Journal cards\?.*cannot be undone/)
@@ -44,7 +44,7 @@ test('off for the member: what is kept is said, and it goes only after a confirm
 test('one part of Studio off: only what was made there is offered, and only that goes', async (t) => {
   const creations = [{ id: id(3), kind: 'stub', revision: 4 }, { id: id(4), kind: 'festival', revision: 2 }]
   await open(t, kept({ journalOff: false, stubsOff: false, cards: [], creations }), async ({ view, sent, now, press }) => {
-    assert.match(view.text(), /^Dream festivals are off for you at the moment\. Your 1 dream festival is kept\.Delete 1 dream festival$/)
+    assert.match(view.text(), /^Dream festivals are currently unavailable\. Your 1 dream festival is saved\.Delete 1 dream festival$/)
     await press('Delete 1 dream festival')
     now.state = kept({ journalOff: false, stubsOff: false, cards: [], creations: creations.slice(0, 1) })
     await press('Delete')
@@ -55,7 +55,7 @@ test('one part of Studio off: only what was made there is offered, and only that
 
 test('while the member has the features nothing is offered for deletion here; the pictures are', async (t) => {
   await open(t, kept({ journalOff: false, stubsOff: false, festivalsOff: false }), async ({ view }) => {
-    assert.match(view.text(), /The words of your 2 Journal cards are in the file/)
+    assert.match(view.text(), /The file includes the text of your 2 Journal cards/)
     assert.equal(view.container.querySelectorAll('button').length, 1)
   })
   await open(t, kept({ journalOff: false, stubsOff: false, festivalsOff: false, cards: [] }), async ({ view }) => assert.equal(view.text(), ''))
@@ -67,7 +67,7 @@ test('a deletion that breaks off is said and what is left is read again; an answ
     await press('Delete 2 Journal cards')
     await press('Delete')
     assert.match(body(), /Not everything could be deleted/)
-    assert.match(body(), /Your 1 Journal card is kept\./)
+    assert.match(body(), /Your 1 Journal card is saved\./)
   }, (path) => (path.endsWith('2') ? json({}, 500) : null))
-  await open(t, null, async ({ view }) => assert.match(view.text(), /could not be read/))
+  await open(t, null, async ({ view }) => assert.match(view.text(), /Could not check for Journal cards/))
 })

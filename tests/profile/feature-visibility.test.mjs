@@ -108,8 +108,8 @@ test('a page whose feature an administrator turned off says so and what is kept,
     const Host = () => createElement(FeatureVisibilityProvider, { initial: { goals: true }, off: [feature] }, createElement(FeaturePage, { feature }, createElement('p', null, 'the page itself')))
     await mount(t, async () => ({ default: Host }), {}, async (view) => {
       assert.equal(view.container.querySelector('h1').textContent, label)
-      assert.match(view.text(), new RegExp(`${label} (is|are) turned off at the moment`))
-      assert.match(view.text(), /kept|Nothing is lost/)
+      assert.match(view.text(), new RegExp(`${label} (is|are) currently unavailable`))
+      assert.match(view.text(), /saved|nothing is (lost|deleted)/i)
       assert.doesNotMatch(view.text(), /the page itself|again$/)
       assert.ok(view.container.querySelector(`a[href="${home}"]`), 'a way on')
       assert.equal(view.container.querySelector('.state-panel button, [role="switch"]'), null, 'nothing to press that cannot work')

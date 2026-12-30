@@ -72,7 +72,7 @@ export function KeptThings() {
       ))}
       {pictures && <JournalPictures cards={journal.cards} years={years} onClose={() => setPictures(false)} />}
       {deleting && (
-        <ConfirmDialog open onOpenChange={(open) => { if (!open) setDeleting(null) }} title={`Delete your ${words[deleting]}?`} description={`${deleting === 'journal' ? 'Their text and photos are deleted too. ' : ''}This cannot be undone.`}
+        <ConfirmDialog open onOpenChange={(open) => { if (!open) setDeleting(null) }} title={`Delete your ${words[deleting]}?`} description={`${deleting === 'journal' ? 'All text and photos are deleted too. ' : ''}This cannot be undone.`}
           confirmLabel="Delete" loadingLabel="Deleting…" loading={busy} error={error || undefined} onConfirm={() => void remove(deleting)} />
       )}
     </section>
