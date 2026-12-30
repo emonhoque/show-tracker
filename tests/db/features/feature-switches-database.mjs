@@ -5,7 +5,7 @@ import { dbSession } from '../../helpers/database/db-session.mjs'
 import { ACCESS, seedAccessRoles } from '../../helpers/database/access-roles.mjs'
 
 const id = (n) => `efb10000-0000-4000-8000-${String(n).padStart(12, '0')}`
-const [ARTIST, OTHER_ARTIST, PAST, SOON, LATER, SERIES, SET_A, SET_B, SHOW_NEW] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(id)
+const [ARTIST, OTHER_ARTIST, PAST, SOON, LATER, SERIES, SET_A, SET_B, SHOW_NEW, PAST_TOO] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(id)
 const DIGEST = 'e'.repeat(64)
 
 export async function featureSwitchChecks(db, ok) {
@@ -109,10 +109,45 @@ export async function featureSwitchChecks(db, ok) {
   await change({ feature: 'top_picks', audience: 'everyone', remove: [ben] }, { feature: 'set_of_the_night', audience: 'everyone', remove: [ben] }, { feature: 'badges', audience: 'everyone', remove: [ben] })
   const later = await member(ada, async () => (await one('select public.claim_badge_notifications() r')).r)
   check('a new badge is not announced and not counted as seen while badges are off; it is announced once they are there', whileOff.items.length === 0 && later.items.length === 1, { whileOff, later })
+  // Off for everybody, with one badge that waits to be revealed, a new one, and a secret one.
+  await db.query("insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_switch', $1, 'Hidden Switch', 'Kept from everybody', 'lifetime')", ['S'.repeat(22)])
+  const seenState = async () => JSON.stringify(await one('select badges_acknowledged_through a, badges_to_reveal r from public.member_preferences where user_id = $1', [ada])), acknowledged = await seenState()
+  await turn('badges', false)
+  await db.query(`insert into public.user_badges (user_id, badge_key, metadata, unlocked_at) values ($1, 'secret_switch', '{"v": "1"}', now() + interval '1 second')`, [ada])
+  const none = [await badges(ben, ada), await badges(ada, ada), await badges(admin, ada)]
+  const quietClaims = await member(ada, async () => [(await one('select public.claim_badge_notifications() r')).r, (await one('select public.claim_badge_notifications() r')).r])
+  const ownRows = await member(ada, async () => (await q('select badge_key from public.user_badges')).length)
+  check('badges off: nobody but an administrator reads what somebody earned, the record itself stays with its member', same(none, [0, 0, 2]) && ownRows === 2, { none, ownRows })
+  check('badges off: no announcement and no name of a secret badge, however often it is asked, and what waits is not touched', quietClaims.every((r) => same(r, { items: [], through: null, to_reveal: [] })) && await seenState() === acknowledged && JSON.parse(acknowledged).r.length === 1, { quietClaims, acknowledged })
+  await turn('badges', true)
+  const told = await member(ada, async () => [(await one('select public.claim_badge_notifications() r')).r, (await one('select public.claim_badge_notifications() r')).r])
+  check('badges on again: the one earned meanwhile is announced once, and both wait to be revealed', same(told.map((r) => r.items.map((i) => i.secret_name)), [['Hidden Switch'], []]) && told[1].to_reveal.length === 2 && await badges(ben, ada) === 2, told)
   await turn('top_picks', false); await turn('set_of_the_night', false)
   const taken = await rpc(ada, "select public.set_my_hall_of_fame('{\"concerts\": []}'::jsonb, $1::jsonb)", [JSON.stringify((await one('select hall_of_fame h from public.member_preferences where user_id = $1', [ada])).h)])
   await turn('top_picks', true); await turn('set_of_the_night', true)
   check('without the feature a member can still take their choices away', taken === null && !(await picks(ben, ada)).includes(PAST), taken)
+  // One choice of several, also when the one that stays was renamed since, and through a save that would also make the row.
+  const nightOf = async (sid) => (await one('select id e from public.show_lineup where show_id = $1 order by slot limit 1', [sid])).e
+  await show(PAST_TOO, 'Past too', "now() - interval '40 days'"); await db.query("insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going')", [PAST_TOO, ada])
+  const setsOf = async (...shows) => JSON.stringify({ sets: await Promise.all(shows.map(async (sid) => ({ show: sid, entries: [await nightOf(sid)] }))) })
+  const storedPicks = async () => JSON.stringify((await one('select hall_of_fame h from public.member_preferences where user_id = $1', [ada])).h)
+  const choose = async (value) => rpc(ada, 'select public.set_my_hall_of_fame($1::jsonb, $2::jsonb)', [value, await storedPicks()])
+  const both = await choose(await setsOf(PAST, PAST_TOO))
+  await db.query("update public.show_lineup set billed_name = 'Switch Band Live' where show_id = $1", [PAST])
+  await turn('top_picks', false)
+  const fewerPicks = await choose(await setsOf(PAST)), back = await choose(await setsOf(PAST, PAST_TOO)), left = JSON.parse(await storedPicks()).sets.map((s) => s.show)
+  await turn('top_picks', true)
+  check('one Top Pick can be taken away without the feature, also beside one that was renamed since; none can be put back', both === null && fewerPicks === null && same(back, ['PT403', 'feature_off']) && same(left, [PAST]), { both, fewerPicks, back, left })
+  const upsert = (value) => failure(() => member(ada, () => q('insert into public.member_preferences (user_id, passport_stamped) values ($1, $2) on conflict (user_id) do update set passport_stamped = excluded.passport_stamped', [ada, value])))
+  const stampedBefore = await upsert(['a', 'b'])
+  await turn('passport', false)
+  const fewer = await upsert(['a']), more = await upsert(['a', 'c'])
+  const stranger = await failure(() => member(ben, () => q('insert into public.member_preferences (user_id, passport_stamped) values ($1, $2) on conflict (user_id) do nothing', [ada, ['a']])))
+  await turn('passport', true)
+  const stamped = (await one('select passport_stamped s from public.member_preferences where user_id = $1', [ada])).s
+  check('the same for a stamp through a save that would also make the row; what another member has stamped is not told', !stampedBefore && !fewer && more?.code === 'PT403' && same(stamped, ['a']) && stranger?.code === 'PT403', { stampedBefore: stampedBefore?.message, fewer: fewer?.message, more: more?.code, stamped, stranger: stranger?.code })
+  await db.query("update public.member_preferences set passport_stamped = '{}' where user_id = $1", [ada])
+  await rpc(ada, "select public.set_my_hall_of_fame('{\"sets\": []}'::jsonb, $1::jsonb)", [await storedPicks()])
   // Who is there and who wants to see what is read by others too.
   await member(ada, () => q('insert into public.companion_set_picks (user_id, item_id) values ($1, $2) on conflict do nothing', [ada, SET_B]))
   await db.query('insert into public.companion_arrivals (user_id, show_id) values ($1, $2) on conflict do nothing', [ada, SOON])

@@ -89,7 +89,12 @@ as $$
 declare
   v_old public.member_preferences;
 begin
-  if tg_op = 'UPDATE' then v_old := old; end if;
+  if tg_op = 'UPDATE' then
+    v_old := old;
+  else
+    -- "insert … on conflict do update" comes here as an insert first: compared with the caller's own row, and never with a row the statement names.
+    select m.* into v_old from public.member_preferences m where m.user_id = (select auth.uid());
+  end if;
   -- Taking something out of one's own is always possible: only what was not there before needs the feature.
   if not coalesce(v_old.passport_stamped, '{}') @> coalesce(new.passport_stamped, '{}') then perform private.require_feature('passport'); end if;
   if not coalesce(v_old.recap_posters, '{}') @> coalesce(new.recap_posters, '{}') then perform private.require_feature('recap'); end if;
@@ -242,8 +247,11 @@ begin
   v_next := v_stored || v_next;
   -- The same save again (its answer was lost on the way) is done already.
   if not v_unknown and v_next = v_stored then return v_stored; end if;
-  -- Without the feature a member can still take their choices away, and nothing else.
-  if v_unknown or not v_stored @> v_next then perform private.require_feature('top_picks'); end if;
+  -- Without the feature a member can still take their choices away, and nothing else. A label is no choice: a set that stays may have been renamed since.
+  if v_unknown or exists (select 1 from jsonb_each(v_next) t cross join lateral jsonb_array_elements(t.value) e
+                           where not exists (select 1 from jsonb_array_elements(v_stored -> t.key) s where s.value - 'label' = e.value - 'label')) then
+    perform private.require_feature('top_picks');
+  end if;
   if v_stored is distinct from p_expected then
     raise exception using errcode = 'PT409', hint = 'changed', message = 'Your Hall of Fame was changed since it was opened.';
   end if;

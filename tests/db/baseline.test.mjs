@@ -50,6 +50,7 @@ import { setOfTheNightApplicationChecks } from './features/set-of-the-night-appl
 import { studioChecks } from './features/studio-database.mjs'
 import { featureAvailabilityChecks } from './features/feature-availability-database.mjs'
 import { featureSwitchChecks } from './features/feature-switches-database.mjs'
+import { UPDATE_FROM, featureUpgradeChecks } from './features/feature-upgrade-database.mjs'
 import { correctionsChecks } from './features/corrections-database.mjs'
 import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks, artistPermissionsChecks, releasePermissionsChecks, venuePermissionsChecks, groupPermissionsChecks, showPermissionsChecks } from './features/admin-permissions-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
@@ -3207,6 +3208,13 @@ await switches.exec(STUBS)
 for (const file of files) await switches.exec(readFileSync(join(dir, file), 'utf8'))
 await featureSwitchChecks(switches, ok)
 await switches.close()
+
+console.log('The update to 2.3.6 keeps who has which feature (V2.3.6, FT-0407)')
+const featureUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await featureUpgrade.exec(STUBS)
+for (const file of files.filter((name) => name < UPDATE_FROM)) await featureUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+await featureUpgradeChecks(featureUpgrade, dir, files.filter((name) => name >= UPDATE_FROM), ok)
+await featureUpgrade.close()
 
 console.log('Corrections members ask for, and who answers them (V2.3.6, FT-0408)')
 const corrections = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

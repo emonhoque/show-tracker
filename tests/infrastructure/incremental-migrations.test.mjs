@@ -212,7 +212,7 @@ const PINNED_INCREMENTAL = {
   '20270122000600_venue_permissions.sql': '70f406d7db0723c1e3eef5d57ac4542a42eb47925c02a35ea4b35b2ee12dc86f',
   '20270122000700_group_permissions.sql': '814103ed5247e4baf831f053ee4c8bbf0a9ee7f3c82d457d7b307c093e9a6846',
   '20270122000800_show_permissions.sql': '8409c9be7a1c4b94b236edd2695f16b7de34a910cfaca78ceb22e4551fe0a8ab',
-  '20270122000900_feature_switches.sql': '24a44682f7db746aa0f1ce62a2084200c3533105e3c5245792027dd46d9826ba',
+  '20270122000900_feature_switches.sql': 'f28bfeee8250485e2d8da780028516bd3560e3b98c08cb5799321e6d66fa9b6f',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
