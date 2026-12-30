@@ -197,7 +197,7 @@ export async function accountStatesChecks(db, ok) {
   })
   await step('they still read their own state, and an administrator sees who planned it, without the feedback', async () => {
     const mine = await call(home, 'my_account_status'), seen = await conditionOf(BEN)
-    return every([mine.deletion.by_member === true && mine.can_appeal === false && mine.suspended === false, (await refused(() => call(phone, 'my_account_status'))) === '42501',
+    return every([mine.deletion.by_member === true && mine.can_appeal === false && mine.suspended === false && mine.journal_photos === false, (await refused(() => call(phone, 'my_account_status'))) === '42501',
       seen.deletion.by_member === true && !JSON.stringify(seen).includes('Too many'), (await call(ada, 'admin_stop_deletion', BEN)).status === 'by_member'])
   })
   await step('the server’s key opens the member’s own data for the download, and nothing without it, for another session, or later', async () => {

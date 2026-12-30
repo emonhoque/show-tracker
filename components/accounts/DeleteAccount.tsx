@@ -81,7 +81,6 @@ function DeleteDialog({ onClose }: { onClose: () => void }) {
             ) : (
               <>
                 <WhatIsDeleted />
-                <p className="text-sm text-muted-foreground">Journal pictures can only be downloaded before this, under Your data.</p>
                 <Field label="Why are you leaving?" description="Optional. Administrators read it without your name.">
                   <Textarea rows={2} maxLength={FEEDBACK_MAX} disabled={busy} value={feedback} onChange={(event) => setFeedback(event.target.value)} />
                 </Field>

@@ -38,7 +38,7 @@ export function Leaving({ member, status }: { member: string; status: AccountSta
       <div className="account-actions">
         {byMember && <Button type="button" className="w-full" loading={keeping} onClick={keep}>{keeping ? 'One moment…' : 'Keep my account'}</Button>}
         {status.can_appeal && <AppealForm send={(message) => appealMyDeletion(member, message)} onSent={() => router.refresh()} />}
-        <ExportDialog leaving={member} trigger={<Button type="button" variant="outline" className="w-full" disabled={keeping}><Download aria-hidden="true" />Download your data</Button>} />
+        <ExportDialog leaving={{ member, photos: status.journal_photos }} trigger={<Button type="button" variant="outline" className="w-full" disabled={keeping}><Download aria-hidden="true" />Download your data</Button>} />
         <Button type="button" variant="outline" className="w-full" loading={signingOut} disabled={keeping} onClick={() => startSignOut(async () => { setError(await signOutThisDevice()) })}>
           {!signingOut && <LogOut aria-hidden="true" />}{signingOut ? 'Signing out…' : 'Sign out'}
         </Button>

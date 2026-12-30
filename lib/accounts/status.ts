@@ -4,7 +4,7 @@ import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 // states and the actions behind them; safe for the browser.
 
 export type Appeal = { state: 'open' | 'resolved' | 'declined'; message: string; sent_at: string; answer: string | null; answered_at: string | null }
-export type AccountStatus = { suspended: boolean; deletion: { due_at: string; by_member: boolean; waits: boolean } | null; appeal: Appeal | null; can_appeal: boolean }
+export type AccountStatus = { suspended: boolean; deletion: { due_at: string; by_member: boolean; waits: boolean } | null; appeal: Appeal | null; can_appeal: boolean; journal_photos: boolean }
 
 export const APPEAL_MAX = 1000
 export const FEEDBACK_MAX = 300

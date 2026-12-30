@@ -665,7 +665,8 @@ as $$
                    from private.account_deletions d where d.user_id = p_user),
     'appeal', (select jsonb_build_object('state', l.state, 'message', l.message, 'sent_at', l.sent_at, 'answer', l.answer, 'answered_at', l.answered_at) from last l),
     'can_appeal', exists (select 1 from decision) and (not exists (select 1 from last)
-      or exists (select 1 from last l where l.state <> 'open' and l.about = 'suspension' and l.sent_at < now() - interval '30 days')))
+      or exists (select 1 from last l where l.state <> 'open' and l.about = 'suspension' and l.sent_at < now() - interval '30 days')),
+    'journal_photos', exists (select 1 from public.journal_photos p where p.user_id = p_user and p.kind = 'photo' and p.card_id is not null))
 $$;
 revoke all on function private.account_status(uuid) from public, anon, authenticated, service_role;
 

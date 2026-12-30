@@ -12,6 +12,7 @@ export const accountStatusSchema: z.ZodType<AccountStatus> = z.object({
   deletion: z.object({ due_at: instant, by_member: z.boolean(), waits: z.boolean() }).nullable(),
   appeal: z.object({ state: z.enum(['open', 'resolved', 'declined']), message: z.string(), sent_at: instant, answer: z.string().nullable(), answered_at: instant.nullable() }).nullable(),
   can_appeal: z.boolean(),
+  journal_photos: z.boolean(),
 })
 
 export const signInMethodsSchema: z.ZodType<SignInMethods> = z.object({

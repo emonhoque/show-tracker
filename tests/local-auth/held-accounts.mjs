@@ -116,6 +116,16 @@ export async function heldAccounts(ctx) {
     tab.page = lea.id
     const show = psql(`insert into public.shows (title, date_time, time_local, venue, city) values ('Held Night', now() - interval '30 days', '20:00', 'Hall', 'Boston') returning id`).split('\n')[0]
     psql(`insert into public.rsvps (show_id, user_id, status) values ('${show}', '${lea.id}', 'going')`)
+    // A photo on a Journal card, and one of another member under the same name of a night.
+    const { createClient } = await import('@supabase/supabase-js')
+    const service = createClient(API, SEC, { auth: { persistSession: false } }), photoOf = {}
+    for (const [who, words] of [[lea, 'the photo of lea'], [sam, 'the photo of sam']]) {
+      const [card, photo, name] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()], bytes = Buffer.from(words)
+      await service.storage.from('journal').upload(`${name}.jpg`, bytes, { contentType: 'image/jpeg' })
+      psql(`insert into public.journal_cards (last_save, id, user_id, show_id, facts, layout, notes) values (gen_random_uuid(), '${card}', '${who.id}', '${show}', '{"showName":"Held Night","day":"2026-11-30","venue":null,"city":null,"code":null,"artists":[]}', '{"format":1}', '')`)
+      psql(`insert into public.journal_photos (id, user_id, meant_for, card_id, kind, file, bytes, arrived) values ('${photo}', '${who.id}', '${card}', '${card}', 'photo', '${name}', ${bytes.length}, true)`)
+      photoOf[who.id] = name
+    }
     const off = await at(tab, '/profile/settings/account', () => leaving.sendDeletionCode())
     turn('deletion', true)
     mail.length = 0
@@ -134,6 +144,10 @@ export async function heldAccounts(ctx) {
     const file = await request(tab, 'POST', '/api/profile/export', exporting.POST, { format: 'json' })
     const guess = await sees(session(tab).access_token, lea.id, { 'x-show-tracker-export': 'a-guess' }), direct = await rpc('open_account_export', { p_user: lea.id, p_key_sha256: 'a'.repeat(64) }, session(tab).access_token)
     rec('LR-192c', 'they can still download their own data, complete, while their token alone, a guessed key and the function behind it open nothing', file.status === 200 && file.body.includes('Held Night') && guess === 0 && direct.status >= 400, `${file.status} ${file.body.length} bytes, ${guess}, ${direct.status}`)
+    const listed = await request(tab, 'POST', '/api/profile/export', exporting.POST, { format: 'photos' }), photos = JSON.parse(listed.body), opened = photos.photos?.[0] ? await (await fetch(photos.photos[0].url)).text() : null
+    const make = (file, headers = {}) => http(API, `/storage/v1/object/sign/journal/${file}.jpg`, { method: 'POST', body: { expiresIn: 60 }, token: session(tab).access_token, headers }).then((r) => r.status)
+    const alone = [await make(photoOf[lea.id]), await make(photoOf[lea.id], { 'x-show-tracker-export': 'a-guess' }), await make(photoOf[sam.id])]
+    rec('LR-192e', 'and the photos on their Journal cards, by addresses for these files only: their token alone, a guessed key and a photo of somebody else open nothing', listed.status === 200 && photos.photos.length === 1 && photos.missing === 0 && photos.photos[0].path === 'held-night-2026-11-30/photo-1.jpg' && opened === 'the photo of lea' && alone.every((s) => s >= 400), `${listed.status} ${photos.photos?.length} "${opened}" ${alone}`)
     const otherMember = await at(tab, '/auth/leaving', () => leaving.keepMyAccount(sam.id)), kept = await at(tab, '/auth/leaving', () => leaving.keepMyAccount(lea.id))
     const backAgain = [await request(tab, 'GET', '/api/profile', profile.GET), await request(tab, 'GET', '/shows')]
     rec('LR-192d', 'keeping the account gives everything back at once, in the same browser', !otherMember.ok && kept.ok && backAgain[0].status === 200 && backAgain[1].passed && one(`select count(*)::int n from public.rsvps where user_id = '${lea.id}'`).n === 1, `${JSON.stringify(otherMember)} ${JSON.stringify(kept)} ${backAgain[0].status} ${JSON.stringify(backAgain[1])}`)
@@ -143,8 +157,6 @@ export async function heldAccounts(ctx) {
     const cut = (await request(tab, 'GET', '/api/profile', profile.GET)).status, returned = await come(lea.email, lea.pass)
     const cannot = await at(returned, '/auth/leaving', () => leaving.keepMyAccount(lea.id)), appealed = await at(returned, '/auth/leaving', () => leaving.appealMyDeletion(lea.id, 'I would like to stay.'))
     psql(`update private.account_deletions set planned_at = planned_at - interval '20 days', due_at = now() - interval '1 minute' where user_id = '${lea.id}'`)
-    const { createClient } = await import('@supabase/supabase-js')
-    const service = createClient(API, SEC, { auth: { persistSession: false } })
     const waits = await job.lookAfterAccounts(service), stillThere = one(`select count(*)::int n from auth.users where id = '${lea.id}'`).n
     rec('LR-193a', 'a deletion by an administrator: the member signs in to its page only, cannot stop it, can appeal, and nothing is deleted while the appeal is open, though its day has passed',
       byAdmin.json?.status === 'planned' && cut === 401 && returned.to.redirect === '/auth/leaving' && !cannot.ok && appealed.ok && waits.deleted === 0 && stillThere === 1, `${byAdmin.json?.status} ${cut} ${returned.to.redirect ?? returned.to} ${JSON.stringify(waits)}`)

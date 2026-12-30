@@ -1,7 +1,7 @@
 import { canvasFile } from '@/lib/artwork/canvas'
 import { shareMade } from '@/lib/artwork/share'
-import type { CardFacts } from './document'
 import { drawPicture, type CardView } from './draw/card'
+import { imageName } from './image-name'
 
 // The finished pictures of a card.
 
@@ -14,9 +14,6 @@ export async function previewOf(view: CardView): Promise<Blob> {
   if (!file) throw new Error('This device could not make the picture of the card.')
   return file
 }
-
-export const imageName = ({ showName, day }: Pick<CardFacts, 'showName' | 'day'>) =>
-  `${showName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'card'}-${day}.jpg`
 
 /** The large picture for the member: the share sheet on a phone, a download elsewhere. */
 export async function saveImage(view: CardView) {
