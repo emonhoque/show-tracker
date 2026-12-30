@@ -64,7 +64,7 @@ test('artist merge requests: two different artists, the digest of the preview, a
   for (const bad of [{ source_id: V1, target_id: V2 }, { source_id: V1, target_id: V2, digest: 'short' }, { source_id: V1, digest }, { source_id: V1, target_id: V2, digest, resolution: { spotify: 'both' } },
     { source_id: V1, target_id: V2, digest, resolution: { youtube: 'source' } }, { source_id: V1, target_id: V2, digest, auto: true }]) assert.ok(!ok(bad), JSON.stringify(bad).slice(0, 80))
   assert.deepEqual(merging.artistMergeBody.parse({ source_id: V1, target_id: V2, digest }).resolution, {}, 'no choice is made on anyone\'s behalf')
-  const counts = { lineup_entries: 3, shows: 2, recycled_shows: 1, attendance_entries: 1, releases: 0, followers: 2, discord_follows: 0, merchandise: 1, identity_decisions: 0, secret_achievements: 0, old_addresses: 0 }
+  const counts = { lineup_entries: 3, shows: 2, recycled_shows: 1, attendance_entries: 1, releases: 0, followers: 2, merchandise: 1, identity_decisions: 0, secret_achievements: 0, old_addresses: 0 }
   assert.deepEqual(merging.mergeMovements(counts), ['3 lineup entries on 2 shows (1 in the recycling bin)', '1 attendance record (kept, they follow the lineup entries)', '2 followers', '1 merchandise item'])
 })
 

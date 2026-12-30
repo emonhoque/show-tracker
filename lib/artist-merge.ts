@@ -34,7 +34,6 @@ export interface ArtistMergeCounts {
   attendance_entries: number
   releases: number
   followers: number
-  discord_follows: number
   merchandise: number
   identity_decisions: number
   secret_achievements: number
@@ -58,7 +57,7 @@ export interface ArtistMergePlan {
   target: ArtistMergeSide
   shared_shows: Array<{ id: string; slug: string | null; title: string; date_time: string; recycled: boolean }>
   profile_conflicts: Array<{ field: MergeProfileField; source: string; target: string }>
-  overlap: { followers: number; discord_follows: number }
+  overlap: { followers: number }
   dropped: Record<string, string>
   digest: string
 }
@@ -71,7 +70,6 @@ export function mergeMovements(source: ArtistMergeCounts): string[] {
   if (source.attendance_entries > 0) out.push(`${n(source.attendance_entries, 'attendance record')} (kept, they follow the lineup entries)`)
   if (source.releases > 0) out.push(n(source.releases, 'release'))
   if (source.followers > 0) out.push(n(source.followers, 'follower'))
-  if (source.discord_follows > 0) out.push(n(source.discord_follows, 'Discord channel follow'))
   if (source.merchandise > 0) out.push(n(source.merchandise, 'merchandise item'))
   if (source.old_addresses > 0) out.push(n(source.old_addresses, 'old page address', 'old page addresses'))
   return out

@@ -162,7 +162,6 @@ export function ArtistMergeDialog({ artist, suggestions, proposed = null, onClos
                 : <p className="admin-card-lede">{plan.source.name} is not used anywhere yet.</p>}
               <ul className="admin-merge-summary">
                 {plan.overlap.followers > 0 && <li>{countLabel(plan.overlap.followers, 'member')} follow both: each keeps one follow, with the earlier date.</li>}
-                {plan.overlap.discord_follows > 0 && <li>{countLabel(plan.overlap.discord_follows, 'Discord channel')} follow both: one follow is kept, and no release is announced twice.</li>}
                 {plan.source.counts.identity_decisions > 0 && <li>{countLabel(plan.source.counts.identity_decisions, 'Spotify identity decision')} about {plan.source.name} stay on record, but no longer link to an artist.</li>}
                 <li>Every old page address of {plan.source.name} opens {plan.target.name}. Earned achievements are not changed.</li>
                 <li>The audit log records the merge. It cannot be undone automatically.</li>

@@ -207,8 +207,11 @@ begin
   delete from public.show_attendance_selections x where x.user_id = p_user;
   delete from public.rsvp_guests g where g.user_id = p_user;
   delete from public.rsvps r where r.user_id = p_user or (r.user_id is null and r.name = any (v_names));
-  delete from public.discord_rsvps r using public.discord_user_mapping m where m.discord_user_id = r.discord_user_id and m.user_name = any (v_names);
-  delete from public.discord_user_mapping m where m.user_name = any (v_names);
+  -- Two tables of the old Discord bot, which a later release drops: this goes on working without them.
+  if to_regclass('public.discord_rsvps') is not null and to_regclass('public.discord_user_mapping') is not null then
+    delete from public.discord_rsvps r using public.discord_user_mapping m where m.discord_user_id = r.discord_user_id and m.user_name = any (v_names);
+    delete from public.discord_user_mapping m where m.user_name = any (v_names);
+  end if;
 
   -- The old names of V1 are gone with their rows: nobody can claim them again.
   delete from public.invitation_legacy_identities x where x.legacy_identity_id = any (v_identities);

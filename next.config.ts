@@ -11,7 +11,7 @@ if (!process.env.CRON_SECRET?.trim()) {
   throw new Error("CRON_SECRET is required to start or build Show Tracker V2");
 }
 
-// Blob store trust (DEC-076). V1 and V2 share one Blob store by owner decision. Stop
+// Blob store trust (DEC-076). All pictures are in one store. Stop
 // only if a token for some other store is configured. Reads use the exact trusted host.
 assertBlobConfigConsistent(process.env.BLOB_READ_WRITE_TOKEN);
 const blobHosts = trustedBlobHosts();

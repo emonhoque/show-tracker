@@ -12,8 +12,6 @@ import { parseTsv, parseJson, parseSnapshot, fromRows, summarize, snapshotDigest
 import { compareSnapshots, diffSnapshots, formatReport } from '../../scripts/lib/schema-equivalence/compare.mjs'
 import { POLICIES, PLATFORM_RULES } from '../../scripts/lib/schema-equivalence/policies.mjs'
 import { buildV2Target } from '../helpers/database/v2-target.mjs'
-import { pgliteExecutor } from '../../scripts/lib/v1-import/executors.mjs'
-import { preflightTarget } from '../../scripts/lib/v1-import/target.mjs'
 
 const QUERY = readFileSync(fileURLToPath(new URL('../../supabase/diagnostics/catalog-equivalence.sql', import.meta.url)), 'utf8')
 const row = (sec, key, payload = 'x') => ({ sec, key, payload })
@@ -204,27 +202,21 @@ test('the inventory query captures the chain: stable across two builds, and ever
   assert.equal(snapshotDigest(base), snapshotDigest(await capture(b)), 'two builds of the same chain are identical')
   assert.equal((await capture(a)).rows.size, base.rows.size, 'the query is read-only and repeatable')
 
-  // The importer's fingerprint, for comparison: tables, columns and types only.
-  const exec = await pgliteExecutor(a, 'pglite')
-  const fingerprint = async () => (await preflightTarget(exec, { expectTargetId: null, requireEmpty: false })).info.schemaFingerprint
-  const importerBefore = await fingerprint()
-  await exec.close()
-
   const cases = [
-    ['a new column', 'alter table public.venues add column probe text', 'column', true],
-    ['a changed default', "alter table public.shows alter column title set default 'x'", 'column', false],
-    ['a dropped policy', 'drop policy if exists profiles_select_members on public.profiles', 'policy', false],
-    ['an extra table privilege', 'grant select on public.app_admins to anon', 'relation', false],
-    ['an extra column privilege', 'grant update (bio) on public.profiles to anon', 'column', false],
-    ['an extra function privilege', 'grant execute on function private.is_member() to anon', 'function', false],
-    ['a function body comment', "create or replace function private.slug_text(p_value text, p_max integer) returns text language sql stable set search_path = '' as $$ select p_value /* changed */ $$", 'function', false],
-    ['a disabled trigger', 'alter table public.shows disable trigger audit_write', 'trigger', false],
-    ['a dropped index', 'drop index public.idx_artists_last_checked', 'index', false],
-    ['a dropped check constraint', 'alter table public.rsvps drop constraint rsvps_status_check', 'constraint', false],
-    ['row level security switched off', 'alter table public.venues disable row level security', 'relation', false],
-    ['an extra enum label', "alter type public.purchase_source add value 'probe'", 'type', false],
+    ['a new column', 'alter table public.venues add column probe text', 'column'],
+    ['a changed default', "alter table public.shows alter column title set default 'x'", 'column'],
+    ['a dropped policy', 'drop policy if exists profiles_select_members on public.profiles', 'policy'],
+    ['an extra table privilege', 'grant select on public.app_admins to anon', 'relation'],
+    ['an extra column privilege', 'grant update (bio) on public.profiles to anon', 'column'],
+    ['an extra function privilege', 'grant execute on function private.is_member() to anon', 'function'],
+    ['a function body comment', "create or replace function private.slug_text(p_value text, p_max integer) returns text language sql stable set search_path = '' as $$ select p_value /* changed */ $$", 'function'],
+    ['a disabled trigger', 'alter table public.shows disable trigger audit_write', 'trigger'],
+    ['a dropped index', 'drop index public.idx_artists_last_checked', 'index'],
+    ['a dropped check constraint', 'alter table public.rsvps drop constraint rsvps_status_check', 'constraint'],
+    ['row level security switched off', 'alter table public.venues disable row level security', 'relation'],
+    ['an extra enum label', "alter type public.purchase_source add value 'probe'", 'type'],
   ]
-  for (const [name, sql, section, fingerprintSeesIt] of cases) {
+  for (const [name, sql, section] of cases) {
     const db = await buildV2Target()
     try {
       await mutate(db, sql)
@@ -232,10 +224,6 @@ test('the inventory query captures the chain: stable across two builds, and ever
       const diffs = diffSnapshots(base, changed)
       assert.ok(diffs.some((d) => d.sec === section), `${name}: the ${section} section changes`)
       assert.equal(compareSnapshots(base, changed, { rules: PLATFORM_RULES }).equivalent, false, `${name}: not equivalent`)
-      const e = await pgliteExecutor(db, 'pglite')
-      const fp = await (async () => (await preflightTarget(e, { expectTargetId: null, requireEmpty: false })).info.schemaFingerprint)()
-      assert.equal(fp !== importerBefore, fingerprintSeesIt, `${name}: the importer fingerprint ${fingerprintSeesIt ? 'sees' : 'does not see'} it`)
-      await e.close()
     } finally { await db.close() }
   }
 })
