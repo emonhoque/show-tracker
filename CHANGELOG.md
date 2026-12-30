@@ -40,7 +40,7 @@ A place for what you make yourself: Studio. No member data is removed or changed
 
 ---
 
-## [2.3.4] - Unreleased
+## [2.3.4] - 2026-12-29
 
 Plans change: a show can now be postponed, cancelled or moved, everybody who is coming hears about it, and nothing you saved is lost. No member data is removed or changed by the update.
 

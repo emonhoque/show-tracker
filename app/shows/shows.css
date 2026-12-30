@@ -54,6 +54,8 @@
   color: var(--muted-foreground);
 }
 .show-list > .show-month:first-child { margin-top: 0; }
+/* "Postponed and cancelled" under the months is a list of its own; it keeps the distance of a month: the list's gap and the heading's margin. */
+.show-list:not(:empty) + .show-list { margin-top: 18px; }
 
 .show-row {
   --show-poster-width: 180px;
