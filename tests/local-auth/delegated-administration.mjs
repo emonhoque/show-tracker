@@ -46,6 +46,10 @@ export async function delegatedAdministration({ rec, psql, rows, rest, rpc, invi
 
   // One report however often it is sent at once; the limit holds; only whoever looks after that kind of record sees it.
   const send = (who, id, value) => rpc('send_correction', { p_kind: 'venue', p_id: id, p_topic: 'alias', p_proposed: { value }, p_note: `private words of ${value}`, p_source_url: null }, who.token)
+  const closedToAll = await send(eric, hall, 'Too early'), { revision } = (await rpc('admin_features', {}, admin)).json
+  const both = await Promise.all(['a', 'b'].map(() => rpc('apply_feature_changes', { p_revision: revision, p_changes: [{ feature: 'corrections', audience: 'everyone' }] }, admin)))
+  rec('LR-183', 'corrections are turned off after the update and refuse a member; of two saves made on the same page one is applied and the other is told that it changed',
+    closedToAll.json?.hint === 'feature_off' && both.filter(({ json }) => json?.status === 'updated').length === 1 && both.filter(({ json }) => json?.hint === 'stale').length === 1, JSON.stringify({ closedToAll: summaryOf(closedToAll), both: both.map(summaryOf) }))
   const same = (await Promise.all([1, 2, 3].map(() => send(eric, hall, 'Old Hall')))).map(({ json }) => json?.status).sort().join()
   const more = Array.from({ length: 12 }, (_, i) => venue(`Delegate Corner ${i}`)), many = (await Promise.all(more.map((id) => send(eric, id, 'Corner')))).map(({ json }) => json?.status)
   const open = Number(psql(`select count(*) from private.correction_requests where requester = '${eric.id}' and state = 'open'`))

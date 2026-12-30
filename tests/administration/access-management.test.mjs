@@ -10,7 +10,7 @@ const person = (id, name, extra = {}) => ({ id, name, username: name.toLowerCase
 const feature = (id, label, extra = {}) => ({ feature: id, label, audit_id: AUDIT, audience: 'nobody', selectable: id !== 'explore', changed_at: null, changed_by: null, selected: [], requirements: [], part_of: null, ...extra })
 const check = (code, passed) => ({ code, sentence: `Check ${code}`, passed_at: passed ? '2027-01-10T12:00:00Z' : null, passed_by: passed ? 'Ava' : null, note: passed ? 'Seen on the Preview' : null })
 const status = (extra = {}) => ({
-  members: 24, previews: [], grantable: ['badges.manage', 'badges.revoke'],
+  members: 24, revision: 'seen-1', previews: [], grantable: ['badges.manage', 'badges.revoke'],
   features: [feature('journal', 'Journal cards', { part_of: 'studio', requirements: [check('S1', false), check('S2', true)] }), feature('studio', 'Studio', { selected: [{ ...person(MARA, 'Mara'), given_at: '2027-01-12T12:00:00Z' }] }), feature('ticket_stubs', 'Ticket stubs', { part_of: 'studio', audience: 'everyone' }), feature('dream_festivals', 'Dream festivals', { part_of: 'studio', audience: 'everyone' }), feature('venue_guides', 'Venue guides'), feature('explore', 'Explore Show Tracker', { audience: 'everyone' })],
   administrators: [person(AVA, 'Ava')], people: [{ ...person(MARA, 'Mara'), permissions: [{ permission: 'badges.manage', given_at: '2027-01-12T12:00:00Z', given_by: 'Ava' }] }], ...extra,
 })
@@ -37,52 +37,145 @@ async function open(t, address, start, run, answers = []) {
     const press = async (name, within) => { const node = button(name, within); assert.ok(node, `"${name}" in ${document.body.textContent.slice(0, 1500)}`); await act(async () => node.click()); await view.settle() }
     const dialog = () => document.querySelector('[role="dialog"], [role="alertdialog"]')
     const switchOf = (label) => [...document.querySelectorAll('[role="switch"]')].find((node) => document.getElementById(node.getAttribute('aria-labelledby'))?.textContent === label)
+    const text = () => document.body.textContent
+    const bar = () => document.querySelector('.access-bar')
+    const openFeature = async (label) => { await act(async () => [...document.querySelectorAll('.disclosure-trigger')].find((node) => node.textContent.startsWith(label)).click()); await view.settle() }
     const toggle = async (label) => { await act(async () => switchOf(label).click()); await view.settle() }
     const choose = async (label) => { await act(async () => [...panel().querySelectorAll('input[type="radio"]')].find((node) => node.closest('label').textContent.startsWith(label)).click()); await view.settle() }
     const panel = () => [...document.querySelectorAll('.disclosure[data-open="true"]')].at(-1)
-    await run({ view, document, sent, state, button, press, dialog, switchOf, toggle, choose, panel, toasts: globalThis.routeStatesToasts })
+    await run({ view, document, sent, state, button, press, dialog, switchOf, toggle, choose, panel, text, bar, openFeature, toasts: globalThis.routeStatesToasts })
   })
 }
 
-test('Features: each with its state in words; one opens from the address', async (t) => {
-  await open(t, '?feature=studio', status(), async ({ view, document, panel }) => {
-    const heads = [...document.querySelectorAll('.disclosure-trigger')].map((node) => node.textContent)
-    assert.match(heads[0], /^Studio.*Off for members$/)
-    assert.match(heads[1], /^Journal cards.*Off for members, 1 check open$/)
-    assert.match(heads[2], /^Ticket stubs.*Everyone with Studio$/)
-    assert.match(heads[3], /^Dream festivals.*Everyone with Studio$/)
-    assert.match(heads[5], /^Explore Show Tracker.*Everyone$/)
+const heads = (document) => [...document.querySelectorAll('.disclosure-trigger')].map((node) => node.textContent)
+const withStudio = (audience, more = {}) => status({ features: status().features.map((one) => (one.feature === 'studio' ? { ...one, audience } : { ...one, ...more[one.feature] })) })
+
+test('Features: grouped, each with its state in words; one opens from the address, a part inside what it belongs to', async (t) => {
+  await open(t, '?feature=studio', status(), async ({ view, document, text, bar }) => {
+    assert.deepEqual([...document.querySelectorAll('section[aria-labelledby^="access-group"] > h3')].map((node) => node.textContent), ['Things members make', 'Shows', 'Whole app'], 'a group without a feature is not there')
+    for (const [label, state] of [['Studio', 'Off'], ['Journal cards', 'Off'], ['Ticket stubs', 'Everyone with Studio'], ['Dream festivals', 'Everyone with Studio'], ['Venue guides', 'Off'], ['Explore Show Tracker', 'Everyone']]) {
+      assert.match(heads(document).find((head) => head.startsWith(label)), new RegExp(`${state}$`), label)
+    }
     assert.equal(document.querySelectorAll('.disclosure .disclosure').length, 3, 'the three parts stand inside Studio')
-    assert.match(panel().textContent, /^Studio/)
-    assert.match(panel().textContent, /The list is kept\. It has no effect while nobody has it\./)
+    assert.match(text(), /The list is kept\. It has no effect while nobody has it\./)
+    assert.match(text(), /Nobody has it, because Studio is off for members\./)
+    assert.equal(bar().textContent, '', 'nothing is unsaved')
     assert.equal(selectedTab(view), 'Features')
+  })
+  await open(t, '?feature=dream_festivals', status(), async ({ document, panel }) => {
+    assert.equal(document.querySelectorAll('.disclosure[data-open="true"]').length, 2)
+    assert.match(panel().textContent, /^Dream festivals/)
   })
 })
 
-test('an audience changes only after a confirmation that says who gets it, with the audience that was seen', async (t) => {
-  await open(t, '?feature=studio', status(), async ({ document, sent, state, press, dialog, choose, toasts }) => {
+test('choosing changes nothing: changes are collected, counted and marked, and Discard forgets them', async (t) => {
+  await open(t, '?feature=venue_guides', status(), async ({ document, sent, choose, bar, press, openFeature, button, dialog }) => {
     await choose('Everyone')
-    assert.deepEqual(sent, [], 'choosing asks first')
-    assert.match(dialog().textContent, /Turn on Studio for everyone\?.*24 members get Studio in their Profile with their next page\. Each can hide it\./)
-    await press('Cancel', dialog())
+    assert.match(bar().textContent, /^1 change is not saved/)
+    assert.match(heads(document).find((head) => head.startsWith('Venue guides')), /Not savedEveryone$/)
+    await openFeature('Explore'); await choose('Off')
+    assert.match(bar().textContent, /^2 changes are not saved/)
+    await choose('Everyone')
+    assert.match(bar().textContent, /^1 change is not saved/, 'back to how it was is no change')
+    assert.deepEqual([sent, dialog()], [[], null])
+    assert.equal(document.documentElement.dataset.unsavedChanges, 'true', 'the browser asks before the page is closed')
+    await press('Discard')
+    assert.equal(bar().textContent, '')
+    assert.equal(button('Save'), undefined)
+    assert.match(heads(document).find((head) => head.startsWith('Venue guides')), /Off$/)
     assert.deepEqual(sent, [])
-    assert.equal([...document.querySelectorAll('.disclosure[data-open="true"] input')].find((node) => node.checked).closest('label').textContent.startsWith('Nobody'), true)
-    await choose('Selected members')
-    assert.match(dialog().textContent, /Mara gets Studio in their Profile\./)
-    state.now = status({ features: status().features.map((one) => (one.feature === 'studio' ? { ...one, audience: 'selected' } : one)) })
-    await press('Turn on for 1 member', dialog())
-    assert.deepEqual(sent, [{ change: 'audience', feature: 'studio', audience: 'selected', expected: 'nobody' }])
-    assert.equal(toasts.at(-1).title, 'Studio: on for selected members')
-    assert.equal(dialog(), null)
-    await choose('Nobody')
-    assert.match(dialog().textContent, /Turn off Studio\?.*1 member loses it with their next page\. Everything made in it is kept\./)
+    assert.equal(document.documentElement.dataset.unsavedChanges, undefined)
   })
+})
+
+test('leaving with unsaved changes asks first; changing between the three views does not, and keeps them', async (t) => {
+  globalThis.routeStatesPushed = []
+  await open(t, '?feature=venue_guides', status(), async ({ view, document, choose, press, dialog, bar }) => {
+    await choose('Everyone')
+    await selectTab(view, 'Areas'); assert.equal(dialog(), null); await selectTab(view, 'Features')
+    assert.match(bar().textContent, /^1 change is not saved/)
+    const link = document.createElement('a'); link.href = '/profile'; document.body.append(link)
+    const go = async () => { await act(async () => link.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true }))); await view.settle() }
+    await go()
+    assert.match(dialog().textContent, /Discard unsaved changes\?/)
+    await press('Keep editing', dialog())
+    assert.deepEqual([globalThis.routeStatesPushed.includes('/profile'), dialog()], [false, null])
+    assert.match(bar().textContent, /^1 change is not saved/)
+    await go(); await press('Discard changes', dialog())
+    assert.ok(globalThis.routeStatesPushed.includes('/profile'))
+  })
+})
+
+test('Save shows what every change means for whom; Cancel leaves everything, and only the confirmation sends all of it as one', async (t) => {
+  const start = withStudio('everyone', { journal: { requirements: [], audience: 'selected', selected: [{ ...person(MARA, 'Mara'), given_at: '2027-01-12T12:00:00Z' }] }, explore: { audience: 'everyone' } })
+  await open(t, '?feature=studio', start, async ({ document, sent, state, press, dialog, choose, openFeature, toasts, bar, button }) => {
+    const studio = [...document.querySelectorAll('.disclosure[data-open="true"]')][0]
+    await act(async () => [...studio.querySelectorAll('input[type="radio"]')].find((node) => node.closest('label').textContent.startsWith('Off')).click())
+    await openFeature('Venue guides'); await choose('Everyone')
+    await press('Save')
+    const said = dialog().textContent
+    assert.match(said, /Save these 2 changes\?They take effect together, at once\. Nothing has changed yet\. Whoever loses a feature can no longer open its pages/)
+    assert.match(said, /StudioFrom Everyone to OffAll 24 members lose it\./)
+    assert.match(said, /Journal cardsMara loses it\. Its own setting stays: Selected members \(1\)\./)
+    assert.match(said, /Ticket stubsAll 24 members lose it\. Its own setting stays: Everyone\./)
+    assert.match(said, /Journal cards: The daily deletion of unused photos goes on/, 'what runs behind a part that goes along')
+    assert.match(said, /Everything made in it is kept\./)
+    assert.match(said, /Venue guidesFrom Off to EveryoneAll 24 members get it\./)
+    assert.equal(document.activeElement.textContent, 'Cancel', 'an Enter too many confirms nothing')
+    assert.deepEqual(sent, [])
+    await press('Cancel', dialog())
+    assert.deepEqual([sent, dialog()], [[], null])
+    assert.match(bar().textContent, /^2 changes are not saved/)
+    globalThis.routeStatesRefreshed = 0
+    await press('Save')
+    state.now = { ...start, revision: 'seen-2', features: start.features.map((one) => (one.feature === 'studio' ? { ...one, audience: 'nobody' } : one.feature === 'venue_guides' ? { ...one, audience: 'everyone' } : one)) }
+    await press('Confirm all changes', dialog())
+    assert.deepEqual(sent, [{ change: 'features', revision: 'seen-1', changes: [{ feature: 'studio', audience: 'nobody' }, { feature: 'venue_guides', audience: 'everyone' }].toSorted((a, b) => start.features.findIndex((f) => f.feature === a.feature) - start.features.findIndex((f) => f.feature === b.feature)), previews: {} }])
+    assert.equal(toasts.at(-1).title, '2 changes are saved')
+    assert.deepEqual([bar().textContent, dialog(), button('Save'), globalThis.routeStatesRefreshed], ['', null, undefined, 1], 'the navigation is read again at once')
+  })
+})
+
+test('a list is prepared first too: who comes on and off it is said by name, and an empty one cannot be saved', async (t) => {
+  await open(t, '?feature=studio', status(), async ({ document, sent, press, dialog, choose, button, bar, panel }) => {
+    const studio = () => [...document.querySelectorAll('.disclosure[data-open="true"]')][0]
+    await press('Remove Mara', studio())
+    assert.match(studio().textContent, /MaraNot saved Comes off the list/)
+    await act(async () => [...studio().querySelectorAll('input[type="radio"]')].find((node) => node.closest('label').textContent.startsWith('Selected')).click())
+    assert.match(bar().textContent, /Studio: add at least one member, or choose Off\./)
+    assert.equal(button('Save').disabled, true)
+    const add = [...studio().querySelectorAll('button')].find((node) => node.textContent === 'Add a member' && node.closest('.disclosure') === studio())
+    await act(async () => add.click())
+    assert.match(dialog().textContent, /MaraAdd|Mara/)
+    await press('Add Theo', dialog())
+    assert.deepEqual(sent, [], 'nobody has it yet')
+    await press('Save')
+    assert.match(dialog().textContent, /Save this change\?/)
+    assert.match(dialog().textContent, /Theo gets it\./)
+    assert.match(dialog().textContent, /On the list: Theo\.Off the list: Mara\./)
+    await press('Confirm change', dialog())
+    assert.deepEqual(sent, [{ change: 'features', revision: 'seen-1', changes: [{ feature: 'studio', audience: 'selected', add: [THEO], remove: [MARA] }], previews: {} }])
+    void choose; void panel
+  })
+})
+
+test('"Preview for me" is a state like the others: saved with them, seen by nobody else, and a part brings Studio along', async (t) => {
+  await open(t, '?feature=ticket_stubs', withStudio('nobody', { ticket_stubs: { audience: 'nobody' } }), async ({ sent, choose, press, dialog, bar }) => {
+    await choose('Preview for me')
+    assert.match(bar().textContent, /^2 changes are not saved/)
+    await press('Save')
+    assert.match(dialog().textContent, /You see it, in this browser only\./)
+    assert.match(dialog().textContent, /Nothing changes for members\./)
+    await press('Confirm all changes', dialog())
+    assert.deepEqual(sent, [{ change: 'features', revision: 'seen-1', changes: [], previews: { studio: true, ticket_stubs: true } }])
+  })
+  await open(t, '?feature=explore', status(), async ({ panel }) => assert.deepEqual([...panel().querySelectorAll('input[type="radio"]')].map((node) => node.closest('label').firstElementChild.nextSibling.firstChild.textContent), ['Off', 'Everyone'], 'Explore has two states'))
 })
 
 test('while a check is open nobody can be given the feature; a check asks for a note', async (t) => {
   await open(t, '?feature=journal', status(), async ({ document, panel, sent, press, dialog, view, button }) => {
     const radio = (label) => [...panel().querySelectorAll('input[type="radio"]')].find((node) => node.closest('label').textContent.startsWith(label))
-    assert.deepEqual([radio('Nobody').disabled, radio('Selected members').disabled, radio('Everyone').disabled], [false, true, true])
+    assert.deepEqual(['Off', 'Preview', 'Selected', 'Everyone'].map((label) => radio(label).disabled), [false, false, true, true])
     assert.match(radio('Everyone').closest('label').textContent, /Not while a check is open: S1\./)
     await press('Record as passed: S1')
     assert.equal(button('Record as passed', dialog()).disabled, true, 'nothing without a note')
@@ -93,81 +186,38 @@ test('while a check is open nobody can be given the feature; a check asks for a 
   })
 })
 
-const withStudio = (audience, more = {}) => status({ features: status().features.map((one) => (one.feature === 'studio' ? { ...one, audience } : { ...one, ...more[one.feature] })) })
-
-test('a part of Studio: opened from the address inside Studio, and what a change does counts only who has Studio', async (t) => {
-  await open(t, '?feature=dream_festivals', withStudio('everyone'), async ({ document, panel, sent, choose, press, dialog, toasts }) => {
-    assert.equal(document.querySelectorAll('.disclosure[data-open="true"]').length, 2)
-    assert.match(panel().textContent, /^Dream festivals/)
-    assert.match(panel().textContent, /EveryoneEvery member who has Studio\./)
-    await choose('Nobody')
-    assert.match(dialog().textContent, /Turn off Dream festivals\?24 members lose it with their next page\. Festivals are kept\. Members can still download and delete them/)
-    await press('Turn off', dialog())
-    assert.deepEqual(sent, [{ change: 'audience', feature: 'dream_festivals', audience: 'nobody', expected: 'everyone' }])
-    assert.equal(toasts.at(-1).title, 'Dream festivals: off for members')
-  })
-  await open(t, '?feature=ticket_stubs', withStudio('selected', { ticket_stubs: { audience: 'nobody' } }), async ({ choose, dialog }) => {
-    await choose('Everyone')
-    assert.match(dialog().textContent, /Turn on Ticket stubs for everyone with Studio\?1 member gets ticket stubs in Studio with their next page\./)
-  })
-  await open(t, '?feature=ticket_stubs', withStudio('nobody', { ticket_stubs: { selected: [{ ...person(THEO, 'Theo'), given_at: '2027-01-12T12:00:00Z' }] } }), async ({ choose, dialog, panel }) => {
-    assert.match(panel().textContent, /Studio is off for members, so nobody has this now\./)
-    await choose('Selected members')
-    assert.match(dialog().textContent, /Studio is off for members, so nobody gets it yet\./)
-  })
-})
-
 test('with every part off the page says that no member sees Studio', async (t) => {
   const off = { audience: 'nobody' }
-  await open(t, '?feature=studio', withStudio('everyone', { ticket_stubs: off, dream_festivals: off }), async ({ document }) => assert.match(document.body.textContent, /Nothing in Studio is on, so no member sees it\./))
-  await open(t, '?feature=studio', withStudio('everyone', { ticket_stubs: off }), async ({ document }) => assert.doesNotMatch(document.body.textContent, /Nothing in Studio is on/))
+  await open(t, '?feature=studio', withStudio('everyone', { ticket_stubs: off, dream_festivals: off }), async ({ text }) => assert.match(text(), /Nothing in Studio is on, so no member sees it\./))
+  await open(t, '?feature=studio', withStudio('everyone', { ticket_stubs: off }), async ({ text }) => assert.doesNotMatch(text(), /Nothing in Studio is on/))
 })
 
-test('a change of a feature or of its preview reads the navigation again at once; a refused one and a cancelled one do not', async (t) => {
-  globalThis.routeStatesRefreshed = 0
-  await open(t, '?feature=journal', status({ previews: ['journal'] }), async ({ panel, sent, state, toggle, view, press, choose }) => {
-    assert.match(panel().textContent, /On, but you do not see Studio now\. Turn on its preview too\./)
-    const preview = () => [...view.window.document.querySelectorAll('[role="switch"]')].find((node) => panel().contains(node))
-    state.now = status({ previews: ['journal', 'studio'] })
-    await toggle('Preview for me') // Studio's own, the first on the page
-    assert.deepEqual([sent, globalThis.routeStatesRefreshed], [[{ change: 'preview', feature: 'studio', on: true }], 1])
-    assert.match(panel().textContent, /On\. Only you, in this browser\./)
-    assert.doesNotMatch(view.text(), /page load|reload/i)
-    state.now = status({ previews: ['studio'] })
-    await act(async () => preview().click()); await view.settle()
-    assert.deepEqual([sent.at(-1), globalThis.routeStatesRefreshed], [{ change: 'preview', feature: 'journal', on: false }, 2])
-    await press([...view.window.document.querySelectorAll('.disclosure-trigger')].find((node) => node.textContent.startsWith('Dream')).textContent.trim())
-    await choose('Nobody'); await press('Cancel')
-    assert.equal(globalThis.routeStatesRefreshed, 2)
-  })
-  await open(t, '?feature=studio', status(), async ({ toggle, view }) => {
-    await toggle('Preview for me')
-    assert.match(view.text(), /Only full administrators/)
-    assert.equal(globalThis.routeStatesRefreshed, 2)
-  }, [json({ error: 'Only full administrators can change this.' }, 403)])
-})
-
-test('one member: added from a search that names who is on the list already, and taken off with one press', async (t) => {
-  await open(t, '?feature=studio', status(), async ({ sent, press, dialog, toasts, panel }) => {
-    await press('Remove Mara')
-    await press('Add a member', panel())
-    assert.match(dialog().textContent, /MaraOn the list/)
-    await press('Add Theo', dialog())
-    assert.deepEqual(sent, [{ change: 'member', feature: 'studio', member: MARA, given: false }, { change: 'member', feature: 'studio', member: THEO, given: true }])
-    assert.equal(toasts.at(-1).description, 'It has no effect yet.')
-  })
-})
-
-test('somebody else changed it: the refusal is said and the page shows the new state', async (t) => {
+test('somebody else changed something meanwhile: nothing of it is saved, the newest state is shown, and the own changes stand on top of it', async (t) => {
   const answers = [json({ error: 'Somebody changed this a moment ago. Look at it again.', stale: true }, 409)]
-  await open(t, '?feature=venue_guides', status(), async ({ state, choose, press, dialog, document }) => {
-    await choose('Everyone')
-    state.now = status({ features: status().features.map((one) => (one.feature === 'venue_guides' ? { ...one, audience: 'everyone' } : one)) })
-    await press('Turn on for 24 members', dialog())
-    assert.match(dialog().textContent, /Somebody changed this a moment ago/)
-    await press('Cancel', dialog())
-    assert.match([...document.querySelectorAll('.disclosure-trigger')][4].textContent, /Everyone$/)
+  await open(t, '?feature=venue_guides', status(), async ({ document, state, choose, press, dialog, text, bar, sent, openFeature }) => {
+    await choose('Everyone'); await openFeature('Explore'); await choose('Off')
+    await press('Save')
+    // The other administrator turned Explore off too, and Studio on.
+    state.now = { ...status({ revision: 'seen-2' }), features: status().features.map((one) => (one.feature === 'explore' ? { ...one, audience: 'nobody' } : one.feature === 'studio' ? { ...one, audience: 'everyone' } : one)) }
+    await press('Confirm all changes', dialog())
+    assert.equal(dialog(), null, 'what was confirmed was another state: it is asked again')
+    assert.match(text(), /Somebody else changed feature availability meanwhile, so nothing of yours was saved\. Your changes are still here/)
+    assert.match(heads(document).find((head) => head.startsWith('Studio')), /Everyone$/)
+    assert.match(bar().textContent, /^1 change is not saved/, 'what the other did as well is no change any more')
+    await press('Save'); await press('Confirm change', dialog())
+    assert.deepEqual(sent.at(-1), { change: 'features', revision: 'seen-2', changes: [{ feature: 'venue_guides', audience: 'everyone' }], previews: {} })
   }, answers)
+})
+
+test('without an answer the page says what is saved now, and keeps what is not', async (t) => {
+  await open(t, '?feature=venue_guides', status(), async ({ state, choose, press, dialog, text, bar }) => {
+    await choose('Everyone'); await press('Save')
+    // It went through, and only the answer was lost.
+    state.now = status({ revision: 'seen-2', features: status().features.map((one) => (one.feature === 'venue_guides' ? { ...one, audience: 'everyone' } : one)) })
+    await press('Confirm change', dialog())
+    assert.match(text(), /Below is what is saved now, and what is not\./)
+    assert.equal(bar().textContent, '', 'nothing is left to save')
+  }, [json({ error: 'Something went wrong. Try again.' }, 500)])
 })
 
 test('People: administrators are information; a member opens to switches, sentences and a save that names what was seen', async (t) => {

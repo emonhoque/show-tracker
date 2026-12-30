@@ -5,30 +5,85 @@ import { Check, CircleDashed } from 'lucide-react'
 import Link from '@/components/PressLink'
 import { Avatar } from '@/components/ui/avatar'
 import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Disclosure } from '@/components/ui/disclosure'
-import { Field, Switch } from '@/components/ui/form'
+import { Field } from '@/components/ui/form'
 import { IdentityList, IdentityRow } from '@/components/ui/identity-row'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/toast'
 import type { AccessStatus } from '@/app/api/admin/access/route'
 import { AccessError, changeAccess, TRY_AGAIN } from '@/components/admin/access'
+import { FeatureReview } from '@/components/admin/FeatureReview'
 import { PersonPicker } from '@/components/admin/PersonPicker'
 import { formatAdminDate } from '@/lib/admin-time'
 import { failureText } from '@/lib/failure-text'
-import { AUDIENCES, audienceChange, audienceText, FEATURE_TEXT, openChecks, reach, type Audience, type FeatureAdmin, type FeatureRequirement } from '@/lib/feature-access'
+import { audienceWords } from '@/lib/feature-access'
+import {
+  audienceOf, carryOver, CHOICE_LABEL, CHOICES, chosen, FEATURE_GROUPS, FEATURE_TEXT, listed, openChecks, problem, reachText, requestOf, stage, stagedOf, stageMember,
+  type Choice, type Draft, type FeatureAdmin, type FeatureRequirement,
+} from '@/lib/feature-admin'
+import { FEATURE_IDS } from '@/lib/features'
 
-const LABELS: Record<Audience, string> = { nobody: 'Nobody', selected: 'Selected members', everyone: 'Everyone' }
+interface Shared {
+  status: AccessStatus
+  draft: Draft
+  onDraft: (draft: Draft) => void
+  /** Reads what is saved now. Null when it could not be read. */
+  onReread: () => Promise<AccessStatus | null>
+}
 
-/** Who has each feature (FT-0407). Nothing changes before it was confirmed, except one member's access, which is one tap and taken back the same way. */
-export function FeatureAccess({ status, start, onChanged }: { status: AccessStatus; /** The feature to open first. */ start: string | null; onChanged: () => Promise<void> }) {
+/**
+ * Who has each feature (FT-0407). Everything here is collected first: the bar says how much is not saved, Save shows what it means for whom, and only
+ * the confirmation there changes anything, all of it together. A required check is recorded by itself, with a note, and lets nobody in.
+ */
+export function FeatureAccess({ start, ...shared }: Shared & { /** The feature to open first. */ start: string | null }) {
+  const { status, draft, onDraft, onReread } = shared
+  const { showToast } = useToast()
+  const [reviewing, setReviewing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
   // An address may name a part: then what it belongs to opens too.
   const whole = status.features.find(({ feature }) => feature === start)?.part_of ?? null
+  const grouped = new Set(FEATURE_GROUPS.flatMap(({ features }) => features))
+  const groups = FEATURE_GROUPS.map(({ title, features }, index) => ({
+    title, features: [
+      ...features.flatMap((id) => status.features.filter(({ feature }) => feature === id)),
+      ...(index === FEATURE_GROUPS.length - 1 ? status.features.filter(({ feature, part_of }) => !part_of && !grouped.has(feature)) : []),
+    ],
+  })).filter(({ features }) => features.length > 0)
+  const count = Object.keys(draft).length, wrong = problem(status, draft)
+
+  const save = async () => {
+    setBusy(true)
+    setNotice('')
+    try {
+      await changeAccess(requestOf(status, draft, status.revision))
+      onDraft({})
+      setReviewing(false)
+      showToast({ title: count === 1 ? 'The change is saved' : `${count} changes are saved`, description: 'It holds from now on. Pages that are open follow with the next one.', type: 'success', duration: 6000 })
+      await onReread()
+    } catch (caught) {
+      // Refused, or without an answer: what is saved is read again, and the draft stands on that. What went through after all is no change any more.
+      setReviewing(false)
+      const now = await onReread()
+      if (now) onDraft(carryOver(draft, now))
+      setNotice(caught instanceof AccessError && caught.stale
+        ? 'Somebody else changed feature availability meanwhile, so nothing of yours was saved. Your changes are still here, on top of the newest state. Look at them again before you save.'
+        : `${failureText(caught, TRY_AGAIN)} Below is what is saved now, and what is not.`)
+    } finally { setBusy(false) }
+  }
+
   return (
-    <>
-      <FeatureList status={status} features={status.features.filter((feature) => !feature.part_of)} whole={null} start={whole ?? start} startPart={whole && start} onChanged={onChanged} />
+    <div className="access-features">
+      <p className="admin-card-lede">Turning a feature off stops it for members at once: its pages, its requests and what runs for it in the background. Nothing anybody saved is deleted.</p>
+      {groups.map(({ title, features }, index) => (
+        <section key={title} className="grid gap-2" aria-labelledby={`access-group-${index}`}>
+          <h3 id={`access-group-${index}`} className="admin-section-title">{title}</h3>
+          <FeatureList {...shared} busy={busy} features={features} whole={null} start={whole ?? start} startPart={whole && start} />
+        </section>
+      ))}
       <section className="grid gap-2" aria-labelledby="access-elsewhere">
         <h3 id="access-elsewhere" className="admin-section-title">Set elsewhere</h3>
         <ul className="access-links">
@@ -36,29 +91,46 @@ export function FeatureAccess({ status, start, onChanged }: { status: AccessStat
           <li><Link href="/profile/settings/admin/integrations">Apple Music matching and Discord</Link></li>
         </ul>
       </section>
-    </>
+      {notice && <Alert tone="warning">{notice}</Alert>}
+      <div className="access-bar" data-shown={count > 0 ? '' : undefined}>
+        <p role="status">{count === 0 ? '' : <><strong>{count === 1 ? '1 change is not saved' : `${count} changes are not saved`}</strong>{wrong && <span>{wrong}</span>}</>}</p>
+        {count > 0 && (
+          <div className="access-bar-actions">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => { onDraft({}); setNotice('') }}>Discard</Button>
+            <Button type="button" disabled={busy || wrong !== null} aria-haspopup="dialog" onClick={() => { setNotice(''); setReviewing(true) }}>Save</Button>
+          </div>
+        )}
+      </div>
+      {reviewing && count > 0 && <FeatureReview status={status} draft={draft} busy={busy} onCancel={() => setReviewing(false)} onConfirm={() => void save()} />}
+    </div>
   )
 }
 
 /** Features one below the other, each opened by itself. The parts of a feature are such a list too, inside it. */
-function FeatureList({ status, features, whole, start, startPart = null, onChanged }: {
-  status: AccessStatus; features: FeatureAdmin[]; /** What they are parts of. */ whole: FeatureAdmin | null; start: string | null; startPart?: string | null; onChanged: () => Promise<void>
+function FeatureList({ features, whole, start, startPart = null, ...shared }: Shared & {
+  busy: boolean; features: readonly FeatureAdmin[]; /** What they are parts of. */ whole: FeatureAdmin | null; start: string | null; startPart?: string | null
 }) {
   const [open, setOpen] = useState<string | null>(start)
+  const { status, draft } = shared
   return (
     <div className="grid gap-3">
       {features.map((feature) => {
-        const parts = status.features.filter(({ part_of }) => part_of === feature.feature)
+        const parts = status.features.filter(({ part_of }) => part_of === feature.feature), choice = chosen(status, draft, feature)
+        const changed = Boolean(draft[feature.feature]) || parts.some((part) => draft[part.feature])
         return (
-          <Disclosure key={feature.feature} as={whole ? 'h5' : 'h3'} title={feature.label} summary={FEATURE_TEXT[feature.feature].about} status={<span className="access-state" data-audience={feature.audience}>{audienceText(feature)}</span>}
+          <Disclosure key={feature.feature} as={whole ? 'h6' : 'h4'} title={feature.label} summary={FEATURE_TEXT[feature.feature].about}
+            status={<span className="access-state" data-audience={audienceOf(choice)}>
+              {changed && <Badge variant="warning">Not saved</Badge>}
+              <span>{choice === 'preview' ? CHOICE_LABEL.preview : audienceWords({ audience: audienceOf(choice), selected: listed(draft, feature).length }, whole?.label)}</span>
+            </span>}
             open={open === feature.feature} onOpenChange={(next) => setOpen(next ? feature.feature : null)}>
-            <FeaturePanel feature={feature} whole={whole} members={status.members} previews={status.previews} onChanged={onChanged}>
+            <FeaturePanel {...shared} feature={feature} whole={whole}>
               {parts.length > 0 && (
                 <section className="access-parts" aria-labelledby={`access-in-${feature.feature}`}>
-                  <h4 id={`access-in-${feature.feature}`} className="admin-section-title">In {feature.label}</h4>
-                  <p className="admin-card-lede">Each has its own switch. Nobody has one of them without {feature.label}.</p>
-                  {feature.audience !== 'nobody' && parts.every(({ audience }) => audience === 'nobody') && <Alert tone="info">Nothing in {feature.label} is on, so no member sees it.</Alert>}
-                  <FeatureList status={status} features={parts} whole={feature} start={startPart} onChanged={onChanged} />
+                  <h5 id={`access-in-${feature.feature}`} className="admin-section-title">In {feature.label}</h5>
+                  <p className="admin-card-lede">Each keeps its own setting. Nobody has one of them without {feature.label}.</p>
+                  {feature.feature === 'studio' && audienceOf(choice) !== 'nobody' && parts.every((part) => audienceOf(chosen(status, draft, part)) === 'nobody') && <Alert tone="info">Nothing in {feature.label} is on, so no member sees it.</Alert>}
+                  <FeatureList {...shared} features={parts} whole={feature} start={startPart} />
                 </section>
               )}
             </FeaturePanel>
@@ -69,91 +141,76 @@ function FeatureList({ status, features, whole, start, startPart = null, onChang
   )
 }
 
-function FeaturePanel({ feature, whole, members, previews, onChanged, children }: {
-  feature: FeatureAdmin; whole: FeatureAdmin | null; members: number; previews: AccessStatus['previews']; onChanged: () => Promise<void>; /** Its parts. */ children?: ReactNode
+function FeaturePanel({ status, draft, onDraft, onReread, busy: saving, feature, whole, children }: Shared & {
+  busy: boolean; feature: FeatureAdmin; whole: FeatureAdmin | null; /** Its parts. */ children?: ReactNode
 }) {
   const { showToast } = useToast(), id = useId()
-  const [asking, setAsking] = useState<Audience | null>(null)
   const [picking, setPicking] = useState(false)
   const [recording, setRecording] = useState<FeatureRequirement | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [recordingBusy, setRecordingBusy] = useState(false)
   const [error, setError] = useState('')
-  const text = FEATURE_TEXT[feature.feature], open = openChecks(feature), previewed = (id: string) => (previews as string[]).includes(id), preview = previewed(feature.feature)
-  // A part is seen inside what it belongs to, so there must be that to see: on for everyone, or its own preview.
-  const seen = !whole || whole.audience === 'everyone' || previewed(whole.feature)
-  const run = async (change: object, done: string, description?: string): Promise<boolean> => {
-    setBusy(true)
+  const text = FEATURE_TEXT[feature.feature], open = openChecks(feature), choice = chosen(status, draft, feature), members = listed(draft, feature), staged = stagedOf(draft, feature.feature)
+  const busy = saving || recordingBusy, Heading = whole ? 'h6' : 'h5'
+  const reason = (to: Choice): string | null => (audienceOf(to) === 'nobody' || audienceOf(to) === feature.audience || !open.length ? null : `Not while a check is open: ${open.map(({ code }) => code).join(', ')}.`)
+  const says: Record<Choice, string> = {
+    off: text.off,
+    preview: `You alone, in this browser. No member has it.${whole && chosen(status, draft, whole) === 'off' ? ` ${whole.label} comes along.` : ''}`,
+    selected: 'Only the members on the list below.',
+    everyone: whole ? `Every member who has ${whole.label}.` : `Every member.${(FEATURE_IDS as string[]).includes(feature.feature) ? ' Each can hide it for themselves.' : ''}`,
+  }
+  const record = async (check: FeatureRequirement, note: string) => {
+    setRecordingBusy(true)
     setError('')
     try {
-      await changeAccess(change)
-      showToast({ title: done, ...(description && { description }), type: 'success', duration: 5000 })
-      await onChanged()
-      return true
-    } catch (caught) {
-      setError(failureText(caught, TRY_AGAIN))
-      if (caught instanceof AccessError && caught.stale) await onChanged()
-      return false
-    } finally { setBusy(false) }
-  }
-  const reason = (to: Audience): string | null => to === 'nobody' || to === feature.audience ? null
-    : open.length ? `Not while a check is open: ${open.map(({ code }) => code).join(', ')}.` : to === 'selected' && !feature.selected.length ? 'Add a member to the list first.' : null
-  const says: Record<Audience, string> = {
-    nobody: text.off,
-    selected: feature.selected.length ? 'Only the members on the list below.' : 'Only members on a list. Nobody is on it yet.',
-    everyone: whole ? `Every member who has ${whole.label}.` : feature.feature === 'explore' || feature.feature === 'venue_guides' ? 'Every member.' : 'Every member. Each can hide it for themselves.',
-  }
-  const change = asking && audienceChange(feature, asking, members, whole)
-  const confirm = async () => {
-    if (!asking) return
-    const went = await run({ change: 'audience', feature: feature.feature, audience: asking, expected: feature.audience }, asking === 'nobody' ? `${feature.label}: off for members` : `${feature.label}: on for ${asking === 'everyone' ? `everyone${whole ? ` with ${whole.label}` : ''}` : 'selected members'}`)
-    if (went) setAsking(null)
+      await changeAccess({ change: 'check', feature: feature.feature, code: check.code, passed: !check.passed_at, note })
+      showToast({ title: check.passed_at ? `${check.code} is open again` : `${check.code} is recorded as passed`, type: 'success', duration: 5000 })
+      const now = await onReread()
+      if (now) onDraft(carryOver(draft, now))
+      setRecording(null)
+    } catch (caught) { setError(failureText(caught, TRY_AGAIN)) } finally { setRecordingBusy(false) }
   }
   return (
     <div className="access-panel">
       <fieldset className="access-choice">
         <legend className="admin-section-title">Available to</legend>
-        {AUDIENCES.filter((audience) => audience !== 'selected' || feature.selectable).map((audience) => {
-          const why = reason(audience)
+        {CHOICES.filter((one) => feature.selectable || one === 'off' || one === 'everyone').map((one) => {
+          const why = reason(one)
           return (
-            <label key={audience} data-off={why ? '' : undefined}>
-              <input type="radio" name={`${id}-to`} checked={feature.audience === audience} disabled={busy || why !== null} aria-describedby={`${id}-${audience}`}
-                onChange={() => { setError(''); setAsking(audience) }} />
-              <span>{LABELS[audience]}<small id={`${id}-${audience}`}>{why ?? says[audience]}</small></span>
+            <label key={one} data-off={why ? '' : undefined}>
+              <input type="radio" name={`${id}-to`} checked={choice === one} disabled={busy || why !== null} aria-describedby={`${id}-${one}`}
+                onChange={() => onDraft(stage(status, draft, feature.feature, { choice: one }))} />
+              <span>{CHOICE_LABEL[one]}<small id={`${id}-${one}`}>{why ?? says[one]}</small></span>
             </label>
           )
         })}
       </fieldset>
-      {whole && feature.audience !== 'nobody' && reach(feature, feature.audience, whole, members) === 0 && <p className="admin-card-lede">{whole.audience === 'nobody' ? `${whole.label} is off for members, so nobody has this now.` : `Nobody chosen here has ${whole.label}, so nobody has this now.`}</p>}
-      {feature.changed_at && <p className="admin-card-lede">Changed on {formatAdminDate(feature.changed_at)}{feature.changed_by ? ` by ${feature.changed_by}` : ''}.</p>}
+      <p className="admin-card-lede">{draft[feature.feature] ? 'Once saved: ' : ''}{reachText(status, draft, feature)}{feature.changed_at && ` Last changed on ${formatAdminDate(feature.changed_at)}${feature.changed_by ? ` by ${feature.changed_by}` : ''}.`}</p>
 
       {feature.selectable && (
         <section className="grid gap-2" aria-labelledby={`${id}-list`}>
-          <h4 id={`${id}-list`} className="admin-section-title">Selected members</h4>
-          {feature.audience !== 'selected' && feature.selected.length > 0 && <p className="admin-card-lede">The list is kept. It has no effect while {feature.audience === 'everyone' ? 'everyone has it' : 'nobody has it'}.</p>}
-          {feature.selected.length > 0 && (
+          <Heading id={`${id}-list`} className="admin-section-title">Selected members</Heading>
+          {choice !== 'selected' && members.length > 0 && <p className="admin-card-lede">The list is kept. It has no effect while {choice === 'everyone' ? 'everyone has it' : 'nobody has it'}.</p>}
+          {feature.selected.length + staged.add.length > 0 && (
             <IdentityList>
-              {feature.selected.map((member) => (
-                <IdentityRow key={member.id} thumb={<Avatar name={member.name} url={member.avatar_url} size={36} className="text-xs" />} title={member.name} meta={member.active ? `Since ${formatAdminDate(member.given_at)}` : 'Suspended: has no effect'}
-                  actions={<Button type="button" variant="outline" disabled={busy} aria-label={`Remove ${member.name}`} onClick={() => void run({ change: 'member', feature: feature.feature, member: member.id, given: false }, `${member.name} is off the list`, 'Nothing was deleted.')}>Remove</Button>} />
-              ))}
+              {[...feature.selected, ...staged.add].map((member) => {
+                const removed = staged.remove.includes(member.id), added = !('given_at' in member)
+                return (
+                  <IdentityRow key={member.id} thumb={<Avatar name={member.name} url={member.avatar_url} size={36} className="text-xs" />} title={member.name}
+                    meta={<>{(removed || added) && <Badge variant="warning">Not saved</Badge>} {removed ? 'Comes off the list' : !member.active ? 'Suspended: has no effect' : added ? 'Comes on the list' : `Since ${formatAdminDate((member as FeatureAdmin['selected'][number]).given_at)}`}</>}
+                    actions={<Button type="button" variant="outline" disabled={busy} aria-label={removed ? `Keep ${member.name}` : `Remove ${member.name}`}
+                      onClick={() => onDraft(stageMember(status, draft, feature.feature, member, removed))}>{removed ? 'Keep' : 'Remove'}</Button>} />
+                )
+              })}
             </IdentityList>
           )}
-          <div><Button type="button" variant="outline" disabled={busy} onClick={() => { setError(''); setPicking(true) }}>Add a member</Button></div>
+          <div><Button type="button" variant="outline" disabled={busy} onClick={() => setPicking(true)}>Add a member</Button></div>
         </section>
-      )}
-
-      {feature.selectable && feature.audience !== 'everyone' && (
-        <IdentityList>
-          <IdentityRow title={<span id={`${id}-preview`}>Preview for me</span>} meta={<span id={`${id}-preview-state`}>{!preview ? 'Off. You see the app as members do.' : seen ? 'On. Only you, in this browser.' : `On, but you do not see ${whole!.label} now. Turn on its preview too.`}</span>}
-            actions={<Switch checked={preview} aria-disabled={busy} aria-labelledby={`${id}-preview`} aria-describedby={`${id}-preview-state`} className="after:absolute after:-inset-[11px] aria-disabled:cursor-progress aria-disabled:opacity-50"
-              onCheckedChange={(on) => { if (!busy) void run({ change: 'preview', feature: feature.feature, on }, on ? 'Preview is on' : 'Preview is off', on ? `In this browser you have ${feature.label}; members do not.` : 'You see the app as members do.') }} />} />
-        </IdentityList>
       )}
 
       {feature.requirements.length > 0 && (
         <section className="grid gap-2" aria-labelledby={`${id}-checks`}>
-          <h4 id={`${id}-checks`} className="admin-section-title">Required checks</h4>
-          <p className="admin-card-lede">All must have passed before any member can have it.</p>
+          <Heading id={`${id}-checks`} className="admin-section-title">Required checks</Heading>
+          <p className="admin-card-lede">All must have passed before any member can have it. Each is recorded at once, by itself.</p>
           <IdentityList>
             {feature.requirements.map((check) => (
               <IdentityRow key={check.code} thumb={<span className="access-check" data-passed={check.passed_at ? '' : undefined} aria-hidden="true">{check.passed_at ? <Check /> : <CircleDashed />}</span>} title={check.sentence}
@@ -164,26 +221,18 @@ function FeaturePanel({ feature, whole, members, previews, onChanged, children }
         </section>
       )}
       {children}
-      {error && !asking && !picking && !recording && <Alert tone="danger">{error}</Alert>}
       <ul className="access-links">
         {text.page && <li><Link href={text.page.href}>{text.page.label}</Link></li>}
         <li><Link href={`/profile/settings/admin/audit?entity=${feature.audit_id}`}>History of {feature.label}</Link></li>
       </ul>
 
-      {change && (
-        <ConfirmDialog open onOpenChange={(next) => { if (!next) { setAsking(null); setError('') } }} title={change.title} description={change.text} confirmLabel={change.confirm} loadingLabel="Saving…"
-          tone={asking === 'nobody' ? 'destructive' : 'default'} loading={busy} error={error || undefined} onConfirm={() => void confirm()} />
-      )}
       {picking && (
-        <PersonPicker title={`Add a member to ${feature.label}`} action="Add" busy={busy} error={error} onClose={() => { setPicking(false); setError('') }}
-          description={feature.audience === 'selected' ? 'They have it with their next page.' : 'This prepares the list. It has an effect once the feature is for selected members.'}
-          without={(person) => (feature.selected.some(({ id: had }) => had === person.id) ? 'On the list' : null)}
-          onPick={(person) => void run({ change: 'member', feature: feature.feature, member: person.id, given: true }, `${person.name} is on the list`, feature.audience === 'selected' ? undefined : 'It has no effect yet.').then((went) => { if (went) setPicking(false) })} />
+        <PersonPicker title={`Add a member to ${feature.label}`} action="Add" onClose={() => setPicking(false)}
+          description={choice === 'selected' ? 'They have it once you saved and confirmed.' : 'This prepares the list. It has an effect once the feature is for selected members.'}
+          without={(person) => (members.some((member) => member.id === person.id) ? 'On the list' : null)}
+          onPick={(person) => { onDraft(stageMember(status, draft, feature.feature, person, true)); setPicking(false) }} />
       )}
-      {recording && (
-        <RecordCheck check={recording} busy={busy} error={error} onClose={() => { setRecording(null); setError('') }}
-          onSave={(note) => void run({ change: 'check', feature: feature.feature, code: recording.code, passed: !recording.passed_at, note }, recording.passed_at ? `${recording.code} is open again` : `${recording.code} is recorded as passed`).then((went) => { if (went) setRecording(null) })} />
-      )}
+      {recording && <RecordCheck check={recording} busy={busy} error={error} onClose={() => { setRecording(null); setError('') }} onSave={(note) => void record(recording, note)} />}
     </div>
   )
 }

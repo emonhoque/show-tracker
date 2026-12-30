@@ -64,9 +64,10 @@ export async function studioStore({ rec, psql, rows, rest, rpc, API, PUB, invite
   rec('LR-173', 'festivals sent at the same moment never pass the limit, of two saves on one festival one is told about the other, and one artist may be on a bill a hundred times, also back to back and with a set label', often && full === 3 && mine.length === limit && both === 'revision,saved 2' && counts.festivals === limit && counts.stubs === 2, JSON.stringify({ full, mine: mine.length, both, counts, wrote, whole: whole.length }))
 
   // One part off (MIG-158): the page's own answer leaves it out, nothing is saved there, and the rest goes on.
-  await rpc('set_feature_audience', { p_feature: 'dream_festivals', p_audience: 'nobody', p_expected: 'everyone' }, admin)
+  const audience = async (feature, to) => rpc('apply_feature_changes', { p_revision: (await rpc('admin_features', {}, admin)).json.revision, p_changes: [{ feature, audience: to }] }, admin)
+  await audience('dream_festivals', 'nobody')
   const parted = { saved: said(await keep(festival('Not now'))), noted: said(await keep({ ...torn, saveId: uuid(), baseRevision: 3, document: { ...document, note: 'Still here' } })), kept: (await readStudio(db, eva.id, now)).festivals.length, states: (await rpc('my_features', {}, eva.token)).json }
-  await rpc('set_feature_audience', { p_feature: 'dream_festivals', p_audience: 'everyone', p_expected: 'nobody' }, admin)
+  await audience('dream_festivals', 'everyone')
   rec('LR-182', 'festivals are turned off by themselves: none is saved, all are kept, and stubs go on', parted.saved === 'off' && parted.noted === 'saved 4' && parted.kept === limit && parted.states.dream_festivals === 'off' && parted.states.ticket_stubs === 'on' && parted.states.studio === 'on', JSON.stringify(parted))
 
   // The table itself: own rows to read, nobody else's, and no writing around the functions.

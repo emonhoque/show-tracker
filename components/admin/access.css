@@ -1,5 +1,6 @@
 /* Access Management (V2.3.6). Theme tokens only. */
-.access-state { font-size: 0.8125rem; color: var(--muted-foreground); text-align: end; }
+.access-features { display: grid; gap: 24px; min-width: 0; }
+.access-state { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; font-size: 0.8125rem; color: var(--muted-foreground); text-align: end; }
 .access-state[data-audience='everyone'], .access-state[data-audience='selected'] { font-weight: 600; color: var(--foreground); }
 .access-panel { display: grid; gap: 18px; min-width: 0; }
 .access-choice { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -31,3 +32,29 @@
 .access-holders { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .access-nobody { font-size: 0.875rem; color: var(--muted-foreground); }
 .access-result { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+
+/* What is not saved yet: above the bottom navigation on a phone, at the foot of the window on a wide screen. */
+.access-bar { display: none; }
+.access-bar[data-shown] {
+  position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); box-shadow: 0 6px 24px color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+@media (min-width: 1024px) { .access-bar[data-shown] { bottom: 16px; } }
+.access-bar p { display: grid; gap: 2px; flex: 1 1 14rem; min-width: 0; font-size: 0.875rem; }
+.access-bar p > span { color: var(--muted-foreground); }
+.access-bar-actions { display: flex; gap: 8px; margin-inline-start: auto; }
+/* The bar has two rows on a phone. */
+@media (max-width: 1279px) { body:has(.access-bar[data-shown]) [data-slot='back-to-top'] { bottom: calc(5.75rem + var(--app-nav-bottom, 0px)); } }
+@media (max-width: 639px) { body:has(.access-bar[data-shown]) [data-slot='back-to-top'] { bottom: calc(9.25rem + var(--app-nav-bottom, 0px)); } }
+
+.access-review { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.access-review > li { display: grid; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); font-size: 0.875rem; overflow-wrap: anywhere; }
+.access-review > li[data-loses] { border-inline-start: 3px solid var(--color-danger); }
+.access-review h3 { font-size: 0.9375rem; font-weight: 700; }
+.access-review-states { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.access-review-states svg { width: 1rem; height: 1rem; color: var(--muted-foreground); }
+.access-review dl { display: grid; gap: 4px; margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--border); }
+.access-review dt { font-weight: 600; }
+.access-review dd { margin: 0; }
+.access-review ul { margin: 0; padding-inline-start: 18px; list-style: disc; }
+.access-review-keeps { color: var(--muted-foreground); }

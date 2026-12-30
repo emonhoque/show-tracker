@@ -36,7 +36,7 @@ test('every read that hands a guide to a member asks first; administration does 
 const COUNTS = { venues: 180, coordinates: 12, ways: 3, door: 1 }
 
 test('the Guides view: who sees the guides, with the way to where it is set, and how complete they are', async (t) => {
-  for (const [available, text] of [[{ audience: 'nobody', selected: 2 }, 'Nobody'], [{ audience: 'selected', selected: 2 }, '2 selected members'], [{ audience: 'everyone', selected: 0 }, 'Everyone'], [null, 'Could not be read']]) {
+  for (const [available, text] of [[{ audience: 'nobody', selected: 2 }, 'Off'], [{ audience: 'selected', selected: 2 }, '2 selected members'], [{ audience: 'everyone', selected: 0 }, 'Everyone'], [null, 'Could not be read']]) {
     let missing = 0
     const load = async () => {
       const { VenueGuides } = await import(new URL('components/admin/VenueGuides.tsx', root).href)

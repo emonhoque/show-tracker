@@ -647,6 +647,7 @@ export function seedSql() {
   // Access Management and corrections (FT-0408), through the real functions: one member who may administer something, and four things members reported,
   // one of them twice. Days as everything else; the values are made up.
   as('avery', `select public.set_admin_permissions(${q(U.theo)}, array['badges.manage', 'artists.manage', 'releases.manage', 'venues.manage', 'groups.manage', 'shows.manage'], array[]::text[]);`)
+  sql.push("update private.feature_settings set audience = 'everyone' where feature = 'corrections';")
   const report = (user, kind, record, topic, proposed, note) => as(user, `select public.send_correction(${q(kind)}, ${record}, ${q(topic)}, ${proposed ? j(proposed) : 'null'}, ${q(note)});`)
   report('maya', 'venue', V('echo'), 'alias', { value: 'Foundry Warehouse' }, 'That is what the sign on the street says.')
   report('omar', 'venue', V('echo'), 'alias', { value: 'Foundry Warehouse' }, null)

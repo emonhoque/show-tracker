@@ -1,0 +1,218 @@
+// V2.3.6 (FT-0407, DEC-1080): a switch in Access Management reaches every address of its feature. Every API route is listed here: a new one fails this file until
+// it is said what it belongs to. Then the gate itself, the route that saves the changes, and what the administrator is told before. The database's own rules:
+// tests/db/features/feature-switches-database.mjs. Synthetic data only.
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import test from 'node:test'
+import '../helpers/app/load-app-typescript.mjs'
+
+const root = new URL('../../', import.meta.url)
+const state = globalThis.switchesTest = { member: null, admin: true, cookies: new Map(), answers: {}, calls: [] }
+const stubs = {
+  'server-only': '',
+  'next/headers': `const { cookies: held } = globalThis.switchesTest
+    export const cookies = async () => ({ get: (name) => (held.has(name) ? { value: held.get(name) } : undefined), set: (name, value, options) => held.set(name, value) && (globalThis.switchesTest.options = options), delete: (name) => held.delete(name) })`,
+  '@/lib/supabase/server': `export const claimedMember = async () => { const { member } = globalThis.switchesTest; if (member instanceof Error) throw member; return member }`,
+  '@/lib/admin-session.server': `export const adminReply = (body, status = 200) => Response.json(body, { status })
+    export const adminSession = async () => (globalThis.switchesTest.admin ? { ok: true, supabase: globalThis.switchesTest.db } : { ok: false, response: adminReply({ error: 'Administrator access required' }, 403) })`,
+}
+registerHooks({
+  resolve(specifier, context, next) {
+    if (Object.hasOwn(stubs, specifier)) return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
+    return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
+  },
+})
+const { AVAILABLE_FEATURES, EVERYDAY_FEATURES, featureStatesOf, turnedOff, UNKNOWN_STATES } = await import('../../lib/feature-access.ts')
+const { featureRefusal, whileOn } = await import(new URL('lib/feature-gate.server.ts', root).href)
+const { badgesAreLookedFor, previewCookie, PREVIEW_FEATURES } = await import('../../lib/feature-access.server.ts')
+const admin = await import('../../lib/feature-admin.ts')
+const access = await import('../../app/api/admin/access/route.ts')
+
+const db = (answer) => ({ rpc: async (name, args) => { state.calls.push([name, args]); return typeof answer === 'function' ? answer(name, args) : answer } })
+const on = (...features) => ({ data: Object.fromEntries(features.map((feature) => [feature, 'on'])), error: null })
+const hush = async (run) => { const { error } = console; console.error = () => {}; try { return await run() } finally { console.error = error } }
+
+// ---- Every address ----------------------------------------------------------------------------------------------
+
+/** The handlers behind a switch, by route. null: goes on while it is off, for the reason beside it. */
+const GATED = {
+  'badges': { GET: 'badges' }, 'badges/evaluate': { POST: 'badges' }, 'badges/reveals': { POST: 'badges' }, 'members/[id]/badges': { GET: 'badges' },
+  'bucket-list': { GET: 'bucket_list', POST: 'bucket_list' }, 'bucket-list/[artistId]': { PATCH: 'bucket_list', DELETE: 'bucket_list' }, 'bucket-list/history/[id]': { DELETE: 'bucket_list' },
+  // Read: says that it is off. Delete: a member can always end their subscription.
+  'calendar/subscription': { GET: null, POST: 'calendar_feed', DELETE: null },
+  'companion': { GET: 'concert_day' }, 'companion/checklist': { POST: 'concert_day', PATCH: 'concert_day', DELETE: 'concert_day' }, 'companion/picks': { PUT: 'festival_mode' },
+  // Put: the day-of information whoever manages shows writes.
+  'shows/[id]/companion': { GET: 'concert_day', PUT: null }, 'shows/[id]/arrival': { PUT: 'concert_day' }, 'series/[id]/festival': { GET: 'festival_mode' },
+  // Read: the answers to what a member sent before.
+  'corrections': { GET: null, POST: 'corrections' },
+  'costs/[costId]': { PATCH: 'spending', DELETE: 'spending' }, 'costs/shows': { GET: 'spending' }, 'costs/summary': { GET: 'spending' },
+  'shows/[id]/costs': { GET: 'spending', POST: 'spending', PUT: 'spending' }, 'series/[id]/costs': { GET: 'spending', PUT: 'spending' }, 'shows/[id]/ticket/price': { GET: 'spending' },
+  'goals': { GET: 'goals', POST: 'goals' }, 'goals/[id]': { PATCH: 'goals', DELETE: 'goals' }, 'goals/[id]/celebrate': { POST: 'goals' }, 'goals/start': { GET: 'goals' },
+  'merch': { GET: 'merch', POST: 'merch' }, 'merch/[id]': { GET: 'merch', PUT: 'merch', DELETE: 'merch' }, 'merch/stats': { GET: 'merch' }, 'upload-merch-image': { POST: 'merch' },
+  'profile/card': { GET: 'profile_card' }, 'profile/hall-of-fame': { GET: 'top_picks', PUT: 'top_picks' }, 'profile/hall-of-fame/music': { GET: 'top_picks', POST: 'top_picks' },
+  'profile/showdown': { GET: 'help_me_choose', PUT: 'help_me_choose' }, 'profile/passport-stamps': { GET: 'passport', POST: 'passport' },
+  'profile/recap-posters': { GET: 'recap', PUT: 'recap' }, 'recap': { GET: 'recap' },
+  'shows/[id]/set-of-the-night': { GET: 'set_of_the_night', PUT: 'set_of_the_night', DELETE: 'set_of_the_night' }, 'shows/[id]/weather': { GET: 'weather' },
+}
+/** Ask for their feature in their own way, tested with them (tests/journal, tests/studio, tests/explore, tests/shows-and-attendance/calendar-feed*). */
+const OWN_GATE = { 'journal': /journalRoute\(/, 'studio': /studioRoute\(/, 'explore': /readExploreEnabled\(|markGuide\(/, 'calendar/feed': /off\?: unknown \}\)\.off === true/ }
+/** What everything else stands on: no switch. */
+const CORE = [
+  ['administration, with rights of its own', /^(admin|audit|badges\/(admin|backfill)|data-transfer|invitations|legacy-identities|show-import)(\/|$)/],
+  ['shared records of shows, artists, venues, releases and groups', /^(artists|releases|venues)(\/|$)/],
+  ['groups', /^series(\/(directory|\[id\](\/(candidates|shows|shows\/\[showId\]|festival\/(branding|info|info\/\[itemId\])))?))?$/],
+  ['shows', /^shows(\/(directory|month|past|recycling|similar|upcoming|\[id\](\/(attendance(\/(preview|review))?|attendee-names|duplicate|guests|lifecycle|presales(\/\[presaleId\])?|schedule|ticket))?))?$/],
+  ['answers and what a member sees of their shows', /^(rsvp(\/(batch|remove))?|rsvps\/\[show_id\]|my-shows|members\/\[id\]\/shows)$/],
+  ['jobs: each asks for every member it works for (private.member_has_feature)', /^cron\/(apple-music-releases|artist-pictures|notifications)$/],
+  ['the account, its choices and its export', /^profile(\/(account-checklist|attendance-name-sharing|avatar|bio|export|features|introduction|kept|links|preferences|username))?$/],
+  ['whether amounts are shown at once: Spending, Merch and Recap share it', /^profile\/expense-visibility$/],
+  ['several features in one answer, each left out while it is off', /^(offline\/snapshot|page-answers|profile\/overview)$/],
+  ['a correction already sent can be taken back', /^corrections\/\[id\]$/],
+  ['the rest of the frame', /^(calendar\/export\/\[id\]|image-proxy|notifications(\/(preferences|push(\/test)?))?|search|upload-poster)$/],
+]
+const routes = (dir = 'app/api/') => readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap((entry) =>
+  entry.isDirectory() ? routes(`${dir}${entry.name}/`) : entry.name === 'route.ts' ? [dir.slice('app/api/'.length, -1)] : [])
+const sourceOf = (route) => readFileSync(new URL(`app/api/${route}/route.ts`, root), 'utf8').replaceAll('\r\n', '\n')
+
+test('every address belongs to one switch, or is said to belong to none, and each handler asks for the feature written here', () => {
+  const all = routes()
+  assert.ok(all.length > 150)
+  for (const route of all) {
+    const own = Object.keys(OWN_GATE).find((name) => route === name || (name !== 'calendar/feed' && route.startsWith(`${name}/`))), core = CORE.filter(([, those]) => those.test(route))
+    assert.equal(Number(Object.hasOwn(GATED, route)) + Number(own !== undefined) + core.length, 1, `${route}: say here what it belongs to`)
+    const source = sourceOf(route)
+    if (own) assert.match(source, OWN_GATE[own], route)
+    if (core.length) assert.doesNotMatch(source, /whileOn\(/, `${route} asks for a feature and is listed as belonging to none`)
+    if (!GATED[route]) continue
+    const found = Object.fromEntries([...source.matchAll(/^export (?:const (\w+) = (?:whileOn\('(\w+)')?|(?:async )?function (\w+))/gm)].filter((m) => /^(GET|POST|PUT|PATCH|DELETE)$/.test(m[1] ?? m[3])).map((m) => [m[1] ?? m[3], m[2] ?? null]))
+    assert.deepEqual(found, GATED[route], route)
+  }
+  assert.deepEqual(Object.keys(GATED).filter((route) => !all.includes(route)), [])
+  const asked = new Set(Object.values(GATED).flatMap((handlers) => Object.values(handlers)).filter(Boolean))
+  assert.deepEqual(EVERYDAY_FEATURES.filter((feature) => !asked.has(feature)), [], 'no switch without an address behind it')
+})
+
+test('what starts badges looks first whether they are on', () => {
+  for (const file of ['app/api/recap/route.ts', 'app/api/rsvp/route.ts', 'app/api/rsvp/batch/route.ts', 'lib/attendance-selection.ts']) {
+    const source = readFileSync(new URL(file, root), 'utf8')
+    assert.equal(source.match(/\bevaluateAndUnlockBadges\(/g).length, source.match(/await badgesAreLookedFor\(supabase\)\)? (?:await )?evaluateAndUnlockBadges\(|await badgesAreLookedFor\(supabase\)\) \{?\s*await evaluateAndUnlockBadges\(/g)?.length, file)
+  }
+  assert.match(readFileSync(new URL('lib/auth/claims.ts', root), 'utf8'), /await badgesAreLookedFor\(supabase\)\) scheduleReconciliation\(/)
+})
+
+// ---- The gate ---------------------------------------------------------------------------------------------------
+
+test('the gate: off is refused before the handler begins, without an answer nothing runs, and signed out is the handler’s own answer', async () => {
+  let ran = 0
+  const handler = whileOn('recap', async (request, context) => { ran += 1; return Response.json({ request, context }) })
+  const ask = async (member) => { state.member = member; const response = await handler('request', 'context'); return [response.status, response.headers.get('cache-control'), await response.json()] }
+  assert.deepEqual(await ask({ supabase: db(on('recap')) }), [200, null, { request: 'request', context: 'context' }])
+  assert.deepEqual(await ask({ supabase: db({ data: { recap: 'preview' }, error: null }) }), [200, null, { request: 'request', context: 'context' }], 'an administrator who tries it out')
+  assert.equal(ran, 2)
+  assert.deepEqual(await ask({ supabase: db(on('goals')) }), [403, 'private, no-store', { error: 'This is turned off at the moment.', code: 'feature_off' }])
+  await hush(async () => {
+    for (const broken of [{ data: null, error: { code: '57014' } }, { data: [], error: null }, () => { throw new Error('down') }]) assert.equal((await ask({ supabase: db(broken) }))[0], 503)
+    assert.equal((await ask(new Error('no check')))[0], 503)
+  })
+  assert.equal(ran, 2, 'refused or unknown: the handler never began')
+  assert.equal((await ask(null))[0], 200, 'nobody is signed in: the handler refuses in its own words')
+  const shared = { supabase: db(on('recap', 'goals')) }; state.calls = []; state.member = shared
+  assert.deepEqual([await featureRefusal('recap'), await featureRefusal('goals'), state.calls.length], [null, null, 1], 'one question for one session')
+})
+
+test('badges are looked for unless they are known to be off; pages keep what members always had when nobody can say', async () => {
+  await hush(async () => assert.deepEqual([await badgesAreLookedFor(db(on('badges'))), await badgesAreLookedFor(db(on('goals'))), await badgesAreLookedFor(db({ data: null, error: { code: 'x' } }))], [true, false, true]))
+  assert.deepEqual(turnedOff(UNKNOWN_STATES), AVAILABLE_FEATURES.filter((feature) => !EVERYDAY_FEATURES.includes(feature)))
+  assert.deepEqual([featureStatesOf(null), featureStatesOf([]), featureStatesOf('on')], [null, null, null])
+  assert.equal(featureStatesOf({ recap: 'yes' }).recap, 'off', 'only a known word lets anybody in')
+  assert.equal(featureStatesOf({ studio: 'on' }).studio, 'off', 'a Studio with nothing in it is no page')
+})
+
+// ---- Saving -----------------------------------------------------------------------------------------------------
+
+const patch = async (body, answer = { data: { status: 'updated' }, error: null }) => {
+  state.calls = []; state.db = db(answer)
+  const response = await access.PATCH({ json: async () => body, nextUrl: new URL('http://x/') })
+  return [response.status, await response.json()]
+}
+const features = (changes, previews = {}, revision = 'seen') => ({ change: 'features', revision, changes, previews })
+
+test('saving: one call with everything, the previews only after it, and only for a full administrator', async () => {
+  state.cookies.clear()
+  assert.deepEqual(await patch(features([{ feature: 'merch', audience: 'nobody' }, { feature: 'goals', audience: 'selected', add: ['10000000-0000-4000-8000-000000000001'] }], { recap: true })), [200, { status: 'updated' }])
+  assert.deepEqual(state.calls, [['apply_feature_changes', { p_revision: 'seen', p_changes: [{ feature: 'merch', audience: 'nobody' }, { feature: 'goals', audience: 'selected', add: ['10000000-0000-4000-8000-000000000001'] }] }]])
+  assert.deepEqual([...state.cookies], [[previewCookie('recap'), '1']])
+  assert.deepEqual([state.options.httpOnly, state.options.sameSite], [true, 'lax'])
+  const [status, body] = await patch(features([{ feature: 'merch', audience: 'nobody' }], { recap: false, badges: true }), { data: null, error: { code: 'PT409', hint: 'stale' } })
+  assert.deepEqual([status, body.stale, [...state.cookies.keys()]], [409, true, [previewCookie('recap')]], 'refused: the previews stay too')
+  assert.deepEqual([(await patch(features([], { recap: false })))[0], state.calls, state.cookies.size], [200, [], 0], 'a preview alone asks the database nothing')
+  state.admin = false
+  assert.deepEqual([(await patch(features([{ feature: 'merch', audience: 'nobody' }], { recap: true })))[0], state.calls, state.cookies.size], [403, [], 0])
+  state.admin = true
+  assert.equal((await patch(features([{ feature: 'merch', audience: 'nobody' }]), { data: null, error: { code: '42501' } }))[0], 403, 'the database asks again')
+})
+
+test('saving: what is not understood is refused before anything is called', async () => {
+  for (const wrong of [features([{ feature: 'accounts', audience: 'nobody' }]), features([{ feature: 'merch', audience: 'all' }]), features([{ feature: 'merch', add: ['x'] }]), features([{ feature: 'merch', extra: 1 }]),
+    features([], { explore: true }), features([], { accounts: true }), { change: 'features', changes: [], previews: {} }, { change: 'audience', feature: 'merch', audience: 'nobody', expected: 'everyone' }, null]) {
+    assert.deepEqual([(await patch(wrong))[0], state.calls], [400, []], JSON.stringify(wrong))
+  }
+  assert.ok(!PREVIEW_FEATURES.includes('explore'))
+  assert.equal(new Set(PREVIEW_FEATURES.map(previewCookie)).size, PREVIEW_FEATURES.length)
+})
+
+// ---- What the administrator is told -----------------------------------------------------------------------------
+
+const person = (n, more = {}) => ({ id: `m${n}`, name: `Member ${n}`, username: null, avatar_url: null, active: true, ...more })
+const PARTS = { journal: 'studio', ticket_stubs: 'studio', dream_festivals: 'studio', help_me_choose: 'top_picks', festival_mode: 'concert_day' }
+const feature = (id, more = {}) => ({ feature: id, label: id, audit_id: id, audience: 'everyone', selectable: id !== 'explore', part_of: PARTS[id] ?? null, changed_at: null, changed_by: null, selected: [], requirements: [], ...more })
+const now = (more = {}, rest = {}) => ({ members: 10, previews: [], features: AVAILABLE_FEATURES.map((id) => feature(id, more[id])), ...rest })
+const effectOf = (state, draft, id) => admin.effects(state, draft).find((one) => one.feature === id)
+
+test('Access Management lists every feature once, under a heading or inside what it belongs to, and has words for each', () => {
+  const listed = admin.FEATURE_GROUPS.flatMap((group) => group.features)
+  assert.deepEqual([...listed, ...Object.keys(PARTS)].toSorted(), AVAILABLE_FEATURES.toSorted())
+  for (const id of AVAILABLE_FEATURES) {
+    const text = admin.FEATURE_TEXT[id]
+    assert.ok(text.about && text.off, id)
+    assert.match(text.off, /kept|nothing is lost|Nothing of it is stored|stay|keeps/i, `${id}: what stays is said`)
+  }
+  // Whatever has a job, a notification or another service behind it says so.
+  for (const id of ['bucket_list', 'badges', 'festival_mode', 'weather', 'top_picks', 'calendar_feed', 'journal', 'spending', 'merch', 'concert_day']) assert.ok(admin.FEATURE_TEXT[id].stops?.length, id)
+})
+
+test('staging: back to how it was is no change, a list knows who was on it, a preview of a part brings the whole along', () => {
+  const state = now({ goals: { audience: 'selected', selected: [person(1), person(2)] }, top_picks: { audience: 'nobody' }, help_me_choose: { audience: 'nobody' } })
+  let draft = admin.stage(state, {}, 'merch', { choice: 'off' })
+  assert.deepEqual(admin.requestOf(state, draft, 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'merch', audience: 'nobody' }], previews: {} })
+  assert.deepEqual(admin.stage(state, draft, 'merch', { choice: 'everyone' }), {})
+  draft = admin.stageMember(state, {}, 'goals', person(1), false)
+  draft = admin.stageMember(state, draft, 'goals', person(3), true)
+  assert.deepEqual(admin.requestOf(state, draft, 'r').changes, [{ feature: 'goals', add: ['m3'], remove: ['m1'] }])
+  assert.deepEqual(admin.stageMember(state, admin.stageMember(state, draft, 'goals', person(1), true), 'goals', person(3), false), {})
+  assert.equal(admin.problem(state, admin.stageMember(state, admin.stageMember(state, {}, 'goals', person(1), false), 'goals', person(2), false)), 'goals: add at least one member, or choose Off.')
+  assert.deepEqual(admin.requestOf(state, admin.stage(state, {}, 'help_me_choose', { choice: 'preview' }), 'r'), { change: 'features', revision: 'r', changes: [], previews: { top_picks: true, help_me_choose: true } })
+  const previewed = { ...state, previews: ['top_picks'] }
+  assert.deepEqual(admin.requestOf(previewed, admin.stage(previewed, {}, 'top_picks', { choice: 'everyone' }), 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'top_picks', audience: 'everyone' }], previews: { top_picks: false } }, 'on for everybody ends the preview')
+  // On a newer state, what somebody else did as well is gone from the draft.
+  assert.deepEqual(admin.carryOver(admin.stage(state, {}, 'merch', { choice: 'off' }), now({ merch: { audience: 'nobody' } })), {})
+})
+
+test('what a change means: who loses and gets it by name or number, the parts that follow, what runs behind it, and what is kept', () => {
+  const state = now({ goals: { audience: 'selected', selected: [person(1), person(2)] }, merch: { audience: 'nobody', selected: [person(4, { active: false })] }, help_me_choose: { audience: 'selected', selected: [person(5)] } })
+  const off = effectOf(state, admin.stage(state, {}, 'concert_day', { choice: 'off' }), 'concert_day')
+  assert.deepEqual([off.from, off.to, off.who, off.loses], ['Everyone', 'Off', ['All 10 members lose it.'], true])
+  assert.deepEqual(off.parts, [{ label: 'festival_mode', text: 'All 10 members lose it. Its own setting stays: Everyone.' }])
+  assert.ok(off.means.some((line) => /^festival_mode: No reminder of a planned set/.test(line)) && off.means.some((line) => /Today tab/.test(line)) && /kept/.test(off.keeps))
+  const few = effectOf(state, admin.stage(state, admin.stageMember(state, {}, 'spending', person(1), true), 'spending', { choice: 'selected' }), 'spending')
+  assert.deepEqual([few.to, few.who, few.list], ['Selected members (1)', ['Every member except Member 1 loses it.'], ['On the list: Member 1.']])
+  const goals = effectOf(state, admin.stageMember(state, {}, 'goals', person(2), false), 'goals')
+  assert.deepEqual([goals.who, goals.list], [['Member 2 loses it.'], ['Off the list: Member 2.']])
+  const suspended = effectOf(state, admin.stage(state, {}, 'merch', { choice: 'selected' }), 'merch')
+  assert.deepEqual(suspended.who, ['Nothing changes for members.'], 'a suspended member has nothing')
+  const picks = admin.effects(state, admin.stage(state, admin.stage(state, {}, 'top_picks', { choice: 'off' }), 'help_me_choose', { choice: 'everyone' }))
+  assert.deepEqual(picks.map(({ feature: id, who }) => [id, who]), [['top_picks', ['All 10 members lose it.']], ['help_me_choose', ['Member 5 loses it.']]], 'a part is worked out together with what it belongs to')
+  const again = effectOf(now({ bucket_list: { audience: 'nobody' } }), { bucket_list: { choice: 'everyone', add: [], remove: [] } }, 'bucket_list')
+  assert.deepEqual([again.who, again.means, again.keeps], [['All 10 members get it.'], ['Alerts begin with the next show. Nobody is told what was added meanwhile.'], null])
+})

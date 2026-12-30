@@ -31,7 +31,7 @@ async function mountPage(t, props, run) {
 }
 
 test('who has it is said in words, with the way to where it is set; there is no second switch', async (t) => {
-  for (const [available, text] of [[{ audience: 'nobody', selected: 0 }, 'Nobody'], [{ audience: 'everyone', selected: 0 }, 'Everyone'], [null, 'Could not be read. Reload the page.']]) {
+  for (const [available, text] of [[{ audience: 'nobody', selected: 0 }, 'Off'], [{ audience: 'everyone', selected: 0 }, 'Everyone'], [null, 'Could not be read. Reload the page.']]) {
     await mountPage(t, { available }, async ({ view }) => {
       assert.match(view.text(), new RegExp(`Available to${text.replaceAll('.', '\\.')}`))
       assert.equal(view.container.querySelector('[role="switch"]'), null)
