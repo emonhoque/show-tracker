@@ -108,8 +108,8 @@ export type AuditQuery = z.infer<typeof auditQuerySchema>
 export function auditFilter({ from, to, ...rest }: AuditQuery): Record<string, string | string[]> {
   const startOf = (value: string) => fromZonedTime(`${value}T00:00:00`, ADMIN_TIME_ZONE).toISOString()
   const nextDay = (value: string) => new Date(Date.parse(`${value}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
-  // MIG-156: this version can show the kinds of record that came with the permissions; without this word the database leaves them out.
-  const filter: Record<string, string | string[]> = { kinds: 'all' }
+  // MIG-156, MIG-178: this version can show the kinds of record that came with the permissions and with accounts; without this word the database leaves them out.
+  const filter: Record<string, string | string[]> = { kinds: 'all_and_accounts' }
   for (const [key, value] of Object.entries(rest)) if (value) filter[key] = value
   if (from) filter.from = startOf(from)
   if (to) filter.to = startOf(nextDay(to))
@@ -466,6 +466,7 @@ function accountTitle({ changes, entity_label }: AuditChange): string {
     return deletion.from === 'planned by the member' ? `${who} kept their account` : `Stopped the deletion of ${who}`
   }
   if (method) return method.to ? `${who} connected ${METHOD_NAMES[method.to] ?? method.to}` : `${who} removed ${METHOD_NAMES[method.from ?? ''] ?? method.from}`
+  if (step('deletion_review')) return `Let the deletion of ${who} go ahead`
   if (step('password_reset')) return `Sent ${who} a password reset email`
   return `Changed the account of ${who}`
 }

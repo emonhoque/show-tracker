@@ -296,6 +296,12 @@ export async function accountStatesChecks(db, ok) {
     const answer = await call(ada, 'admin_lift_suspension', DEV), still = (await row(DEV)).banned_until; await q('update auth.users set banned_until = null where id = $1', [DEV])
     return answer.status === 'already' && still !== null
   })
+  await step('the introduction a member has seen stays seen through a suspension and its end', async () => {
+    const seen = async () => (await one('select introduction_claimed_at at from public.member_preferences where user_id = $1', [DEV]))?.at
+    const dev = await signIn(DEV); const first = await call(dev, 'claim_introduction'), before = await seen(); await call(ada, 'admin_suspend_account', DEV, 'x'); await call(ada, 'admin_lift_suspension', DEV)
+    const again = await call(await signIn(DEV), 'claim_introduction'), after = await seen()
+    return (Boolean(before) && String(before) === String(after) && JSON.stringify(first) !== JSON.stringify(again)) || { first, again, before, after }
+  })
   await step('nobody becomes a full administrator while suspended or leaving', async () => {
     const suspended = await hint(() => q('insert into public.app_admins (user_id) values ($1)', [EVE])); await call(ada, 'admin_plan_deletion', DEV, 'Dev', 'x')
     const leaving = await hint(() => q('insert into public.app_admins (user_id) values ($1)', [DEV])); await call(ada, 'admin_stop_deletion', DEV)

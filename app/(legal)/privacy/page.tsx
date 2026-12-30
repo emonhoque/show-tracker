@@ -165,8 +165,9 @@ export default function PrivacyPolicy() {
         <p><strong>Deleting your account.</strong> You can schedule it in Settings, Account, with a code we send to your email address.
           Your account is closed at once: you are signed out on other devices, and other members no longer see you. It is deleted 14 days later. Until then you
           can sign in to download your information or keep your account. An administrator can also schedule a deletion; you can appeal it, and nothing
-          is deleted while your appeal is open. While Settings does not show &ldquo;Delete account&rdquo; yet, ask an administrator: they then remove the account at
-          once, and your username stays reserved.</p>
+          is deleted while your appeal is open. If you are suspended, a deletion waits until an administrator has reviewed it, and you hear the new date first. While Settings does not show &ldquo;Delete account&rdquo; yet, ask an administrator: they then remove the account at
+          once, and your username stays reserved. Answers you had claimed from the first version of Show Tracker then stay in the show history under the name
+          they were saved with.</p>
         <p><strong>What is deleted.</strong> Your sign-in, profile and profile photo, preferences, RSVPs, tickets, expenses, merchandise, followed artists, goals, badges and
           picks, your Journal and what you made in Studio, and the messages you sent with corrections or an appeal. You can join again later with the same address, as a new
           member without your earlier history.</p>

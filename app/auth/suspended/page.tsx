@@ -37,6 +37,7 @@ export default async function SuspendedPage({ searchParams }: { searchParams: Pr
       ? 'If your account was suspended, you can’t use Show Tracker right now. Nothing you saved was deleted, and you can appeal the decision.' : !status
       ? 'You can’t use Show Tracker right now. Nothing you saved was deleted. If you think this is a mistake, you can appeal the decision.'
       : !deletion ? 'You can’t use Show Tracker right now. Nothing you saved was deleted.'
+        : deletion.held && !deletion.waits ? `${deletion.by_member ? 'You also asked for your account to be deleted.' : 'An administrator also scheduled your account to be deleted.'} That is on hold until an administrator has reviewed it. You get an email with the date before anything is deleted.`
         : deletion.by_member ? `You also asked for your account to be deleted. That happens on ${deletionDay(deletion.due_at)}.`
           : deletion.waits ? 'An administrator also scheduled your account to be deleted. Nothing is deleted while your appeal is open.'
             : `An administrator also scheduled your account to be deleted on ${deletionDay(deletion.due_at)}.`}>

@@ -1,4 +1,5 @@
 // V2.3.7 (MIG-178): records of suspensions and deletions in two stores outside the database, and a restored backup that is brought up to date with them.
+import { readFileSync } from 'node:fs'
 import { accountSessions, sha } from './account-states-database.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
 
@@ -136,10 +137,10 @@ export async function accountRecordsChecks(db, ok) {
     const state = { suspended: await back.who(SUSPENDED), banned: await back.who(BANNED), leaving: await back.who(LEAVING), marked: await back.who(MARKED), cal: (await back.q('select 1 from auth.users where id = $1', [CAL])).length,
       sessions: (await back.q('select 1 from auth.sessions where id = $1', [phone.session])).length, deletion: (await back.one(`select is_on from private.account_functions where name = 'deletion'`)).is_on }
     return (JSON.stringify(state) === JSON.stringify({ suspended: 'Ben', banned: 'Ben', leaving: 'Gil,Hal', marked: 'Gil,Hal', cal: 0, sessions: 0, deletion: false })
-      && r.deleted === 1 && r.kept === 1 && r.suspended_again === 1 && r.lifted_again === 1 && r.planned_again === 1 && r.administrators_left === 0) || { r, state }
+      && r.deleted === 1 && r.kept === 1 && r.suspended_again === 1 && r.lifted_again === 1 && r.planned_again === 1 && r.on_hold === 2 && r.administrators_left === 0) || { r, state }
   })
-  await step('nobody goes in the first days, every record is copied again, and a second time changes nothing', async () => {
-    const soon = (await back.one(`select count(*)::int n from private.account_deletions where due_at < now() + interval '6 days'`)).n, uncopied = (await back.one('select count(*)::int n from private.account_records() where written_at is not null')).n
+  await step('every deletion waits for a review, every record is copied again, and a second time changes nothing', async () => {
+    const soon = (await back.one(`select count(*)::int n from private.account_deletions d where private.deletion_held(d.user_id) is distinct from 'restored'`)).n, uncopied = (await back.one('select count(*)::int n from private.account_records() where written_at is not null')).n
     const twice = await back.apply(records)
     return (soon === 0 && uncopied === 0 && Object.values(twice).every((n) => n === 0)) || { soon, uncopied, twice }
   })
@@ -164,10 +165,96 @@ export async function accountRecordsChecks(db, ok) {
     await other.q('delete from public.app_admins where user_id = $1', [BEN]); const then = await other.apply(records)
     return (r.administrators_left === 1 && behind.ahead === 1 && then.suspended_again === 1 && then.administrators_left === 0) || { r, behind, then }
   })
-  await step('the same with an empty list: nobody is changed, but deletion is off and a plan whose day has passed gets a week', async () => {
-    const empty = await restored(); await empty.q(`update private.account_deletions set planned_at = now() - interval '20 days', due_at = now() - interval '1 day' where user_id = $1`, [HAL])
-    const r = await empty.apply([]), on = (await empty.one(`select is_on from private.account_functions where name = 'deletion'`)).is_on, left = (await empty.one(`select min(due_at) > now() + interval '6 days 23 hours' as week from private.account_deletions`)).week; await empty.close()
-    return (r.postponed === 2 && r.deleted === 0 && on === false && left === true) || { r, on, left }
+  await step('the same with an empty list: nobody is changed, all functions are off, sessions are over and every plan waits', async () => {
+    const empty = await restored(); await empty.q('update private.account_functions set is_on = true'); await empty.signIn(ADA)
+    const r = await empty.apply([]), on = (await empty.q('select 1 from private.account_functions where is_on')).length, sessions = (await empty.q('select 1 from auth.sessions')).length, sealed = (await empty.one('select private.database_is_sealed() s')).s; await empty.close()
+    return (r.on_hold === 3 && r.deleted === 0 && on === 0 && sessions === 0 && sealed) || { r, on, sessions, sealed }
   })
   await other.close()
+
+  // ---- What nobody has a record of
+  await step('a member kept the account, and the database was lost before that was copied: neither the job nor the step deletes them, whatever the stores say', async () => {
+    // The stores and the backup both say "planned", the day has passed, and deletion is on. Loaded from a dump, another transaction wrote every row.
+    const lost = await restored(), stale = [supabase, second].map(() => new Map())
+    await lost.q(`update private.account_deletions set planned_at = now() - interval '20 days', due_at = now() - interval '1 day' where user_id = $1`, [HAL])
+    await lost.q('create table public.copied as select * from private.database_seal'); await lost.q('delete from private.database_seal'); await lost.q('insert into private.database_seal select * from public.copied'); await lost.q('drop table public.copied')
+    for (const { kind, user_sha256, version } of await lost.q('select * from private.account_records()')) for (const store of stale) store.set(`${kind}-${user_sha256}-${version}.json`, {})
+    const compare1 = () => lost.server('compare_account_records', ...stale.map((store) => [...store.keys()]))
+    const r = await compare1(), forgot = await lost.server('delete_due_account'), problem = (await lost.one('select problem from private.account_record_check')).problem, told = (await lost.q(`select 1 from public.notifications where kind = 'account.records' and title = 'Account deletions are on hold'`)).length
+    // The step is done with the same stale records, deletion is turned on again, the stores agree, a month goes by.
+    await lost.apply([]); await lost.q(`update private.account_functions set is_on = true where name = 'deletion'`); await lost.q(`update private.account_deletions set due_at = now() - interval '1 day' where user_id = $1`, [HAL]); await lost.q('update private.deletion_records set written_at = now()'); await lost.q('update private.suspension_records set written_at = now()')
+    const agreed = await compare1(), after = await lost.server('delete_due_account'), next = await lost.server('account_records_next')
+    const there = (await lost.q('select 1 from auth.users where id = $1', [HAL])).length
+    // Only an administrator lets it go on, and then never sooner than a week.
+    const admin = await lost.signIn(ADA), released = await lost.call(admin, 'admin_release_deletion', HAL), days = (await lost.one('select extract(epoch from due_at - now()) / 86400 as d from private.account_deletions where user_id = $1', [HAL])).d, soon = await lost.server('delete_due_account')
+    await lost.q(`update private.account_deletions set due_at = now() - interval '1 minute' where user_id = $1`, [HAL]); await lost.q('update private.deletion_records set written_at = now()'); const finally1 = await lost.server('delete_due_account')
+    await lost.close()
+    return every([r.ahead === 0, r.remove.second.length === 0, forgot.status === 'unchecked', problem === 'restored', told === 2, agreed.ahead === 0, after.status === 'none', next.due === false, there === 1, released.status === 'released', Number(days) > 6.9, soon.status === 'none', finally1.status === 'deleted'])
+  })
+  await step('a record that turns up after the step still counts: the step itself is no newer decision', async () => {
+    const late = await restored(), at = (await late.one('select noted_at from private.deletion_records where user_sha256 = $1', [sha(HAL)])).noted_at
+    await late.apply(records)
+    const kept = { kind: 'deletion', user_sha256: sha(HAL), state: 'stopped', by_member: true, noted_at: new Date(+new Date(at) + 1).toISOString() }
+    const ben = records.find((r) => r.kind === 'suspension' && r.user_sha256 === sha(BEN)), lifted = { ...ben, state: 'lifted', noted_at: new Date(+new Date(ben.noted_at) + 1).toISOString() }
+    const r = await late.apply([...records, kept, lifted]), who = [await late.who(SUSPENDED), await late.who(LEAVING)]; await late.close()
+    return (r.kept === 1 && r.lifted_again === 1 && who.join('|') === '|Gil') || { r, who }
+  })
+  await step('the same records in any order and twice give the same', async () => {
+    const [a, b] = [await restored(), await restored()], first = await a.apply(records), second1 = await b.apply([...records].reverse().concat(records))
+    const same = JSON.stringify(first) === JSON.stringify(second1) && await a.who(SUSPENDED) === await b.who(SUSPENDED) && await a.who(LEAVING) === await b.who(LEAVING); await a.close(); await b.close()
+    return same || { first, second1 }
+  })
+
+  // ---- A deletion waits while the account is suspended (A-05)
+  await q('delete from private.account_suspensions'); await q('delete from private.account_deletions'); await q("update auth.users set banned_until = null, raw_app_meta_data = raw_app_meta_data - 'account'"); await q('delete from private.suspension_records'); await q('delete from private.deletion_records'); await q('delete from public.notifications'); supabase.clear(); second.clear()
+  const due = (user) => q(`update private.account_deletions set planned_at = now() - interval '20 days', due_at = now() - interval '1 day' where user_id = $1`, [user]), settle = async () => { await write(); await compare() }
+  const seen = async (user) => (await one('select private.account_condition($1) c', [user])).c, days = async (user) => Number((await one('select extract(epoch from due_at - now()) / 86400 as d from private.account_deletions where user_id = $1', [user]))?.d)
+  await step('a member plans the deletion and is suspended: the day passes and nothing happens, everybody concerned can see why, and administrators are told every week', async () => {
+    await plan(DEV, 10); const s = await call(ada, 'admin_suspend_account', DEV, 'x'); await due(DEV); await settle()
+    const job = await server('delete_due_account'), next = await server('account_records_next'), condition = await seen(DEV), status = (await one('select private.account_status($1) s', [DEV])).s
+    const reminded = await server('claim_account_reminders'), first = await q(`select title, body, dedup_key from public.notifications where kind = 'account.deletion_held'`); await server('claim_account_reminders'); const same = (await q(`select 1 from public.notifications where kind = 'account.deletion_held'`)).length
+    await q(`update private.account_deletions set review_told_at = now() - interval '8 days'`); await q(`update public.notifications set dedup_key = dedup_key || ':last week' where kind = 'account.deletion_held'`); await server('claim_account_reminders'); const week = (await q(`select 1 from public.notifications where kind = 'account.deletion_held'`)).length
+    return every([s.deletion_held === true, job.status === 'none', next.due === false, condition.deletion.held === 'suspension', status.deletion.held === 'suspension', reminded.length === 0, first.length === 2, first.every((n) => !/Dev/.test(n.title + n.body)), same === 2, week === 4])
+  })
+  await step('an administrator reviews it: it goes ahead a week later, written down without a name for whoever is gone; nobody else may, and not twice', async () => {
+    const ben = await signIn(BEN), member = await failure(() => call(ben, 'admin_release_deletion', DEV)), r = await call(ada, 'admin_release_deletion', DEV), left = await days(DEV), again = await call(ada, 'admin_release_deletion', DEV), nobody = await call(ada, 'admin_release_deletion', EVE)
+    const entry = (await one(`select changes from private.audit_changes where entity_type = 'account' and changes ? 'deletion_review' order by id desc limit 1`)).changes
+    await settle(); const early = await server('delete_due_account'), shown = await seen(DEV); await due(DEV); await settle(); const goes = await server('delete_due_account')
+    return every([member?.code === '42501', r.status === 'released', r.suspended === true, r.by_member === true, left > 6.9 && left < 7.1, again.status === 'already', nobody.status === 'already', entry.deletion_review.to === 'goes ahead', early.status === 'none', shown.deletion.held === undefined, goes.status === 'deleted'])
+  })
+  await step('lifting the suspension ends the hold too and leaves a week; a new suspension holds it again', async () => {
+    await plan(EVE, 10); await call(ada, 'admin_suspend_account', EVE, 'x'); await due(EVE); const r = await call(ada, 'admin_lift_suspension', EVE), left = await days(EVE), open = await seen(EVE)
+    await call(ada, 'admin_suspend_account', EVE, 'x'); await call(ada, 'admin_release_deletion', EVE); await call(ada, 'admin_lift_suspension', EVE); await call(ada, 'admin_suspend_account', EVE, 'x'); const again = await seen(EVE)
+    return every([r.status === 'lifted', Boolean(r.due_at), r.by_member === true, r.held === false, left > 6.9, open.deletion.held === undefined, again.deletion.held === 'suspension'])
+  })
+  await step('a deletion an administrator plans for somebody who is suspended needs no second review; one planned before the suspension does', async () => {
+    await call(ada, 'admin_suspend_account', FAY, 'x'); await db.exec("select pg_sleep(0.01)"); await call(ada, 'admin_plan_deletion', FAY, (await one('select lower(coalesce(username, btrim(display_name))) c from public.profiles where id = $1', [FAY])).c, 'x'); const known = await seen(FAY)
+    await call(ada, 'admin_lift_suspension', FAY); await call(ada, 'admin_suspend_account', FAY, 'x'); const later = await seen(FAY)
+    return (known.deletion.held === undefined && later.deletion.held === 'suspension') || { known, later }
+  })
+  await step('an open appeal comes first: the review waits for the answer', async () => {
+    await q(`insert into private.account_appeals (user_id, about, decision_id, message) values ($1, 'suspension', gen_random_uuid(), 'x')`, [EVE]); const r = await call(ada, 'admin_release_deletion', EVE)
+    const answered = await call(ada, 'admin_answer_appeal', (await one('select id from private.account_appeals where user_id = $1', [EVE])).id, 'declined', 'x')
+    return (r.status === 'appeal' && answered.held === true) || { r, answered }
+  })
+
+  // ---- From the independent audit
+  await step('whoever was removed before there were records is recorded as gone, but not a joined account and not a number that is an account again (A-04)', async () => {
+    const sql = readFileSync(new URL('../../../supabase/migrations/20270123000700_account_records.sql', import.meta.url), 'utf8'), from = sql.indexOf("insert into private.deletion_records (user_sha256, state, by_member, noted_at)\n  select distinct on"), take = sql.slice(from, sql.indexOf(';', from) + 1)
+    await db.exec('begin'); await q('delete from private.deletion_records'); await q('delete from private.member_removals'); for (const who of ['gone', 'gone', 'joined', BEN]) await q(`insert into private.member_removals (removed_by, user_sha256, outcome, removed_at) values ($1, $2, '{}', now() - interval '90 days')`, [ADA, sha(who)])
+    await q(`insert into private.account_consolidations (canonical_user_id, secondary_sha256, ownership_basis, counts) values ($1, $2, 'signed_in_to_both', '{}')`, [ABE, sha('joined')])
+    if (from > 0) await db.exec(take); const rows = await q('select user_sha256, state from private.deletion_records'); await db.exec('rollback')
+    return (rows.length === 1 && rows[0].user_sha256 === sha('gone') && rows[0].state === 'done') || rows
+  })
+  await step('an account locked by hand before a suspension stays locked when it is lifted (A-07)', async () => {
+    const until = async () => (await one('select banned_until b from auth.users where id = $1', [GIL])).b
+    await q(`update auth.users set banned_until = now() + interval '30 days' where id = $1`, [GIL]); const before = +new Date(await until()); await call(ada, 'admin_suspend_account', GIL, 'x'); const during = +new Date(await until()), r = await call(ada, 'admin_lift_suspension', GIL), after = +new Date(await until())
+    await q('update auth.users set banned_until = null where id = $1', [GIL]); await call(ada, 'admin_suspend_account', GIL, 'x'); const plain = await call(ada, 'admin_lift_suspension', GIL), open = await until()
+    return every([r.locked === true, after === before, during > before, plain.locked === false, open === null])
+  })
+  await step('the audit log hands the entries about accounts only to an application that can show them (A-02)', async () => {
+    const kinds = async (filter) => new Set((await call(ada, 'admin_audit_log', filter)).events.flatMap((e) => e.changes.map((c) => c.entity_type)))
+    const old = await kinds({ kinds: 'all' }), older = await kinds({}), now = await kinds({ kinds: 'all_and_accounts' })
+    return every([!old.has('account'), !old.has('account_appeal'), !older.has('account'), now.has('account'), now.has('account_appeal')])
+  })
 }

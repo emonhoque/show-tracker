@@ -3,8 +3,10 @@ import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 // What the database says about an account that is suspended or scheduled to be deleted (private.account_status, MIG-173). For the pages of those two
 // states and the actions behind them; safe for the browser.
 
+/** Why a deletion waits until a full administrator lets it go ahead (private.deletion_held, MIG-178); its day then says nothing. */
+export type DeletionHold = 'suspension' | 'restored'
 export type Appeal = { state: 'open' | 'resolved' | 'declined'; message: string; sent_at: string; answer: string | null; answered_at: string | null }
-export type AccountStatus = { suspended: boolean; deletion: { due_at: string; by_member: boolean; waits: boolean } | null; appeal: Appeal | null; can_appeal: boolean; journal_photos: boolean }
+export type AccountStatus = { suspended: boolean; deletion: { due_at: string; by_member: boolean; waits: boolean; held: DeletionHold | null } | null; appeal: Appeal | null; can_appeal: boolean; journal_photos: boolean }
 
 export const APPEAL_MAX = 1000
 export const FEEDBACK_MAX = 300

@@ -5,18 +5,19 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
-import { deletionDay } from '@/lib/accounts/status'
+import { deletionDay, type DeletionHold } from '@/lib/accounts/status'
 import { accountErrors } from '@/lib/accounts/words'
-import { liftSuspension, scheduleMemberDeletion, sendPasswordReset, stopMemberDeletion, suspendMember, type AdminAccountOutcome } from './account-actions'
+import { liftSuspension, releaseMemberDeletion, scheduleMemberDeletion, sendPasswordReset, stopMemberDeletion, suspendMember, type AdminAccountOutcome } from './account-actions'
 
-export type AccountStep = 'suspend' | 'lift' | 'delete' | 'stop' | 'reset'
-export type AccountTarget = { step: AccountStep; id: string; name: string; username: string | null }
+export type AccountStep = 'suspend' | 'lift' | 'delete' | 'stop' | 'release' | 'reset'
+/** `deletion`: the one that is planned already, if any. */
+export type AccountTarget = { step: AccountStep; id: string; name: string; username: string | null; deletion?: { byMember: boolean; held: DeletionHold | null } }
 
 const DAYS = 14 * 24 * 60 * 60 * 1000
 
 /** One decision about one member: who, what happens, and whether it can be taken back. The database decides whether it is allowed. */
-export function MemberAccountDialog({ target, onClose, onDone }: { target: AccountTarget; onClose: () => void; onDone: (message: string, emailed: boolean) => void }) {
-  const { step, id, name } = target
+export function MemberAccountDialog({ target, onClose, onDone }: { target: AccountTarget; onClose: () => void; onDone: (message: string, emailed: boolean, note?: string) => void }) {
+  const { step, id, name, deletion } = target
   const confirmWith = target.username ?? name
   const [due] = useState(() => deletionDay(new Date(Date.now() + DAYS)))
   const [reason, setReason] = useState('')
@@ -26,14 +27,17 @@ export function MemberAccountDialog({ target, onClose, onDone }: { target: Accou
   const [busy, start] = useTransition()
 
   const steps: Record<AccountStep, { title: string; about: ReactNode; action: string; busy: string; danger?: boolean; done: string; run: () => Promise<AdminAccountOutcome> }> = {
-    suspend: { title: `Suspend ${name}?`, about: 'They’re signed out everywhere right away and can’t sign in. Nothing is deleted, and you can lift it at any time. They get an email and can appeal.',
+    suspend: { title: `Suspend ${name}?`, about: 'They’re signed out everywhere right away and can’t sign in. Nothing is deleted, and you can lift it at any time. They get an email and can appeal.' + (deletion ? ' Their planned deletion goes on hold until a full administrator reviews it.' : ''),
       action: 'Suspend', busy: 'Suspending…', danger: true, done: `${name} is suspended`, run: () => suspendMember({ userId: id, reason }) },
-    lift: { title: `Lift ${name}’s suspension?`, about: 'They can sign in again and find everything as they left it. They get an email, and an open appeal is closed.',
+    lift: { title: `Lift ${name}’s suspension?`, about: deletion ? 'They can sign in again. Their account is still scheduled to be deleted, at least 7 days from now. They get an email, and an open appeal is closed.' : 'They can sign in again and find everything as they left it. They get an email, and an open appeal is closed.',
       action: 'Lift suspension', busy: 'Lifting…', done: `${name} can sign in again`, run: () => liftSuspension(id) },
     delete: { title: `Delete ${name}’s account?`, about: <>It would be deleted on <b className="font-semibold text-foreground">{due}</b>. Until then they can only download their data or appeal, other members can’t see them, and any full administrator can stop it. They get an email.</>,
       action: 'Schedule deletion', busy: 'Scheduling…', danger: true, done: `${name}’s account will be deleted`, run: () => scheduleMemberDeletion({ userId: id, confirm: typed, reason }) },
     stop: { title: `Stop deleting ${name}’s account?`, about: 'They get everything back as it was, and other members see them again. They get an email, and an open appeal is closed.',
       action: 'Stop deletion', busy: 'Stopping…', done: `${name}’s account stays`, run: () => stopMemberDeletion(id) },
+    release: { title: `Let ${name}’s deletion go ahead?`, about: `${deletion?.held === 'restored' ? 'It’s on hold because the app was restored from a backup, and a newer decision may be missing. ' + (deletion.byMember ? 'Ask them first whether they still want it. ' : '')
+      : (deletion?.byMember ? 'They asked for it before they were suspended. ' : 'It was scheduled before they were suspended. ')}The account is deleted 7 days from now or later${deletion?.held === 'suspension' ? ', and the suspension goes with it' : ''}. They get an email with the date.${deletion?.held === 'suspension' ? ' To keep it on hold, cancel.' : ''}`,
+      action: 'Let it go ahead', busy: 'One moment…', danger: true, done: `${name}’s account will be deleted`, run: () => releaseMemberDeletion(id) },
     reset: { title: 'Send password reset email?', about: `${name} gets the usual email to choose a new password. You won’t see the email or the password.`,
       action: 'Send email', busy: 'Sending…', done: `Password reset email sent to ${name}`, run: () => sendPasswordReset(id) },
   }
@@ -45,7 +49,7 @@ export function MemberAccountDialog({ target, onClose, onDone }: { target: Accou
     setError('')
     start(async () => {
       const outcome = await now.run().catch((): AdminAccountOutcome => ({ ok: false, error: accountErrors.later }))
-      if (outcome.ok) { onDone(now.done, outcome.emailed); return }
+      if (outcome.ok) { onDone(now.done, outcome.emailed, outcome.note); return }
       setError(outcome.error)
       setStale(outcome.stale === true)
     })

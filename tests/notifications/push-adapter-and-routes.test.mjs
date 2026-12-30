@@ -141,7 +141,9 @@ test('the job route fails closed: no secret configured, no header or a wrong hea
   assert.deepEqual(tap.job, [], 'the service-role client is never built before the secret is verified')
 })
 
-test('with the secret the route runs the job once and reports counts only; a crash is a generic 500', async () => {
+test('with the secret the route runs the job once and reports counts only; a crash is a generic 500', async (t) => {
+  // Not in the first minutes of an hour, when the job also looks after accounts: that step has its own tests.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-07-09T10:32:00Z') })
   const calls = []
   tap.runtime = () => ({
     sender: null,

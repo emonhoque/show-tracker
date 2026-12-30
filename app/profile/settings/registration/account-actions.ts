@@ -19,7 +19,7 @@ import { couldNotCheck } from '@/lib/supabase/unchecked'
  * writes the audit log; these actions carry the request and tell the member. An administrator never sees an address, a link or a password.
  */
 
-export type AdminAccountOutcome = { ok: true; /** Whether the email to the member went out. */ emailed: boolean } | { ok: false; error: string; stale?: boolean }
+export type AdminAccountOutcome = { ok: true; /** Whether the email to the member went out. */ emailed: boolean; /** What the administrator should know besides. */ note?: string } | { ok: false; error: string; stale?: boolean }
 
 const memberId = z.uuid()
 const reasonField = z.string().trim().min(1).max(300)
@@ -61,7 +61,7 @@ export async function suspendMember(input: { userId: string; reason: string }): 
   if (error) return failure(error)
   if (data?.status !== 'suspended') return refused(CHANGED, true)
   copyAccountRecordsSoon()
-  return { ok: true, emailed: await tell(parsed.data.userId, { kind: 'suspended' }) }
+  return { ok: true, emailed: await tell(parsed.data.userId, { kind: 'suspended', held: data.deletion_held === true }) }
 }
 
 export async function liftSuspension(userId: string): Promise<AdminAccountOutcome> {
@@ -72,7 +72,9 @@ export async function liftSuspension(userId: string): Promise<AdminAccountOutcom
   if (error) return failure(error)
   if (data?.status !== 'lifted') return refused(CHANGED, true)
   copyAccountRecordsSoon()
-  return { ok: true, emailed: await tell(id.data, { kind: 'lifted' }) }
+  // Locked by hand before the suspension: they still cannot sign in, so they are not told that they can.
+  if (data.locked) return { ok: true, emailed: true, note: 'The account was locked before and stays locked, so no email was sent.' }
+  return { ok: true, emailed: await tell(id.data, { kind: 'lifted', deletion: data.due_at ? { due: String(data.due_at), byMember: data.by_member === true, held: data.held === true } : null }) }
 }
 
 export async function scheduleMemberDeletion(input: { userId: string; confirm: string; reason: string }): Promise<AdminAccountOutcome> {
@@ -98,6 +100,19 @@ export async function stopMemberDeletion(userId: string): Promise<AdminAccountOu
   if (data?.status !== 'stopped') return refused(CHANGED, true)
   copyAccountRecordsSoon()
   return { ok: true, emailed: await tell(id.data, { kind: 'stopped' }) }
+}
+
+/** A deletion that is on hold goes ahead, at the earliest a week from now. */
+export async function releaseMemberDeletion(userId: string): Promise<AdminAccountOutcome> {
+  const id = memberId.safeParse(userId)
+  const caller = await administrator()
+  if (!id.success || 'error' in caller) return refused('error' in caller ? caller.error! : accountErrors.later)
+  const { data, error } = await caller.supabase.rpc('admin_release_deletion', { p_user: id.data })
+  if (error) return failure(error)
+  if (data?.status === 'appeal') return refused('This member has appealed. Answer the appeal first.', true)
+  if (data?.status !== 'released') return refused(CHANGED, true)
+  copyAccountRecordsSoon()
+  return { ok: true, emailed: await tell(id.data, { kind: 'released', due: String(data.due_at), byMember: data.by_member === true, suspended: data.suspended === true }) }
 }
 
 /** The usual reset email, as if the member had asked for it on the sign-in page. Nothing about it comes back here but whether Auth took the request. */
@@ -135,7 +150,7 @@ export async function answerAppeal(input: { id: string; state: 'resolved' | 'dec
   if (data?.status === 'answered') return refused('Another administrator has already answered this appeal.', true)
   if (data?.status !== 'answered_now') return refused(CHANGED, true)
   copyAccountRecordsSoon()
-  return { ok: true, emailed: await tell(String(data.user_id), { kind: 'answered', state, answer, about: data.about, due: data.due_at ?? null }) }
+  return { ok: true, emailed: await tell(String(data.user_id), { kind: 'answered', state, answer, about: data.about, due: data.due_at ?? null, held: data.held === true }) }
 }
 
 const feedbackSchema = z.array(z.object({ id: z.uuid(), feedback: z.string() }))

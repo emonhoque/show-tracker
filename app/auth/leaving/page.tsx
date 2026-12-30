@@ -20,9 +20,11 @@ export default async function LeavingPage() {
   if (!holder.user || !status?.deletion) {
     return <AuthScreen title="Your account" description="Your account could not be loaded. Nothing has changed."><ReloadButton /></AuthScreen>
   }
-  const { by_member: byMember, due_at: due, waits } = status.deletion
+  const { by_member: byMember, due_at: due, waits, held } = status.deletion
   return (
-    <AuthScreen title={waits ? 'Your account is scheduled to be deleted' : `Your account will be deleted on ${deletionDay(due)}`} description={byMember
+    <AuthScreen title={held ? 'The deletion of your account is on hold' : waits ? 'Your account is scheduled to be deleted' : `Your account will be deleted on ${deletionDay(due)}`} description={held
+      ? `Nothing is deleted until an administrator has reviewed it. You get an email with the new date first, at least 7 days ahead.${byMember ? ' If you want to keep your account, or already chose to, keep it now.' : ''}`
+      : byMember
       ? 'You asked for this. Until then nothing is deleted, other members can’t see you, and you can change your mind.'
       : waits ? 'An administrator decided this, and you appealed. Nothing is deleted while your appeal is open. After the answer you have at least 7 days.'
         : 'An administrator decided this. Until then nothing is deleted, and other members can’t see you.'}>

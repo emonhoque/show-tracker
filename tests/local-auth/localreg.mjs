@@ -403,7 +403,7 @@ const ROUTINES = {
     'public.delete_studio_creation(uuid, integer)', 'public.studio_access(boolean)',
     // V2.3.7 (MIG-173 to MIG-175): the member's own account state and sign-in methods, and what full administrators decide about an account.
     'public.my_account_status()', 'public.keep_my_account()', 'public.appeal_my_deletion(text)', 'public.account_functions()', 'public.my_sign_in_methods()',
-    'public.admin_suspend_account(uuid, text)', 'public.admin_lift_suspension(uuid)', 'public.admin_plan_deletion(uuid, text, text)', 'public.admin_stop_deletion(uuid)',
+    'public.admin_suspend_account(uuid, text)', 'public.admin_lift_suspension(uuid)', 'public.admin_release_deletion(uuid)', 'public.admin_plan_deletion(uuid, text, text)', 'public.admin_stop_deletion(uuid)',
     'public.admin_note_password_reset(uuid)', 'public.admin_appeals(text, integer)', 'public.admin_answer_appeal(uuid, text, text)', 'public.admin_deletion_feedback()',
     // The list the policies ask that hide members who are leaving. The private schema is not exposed.
     'private.leaving_member_ids()',

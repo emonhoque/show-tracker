@@ -50,9 +50,9 @@ export async function lookAfterAccounts(service: SupabaseClient): Promise<Record
 }
 
 async function remind(service: SupabaseClient, counts: Record<string, number>): Promise<void> {
-  const reminders = await rows<{ id: string; email: string; name: string | null; due_at: string; by_member: boolean }[]>(service.rpc('claim_account_reminders'), 'read whom to remind')
-  for (const { id, email, name, due_at, by_member } of reminders) {
-    if (!(await sendAccountEmail({ email, name }, { kind: 'reminder', due: due_at, byMember: by_member }))) await rows(service.rpc('account_reminder_failed', { p_id: id }), 'note a reminder that did not go out')
+  const reminders = await rows<{ id: string; email: string; name: string | null; due_at: string; by_member: boolean; suspended: boolean }[]>(service.rpc('claim_account_reminders'), 'read whom to remind')
+  for (const { id, email, name, due_at, by_member, suspended } of reminders) {
+    if (!(await sendAccountEmail({ email, name }, { kind: 'reminder', due: due_at, byMember: by_member, suspended }))) await rows(service.rpc('account_reminder_failed', { p_id: id }), 'note a reminder that did not go out')
   }
   counts.reminders = reminders.length
 }

@@ -61,7 +61,9 @@ export async function accountDeletionChecks(db, ok) {
   })
   await step('an open appeal holds it, whichever decision it is about', async () => {
     const none = await server('delete_due_account'); await q(`update private.account_appeals set state = 'declined', answer = 'BENMARK no', answered_at = now() where user_id = $1`, [BEN])
-    return none.status === 'none'
+    // Suspended after the member's own plan: it waits for an administrator too, who has reviewed it here. account-records-database.mjs looks at that itself.
+    const held = await server('delete_due_account'); await q('update private.account_deletions set reviewed_at = clock_timestamp(), reviewed_by = $2 where user_id = $1', [BEN, ADA])
+    return none.status === 'none' && held.status === 'none'
   })
   const ZOE = 'fe000000-0000-4000-8000-0000000000ab'
   await step('one that cannot be deleted does not stop the next: it stays whole, is noted without a word about the person, administrators are told, and it is tried again a day later', async () => {
@@ -156,6 +158,18 @@ export async function accountDeletionChecks(db, ok) {
     const record = then !== 'removed' ? null : await one('select state from private.deletion_records where user_sha256 = $1', [sha(CAL)]); await db.exec('rollback')
     return (held === 'appeal_open' && then === 'removed' && record?.state === 'done') || { held, then, record }
   })
+  await step('removing a member at once leaves no name either: not in what was written about a suspension and an appeal, nor in what administrators were told (A-01)', async () => {
+    await db.exec('begin'); await q(`update private.account_functions set is_on = false where name = 'deletion'`)
+    const acts = async (user, sql, args) => { await db.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)", [user, JSON.stringify({ sub: user, role: 'authenticated', session_id: ada.session })]); return one(sql, args) }
+    await acts(ADA, 'select public.admin_suspend_account($1, $2)', [CAL, 'Calmark was rude'])
+    const appeal = (await one(`insert into private.account_appeals (user_id, about, decision_id, message) select $1, 'suspension', s.id, 'Calmark is sorry' from private.account_suspensions s where s.user_id = $1 returning id`, [CAL])).id
+    await q('select private.tell_administrators($1, $2)', [appeal, `appeal:${appeal}`]); await acts(ADA, `select public.admin_answer_appeal($1, 'declined', 'No, Calmark')`, [appeal])
+    // Shows and timetables are shared; the made-up ones carry the mark in their titles.
+    const mine = (rows) => rows.filter((r) => /^(private\.audit_|public\.notifications)/.test(r) && !/^private\.audit_changes: \([^)]*?,(show|timetable),/.test(r)), before = mine(await rowsWith('calmark')).length
+    const { r } = await acts(ADA, 'select public.admin_member_removal_preview($1) r', [CAL]); await acts(ADA, 'select public.admin_remove_member($1, $2, $3)', [CAL, r.confirm_with, r.digest])
+    const after = mine(await rowsWith('calmark')); await db.exec('rollback')
+    return (before >= 3 && after.length === 0) || { before, after: after.map((x) => x.slice(0, 300)) }
+  })
   await step('a joined duplicate that goes is noted as kept, so that a backup from before the joining keeps the person’s history; it goes for good with the account itself', async () => {
     const twin = 'fe000000-0000-4000-8000-0000000000ac', state = async () => (await one('select state from private.deletion_records where user_sha256 = $1', [sha(twin)]))?.state
     await db.exec('begin'); await q(`insert into private.account_consolidations (canonical_user_id, secondary_sha256, ownership_basis, counts) values ($1, $2, 'signed_in_to_both', '{}')`, [CAL, sha(twin)])
@@ -177,16 +191,16 @@ export async function accountDeletionChecks(db, ok) {
     return (back === 1 && result.deleted === 1 && result.planned_again === 1 && twice.deleted === 0 && twice.planned_again === 0 && mark === 'leaving'
       && (await old.query('select 1 from auth.users where id = $1', [BEN])).rows.length === 0) || { back, result, twice, mark }
   })
-  await step('a restored backup: who had kept the account since then keeps it, a plan whose day has passed gets seven days, an older record changes nothing, and every record is copied again', async () => {
+  await step('a restored backup: who had kept the account since then keeps it, a plan whose day has passed waits for a review, an older record changes nothing, and every record is copied again', async () => {
     const plan = async (id) => (await old.query('select due_at from private.account_deletions where user_id = $1', [id])).rows[0]?.due_at, soon = new Date(Date.now() + 60_000), before = await plan(CAL)
     const apply = async (record) => (await old.query('select private.reapply_account_records($1) r', [JSON.stringify([{ kind: 'deletion', user_sha256: sha(CAL), by_member: false, due_at: null, ...record }])])).rows[0].r
     const older = await apply({ state: 'stopped', noted_at: new Date(Date.now() - 864e5) }), still = await plan(CAL)
-    const late = await apply({ state: 'planned', due_at: new Date(Date.now() - 864e5), noted_at: soon }), left = (await plan(CAL) - Date.now()) / 864e5
+    const late = await apply({ state: 'planned', due_at: new Date(Date.now() - 864e5), noted_at: soon }), hold = (await old.query('select private.deletion_held($1) h', [CAL])).rows[0].h
     const stayed = await apply({ state: 'stopped', noted_at: new Date(+soon + 1000) }), gone = await plan(CAL), mark = (await old.query("select raw_app_meta_data ? 'account' m from auth.users where id = $1", [CAL])).rows[0].m
     // The store beside the restored database may be new and empty.
     await old.query('update private.deletion_records set written_at = now()'); await old.query("select private.reapply_account_records('[]')")
     const copied = (await old.query('select count(*)::int n from private.deletion_records where written_at is not null')).rows[0].n
-    return (copied === 0 && older.kept === 0 && String(still) === String(before) && late.planned_again === 1 && late.deleted === 0 && left > 6.9 && left < 7.1 && stayed.kept === 1 && gone === undefined && mark === false) || { copied, older, late, left, stayed, gone, mark }
+    return (copied === 0 && older.kept === 0 && String(still) === String(before) && late.planned_again === 1 && late.on_hold === 1 && late.deleted === 0 && hold === 'restored' && stayed.kept === 1 && gone === undefined && mark === false) || { copied, older, late, hold, stayed, gone, mark }
   })
   await old.close()
   void NIGHT; void DAY

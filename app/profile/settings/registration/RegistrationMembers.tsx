@@ -4,7 +4,7 @@ import Link from '@/components/PressLink'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { registrationTabHref, settingsHref } from '@/lib/settings-sections'
 import { useActionState, useState, startTransition } from 'react'
-import { Ban, History, KeyRound, Mail, MoreHorizontal, RotateCcw, Search, Trash2, Undo2, UserMinus } from 'lucide-react'
+import { Ban, ClipboardCheck, History, KeyRound, Mail, MoreHorizontal, RotateCcw, Search, Trash2, Undo2, UserMinus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
@@ -33,10 +33,11 @@ import './appeals.css'
 const providerLabels = { email: 'Email', google: 'Google', discord: 'Discord' }
 type Role = 'admin' | 'member'
 const ROLE_LABELS: Record<Role, string> = { admin: 'Administrators', member: 'Members' }
-type Status = 'suspended' | 'leaving' | 'deleting'
-const STATUS_LABELS: Record<Status, string> = { suspended: 'Suspended', leaving: 'Leaving', deleting: 'To be deleted' }
+type Status = 'review' | 'suspended' | 'leaving' | 'deleting'
+const STATUS_LABELS: Record<Status, string> = { review: 'Needs review', suspended: 'Suspended', leaving: 'Leaving', deleting: 'To be deleted' }
 type Member = MemberPage['members'][number]
 const statusesOf = ({ condition }: Member): Status[] => [
+  ...(condition?.deletion?.held ? ['review' as const] : []),
   ...(condition?.suspended_at ? ['suspended' as const] : []),
   ...(condition?.deletion ? [condition.deletion.by_member ? 'leaving' as const : 'deleting' as const] : []),
 ]
@@ -48,7 +49,7 @@ function Condition({ condition }: { condition: Member['condition'] }) {
   return (
     <>
       {condition.suspended_at && <Badge variant="danger">Suspended</Badge>}
-      {deletion && <Badge variant="warning">{deletion.failed ? 'Deletion failed, tried again daily' : deletion.waits ? 'Deletion on hold' : `${deletion.by_member ? 'Leaving' : 'To be deleted'} ${formatAdminDate(deletion.due_at)}`}</Badge>}
+      {deletion && <Badge variant="warning">{deletion.failed ? 'Deletion failed, tried again daily' : deletion.held ? 'Deletion on hold: needs review' : deletion.waits ? 'Deletion on hold' : `${deletion.by_member ? 'Leaving' : 'To be deleted'} ${formatAdminDate(deletion.due_at)}`}</Badge>}
       {condition.appeal && <Link href={`${settingsHref('registration')}?tab=appeals`} className="settings-text-link">Appeal</Link>}
       {condition.joined && <Badge variant="neutral">Joined to another account</Badge>}
     </>
@@ -139,14 +140,15 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
     if (next.size > 0) needAll()
   }
 
-  function decided(title: string, emailed: boolean) {
+  function decided(title: string, emailed: boolean, note?: string) {
     setAccount(null)
-    showToast({ title, description: emailed ? undefined : 'The email to them could not be sent.', type: emailed ? 'success' : 'error' })
+    showToast({ title, description: emailed ? note : 'The email to them could not be sent.', type: emailed ? 'success' : 'error' })
     router.refresh()
     if (searchList) runSearchLoad() // what the search found is a copy of its own
   }
 
-  const decide = (member: Member, step: AccountStep) => setAccount({ step, id: member.id, name: member.display_name, username: member.username })
+  const decide = (member: Member, step: AccountStep) => setAccount({ step, id: member.id, name: member.display_name, username: member.username,
+    ...(member.condition?.deletion && { deletion: { byMember: member.condition.deletion.by_member, held: member.condition.deletion.held ?? null } }) })
 
   return (
     <section id="members" aria-labelledby="registration-members" className="member-directory min-w-0">
@@ -230,6 +232,9 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
                             {!member.is_admin && !member.condition?.joined && (member.condition?.suspended_at
                               ? <DropdownMenuItem onSelect={() => decide(member, 'lift')}><RotateCcw aria-hidden="true" />Lift suspension…</DropdownMenuItem>
                               : <DropdownMenuItem onSelect={() => decide(member, 'suspend')}><Ban aria-hidden="true" />Suspend…</DropdownMenuItem>)}
+                            {member.condition?.deletion?.held && !member.condition.deletion.waits && (
+                              <DropdownMenuItem onSelect={() => decide(member, 'release')}><ClipboardCheck aria-hidden="true" />Review deletion…</DropdownMenuItem>
+                            )}
                             {member.condition?.deletion && !member.condition.deletion.by_member && (
                               <DropdownMenuItem onSelect={() => decide(member, 'stop')}><Undo2 aria-hidden="true" />Stop deletion…</DropdownMenuItem>
                             )}
