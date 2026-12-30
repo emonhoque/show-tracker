@@ -665,7 +665,6 @@ export async function recoveryLifecycle(ctx) {
     claimedByHolder: one(`select user_id from public.legacy_identities where id = '${claimedLegacy}'`).user_id,
     changerRow: JSON.stringify(rows(`select id, username, display_name from public.profiles where id = '${changer.signIn.id}'`)),
   })
-  const before = snapshot()
   const wChanger = new Browser()
   stand(wChanger, '/auth/login')
   await redirectOf(() => actions.login('', form({ email: changerEmail, password: changer.pass, next: '/' })))
@@ -686,6 +685,7 @@ export async function recoveryLifecycle(ctx) {
   wChanger.page = changer.signIn.id
   const ownEdit = await request(wChanger, 'PATCH', '/api/profile', profileRoute, form({ display_name: 'Own Tab' }))
   rec('LR-185c', 'the member\'s own page saves as before, and the refusals did not end their session', ownEdit.status === 200 && nameOf(changer.signIn.id) === 'Own Tab', `${ownEdit.status} ${ownEdit.body?.slice(0, 80)}`)
+  const before = snapshot()
   const started = await emailChange.requestEmailChange(null, form({ email: targetEmail.toUpperCase() }))
   const viewPending = await emailChange.readEmailChange()
   const stillOld = (await signIn(changerEmail, changer.pass)).status === 200
