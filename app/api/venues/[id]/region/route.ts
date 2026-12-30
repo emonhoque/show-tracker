@@ -19,7 +19,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (!body.success) return adminReply({ error: body.error.issues[0]?.message ?? 'Invalid request' }, 400)
     const { data, error } = await session.supabase.rpc('set_venue_region', { p_venue_id: id.data, p_region: body.data.region ?? '', p_country: body.data.country ?? '' })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not set the region of a venue.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to set the region of a venue.' }, 403)
       if (error.code === '22023') return adminReply({ error: 'Choose a country as well as a region.' }, 400)
       console.error('Error setting venue region:', error.code)
       return adminReply({ error: 'Could not save the region.' }, 500)

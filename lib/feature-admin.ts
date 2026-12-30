@@ -4,75 +4,63 @@ import type { Audience, AvailableFeature } from '@/lib/feature-access'
 
 export interface FeaturePerson { id: string; name: string; username: string | null; avatar_url: string | null; active: boolean }
 export interface FeatureMember extends FeaturePerson { given_at: string }
-export interface FeatureRequirement { code: string; sentence: string; passed_at: string | null; passed_by: string | null; note: string | null }
 export interface FeatureAdmin {
   feature: AvailableFeature; label: string; audit_id: string; audience: Audience; selectable: boolean
   /** The feature it belongs to: whoever does not have that has no part of it. */
   part_of: AvailableFeature | null
   changed_at: string | null; changed_by: string | null
-  selected: FeatureMember[]; requirements: FeatureRequirement[]
+  selected: FeatureMember[]
 }
 
 interface FeatureText {
   about: string
   /** What stays when it is off. */
-  off: string
-  /** What else stops, or goes on, while nobody or not everybody has it: its jobs, notifications, other services, and other parts of the app. */
+  kept: string
+  /** What else stops, or continues, for whoever does not have it: its jobs, notifications, other services and other parts of the app. */
   stops?: readonly string[]
-  /** What happens when it is there again, if there is something to know. */
+  /** What to know when it is available again. */
   again?: string
   page?: { label: string; href: string }
 }
-const OWN = 'What members entered is kept, and is still in their personal export.'
+const ENTRIES = 'Entries are kept and stay in personal exports.'
+const DOWNLOAD = 'Members can still download or delete them in Settings.'
 export const FEATURE_TEXT: Record<AvailableFeature, FeatureText> = {
-  studio: {
-    about: 'What members make from their shows, private to each.', off: 'Everything made in it is kept. Members can still download and delete it in Settings, Account.',
-    page: { label: 'Limits, storage and deleted photos', href: '/profile/settings/admin/studio' },
+  studio: { about: 'Private keepsakes members create from their shows.', kept: 'Creations are kept. Members can still download or delete them in Settings.', page: { label: 'Studio settings', href: '/profile/settings/admin/studio' } },
+  journal: { about: 'Private cards with photos and notes for each show attended.', kept: `Cards and photos are kept. ${DOWNLOAD}`, stops: ['Scheduled cleanup of unused photos continues.'] },
+  ticket_stubs: { about: 'A collectible stub for each show attended.', kept: `Stubs are kept. ${DOWNLOAD}` },
+  dream_festivals: { about: 'Festival lineups and posters members design.', kept: `Festivals are kept. ${DOWNLOAD}` },
+  concert_day: {
+    about: 'Set times, attendees, directions and a checklist for the day of a show.', kept: 'Timetables, arrivals and checklists are kept. Timetables can still be managed.',
+    stops: ['The Today tab is hidden, and the app opens on Home.', 'Offline copies are cleared until it returns.'],
   },
-  journal: {
-    about: 'Private cards for the shows a member went to, with their photos.', off: 'Cards and photos are kept. Members can still download and delete them in Settings, Account.',
-    stops: ['The daily deletion of unused photos goes on, because members were promised it.'],
-  },
-  ticket_stubs: { about: 'Tickets to tear, one for each show a member went to.', off: 'Stubs are kept. Members can still download and delete them in Settings, Account.' },
-  dream_festivals: { about: 'Lineups members make up, as posters.', off: 'Festivals are kept. Members can still download and delete them in Settings, Account.' },
-  venue_guides: { about: 'Stations, parking and entry of a venue.', off: 'Everything written is kept, and you can go on editing it.', page: { label: 'How complete the guides are', href: '/profile/settings/admin/venues?tab=guides' } },
+  festival_mode: { about: 'Stages and personal set planning for festivals.', kept: 'Planned sets are kept.', stops: ['Set reminders and stage-change alerts stop.'], again: 'Reminders resume with upcoming sets.' },
+  set_of_the_night: { about: 'The favorite set of a past show, picked by attendees.', kept: 'Picks are kept but hidden.' },
+  weather: { about: 'The forecast on upcoming show pages.', kept: 'No member data is stored.', stops: ['Forecast requests stop.'] },
+  venue_guides: { about: 'Transit, parking and entry information for venues.', kept: 'Guides are kept and remain editable.', page: { label: 'Guide completeness', href: '/profile/settings/admin/venues?tab=guides' } },
+  calendar_feed: { about: 'A subscribable calendar of each member’s shows.', kept: 'Feed addresses stay valid, so no one has to subscribe again. Adding a single show by hand still works.', stops: ['Subscribed calendars stop updating.'] },
+  spending: { about: 'Ticket and expense tracking with totals.', kept: ENTRIES, stops: ['Ticket price prompts stop.', 'Recap and show pages hide amounts.'] },
+  merch: { about: 'A merch collection by artist, with photos.', kept: ENTRIES, stops: ['Merch photo uploads stop.', 'Recap hides merch.'] },
+  goals: { about: 'Personal targets, such as 25 shows a year.', kept: ENTRIES, again: 'Goals count from attendance, so they are up to date immediately.' },
+  bucket_list: { about: 'Artists to see, with alerts for new shows.', kept: ENTRIES, stops: ['Bucket list alerts stop.'], again: 'Alerts resume with the next new show. Missed ones are not sent.' },
+  recap: { about: 'A year in shows, also called Replay, with images to share.', kept: 'Built from attendance, so nothing is lost. Poster choices are kept.' },
+  passport: { about: 'A stamp for each venue visited.', kept: 'Built from attendance, so nothing is lost.' },
+  badges: { about: 'Achievements earned from attendance.', kept: 'Earned badges are kept.', stops: ['No badges are awarded or announced.'], again: 'Missed badges are awarded at the next visit.' },
+  top_picks: { about: 'Favorite shows, artists and music on the community profile.', kept: 'Picks are kept but hidden.', stops: ['Spotify search for picks stops.'] },
+  help_me_choose: { about: 'Side-by-side comparisons for finding favorites.', kept: 'Answers are kept.' },
+  profile_card: { about: 'A shareable image of a member’s concert history.', kept: 'No member data is stored.' },
   corrections: {
-    about: 'Members report what is wrong with a show, an artist, a venue or a group.', off: 'Corrections already sent stay open, and you can still answer them.',
-    stops: ['Members no longer see "Something wrong?". Answers to earlier ones still reach them.'], page: { label: 'Corrections to answer', href: '/profile/settings/admin/corrections' },
+    about: 'Members can suggest corrections to shows, artists, venues and groups.', kept: 'Pending corrections stay in the queue and can still be reviewed.',
+    stops: ['“Suggest a correction” is hidden. Members still hear about corrections they already sent.'], page: { label: 'Corrections queue', href: '/profile/settings/admin/corrections' },
   },
-  explore: { about: 'Short guides to the app, with a badge.', off: 'Progress is kept. No badge is given.', page: { label: 'Guides and revisions', href: '/profile/settings/admin/explore' } },
-  spending: { about: 'What each show cost a member, with totals.', off: OWN, stops: ['Nobody is asked for a ticket price.', 'Recap and the show page leave out amounts of tickets and other expenses.'] },
-  merch: { about: 'What members bought, by artist, with photos.', off: OWN, stops: ['No photo of an item can be uploaded.', 'Recap leaves out merch.'] },
-  goals: { about: 'Targets members set, like 25 shows this year.', off: OWN, again: 'Goals count from the shows a member went to, so they are up to date at once.' },
-  bucket_list: {
-    about: 'Artists members still want to see, with alerts.', off: OWN, stops: ['No alert is made or sent when such an artist is added to a show.'],
-    again: 'Alerts begin with the next show. Nobody is told what was added meanwhile.',
-  },
-  top_picks: { about: 'A member’s favorite concerts, sets, festivals, artists, songs and albums on their community profile.', off: 'The choices are kept, and shown to nobody.', stops: ['Spotify is no longer asked for songs and albums to choose from.'] },
-  help_me_choose: { about: 'Two at a time, to find a favorite for Top Picks.', off: 'Answers given so far are kept.' },
-  set_of_the_night: { about: 'The favorite set of a past show, chosen by the members who went.', off: 'The choices are kept, and shown to nobody.' },
-  recap: { about: 'A member’s year in shows, also called Replay, with pictures to save.', off: 'It is made from the shows themselves, so nothing is lost. Chosen posters are kept.' },
-  passport: { about: 'The booklet with a stamp for each venue a member has been to.', off: 'It is made from the shows themselves, so nothing is lost.' },
-  badges: {
-    about: 'What members earn with their shows.', off: 'Badges already earned are kept.', stops: ['No badge is looked for or given to these members, and nothing tells them about one.'],
-    again: 'Badges earned meanwhile are given at the next visit, announced together once.',
-  },
-  profile_card: { about: 'A picture of a member’s concert life to save or share.', off: 'Nothing of it is stored.' },
-  concert_day: { about: 'The page for the day of a show: times, who is there, the way, a checklist.', off: 'Timetables, arrivals and checklists are kept. Managing timetables goes on.', stops: ['The Today tab is not there, and the app opens on Home on the day of a show.', 'The copy a phone keeps for a venue without a connection is empty meanwhile.'] },
-  festival_mode: { about: 'The same for a festival: every stage, and the sets a member plans.', off: 'Planned sets are kept.', stops: ['No reminder of a planned set and no notice about a changed stage is made or sent.'], again: 'Reminders begin with the sets still to come.' },
-  weather: { about: 'The forecast on the page of an upcoming show.', off: 'Nothing of it is stored for a member.', stops: ['The weather services are no longer asked.'] },
-  calendar_feed: {
-    about: 'A calendar on a member’s phone or computer that follows the shows they go to.', off: 'Every address stays valid, so nobody has to subscribe again.',
-    stops: ['Calendars keep what they read last, and hear of no change until it is on again. Adding one show by hand still works.'],
-  },
+  explore: { about: 'Short guides to the app, with a badge.', kept: 'Progress is kept.', stops: ['Its badge is not awarded.'], page: { label: 'Guides', href: '/profile/settings/admin/explore' } },
 }
 
-/** In which order Access Management lists them, and under which heading. A part stands inside what it belongs to. */
-export const FEATURE_GROUPS: ReadonlyArray<{ title: string; features: readonly AvailableFeature[] }> = [
-  { title: 'Things members make', features: ['studio'] },
-  { title: 'Profile', features: ['spending', 'merch', 'goals', 'bucket_list', 'recap', 'passport', 'badges', 'top_picks', 'profile_card'] },
-  { title: 'Shows', features: ['concert_day', 'set_of_the_night', 'weather', 'venue_guides', 'calendar_feed'] },
-  { title: 'Whole app', features: ['corrections', 'explore'] },
+/** The groups of Access Management, in its two columns. A part stands under what it belongs to. */
+export const FEATURE_GROUPS: ReadonlyArray<{ title: string; column: 1 | 2; features: readonly AvailableFeature[] }> = [
+  { title: 'Creative', column: 1, features: ['studio'] },
+  { title: 'Shows', column: 1, features: ['concert_day', 'set_of_the_night', 'weather', 'venue_guides', 'calendar_feed'] },
+  { title: 'Profile', column: 2, features: ['spending', 'merch', 'goals', 'bucket_list', 'recap', 'passport', 'badges', 'top_picks', 'profile_card'] },
+  { title: 'General', column: 2, features: ['corrections', 'explore'] },
 ]
 
 // -- The four states ----------------------------------------------------------------------------------------------
@@ -81,6 +69,7 @@ export const FEATURE_GROUPS: ReadonlyArray<{ title: string; features: readonly A
 export type Choice = 'off' | 'preview' | 'selected' | 'everyone'
 export const CHOICES = ['off', 'preview', 'selected', 'everyone'] as const satisfies readonly Choice[]
 export const CHOICE_LABEL: Record<Choice, string> = { off: 'Off', preview: 'Preview for me', selected: 'Selected members', everyone: 'Everyone' }
+export const CHOICE_TEXT: Record<Choice, string> = { off: 'Hidden from all members', preview: 'Only you can see it, on all your devices', selected: 'Only the members you choose', everyone: 'All members' }
 export const audienceOf = (choice: Choice): Audience => (choice === 'off' || choice === 'preview' ? 'nobody' : choice)
 export const choiceOf = (audience: Audience, preview: boolean): Choice => (audience === 'nobody' ? (preview ? 'preview' : 'off') : audience)
 
@@ -99,12 +88,14 @@ export const listed = (draft: Draft, feature: FeatureAdmin): FeaturePerson[] => 
   return [...feature.selected.filter(({ id }) => !remove.includes(id)), ...add]
 }
 
-/** The draft with one feature changed; what is back to how it was is no change any more. */
+/** The draft with one feature changed; what is back to how it was is no change any more. The list is only edited while the feature is for selected members. */
 export function stage(now: FeaturesNow, draft: Draft, id: AvailableFeature, change: Partial<Staged>): Draft {
   const feature = find(now, id)
   if (!feature) return draft
   const next = { ...stagedOf(draft, id), ...change }
-  if (next.choice === choiceOf(feature.audience, now.previews.includes(id))) delete next.choice
+  const choice = next.choice ?? choiceOf(feature.audience, now.previews.includes(id))
+  if (choice === choiceOf(feature.audience, now.previews.includes(id))) delete next.choice
+  if (choice !== 'selected') { next.add = []; next.remove = [] }
   const rest = { ...draft }
   delete rest[id]
   let staged: Draft = next.choice || next.add.length || next.remove.length ? { ...rest, [id]: next } : rest
@@ -113,28 +104,26 @@ export function stage(now: FeaturesNow, draft: Draft, id: AvailableFeature, chan
   if (change.choice === 'preview' && whole && chosen(now, staged, whole) === 'off') staged = stage(now, staged, whole.feature, { choice: 'preview' })
   return staged
 }
-export function stageMember(now: FeaturesNow, draft: Draft, id: AvailableFeature, person: FeaturePerson, given: boolean): Draft {
-  const { add, remove } = stagedOf(draft, id), had = find(now, id)?.selected.some((member) => member.id === person.id) ?? false
-  const without = add.filter((one) => one.id !== person.id), others = remove.filter((one) => one !== person.id)
-  return stage(now, draft, id, given ? { add: had ? without : [...without, person], remove: others } : { add: without, remove: had ? [...others, person.id] : others })
+/** The members a feature is for, as a whole list. What changes against the saved one is worked out here. */
+export function stageMembers(now: FeaturesNow, draft: Draft, id: AvailableFeature, people: readonly FeaturePerson[]): Draft {
+  const had = find(now, id)?.selected ?? []
+  return stage(now, draft, id, { choice: 'selected', add: people.filter((person) => !had.some((member) => member.id === person.id)), remove: had.filter((member) => !people.some((person) => person.id === member.id)).map((member) => member.id) })
 }
 
 /** A draft made on an earlier state, on the newest one: what somebody else did meanwhile is no change of this draft any more. */
 export function carryOver(draft: Draft, now: FeaturesNow): Draft {
   return (Object.keys(draft) as AvailableFeature[]).reduce<Draft>((next, id) => {
     const { choice, add, remove } = stagedOf(draft, id), had = new Set(find(now, id)?.selected.map((member) => member.id))
-    return stage(now, next, id, { ...(choice && { choice }), add: add.filter((person) => !had.has(person.id)), remove: remove.filter((person) => had.has(person)) })
+    // A change of the list alone was made while the feature was for selected members, and stays that.
+    const wanted = choice ?? (add.length || remove.length ? 'selected' : undefined)
+    return stage(now, next, id, { ...(wanted && { choice: wanted }), add: add.filter((person) => !had.has(person.id)), remove: remove.filter((person) => had.has(person)) })
   }, {})
 }
 
 /** Why a draft cannot be saved as it is; null when it can. */
 export function problem(now: FeaturesNow, draft: Draft): string | null {
   for (const feature of now.features) {
-    const choice = chosen(now, draft, feature)
-    if (!draft[feature.feature]) continue
-    if (choice === 'selected' && !listed(draft, feature).length) return `${feature.label}: add at least one member, or choose Off.`
-    const open = openChecks(feature)
-    if (audienceOf(choice) !== 'nobody' && audienceOf(choice) !== feature.audience && open.length) return `${feature.label}: ${open.map(({ code }) => code).join(', ')} must have passed first.`
+    if (draft[feature.feature] && chosen(now, draft, feature) === 'selected' && !listed(draft, feature).length) return `Select at least one member for ${feature.label}, or turn it off.`
   }
   return null
 }
@@ -153,13 +142,12 @@ export function requestOf(now: FeaturesNow, draft: Draft, revision: string) {
 
 // -- What it means, before it is saved ----------------------------------------------------------------------------
 
-export const openChecks = (feature: Pick<FeatureAdmin, 'requirements'>) => feature.requirements.filter((check) => !check.passed_at)
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 export const membersCount = (n: number) => count(n, 'member')
 
 /** "Mara, Theo and Ines"; from the seventh on a number. */
 export function names(list: readonly string[]): string {
-  if (list.length <= 1) return list[0] ?? 'Nobody'
+  if (list.length <= 1) return list[0] ?? 'No one'
   if (list.length > 6) return `${list.slice(0, 5).join(', ')} and ${list.length - 5} more`
   return `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
 }
@@ -178,36 +166,56 @@ const size = (held: Holders, members: number) => (held === 'everyone' ? members 
 /** How many active members have a feature. */
 export const reach = (now: FeaturesNow, draft: Draft, feature: FeatureAdmin) => size(holders(now, draft, feature), now.members)
 
+/** The setting in words. */
+export function stateText(now: FeaturesNow, draft: Draft, feature: FeatureAdmin): string {
+  const choice = chosen(now, draft, feature)
+  return choice === 'selected' ? `Selected (${listed(draft, feature).length.toLocaleString('en-US')})` : CHOICE_LABEL[choice]
+}
+
+/** What keeps a feature from reaching the members its own setting names; null when nothing does. */
+export function limitText(now: FeaturesNow, draft: Draft, feature: FeatureAdmin): string | null {
+  const whole = find(now, feature.part_of)
+  if (!whole) {
+    // Studio is a page of its parts: with none of them it is not shown.
+    const parts = now.features.filter(({ part_of }) => part_of === feature.feature)
+    return feature.feature === 'studio' && reach(now, draft, feature) > 0 && parts.length > 0 && parts.every((part) => reach(now, draft, part) === 0) ? 'Hidden while none of its features are available' : null
+  }
+  const choice = chosen(now, draft, feature), above = chosen(now, draft, whole)
+  if (choice === 'off' || above === 'everyone') return null
+  if (above === 'off') return `Unavailable while ${whole.label} is off`
+  if (choice === 'preview') return null
+  if (above === 'preview') return `Unavailable to members while ${whole.label} is in preview`
+  const own = choice === 'everyone' ? now.members : listed(draft, feature).filter(({ active }) => active).length, has = reach(now, draft, feature)
+  return has === own ? null : has === 0 ? `No selected member has ${whole.label}` : `Limited to members with ${whole.label}`
+}
+
+/** Whether one member has a feature as it is saved, or why not. */
+export function accessOf(now: FeaturesNow, feature: FeatureAdmin, person: string): string | null {
+  const own = feature.audience === 'everyone' || (feature.audience === 'selected' && feature.selected.some(({ id }) => id === person))
+  const whole = find(now, feature.part_of)
+  if (!own) return feature.audience === 'selected' ? 'Not selected' : now.previews.includes(feature.feature) ? 'In preview' : 'Off for everyone'
+  return whole && accessOf(now, whole, person) !== null ? `No access to ${whole.label}` : null
+}
+
 /** Who has it in `from` and not in `to`, as a sentence. The verb for one member, and for several. */
 function moved(from: Holders, to: Holders, members: number, one: string, many: string): string | null {
   if (to === 'everyone') return null
   if (from !== 'everyone') {
     const gone = [...from].filter(([id]) => !to.has(id)).map(([, name]) => name)
-    return gone.length ? `${names(gone)} ${gone.length === 1 ? one : many} it.` : null
+    return gone.length ? `${names(gone)} ${gone.length === 1 ? one : many} access.` : null
   }
   if (members <= to.size) return null
-  if (to.size) return `Every member except ${names([...to.values()])} ${one} it.`
-  return members === 1 ? `1 member ${one} it.` : `All ${membersCount(members)} ${many} it.`
+  if (to.size) return `All members except ${names([...to.values()])} ${many} access.`
+  return members === 1 ? `1 member ${one} access.` : `All ${membersCount(members)} ${many} access.`
 }
 
 export interface Effect {
   feature: AvailableFeature; label: string
-  /** Null for a part that only follows what it belongs to. */
-  from: string | null; to: string | null
+  from: string; to: string
   /** Who gets it and who loses it, or that nobody does. */
-  who: string[]
-  /** Put on or taken off the list. */
-  list: string[]
-  parts: { label: string; text: string }[]
-  /** Jobs, notifications, other services and other parts of the app. */
-  means: string[]
-  keeps: string | null
-  loses: boolean
-}
-
-const stateWords = (now: FeaturesNow, draft: Draft, feature: FeatureAdmin) => {
-  const choice = chosen(now, draft, feature), list = listed(draft, feature).length
-  return choice === 'selected' ? `${CHOICE_LABEL.selected} (${list})` : CHOICE_LABEL[choice]
+  who: string
+  /** Its parts, what stops and what resumes behind it. */
+  also: string[]
 }
 
 /** Every changed feature with what it does to the members and to what runs behind it, in the order of the page. */
@@ -216,44 +224,33 @@ export function effects(now: FeaturesNow, draft: Draft): Effect[] {
   return order.flatMap((id): Effect[] => {
     const feature = find(now, id)
     if (!feature || !draft[id]) return []
-    const before = holders(now, {}, feature), after = holders(now, draft, feature), whole = find(now, feature.part_of), text = FEATURE_TEXT[id]
-    const loses = moved(before, after, now.members, 'loses', 'lose'), gains = moved(after, before, now.members, 'gets', 'get')
-    const choice = chosen(now, draft, feature), was = chosen(now, {}, feature), staged = stagedOf(draft, id)
-    const who = [...(loses ? [loses] : []), ...(gains ? [gains] : [])]
-    if (!who.length) who.push(whole && audienceOf(choice) !== 'nobody' && size(after, now.members) === 0 ? `Nobody has it yet: ${size(holders(now, draft, whole), now.members) === 0 ? `${whole.label} is off for members` : `nobody chosen has ${whole.label}`}.` : 'Nothing changes for members.')
-    if (choice === 'preview') who.push('You alone see it, on every device you are signed in on.')
-    else if (was === 'preview' && choice === 'off') who.push('You no longer see it either.')
-    const parts = now.features.filter(({ part_of }) => part_of === id).flatMap((part) => {
-      const had = holders(now, {}, part), has = holders(now, draft, part), partLoses = moved(had, has, now.members, 'loses', 'lose'), partGains = moved(has, had, now.members, 'gets', 'get')
-      const own = draft[part.feature] ? 'Changed below.' : `Its own setting stays: ${stateWords(now, draft, part)}.`
-      return partLoses || partGains || choice === 'preview' ? [{ label: part.label, text: [partLoses, partGains, own].filter(Boolean).join(' ') }] : []
-    })
-    const suspended = staged.add.filter(({ active }) => !active)
+    const before = holders(now, {}, feature), after = holders(now, draft, feature), choice = chosen(now, draft, feature), was = chosen(now, {}, feature)
+    const loses = moved(before, after, now.members, 'loses', 'lose'), gains = moved(after, before, now.members, 'gets', 'get'), left = size(after, now.members)
+    const limit = limitText(now, draft, feature), suspended = stagedOf(draft, id).add.filter(({ active }) => !active).map(({ name }) => name)
+    const who = [
+      ...(loses ? [choice === 'preview' ? `${before === 'everyone' ? 'All other members lose access.' : loses} You keep it as a preview.` : loses] : []), ...(gains ? [gains] : []),
+      ...(suspended.length ? [`${names(suspended)} ${suspended.length === 1 ? 'is' : 'are'} suspended and will have access once reinstated.`] : []),
+    ]
+    if (!who.length) who.push(choice === 'preview' ? 'Only you can see it.' : was === 'preview' && choice === 'off' ? 'You no longer see it either.' : limit ? `No effect yet. ${limit}.` : 'No change for members.')
+    const follow = now.features.filter((part) => part.part_of === id && !draft[part.feature])
+      .map((part) => ({ part, had: holders(now, {}, part), has: holders(now, draft, part) }))
+      .map(({ part, had, has }) => ({ part, loses: moved(had, has, now.members, 'x', 'x') !== null, gains: moved(has, had, now.members, 'x', 'x') !== null }))
+    const touched = follow.filter((one) => one.loses || one.gains)
+    const text = (one: AvailableFeature, which: 'stops' | 'again') => [FEATURE_TEXT[one][which] ?? []].flat()
+    const stops = [...(loses ? text(id, 'stops') : []), ...follow.flatMap((one) => (one.loses ? text(one.part.feature, 'stops') : []))]
     return [{
-      feature: id, label: feature.label, loses: loses !== null,
-      from: staged.choice || staged.add.length || staged.remove.length ? stateWords(now, {}, feature) : null, to: stateWords(now, draft, feature),
-      who, parts,
-      list: [
-        ...(staged.add.length ? [`On the list: ${names(staged.add.map(({ name }) => name))}.`] : []),
-        ...(staged.remove.length ? [`Off the list: ${names(feature.selected.filter((member) => staged.remove.includes(member.id)).map(({ name }) => name))}.`] : []),
-        ...(suspended.length ? [`${names(suspended.map(({ name }) => name))}: suspended, so it has no effect.`] : []),
+      feature: id, label: feature.label, from: stateText(now, {}, feature), to: stateText(now, draft, feature), who: who.join(' '),
+      also: [
+        ...(touched.length ? [`Also affects ${names(touched.map(({ part }) => part.label))}. ${touched.length === 1 ? 'Its setting is' : 'Their settings are'} kept.`] : []),
+        ...(stops.length ? [`${left > 0 ? 'For members who lose access: ' : ''}${stops.join(' ')}`] : []),
+        ...[...(gains ? text(id, 'again') : []), ...follow.flatMap((one) => (one.gains ? text(one.part.feature, 'again') : []))],
       ],
-      means: [...(loses ? [...(text.stops ?? []), ...partMeans(now, draft, id, 'stops')] : []), ...(gains && text.again ? [text.again] : []), ...(gains ? partMeans(now, draft, id, 'again') : [])],
-      keeps: loses ? text.off : null,
     }]
   })
 }
 
-/** What stops, or begins again, in the parts that follow without a change of their own. */
-const partMeans = (now: FeaturesNow, draft: Draft, id: AvailableFeature, which: 'stops' | 'again'): string[] => now.features.filter(({ feature, part_of }) => part_of === id && !draft[feature]).flatMap((part) => {
-  const had = holders(now, {}, part), has = holders(now, draft, part), text = FEATURE_TEXT[part.feature][which]
-  const touched = which === 'stops' ? moved(had, has, now.members, 'x', 'x') : moved(has, had, now.members, 'x', 'x')
-  return touched && text ? (Array.isArray(text) ? text : [text]).map((line: string) => `${part.label}: ${line}`) : []
-})
-
-/** One line under a feature: who has it now. */
+/** Who has a feature in effect, whatever its own setting says. */
 export function reachText(now: FeaturesNow, draft: Draft, feature: FeatureAdmin): string {
-  const n = reach(now, draft, feature), whole = find(now, feature.part_of)
-  if (audienceOf(chosen(now, draft, feature)) !== 'nobody' && whole && n === 0) return size(holders(now, draft, whole), now.members) === 0 ? `Nobody has it, because ${whole.label} is off for members.` : `Nobody has it, because nobody chosen has ${whole.label}.`
-  return n === 0 ? 'No member has it.' : n === now.members && n > 1 ? `All ${membersCount(n)} have it.` : `${membersCount(n)} ${n === 1 ? 'has' : 'have'} it.`
+  const n = reach(now, draft, feature)
+  return n > 0 ? (n === now.members && n > 1 ? `All ${membersCount(n)}` : `${n.toLocaleString('en-US')} of ${membersCount(now.members)}`) : chosen(now, draft, feature) === 'preview' ? 'Only you' : 'No members'
 }

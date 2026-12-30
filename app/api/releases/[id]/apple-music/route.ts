@@ -17,7 +17,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (!id.success) return adminReply({ error: 'Invalid release ID' }, 400)
     const { data, error } = await session.supabase.rpc('admin_release_apple_music', { p_filter: { release_id: id.data, limit: 1 } })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not manage releases.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to manage releases.' }, 403)
       console.error('Error reading the release:', error.code ?? 'unexpected')
       return adminReply({ error: 'Could not read the release. Try again.' }, 500)
     }

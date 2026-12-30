@@ -36,7 +36,7 @@ test('every read that hands a guide to a member asks first; administration does 
 const COUNTS = { venues: 180, coordinates: 12, ways: 3, door: 1 }
 
 test('the Guides view: who sees the guides, with the way to where it is set, and how complete they are', async (t) => {
-  for (const [available, text] of [[{ audience: 'nobody', selected: 2 }, 'Off'], [{ audience: 'selected', selected: 2 }, '2 selected members'], [{ audience: 'everyone', selected: 0 }, 'Everyone'], [null, 'Could not be read']]) {
+  for (const [available, text] of [[{ audience: 'nobody', selected: 2 }, 'Off'], [{ audience: 'selected', selected: 2 }, '2 selected members'], [{ audience: 'everyone', selected: 0 }, 'Everyone'], [null, 'Could not load']]) {
     let missing = 0
     const load = async () => {
       const { VenueGuides } = await import(new URL('components/admin/VenueGuides.tsx', root).href)
@@ -44,7 +44,7 @@ test('the Guides view: who sees the guides, with the way to where it is set, and
     }
     await mount(t, load, { '/api/admin/venue-guides': () => json({ available, counts: COUNTS }) }, async (view) => {
       await view.settle()
-      assert.match(view.text(), new RegExp(`Available to${text}`))
+      assert.match(view.text(), new RegExp(`Availability${text}`))
       assert.equal(view.container.querySelector('[role="switch"]'), null, 'it is changed in one place only')
       assert.equal(view.container.querySelector('a').getAttribute('href'), '/profile/settings/admin/access?feature=venue_guides')
       assert.match(view.text(), /Coordinates12 of 180Transit or parking3 of 180Entry or accessibility1 of 180/)

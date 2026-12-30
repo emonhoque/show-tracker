@@ -57,9 +57,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (Object.keys(set).length === 0) return adminReply({ error: 'Nothing was changed.' }, 400)
     const { data, error } = await session.supabase.rpc('save_venue_guide', { p_venue_id: id.data, p_expected: expected, p_set: set })
     if (error) {
-      if (error.code === 'PT409') return adminReply({ error: 'Somebody changed this guide while you were editing. Open it again to see their version.' }, 409)
+      if (error.code === 'PT409') return adminReply({ error: 'Someone else changed this guide while you were editing. Reopen it to see their version.' }, 409)
       if (error.code === '22023') return adminReply({ error: error.hint === 'https' ? 'A web address must start with https://.' : 'One of these values is not allowed.' }, 400)
-      if (error.code === '42501') return adminReply({ error: 'You may not change this.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to change this.' }, 403)
       throw error
     }
     if (!data) return adminReply({ error: 'Venue not found' }, 404)

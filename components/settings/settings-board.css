@@ -164,6 +164,7 @@
   /* Features ends the row the two tiles before it began; from 1100px they fill theirs, and it takes the next. */
   .settings-board > :has(> .feature-icons) { grid-column: auto; }
   .settings-board > .settings-board-signout { grid-column: auto; }
+  .settings-board > .settings-board-corrections { grid-column: span 2; }
   .settings-pass { align-content: stretch; }
   .settings-pass-mark { inset-block: auto 10px; width: 190px; }
   .settings-pass-member b { font-size: 1.625rem; }
@@ -173,6 +174,7 @@
   .settings-board > :has(> .feature-icons) { grid-column: 1 / -1; }
   .settings-pass-bio { font-size: 1.0625rem; }
   .settings-board > .settings-board-signout { grid-column: 1; }
+  .settings-board > .settings-board-corrections { grid-column: 2 / 4; }
 }
 
 /* ---- What a choice does, drawn ---- */

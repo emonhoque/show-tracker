@@ -34,7 +34,7 @@ export function KeptThings() {
     if (kept && kept !== 'failed') for (const { facts } of kept.journal.cards) counts.set(facts.day.slice(0, 4), (counts.get(facts.day.slice(0, 4)) ?? 0) + 1)
     return [...counts].sort(([a], [b]) => b.localeCompare(a))
   }, [kept])
-  if (kept === 'failed') return <p className="text-sm text-muted-foreground">Whether you have Journal cards or Studio creations could not be read. Open this again to download their pictures.</p>
+  if (kept === 'failed') return <p className="text-sm text-muted-foreground">Could not check for Journal cards or Studio creations. Reopen this page to try again.</p>
   if (!kept) return null
   const { journal, stubs, festivals } = kept
   const list = { journal: journal.cards, stubs: stubs.creations, festivals: festivals.creations }
@@ -60,19 +60,19 @@ export function KeptThings() {
     <section className="kept-things" aria-label="Journal and Studio">
       {journal.cards.length > 0 && (
         <div>
-          <p>The words of your {words.journal} are in the file. Their pictures are downloaded by themselves.</p>
+          <p>The file includes the text of your {words.journal}. Download the pictures separately.</p>
           <Button type="button" variant="outline" onClick={() => setPictures(true)}>Journal pictures</Button>
         </div>
       )}
       {removable.map((kind) => (
         <div key={kind}>
-          <p>{OFF[kind]} off for you at the moment. Your {words[kind]} {list[kind].length === 1 ? 'is' : 'are'} kept.</p>
+          <p>{OFF[kind]} currently unavailable. Your {words[kind]} {list[kind].length === 1 ? 'is' : 'are'} saved.</p>
           <Button type="button" variant="outline" onClick={() => { setError(''); setDeleting(kind) }}>Delete {words[kind]}</Button>
         </div>
       ))}
       {pictures && <JournalPictures cards={journal.cards} years={years} onClose={() => setPictures(false)} />}
       {deleting && (
-        <ConfirmDialog open onOpenChange={(open) => { if (!open) setDeleting(null) }} title={`Delete your ${words[deleting]}?`} description={deleting === 'journal' ? 'The cards, your words and the photos on them. This cannot be undone.' : 'Your ticket stubs and dream festivals. This cannot be undone.'}
+        <ConfirmDialog open onOpenChange={(open) => { if (!open) setDeleting(null) }} title={`Delete your ${words[deleting]}?`} description={`${deleting === 'journal' ? 'Their text and photos are deleted too. ' : ''}This cannot be undone.`}
           confirmLabel="Delete" loadingLabel="Deleting…" loading={busy} error={error || undefined} onConfirm={() => void remove(deleting)} />
       )}
     </section>

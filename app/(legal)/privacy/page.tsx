@@ -85,11 +85,11 @@ export default function PrivacyPolicy() {
           badges you have earned. Your email address, expenses, merchandise collection, ticket notes, goals, bucket list,
           checklists, Journal and Studio are not shown to other members.
           Administrators can see member email addresses and manage invitations, accounts and shared records.</p>
-        <p>An administrator can let a member look after part of the shared records, such as venues, artists or shows. That member
-          sees what the work needs, never your email address or your private records. What they change is recorded with their name.
-          What an administrator turns on for themselves to try it out is kept with their account.</p>
-        <p>When you report that something is wrong, the people who look after that kind of record see your name, your proposal, your note
-          and the link you add. Other members do not. You see what became of it, and you can take a report back while it is open.</p>
+        <p>An administrator can give a member access to manage part of the shared records, such as venues, artists or shows. That
+          member never sees your email address or your private records, and what they change is recorded with their name.
+          Features an administrator previews for themselves are saved with their account.</p>
+        <p>When you suggest a correction, the administrators of that kind of record see your name, your suggestion, your note
+          and the link you add. Other members do not. You can follow its status, and withdraw it while it is pending.</p>
         <p><strong>Your Journal is yours alone.</strong> No page shows your cards, photos or notes to anyone else, administrators
           included, and nothing tells other members whether you have any. Administrators see only how much space all Journals take
           together. The people who run the servers hold the keys to the database and the photo store and could technically open what

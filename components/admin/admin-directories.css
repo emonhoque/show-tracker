@@ -39,8 +39,10 @@
 }
 /* Venue Management: alternative names and the merge review. */
 .admin-alias-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.admin-alias-item { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--border); border-radius: var(--radius-chip, 999px); font-size: 0.875rem; color: var(--foreground); }
-.admin-alias-form { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.admin-alias-item { display: inline-flex; align-items: center; gap: 8px; padding-left: 12px; border: 1px solid var(--border); border-radius: var(--radius-chip, 999px); font-size: 0.875rem; color: var(--foreground); }
+.admin-alias-item > span { min-width: 0; padding-block: 5px; overflow-wrap: anywhere; }
+.admin-alias-form { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.admin-alias-form > button { margin-top: 1.625rem; }
 .admin-pair { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); background: var(--card); min-width: 0; }
 .admin-pair-venues { display: grid; gap: 8px; }
 @container settings-admin (min-width: 40rem) {
@@ -126,3 +128,14 @@
 .venue-guides-counts { display: grid; max-width: 26rem; margin: 0; font-size: 0.9375rem; }
 .venue-guides-counts > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .venue-guides-counts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Studio: storage, limits and cleanup. */
+.studio-storage-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; }
+.studio-storage-head p { font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.studio-limits { display: grid; gap: 14px; max-width: 34rem; }
+@container settings-admin (min-width: 30rem) { .studio-limits { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+.studio-facts { display: grid; margin: 0; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); font-size: 0.875rem; }
+.studio-facts > div { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 46px; padding: 8px 14px; }
+.studio-facts > div + div { border-top: 1px solid var(--border); }
+.studio-facts dt { color: var(--muted-foreground); }
+.studio-facts dd { margin: 0; text-align: end; font-weight: 600; }

@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     if (!parsed.success) return adminReply({ error: 'Invalid filter' }, 400)
     const { data, error } = await session.supabase.rpc('admin_release_apple_music', { p_filter: parsed.data })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not manage releases.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to manage releases.' }, 403)
       console.error('Error reading the release directory:', error.code ?? 'unexpected')
       return adminReply({ error: 'Could not load releases. Try again.' }, 500)
     }

@@ -64,7 +64,7 @@ const fail = (status: number, error: string): UnlinkResult => ({ ok: false, stat
 export async function unlinkArtistSpotify(session: SupabaseClient, artistId: string, request: UnlinkRequest): Promise<UnlinkResult> {
   const { data, error } = await session.rpc('unlink_artist_spotify', { p_artist_id: artistId, p_expected: request.expected_spotify_id })
   if (error) {
-    if (error.code === '42501') return fail(403, 'You may not remove a Spotify link.')
+    if (error.code === '42501') return fail(403, 'You don’t have permission to remove a Spotify link.')
     console.error('Error removing the Spotify link:', error.code ?? 'unknown')
     return fail(500, 'Could not remove the Spotify link. Nothing was changed.')
   }

@@ -38,83 +38,64 @@ export const CORRECTION_PERMISSIONS = ['artists.manage', 'releases.manage', 'ven
 
 export interface PermissionText {
   permission: Permission
-  /** The name of the switch and of the permission in the audit log. */
+  /** The name of the permission in the confirmation and in the audit log. */
   label: string
-  /** What the person can do then, as an end of "Can …". */
-  can: string
-  /** What the person then sees that members do not. */
-  sees?: string
+  /** What it allows, in a line. */
+  about: string
 }
 export interface PermissionArea {
   id: string
   label: string
   manage: PermissionText
-  /** Has wide effect, and needs the ordinary one. */
-  stronger?: PermissionText
-  /** What stays with full administrators, where somebody could expect otherwise. */
-  not?: string
+  /** Has wide effect, and needs the ordinary one. `short`: its name beside the area. */
+  stronger?: PermissionText & { short: string }
 }
 
 /** The areas, in the order of Administration. */
 export const PERMISSION_AREAS: readonly PermissionArea[] = [
   {
     id: 'shows', label: 'Shows',
-    manage: { permission: 'shows.manage', label: 'Manage shows', can: 'see the list of every show with what is missing, write the Concert Day details, and change or cancel presales other members added' },
-    stronger: { permission: 'shows.recycle', label: 'Recycle shows', can: 'move any show into the recycling bin, where members no longer see it, and put it back' },
-    not: 'Deleting for good, and postponing, cancelling or moving a show, stay with full administrators.',
+    manage: { permission: 'shows.manage', label: 'Manage shows', about: 'View all shows, edit Concert Day details and manage presales.' },
+    stronger: { permission: 'shows.recycle', label: 'Move shows to the recycling bin', short: 'Move to recycling bin', about: 'Remove shows from view and restore them.' },
   },
   {
     id: 'artists', label: 'Artists',
-    manage: { permission: 'artists.manage', label: 'Manage artists', can: 'link artists to Spotify, Apple Music and SoundCloud, take a link away, say that an artist is not on a service, and answer questions about artists of the same name' },
-    stronger: { permission: 'artists.merge', label: 'Merge artists', can: 'merge two artists into one for good, and delete an artist nothing uses' },
-    not: 'Importing popularity stays with full administrators.',
+    manage: { permission: 'artists.manage', label: 'Manage artists', about: 'Edit streaming links and resolve artists with the same name.' },
+    stronger: { permission: 'artists.merge', label: 'Merge and delete artists', short: 'Merge and delete', about: 'Permanently merge duplicates and delete unused artists.' },
   },
-  {
-    id: 'releases', label: 'Releases',
-    manage: { permission: 'releases.manage', label: 'Manage releases', can: 'link releases to Apple Music, change or remove those links, and stop a release from being searched automatically' },
-    not: 'Automatic matching stays with full administrators.',
-  },
+  { id: 'releases', label: 'Releases', manage: { permission: 'releases.manage', label: 'Manage releases', about: 'Edit Apple Music links and exclude releases from matching.' } },
   {
     id: 'venues', label: 'Venues',
-    manage: { permission: 'venues.manage', label: 'Manage venues', can: 'change the other names, region and country of venues, how to get there and get in, and their Passport stamps' },
-    stronger: { permission: 'venues.merge', label: 'Merge venues', can: 'merge two venues into one for good, and delete a venue no show uses' },
-    not: 'Time zones, which move the times of past shows, and who is shown the guides stay with full administrators.',
+    manage: { permission: 'venues.manage', label: 'Manage venues', about: 'Edit alternate names, region and country, guides and Passport stamps.' },
+    stronger: { permission: 'venues.merge', label: 'Merge and delete venues', short: 'Merge and delete', about: 'Permanently merge duplicates and delete unused venues.' },
   },
   {
     id: 'groups', label: 'Groups',
-    manage: { permission: 'groups.manage', label: 'Manage groups', can: 'put existing shows into tours and festivals and take them out, and change the look and information of a festival' },
-    stronger: { permission: 'groups.delete', label: 'Delete groups', can: 'delete a group; its shows stay' },
-    not: 'Festivals are deleted by full administrators only: members’ expenses for the whole festival go with them.',
+    manage: { permission: 'groups.manage', label: 'Manage groups', about: 'Organize shows into tours and festivals, and edit festival details.' },
+    stronger: { permission: 'groups.delete', label: 'Delete groups', short: 'Delete groups', about: 'Delete a group other than a festival. Its shows are kept.' },
   },
   {
     id: 'badges', label: 'Secret badges',
-    manage: { permission: 'badges.manage', label: 'Manage secret badges', can: 'create secret badges, change, archive and restore them, and delete one nobody was awarded', sees: 'all secret badges, also those they have not earned' },
-    stronger: { permission: 'badges.revoke', label: 'Revoke secret badges', can: 'take a secret badge away from everybody who has it, and reactivate it' },
-    not: 'Held badges and recalculating stay with full administrators.',
+    manage: { permission: 'badges.manage', label: 'Manage secret badges', about: 'Create, edit and archive badges. Includes seeing badges not yet earned.' },
+    stronger: { permission: 'badges.revoke', label: 'Revoke secret badges', short: 'Revoke badges', about: 'Revoke a badge from every holder and reactivate it.' },
   },
 ]
 
-/** Starting points for the switches. They are not stored: what counts is the switches somebody saves. */
+/** What no permission gives. */
+export const RESERVED = 'Access Management, the audit log, permanently deleting shows, postponing, cancelling or moving shows, venue time zones, deleting festivals, automatic release matching, artist popularity imports, and badge reviews and recalculation.'
+
+/** Starting points for the switches. They are not stored: what counts is what is saved. */
 export const PERMISSION_SETS: readonly { label: string; permissions: readonly Permission[] }[] = [
-  { label: 'Secret badges', permissions: ['badges.manage'] },
   { label: 'Catalog', permissions: ['artists.manage', 'releases.manage', 'venues.manage', 'groups.manage'] },
-  { label: 'Shows', permissions: ['shows.manage'] },
+  { label: 'Shows only', permissions: ['shows.manage'] },
+  { label: 'Secret badges only', permissions: ['badges.manage'] },
 ]
 
 const TEXTS = new Map<Permission, PermissionText>(PERMISSION_AREAS.flatMap((area) => [area.manage, ...(area.stronger ? [area.stronger] : [])]).map((text) => [text.permission, text]))
 export const permissionLabel = (permission: string): string => TEXTS.get(permission as Permission)?.label ?? permission
 
-/** What somebody can do and see with these permissions, in sentences, as it is said before it is saved. */
-export function accessSentences(permissions: readonly Permission[]): string[] {
-  const texts = PERMISSIONS.filter((permission) => permissions.includes(permission)).flatMap((permission) => TEXTS.get(permission) ?? [])
-  return [...texts.map(({ can }) => `Can ${can}.`), ...texts.flatMap(({ sees }) => (sees ? [`Sees ${sees}.`] : []))]
-}
-
-/** The areas in words, with the stronger permission where somebody has it: "Secret badges (also revoke), Venues". */
-export function areasText(permissions: readonly string[]): string {
-  return PERMISSION_AREAS.filter(({ manage }) => permissions.includes(manage.permission))
-    .map(({ label, stronger }) => (stronger && permissions.includes(stronger.permission) ? `${label} (also ${stronger.label.split(' ')[0].toLowerCase()})` : label)).join(', ')
-}
+/** The areas somebody manages, by name. */
+export const areasText = (permissions: readonly string[]): string => PERMISSION_AREAS.filter(({ manage }) => permissions.includes(manage.permission)).map(({ label }) => label).join(', ')
 
 /** The areas whose permissions can be given now: the database says which (public.admin_access_overview). */
 export const grantableAreas = (grantable: readonly string[]): PermissionArea[] => PERMISSION_AREAS.filter((area) => grantable.includes(area.manage.permission))

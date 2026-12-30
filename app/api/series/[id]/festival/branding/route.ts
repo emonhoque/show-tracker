@@ -56,7 +56,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       if (!removed?.length) {
         const { data: left, error: readError } = await supabase.from('festival_branding').select('series_id').eq('series_id', seriesId.data).maybeSingle()
         if (readError) return companionFailure(readError, 'festival branding')
-        if (left) return reply({ error: 'You may not change this.' }, 403)
+        if (left) return reply({ error: 'You don’t have permission to change this.' }, 403)
       }
       return reply(legacy ? { accent: null } : after)
     }

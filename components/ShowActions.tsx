@@ -7,7 +7,8 @@ import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { ArtistsSeen } from '@/components/ArtistsSeen'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { CorrectionDialog, REPORT_LABEL } from '@/components/corrections/ReportCorrection'
+import { useAvailable, useFeature } from '@/components/features/FeatureVisibility'
 import { AddToCalendarDialog, ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
 import { goesAhead } from '@/lib/show-lifecycle'
@@ -54,8 +55,6 @@ interface ShowActionsProps {
   detailHref?: string
   /** Adds "Remove from group" to the menu. Passed only where the card is listed on its own series page. */
   onRemoveFromSeries?: (show: Show) => void
-  /** The show page's "Something wrong?" (V2.3.6); a card has none. */
-  onReport?: () => void
 }
 
 type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | 'onArtistsSeenSaved' | 'bar' | 'withoutMenu'> & {
@@ -73,13 +72,14 @@ type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | '
  */
 export function ShowActionsMenu({
   show, isPast, isAdmin = false, mayRecycle = isAdmin, loading = false, placement = 'row',
-  onCopyInfo, onCopyLineup, onCopyLink, onEdit, onChangeStatus, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries, onReport,
+  onCopyInfo, onCopyLineup, onCopyLink, onEdit, onChangeStatus, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
 }: ShowMenuProps) {
   const { DropdownMenuItem: Item } = DropdownMenu
   const [open, setOpen] = useState(false)
   const [calendar, setCalendar] = useState(false)
   const calendarMounted = useOnceOpen(calendar)
-  const merch = useFeature('merch')
+  const [correcting, setCorrecting] = useState(false)
+  const merch = useFeature('merch'), corrections = useAvailable('corrections')
   // The items are made for an open menu only: a list has a menu on every card. Closing keeps them until the exit has played.
   const mounted = useOnceOpen(open)
   const groups = !mounted ? [] : [
@@ -100,7 +100,7 @@ export function ShowActionsMenu({
       onChangeStatus && isAdmin && <Item key="status" onSelect={() => onChangeStatus(show)}><CalendarClock />{goesAhead(show) ? 'Postpone or cancel' : 'Change status'}</Item>,
       onDuplicate && !isPast && <Item key="duplicate" onSelect={onDuplicate} disabled={loading}><CopyPlus />Duplicate</Item>,
       onRemoveFromSeries && <Item key="group" onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</Item>,
-      onReport && <Item key="report" onSelect={onReport}><MessageCircleWarning />Something wrong?</Item>,
+      corrections && <Item key="correction" onSelect={() => setCorrecting(true)}><MessageCircleWarning />{REPORT_LABEL}</Item>,
     ] },
     // Whoever may recycle shows always; the member who added the show only while the 60-minute window the server reported is open
     // (FT-0058). Each reads what its own confirmation says: only an administrator can take a show back out of the bin.
@@ -129,6 +129,7 @@ export function ShowActionsMenu({
       </DropdownMenu.DropdownMenuContent>}
     </DropdownMenu.DropdownMenu>
     {calendarMounted && <AddToCalendarDialog show={show} open={calendar} onOpenChange={setCalendar} />}
+    {correcting && <CorrectionDialog kind="show" id={show.id} name={show.title} onEdit={onEdit && (() => onEdit(show))} onClose={() => setCorrecting(false)} />}
     </>
   )
 }

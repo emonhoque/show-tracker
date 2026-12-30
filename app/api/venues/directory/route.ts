@@ -77,7 +77,7 @@ async function missingDetails(db: SupabaseClient, params: URLSearchParams) {
 }
 
 function failure(error: { code?: string }) {
-  if (error.code === '42501') return adminReply({ error: 'You may not manage venues.' }, 403)
+  if (error.code === '42501') return adminReply({ error: 'You don’t have permission to manage venues.' }, 403)
   if (error.code === '22023') return adminReply({ error: 'Invalid directory request' }, 400)
   console.error('Error reading the venue directory:', error.code ?? 'unexpected')
   return adminReply({ error: 'Could not load venues' }, 500)

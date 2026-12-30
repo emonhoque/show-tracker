@@ -481,7 +481,7 @@ test('Edit Show changes a show’s group only for an administrator, and leaving 
 
   for (const series_id of [SERIES, '']) {
     const [status, answer] = await asMember(() => put({ series_id, series_from: FEST.id }))
-    assert.deepEqual([status, answer, saved], [403, { error: 'You may not change the group of an existing show.' }, undefined], 'also with the confirmation')
+    assert.deepEqual([status, answer, saved], [403, { error: 'You don’t have permission to change the group of an existing show.' }, undefined], 'also with the confirmation')
   }
   assert.equal((await asMember(() => put({ series_id: FEST.id })))[0], 200, 'a member still saves a show in a group: naming the group it has changes nothing')
   assert.equal((await asMember(() => put({})))[0], 200)
@@ -642,7 +642,7 @@ test('series membership routes are for administrators: a member is told so and n
     () => candidates.GET(new Request('http://x'), ctx({ id: SERIES })),
   ]) {
     const response = await asMember(call)
-    assert.deepEqual([response.status, await response.json()], [403, { error: 'You may not change the group of an existing show.' }])
+    assert.deepEqual([response.status, await response.json()], [403, { error: 'You don’t have permission to change the group of an existing show.' }])
   }
   // Where the database refuses all the same, the answer says why instead of failing.
   handleRequest = (url, init) => init.method === 'PATCH' ? Response.json({ code: '42501', message: 'x' }, { status: 403 }) : Response.json([{ id: SHOW, title: 'One', date_time: '2027-01-01T00:00:00Z', series_id: null, group: null }])

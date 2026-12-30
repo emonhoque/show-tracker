@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await session.supabase.rpc('admin_show_directory',
       { p: review && isTicketLinkFlag(flag) ? { ...filters, flag: 'listed', ids: idsWithFlag(review, flag) } : parsed.data })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not manage shows.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to manage shows.' }, 403)
       if (error.code === '22023') return adminReply({ error: 'Invalid directory request' }, 400)
       console.error('Error reading the show directory:', error.code ?? 'unexpected')
       return adminReply({ error: 'Could not load shows' }, 500)

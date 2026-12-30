@@ -65,8 +65,8 @@ export const NOTIFICATION_CATEGORIES = [
   },
   {
     id: 'corrections',
-    label: 'Your corrections',
-    description: 'An administrator answers something you reported as wrong. It is never pushed.',
+    label: 'Corrections',
+    description: 'A correction you suggested is reviewed. In the app only.',
     defaults: { inApp: true, push: false },
     status: 'active',
     centerOnly: true,

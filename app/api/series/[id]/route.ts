@@ -106,7 +106,7 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
     if (!id.success) return adminReply({ error: 'Invalid group ID' }, 400)
     const { data: status, error } = await session.supabase.rpc('delete_group', { p_id: id.data })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not delete groups.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to delete groups.' }, 403)
       console.error('Database error:', error.code ?? 'unexpected')
       return adminReply({ error: 'Could not delete the group' }, 500)
     }

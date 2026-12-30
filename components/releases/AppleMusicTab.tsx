@@ -196,7 +196,7 @@ export function AppleMusicDirectory({ initialStatus = 'all', onChanged }: { init
   return (
     <div className="admin-directory-page">
       <CorrectionWorkCard work={work} automatic={Boolean(proposed)}>
-        {askedId && <Button type="button" variant="outline" onClick={() => void openAsked()}>Open the window</Button>}
+        {askedId && <Button type="button" variant="outline" onClick={() => void openAsked()}>Edit link</Button>}
       </CorrectionWorkCard>
       {administrator && <MatchingSummary refresh={matchingKey} counts={load.phase === 'ready' ? load.data.counts : null} onRan={() => { setAttempt((n) => n + 1); onChanged() }} />}
       <div className="admin-toolbar">

@@ -36,13 +36,11 @@ export async function journalStore({ rec, psql, rows, auth, rpc, API, PUB, SEC, 
   // Off, then on.
   const off = (await reserve(mia, uuid(), 'photo', 100)).status
   const refused = (await rpc('set_feature_enabled', { p_feature: 'journal', p_enabled: true }, mia.token)).status
-  const early = (await rpc('set_feature_enabled', { p_feature: 'journal', p_enabled: true }, admin)).status // its four checks are open (V2.3.6)
-  for (const code of ['S1', 'S2', 'S7', 'V4']) await rpc('record_feature_requirement', { p_feature: 'journal', p_code: code, p_passed: true, p_note: 'Seen in a test' }, admin)
   await rpc('set_feature_enabled', { p_feature: 'studio', p_enabled: true }, admin) // the Journal is a part of it
   await rpc('set_feature_enabled', { p_feature: 'journal', p_enabled: true }, admin)
   const bucket = rows(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'journal'`)[0]
   rec('LR-160', 'the Journal starts off and only an administrator turns it on; its store is private, JPEG only and 1 MB for a file',
-    off === 'off' && refused >= 400 && early >= 400 && bucket?.public === false && Number(bucket.file_size_limit) === 1048576 && bucket.allowed_mime_types.join() === 'image/jpeg', `off ${off}, member ${refused}`)
+    off === 'off' && refused >= 400 && bucket?.public === false && Number(bucket.file_size_limit) === 1048576 && bucket.allowed_mime_types.join() === 'image/jpeg', `off ${off}, member ${refused}`)
 
   // Sending. Everything that must be refused is tried with the very file name that waits, so only the rule under test can refuse it.
   const card = uuid(), wait = await reserve(mia, card, 'photo', 5000)

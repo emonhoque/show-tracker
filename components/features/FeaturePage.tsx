@@ -14,15 +14,15 @@ import { featureInSentence, keptWhileHidden } from '@/lib/feature-words'
 
 /** The pages of features that were on for everybody: what they are called, and what is said while they are off. A page of Studio is not found instead. */
 const OFF_PAGES: Partial<Record<AvailableFeature, { label: string; /** "Badges are", not "is". */ many?: true; kept?: string; profile?: true }>> = {
-  spending: { label: 'Spending', kept: 'Your expenses are kept and are here again once it is back on.', profile: true },
-  merch: { label: 'Merch', kept: 'Your items and their photos are kept and are here again once it is back on.', profile: true },
-  goals: { label: 'Goals', many: true, kept: 'Your goals are kept and count everything you do meanwhile.', profile: true },
-  bucket_list: { label: 'Bucket list', kept: 'Your artists are kept. Alerts are paused until it is back on.', profile: true },
-  recap: { label: 'Recap', kept: 'Nothing is lost: it is made from your shows each time you open it.', profile: true },
-  passport: { label: 'Passport', kept: 'Your stamps are kept, and visits you make meanwhile get theirs too.', profile: true },
-  badges: { label: 'Badges', many: true, kept: 'Your badges are kept. What you earn meanwhile is awarded once it is back on.', profile: true },
-  concert_day: { label: 'Concert Day', kept: 'Your checklist and your plans are kept. The show’s own page has the times and your ticket.' },
-  festival_mode: { label: 'Festival Mode', kept: 'Your plan is kept. Each day’s own page still has its lineup and your ticket.' },
+  spending: { label: 'Spending', kept: 'Your expenses are saved and will be here when it returns.', profile: true },
+  merch: { label: 'Merch', kept: 'Your items and photos are saved and will be here when it returns.', profile: true },
+  goals: { label: 'Goals', many: true, kept: 'Your goals are saved and keep counting your shows.', profile: true },
+  bucket_list: { label: 'Bucket list', kept: 'Your artists are saved. Alerts are paused until it returns.', profile: true },
+  recap: { label: 'Recap', kept: 'Recap is built from your shows, so nothing is lost.', profile: true },
+  passport: { label: 'Passport', kept: 'Your stamps are saved, and new visits still count.', profile: true },
+  badges: { label: 'Badges', many: true, kept: 'Your badges are saved. Any you earn now are awarded when it returns.', profile: true },
+  concert_day: { label: 'Concert Day', kept: 'Your checklist and plans are saved. Times and your ticket are on the show page.' },
+  festival_mode: { label: 'Festival Mode', kept: 'Your plan is saved. Each day’s show page has its lineup and your ticket.' },
 }
 
 /**
@@ -40,7 +40,7 @@ export function FeaturePage({ feature, children }: { feature: AvailableFeature; 
 function FeatureOff({ feature }: { feature: AvailableFeature }) {
   const { label, many, kept, profile } = OFF_PAGES[feature] ?? { label: 'This page' }
   const panel = (
-    <StatePanel icon={featureIcon(feature)} title={`${label} ${many ? 'are' : 'is'} turned off at the moment`} description={kept ?? 'Everything you saved is kept and is here again once it is back on.'}>
+    <StatePanel icon={featureIcon(feature)} title={`${label} ${many ? 'are' : 'is'} currently unavailable`} description={kept ?? 'Anything you saved will be here when it returns.'}>
       <Button asChild variant="outline"><Link href={profile ? '/profile' : '/shows'}>{profile ? 'Go to Profile' : 'Go to Shows'}</Link></Button>
     </StatePanel>
   )

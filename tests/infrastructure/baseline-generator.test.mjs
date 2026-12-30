@@ -79,7 +79,6 @@ const INVENTORY = `
   union all select 'seed', 'registration_policy:' || mode || ':' || revision::text from private.registration_policy
   union all select 'seed', 'badge_input_epoch:' || singleton::text || ':' || epoch::text from private.badge_input_epoch
   union all select 'seed', 'feature_settings:' || (to_jsonb(f)::text) from private.feature_settings f
-  union all select 'seed', 'feature_requirements:' || (to_jsonb(q)::text) from private.feature_requirements q
   union all select 'seed', 'apple_music_release_matching:' || id::text || ':' || enabled::text from private.apple_music_release_matching`
 const inventory = async (db) => new Set((await db.query(INVENTORY)).rows.map((r) => `${r.k}|${r.x}`))
 
@@ -227,9 +226,9 @@ test('the repository declares exactly the revision this test generates its succe
   assert.equal(initialization[3], 'insert into private.journal_settings default values;')
   const written = initialization.slice(4).map((line) => /^insert into (private\.\w+) \([^)]*\) values \('(\w+)', '(\w+)/.exec(line).slice(1, 4).join(' '))
   const feature = (x) => `private.feature_settings ${x}`
-  assert.deepEqual(written, ['explore Explore', 'venue_guides Venue', 'journal Journal', 'studio Studio', 'ticket_stubs Ticket', 'dream_festivals Dream'].map(feature).concat(['S1', 'S2', 'S7', 'V4'].map((x) => `private.feature_requirements journal ${x}`),
+  assert.deepEqual(written, ['explore Explore', 'venue_guides Venue', 'journal Journal', 'studio Studio', 'ticket_stubs Ticket', 'dream_festivals Dream'].concat(
     ['spending Spending', 'merch Merch', 'goals Goals', 'bucket_list Bucket', 'top_picks Top', 'help_me_choose Help', 'set_of_the_night Set', 'recap Recap', 'passport Passport', 'badges Badges', 'profile_card Profile',
-      'concert_day Concert', 'festival_mode Festival', 'weather Weather', 'calendar_feed Calendar', 'corrections Corrections'].map(feature)))
+      'concert_day Concert', 'festival_mode Festival', 'weather Weather', 'calendar_feed Calendar', 'corrections Corrections']).map(feature), 'the rows of a table that is dropped again are not among them')
 })
 
 // The command, run on a catalog file and on the repository's own migrations; it writes only into the new directory it is given.

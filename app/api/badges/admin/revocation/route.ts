@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
         ...(now ? { awards: now.awards, members: now.members } : {}),
       }, 409)
     }
-    if (error.code === '42501') return adminReply({ error: 'You no longer have the permission for this.' }, 403)
+    if (error.code === '42501') return adminReply({ error: 'You no longer have permission to do this.' }, 403)
     if (error.code === 'P0002') return adminReply({ error: 'Badge not found' }, 404)
     if (error.code === '22023') return adminReply({ error: 'Give a reason of 3 to 300 characters.' }, 400)
     logStatisticsError('revoke secret badge', error)

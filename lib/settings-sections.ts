@@ -13,8 +13,8 @@ export const settingsSections = [
   /** The id and address stay from when it was only about offline use. */
   { id: 'offline', label: 'This app', summary: 'Offline use, installing and updates' },
   { id: 'features', label: 'Features', summary: 'What you use, and what you hide' },
-  /** Listed once the member has sent one (V2.3.6, FT-0408). */
-  { id: 'your-corrections', label: 'Your corrections', summary: 'What you reported, and what became of it' },
+  /** A quiet line beside Sign out once the member has sent one (V2.3.6, FT-0408). */
+  { id: 'your-corrections', label: 'Your corrections', summary: 'Corrections you’ve suggested' },
   /** Listed for whoever may administer something. Visibility is not authorization: every destination checks on the server. */
   { id: 'administration', label: 'Administration', summary: 'Shows, members, integrations and more' },
 ] as const
@@ -31,7 +31,7 @@ export type AdministrationGroup = (typeof administrationGroups)[number]['id']
 // `permission`: whoever holds it, or one of several, may open the entry too (V2.3.6, FT-0408). Without one it is for full administrators. The list, the check of the page
 // (lib/settings-admin.server.ts) and the frame all read this line, so they cannot disagree.
 export const administrationSections = [
-  { id: 'corrections', group: 'content', label: 'Corrections', summary: 'What members report as wrong.', href: '/profile/settings/admin/corrections', permission: CORRECTION_PERMISSIONS },
+  { id: 'corrections', group: 'content', label: 'Corrections', summary: 'Review corrections suggested by members.', href: '/profile/settings/admin/corrections', permission: CORRECTION_PERMISSIONS },
   { id: 'show-management', group: 'content', label: 'Shows', summary: 'Find, review and edit every show.', href: '/profile/settings/admin/shows', permission: 'shows.manage' },
   { id: 'artist-management', group: 'content', label: 'Artists', summary: 'Link, tidy and track artists.', href: '/profile/settings/admin/artists', permission: 'artists.manage' },
   { id: 'release-management', group: 'content', label: 'Releases', summary: 'Tracked releases and Apple Music links.', href: '/profile/settings/admin/releases', permission: 'releases.manage' },
@@ -39,7 +39,7 @@ export const administrationSections = [
   { id: 'group-management', group: 'content', label: 'Groups', summary: 'Tours, festivals and other groups.', href: '/profile/settings/admin/groups', permission: 'groups.manage' },
   { id: 'bulk-import', group: 'content', label: 'Import & Export', summary: 'Import shows, and edit lists outside the app.', href: '/profile/settings/admin/bulk-importer' },
   { id: 'registration', group: 'community', label: 'Registration & Members', summary: 'Who can join, invitations and members.', href: '/profile/settings/admin/registration' },
-  { id: 'access', group: 'community', label: 'Access Management', summary: 'Who has which feature, and who may administer what.', href: '/profile/settings/admin/access' },
+  { id: 'access', group: 'community', label: 'Access Management', summary: 'Feature availability and administrative access.', href: '/profile/settings/admin/access' },
   { id: 'explore', group: 'community', label: 'Explore Show Tracker', summary: 'Guide revisions and how many members explored them.', href: '/profile/settings/admin/explore' },
   { id: 'studio', group: 'community', label: 'Studio', summary: 'Photo limits, storage and deleted photos.', href: '/profile/settings/admin/studio' },
   { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Secret artist badges.', href: '/profile/settings/admin/badges', permission: 'badges.manage' },

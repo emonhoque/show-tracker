@@ -21,7 +21,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       p_artist_id: id.data, p_platform: body.data.platform, p_absent: body.data.absent,
     })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not mark an artist.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to mark an artist.' }, 403)
       console.error('Error marking an artist:', error.code ?? 'unknown')
       return adminReply({ error: 'Could not save that. Try again.' }, 500)
     }

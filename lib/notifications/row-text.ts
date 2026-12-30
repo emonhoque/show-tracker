@@ -19,6 +19,7 @@ const RESTATES = new Set([
   'You sent yourself a test.',
   'New shows are announced to every member.',
   'You reported a correction.',
+  'You suggested a correction.',
 ])
 
 /** The reason to show under a row, or null when it adds nothing. */

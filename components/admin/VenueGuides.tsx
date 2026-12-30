@@ -23,15 +23,15 @@ export function VenueGuides({ onMissing }: { onMissing: () => void }) {
   }, [attempt])
 
   if (status === null) return <AdminRecordsLoading label="Loading guides" />
-  if (status === 'failed') return <ErrorState title="Could not read the guides" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
+  if (status === 'failed') return <ErrorState title="Could not load guides" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
 
   const { available, counts } = status
 
   return (
     <>
-      <p className="admin-card-lede">Stations, parking, entry and official pages of a venue, on its page, in Concert Day and in Festival Mode. While they are off, members see only the address and directions.</p>
+      <p className="admin-card-lede">Transit, parking, entry and official links, shown on venue pages, in Concert Day and in Festival Mode.</p>
       <AvailableTo feature="venue_guides" available={available} />
-      <h3 className="admin-section-title">How complete they are</h3>
+      <h3 className="admin-section-title">Completeness</h3>
       <dl className="venue-guides-counts">
         {([['Coordinates', counts.coordinates], ['Transit or parking', counts.ways], ['Entry or accessibility', counts.door]] as const).map(([label, count]) => (
           <div key={label}><dt>{label}</dt><dd>{count} of {counts.venues}</dd></div>

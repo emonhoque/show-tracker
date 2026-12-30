@@ -1,5 +1,5 @@
 import 'server-only'
-import { KIND_LABELS, topicLabel, valueText, type OwnCorrection } from '@/lib/corrections'
+import { KIND_LABELS, STATE_LABELS, topicLabel, valueText, type OwnCorrection } from '@/lib/corrections'
 import { turnedOff } from '@/lib/feature-access'
 import { featureChoices, featureVisible, offeredFeatures } from '@/lib/features'
 import { readMyFeatures } from '@/lib/feature-access.server'
@@ -8,8 +8,6 @@ import { NOTIFICATION_CATEGORIES, REMINDER_LEADS } from '@/lib/notifications/cat
 import { effectiveChoices, effectiveSettings } from '@/lib/notifications/preferences'
 import { readOwn, type ReadSection } from '@/lib/personal-export/own.server'
 import { adminAccessOf, permissionLabel } from '@/lib/permissions'
-
-const STATES = { open: 'Open', done: 'Done', declined: 'Declined', withdrawn: 'Taken back' }
 
 /** Choices, never devices, addresses or codes: push devices and the calendar address are not read at all. */
 export const readSettingsSection: ReadSection = async (own) => {
@@ -58,14 +56,14 @@ export const readSettingsSection: ReadSection = async (own) => {
       {
         // The database answers with the newest 200.
         key: 'corrections', title: corrections.length === 200 ? 'Corrections you sent, the newest 200' : 'Corrections you sent',
-        columns: [{ key: 'sent_at', label: 'Sent', kind: 'moment' }, { key: 'record', label: 'About' }, { key: 'kind', label: 'Kind' }, { key: 'what', label: 'What is wrong' }, { key: 'proposed', label: 'You proposed' },
-          { key: 'note', label: 'Your note' }, { key: 'source', label: 'Source', kind: 'link' }, { key: 'state', label: 'State' }, { key: 'answered_at', label: 'Answered', kind: 'moment' }, { key: 'reason', label: 'Reason' }],
+        columns: [{ key: 'sent_at', label: 'Sent', kind: 'moment' }, { key: 'record', label: 'About' }, { key: 'kind', label: 'Type' }, { key: 'what', label: 'Field' }, { key: 'proposed', label: 'Suggested' },
+          { key: 'note', label: 'Your note' }, { key: 'source', label: 'Source', kind: 'link' }, { key: 'state', label: 'Status' }, { key: 'answered_at', label: 'Reviewed', kind: 'moment' }, { key: 'reason', label: 'Reason' }],
         rows: corrections.map((row) => ({ sent_at: row.created_at, record: row.record_label, kind: KIND_LABELS[row.kind].one, what: topicLabel(row.kind, row.topic), proposed: row.other?.label ?? valueText(row.proposed),
-          note: row.note, source: row.source_url, state: STATES[row.state], answered_at: row.answered_at, reason: row.reason })),
+          note: row.note, source: row.source_url, state: STATE_LABELS[row.state], answered_at: row.answered_at, reason: row.reason })),
       },
       {
-        key: 'administration', title: 'What you may administer', columns: [{ key: 'may', label: 'You may' }],
-        rows: administration.administrator ? [{ may: 'Everything (full administrator)' }] : administration.permissions.map((permission) => ({ may: permissionLabel(permission) })),
+        key: 'administration', title: 'Administrative access', columns: [{ key: 'may', label: 'Permission' }],
+        rows: administration.administrator ? [{ may: 'Full administrator' }] : administration.permissions.map((permission) => ({ may: permissionLabel(permission) })),
       },
     ],
   }

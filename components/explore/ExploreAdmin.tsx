@@ -48,13 +48,13 @@ export function ExploreAdmin({ catalog, counts, available }: { catalog: ExploreC
   }
   const history = [...catalog.history].sort((a, b) => b.revision - a.revision)
   return (
-    <AdminWorkspaceLayout section="explore" title="Explore Show Tracker" description="Short guides to the app. Counts only: no member's reading is shown.">
+    <AdminWorkspaceLayout section="explore" title="Explore Show Tracker" description="Short guides to the app. Counts are totals and never name a member.">
       <div className="admin-directory-page">
         <AvailableTo feature="explore" available={available} />
 
         <h3 className="admin-section-title">Guides</h3>
         {published.length === 0
-          ? <p className="admin-card-lede">No guide is published, so Explore Show Tracker is hidden from members whatever the setting.</p>
+          ? <p className="admin-card-lede">No guides are published, so Explore Show Tracker is hidden from members.</p>
           : (
             <>
               <p className="admin-card-lede">

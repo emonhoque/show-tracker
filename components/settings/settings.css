@@ -24,8 +24,9 @@
   display: none;
 }
 
-/* A section is read and changed in one column, at the start of the page as its title is. */
+/* A section is read and changed in one column, at the start of the page as its title is. The member's corrections are a list and use the whole width. */
 .settings[data-view='section'] .settings-content { max-width: 46rem; }
+.settings[data-view='section'] .settings-content:has(.correction-history) { max-width: none; }
 
 /* ---- The sidebar of Administration ---- */
 

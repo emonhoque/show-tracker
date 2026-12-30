@@ -78,7 +78,7 @@ export function mergeMovements(source: ArtistMergeCounts): string[] {
 }
 
 export const MERGE_MESSAGES = {
-  forbidden: 'You may not merge artists.',
+  forbidden: 'You don’t have permission to merge artists.',
   notFound: 'One of the artists no longer exists. Nothing was changed.',
   stale: 'The artists changed since the preview. Review the merge again. Nothing was changed.',
   sharedShows: 'A show lists both artists. Edit that lineup first. Nothing was changed.',

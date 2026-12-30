@@ -114,7 +114,7 @@ export async function correctionsChecks(db, ok) {
   await q("insert into public.notification_preferences (user_id, category, in_app, push) values ($1, 'corrections', false, false)", [ada])
   const answered = await call(manager, 'answer_correction', also.id, 'done', null)
   check('a delegate of the area closes both at once', answered.status === 'done' && answered.answered === 2 && (await open(admin, 'artist')).corrections.length === 0, answered)
-  check('each member is told, without a name of who answered; who turned it off is not', same(await notes(ben), [{ kind: 'corrections.done', title: 'Your correction for Northern Lights is done', body: null, url: '/profile/settings/your-corrections' }]) && (await notes(ada)).length === 0, await notes(ben))
+  check('each member is told, without a name of who answered; who turned it off is not', same(await notes(ben), [{ kind: 'corrections.done', title: 'Correction resolved: Northern Lights', body: null, url: '/profile/settings/your-corrections' }]) && (await notes(ada)).length === 0, await notes(ben))
   check('answering twice says it is answered', same(await call(admin, 'answer_correction', also.id, 'declined', 'No'), { state: 'done', status: 'answered' }))
   const log = await one("select c.entity_label, c.changes, e.actor_id, e.permission from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = 'correction'")
   check('the log has the state, the topic and the permission, not the member’s words', same(log, { entity_label: 'Northern Lights', changes: { state: { to: 'done', from: 'open' }, requests: { to: 2 }, correction_about: { to: 'artist.apple_music' } }, actor_id: manager, permission: 'artists.manage' }), log)
@@ -124,7 +124,7 @@ export async function correctionsChecks(db, ok) {
   const changed = (await open(admin, 'venue')).corrections[0]
   check('a value changed meanwhile can be told from the one the member saw', changed.seen.region === 'Massachusetts' && changed.current.region === 'Maine' && !changed.met, changed)
   await call(admin, 'answer_correction', region.id, 'declined', '  It is in Maine.  ')
-  check('declined: the member reads the reason', same((await notes(ada)).map((n) => [n.kind, n.title, n.body]), [['corrections.declined', 'Your correction for Aurora Hall was not taken over', 'It is in Maine.']]) && (await call(ada, 'my_corrections')).find((c) => c.topic === 'region').reason === 'It is in Maine.')
+  check('declined: the member reads the reason', same((await notes(ada)).map((n) => [n.kind, n.title, n.body]), [['corrections.declined', 'Correction declined: Aurora Hall', 'It is in Maine.']]) && (await call(ada, 'my_corrections')).find((c) => c.topic === 'region').reason === 'It is in Maine.')
   const past = await call(admin, 'admin_corrections', 'answered', null, 50)
   check('answered ones are listed with who answered; withdrawn ones are not', past.corrections.length === 2 && past.corrections[0].state === 'declined' && past.corrections[1].answered_by === 'Access manager' && past.corrections[1].requests.length === 2, past)
   await clear()

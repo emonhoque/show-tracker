@@ -86,7 +86,7 @@ export async function setArtistAppleMusic(supabase: SupabaseClient, artistId: st
     p_artist_id: artistId, p_apple_music_id: id, p_apple_music_url: url, p_expected_id: request.expected_apple_music_id,
   })
   if (error) {
-    if (error.code === '42501') return fail(403, 'You may not change an Apple Music profile.')
+    if (error.code === '42501') return fail(403, 'You don’t have permission to change an Apple Music profile.')
     console.error('Error saving the Apple Music profile:', error.code ?? 'unknown')
     return fail(500, 'Could not save the artist. Try again.')
   }
@@ -114,7 +114,7 @@ export async function applyAppleMusicMatches(
 ): Promise<{ ok: true; results: BulkItemResult[] } | { ok: false; status: number; error: string }> {
   const { data, error } = await supabase.rpc('link_artists_apple_music', { p_items: items })
   if (error) {
-    if (error.code === '42501') return { ok: false, status: 403, error: 'You may not link artists to Apple Music.' }
+    if (error.code === '42501') return { ok: false, status: 403, error: 'You don’t have permission to link artists to Apple Music.' }
     console.error('Error applying Apple Music matches:', error.code ?? 'unknown')
     return { ok: false, status: 500, error: 'Could not apply the matches. Nothing was reported as saved; reload and check.' }
   }

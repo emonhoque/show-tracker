@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
 
     const failure = artistRes.error ?? releaseRes.error
     if (failure) {
-      if (failure.code === '42501') return adminReply({ error: 'You may not manage releases.' }, 403)
+      if (failure.code === '42501') return adminReply({ error: 'You don’t have permission to manage releases.' }, 403)
       console.error('Error reading the release catalog:', failure.code ?? 'unexpected')
       return adminReply({ error: 'Could not load releases. Try again.' }, 500)
     }

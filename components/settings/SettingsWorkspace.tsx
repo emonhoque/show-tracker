@@ -157,13 +157,13 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         )
       case 'your-corrections':
         return (
-          <SettingsPanel section={id} title="Your corrections" description="What you reported as wrong, and what became of it.">
+          <SettingsPanel section={id} title="Your corrections" description="Corrections you’ve suggested, and their status.">
             <MyCorrections />
           </SettingsPanel>
         )
       case 'administration':
         return (
-          <SettingsPanel section={id} title="Administration" description={access?.administrator ? 'Manage shows, members and badges, and check integrations and data.' : 'What you look after for everybody.'}>
+          <SettingsPanel section={id} title="Administration" description={access?.administrator ? 'Manage shows, members and badges, and check integrations and data.' : 'Manage the areas you have access to.'}>
             {needsProfile(() => <AdminLinks access={access} />)}
           </SettingsPanel>
         )

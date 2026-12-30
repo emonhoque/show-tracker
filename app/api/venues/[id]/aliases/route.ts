@@ -26,7 +26,7 @@ async function change(asked: Promise<Session>, request: NextRequest, params: Pro
     if (!body.success) return adminReply({ error: body.error.issues[0]?.message ?? 'Invalid request' }, 400)
     const { data, error } = await session.supabase.rpc(fn, { p_venue_id: id.data, p_alias: body.data.alias })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not change the other names of a venue.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to change the other names of a venue.' }, 403)
       if (error.code === '22023') return adminReply({ error: 'Enter an alternative name of 1 to 200 characters.' }, 400)
       console.error('Error changing a venue alias:', error.code ?? 'unexpected')
       return adminReply({ error: 'Could not save the change. Try again.' }, 500)

@@ -40,7 +40,7 @@ export function nightOf(member, key, stamps) {
 /** Writes the cards into the seeded demo database and turns the Journal on in it. */
 export async function seedJournalCards(db) {
   const stamps = await stampsOf(db)
-  const sql = ["update private.feature_requirements set passed_at = now(), note = 'Demo' where feature = 'journal';", "update private.feature_settings set audience = 'everyone' where feature = 'journal';"]
+  const sql = ["update private.feature_settings set audience = 'everyone' where feature = 'journal';"]
   let used = 0
   CARDS.forEach(([member, key, design, colors, count, words, notes], index) => {
     const { facts, showId, offset } = nightOf(member, key, stamps)

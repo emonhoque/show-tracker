@@ -14,10 +14,10 @@ test('one page: who has Studio with the way to change it, the storage, the limit
   const answer = (init) => { if (init?.method !== 'PATCH') return json({ available: { audience: 'selected', selected: 2 }, store: store() }); sent.push(JSON.parse(init.body)); return json({ store: store(sent.at(-1)) }) }
   await mount(t, async () => { const { StudioAdmin } = await at('components/admin/StudioAdmin.tsx'); return { default: () => createElement(StudioAdmin) } }, { '/api/admin/journal': answer }, async (view) => {
     await view.settle()
-    assert.match(view.text(), /Available to2 selected members/)
+    assert.match(view.text(), /Availability2 selected members/)
     assert.ok(view.container.querySelector('a[href="/profile/settings/admin/access?feature=studio"]'))
-    assert.match(view.text(), /200 MB of 1,000 MB, 20 percent/)
-    assert.match(view.text(), /Deleted photos.*Waiting2 files, 1 MB/)
+    assert.match(view.text(), /200 MB of 1,000 MB used/)
+    assert.match(view.text(), /Photo cleanupWaiting to be deleted2 files, 1 MB/)
     assert.equal(view.container.querySelectorAll('[role="switch"], input[type="radio"]').length, 0)
     await type(view, view.container.querySelector('input'), '300')
     await act(async () => [...view.container.querySelectorAll('button')].find((one) => one.textContent === 'Save limits').click()); await view.settle()

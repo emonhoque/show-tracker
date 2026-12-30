@@ -110,7 +110,7 @@ test('the gate: off is refused before the handler begins, without an answer noth
   assert.deepEqual(await ask({ supabase: db(on('recap')) }), [200, null, { request: 'request', context: 'context' }])
   assert.deepEqual(await ask({ supabase: db({ data: { recap: 'preview' }, error: null }) }), [200, null, { request: 'request', context: 'context' }], 'an administrator who tries it out')
   assert.equal(ran, 2)
-  assert.deepEqual(await ask({ supabase: db(on('goals')) }), [403, 'private, no-store', { error: 'This is turned off at the moment.', code: 'feature_off' }])
+  assert.deepEqual(await ask({ supabase: db(on('goals')) }), [403, 'private, no-store', { error: 'This feature is currently unavailable.', code: 'feature_off' }])
   await hush(async () => {
     for (const broken of [{ data: null, error: { code: '57014' } }, { data: [], error: null }, () => { throw new Error('down') }]) assert.equal((await ask({ supabase: db(broken) }))[0], 503)
     assert.equal((await ask(new Error('no check')))[0], 503)
@@ -182,7 +182,7 @@ test('a preview is a matter of the account: no cookie and no browser storage hol
 
 const person = (n, more = {}) => ({ id: `m${n}`, name: `Member ${n}`, username: null, avatar_url: null, active: true, ...more })
 const PARTS = { journal: 'studio', ticket_stubs: 'studio', dream_festivals: 'studio', help_me_choose: 'top_picks', festival_mode: 'concert_day' }
-const feature = (id, more = {}) => ({ feature: id, label: id, audit_id: id, audience: 'everyone', selectable: id !== 'explore', part_of: PARTS[id] ?? null, changed_at: null, changed_by: null, selected: [], requirements: [], ...more })
+const feature = (id, more = {}) => ({ feature: id, label: id, audit_id: id, audience: 'everyone', selectable: id !== 'explore', part_of: PARTS[id] ?? null, changed_at: null, changed_by: null, selected: [], ...more })
 const now = (more = {}, rest = {}) => ({ members: 10, previews: [], features: AVAILABLE_FEATURES.map((id) => feature(id, more[id])), ...rest })
 const effectOf = (state, draft, id) => admin.effects(state, draft).find((one) => one.feature === id)
 
@@ -191,8 +191,8 @@ test('Access Management lists every feature once, under a heading or inside what
   assert.deepEqual([...listed, ...Object.keys(PARTS)].toSorted(), AVAILABLE_FEATURES.toSorted())
   for (const id of AVAILABLE_FEATURES) {
     const text = admin.FEATURE_TEXT[id]
-    assert.ok(text.about && text.off, id)
-    assert.match(text.off, /kept|nothing is lost|Nothing of it is stored|stay|keeps/i, `${id}: what stays is said`)
+    assert.ok(text.about && text.kept, id)
+    assert.match(text.kept, /kept|nothing is lost|No member data is stored|stay/i, `${id}: what stays is said`)
   }
   // Whatever has a job, a notification or another service behind it says so.
   for (const id of ['bucket_list', 'badges', 'festival_mode', 'weather', 'top_picks', 'calendar_feed', 'journal', 'spending', 'merch', 'concert_day']) assert.ok(admin.FEATURE_TEXT[id].stops?.length, id)
@@ -203,11 +203,10 @@ test('staging: back to how it was is no change, a list knows who was on it, a pr
   let draft = admin.stage(state, {}, 'merch', { choice: 'off' })
   assert.deepEqual(admin.requestOf(state, draft, 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'merch', audience: 'nobody' }] })
   assert.deepEqual(admin.stage(state, draft, 'merch', { choice: 'everyone' }), {})
-  draft = admin.stageMember(state, {}, 'goals', person(1), false)
-  draft = admin.stageMember(state, draft, 'goals', person(3), true)
+  draft = admin.stageMembers(state, {}, 'goals', [person(2), person(3)])
   assert.deepEqual(admin.requestOf(state, draft, 'r').changes, [{ feature: 'goals', add: ['m3'], remove: ['m1'] }])
-  assert.deepEqual(admin.stageMember(state, admin.stageMember(state, draft, 'goals', person(1), true), 'goals', person(3), false), {})
-  assert.equal(admin.problem(state, admin.stageMember(state, admin.stageMember(state, {}, 'goals', person(1), false), 'goals', person(2), false)), 'goals: add at least one member, or choose Off.')
+  assert.deepEqual(admin.stageMembers(state, draft, 'goals', [person(2), person(1)]), {}, 'the list as it was is no change')
+  assert.equal(admin.problem(state, admin.stageMembers(state, {}, 'goals', [])), 'Select at least one member for goals, or turn it off.')
   assert.deepEqual(admin.requestOf(state, admin.stage(state, {}, 'help_me_choose', { choice: 'preview' }), 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'top_picks', preview: true }, { feature: 'help_me_choose', preview: true }] })
   const previewed = { ...state, previews: ['top_picks'] }
   assert.deepEqual(admin.requestOf(previewed, admin.stage(previewed, {}, 'top_picks', { choice: 'everyone' }), 'r'), { change: 'features', revision: 'r', changes: [{ feature: 'top_picks', audience: 'everyone', preview: false }] }, 'on for everybody ends the preview')
@@ -218,17 +217,29 @@ test('staging: back to how it was is no change, a list knows who was on it, a pr
 test('what a change means: who loses and gets it by name or number, the parts that follow, what runs behind it, and what is kept', () => {
   const state = now({ goals: { audience: 'selected', selected: [person(1), person(2)] }, merch: { audience: 'nobody', selected: [person(4, { active: false })] }, help_me_choose: { audience: 'selected', selected: [person(5)] } })
   const off = effectOf(state, admin.stage(state, {}, 'concert_day', { choice: 'off' }), 'concert_day')
-  assert.deepEqual([off.from, off.to, off.who, off.loses], ['Everyone', 'Off', ['All 10 members lose it.'], true])
-  assert.deepEqual(off.parts, [{ label: 'festival_mode', text: 'All 10 members lose it. Its own setting stays: Everyone.' }])
-  assert.ok(off.means.some((line) => /^festival_mode: No reminder of a planned set/.test(line)) && off.means.some((line) => /Today tab/.test(line)) && /kept/.test(off.keeps))
-  const few = effectOf(state, admin.stage(state, admin.stageMember(state, {}, 'spending', person(1), true), 'spending', { choice: 'selected' }), 'spending')
-  assert.deepEqual([few.to, few.who, few.list], ['Selected members (1)', ['Every member except Member 1 loses it.'], ['On the list: Member 1.']])
-  const goals = effectOf(state, admin.stageMember(state, {}, 'goals', person(2), false), 'goals')
-  assert.deepEqual([goals.who, goals.list], [['Member 2 loses it.'], ['Off the list: Member 2.']])
-  const suspended = effectOf(state, admin.stage(state, {}, 'merch', { choice: 'selected' }), 'merch')
-  assert.deepEqual(suspended.who, ['Nothing changes for members.'], 'a suspended member has nothing')
+  assert.deepEqual([off.from, off.to, off.who], ['Everyone', 'Off', 'All 10 members lose access.'])
+  assert.equal(off.also[0], 'Also affects festival_mode. Its setting is kept.')
+  assert.match(off.also[1], /^The Today tab is hidden.*Set reminders and stage-change alerts stop\.$/, 'what stops behind it and behind its part')
+  const few = effectOf(state, admin.stageMembers(state, {}, 'spending', [person(1)]), 'spending')
+  assert.deepEqual([few.to, few.who], ['Selected (1)', 'All members except Member 1 lose access.'])
+  assert.match(few.also[0], /^For members who lose access: /)
+  assert.equal(effectOf(state, admin.stageMembers(state, {}, 'goals', [person(1)]), 'goals').who, 'Member 2 loses access.')
+  assert.equal(effectOf(state, admin.stage(state, {}, 'merch', { choice: 'selected' }), 'merch').who, 'No change for members.', 'a suspended member has nothing')
+  assert.match(effectOf(state, admin.stageMembers(state, {}, 'recap', [person(1), person(7, { active: false })]), 'recap').who, /Member 7 is suspended and will have access once reinstated\./)
   const picks = admin.effects(state, admin.stage(state, admin.stage(state, {}, 'top_picks', { choice: 'off' }), 'help_me_choose', { choice: 'everyone' }))
-  assert.deepEqual(picks.map(({ feature: id, who }) => [id, who]), [['top_picks', ['All 10 members lose it.']], ['help_me_choose', ['Member 5 loses it.']]], 'a part is worked out together with what it belongs to')
+  assert.deepEqual(picks.map(({ feature: id, who }) => [id, who]), [['top_picks', 'All 10 members lose access.'], ['help_me_choose', 'Member 5 loses access.']], 'a part is worked out together with what it belongs to')
   const again = effectOf(now({ bucket_list: { audience: 'nobody' } }), { bucket_list: { choice: 'everyone', add: [], remove: [] } }, 'bucket_list')
-  assert.deepEqual([again.who, again.means, again.keeps], [['All 10 members get it.'], ['Alerts begin with the next show. Nobody is told what was added meanwhile.'], null])
+  assert.deepEqual([again.who, again.also], ['All 10 members get access.', ['Alerts resume with the next new show. Missed ones are not sent.']])
+  assert.equal(effectOf(now({ studio: { audience: 'nobody' }, journal: { audience: 'nobody' } }), { journal: { choice: 'everyone', add: [], remove: [] } }, 'journal').who, 'No effect yet. Unavailable while studio is off.')
+})
+
+test('the setting and the access are two things: what limits a part, how many have it, and why one member has not', () => {
+  const state = now({ studio: { audience: 'selected', selected: [person(1), person(2)] }, ticket_stubs: { audience: 'selected', selected: [person(3)] }, top_picks: { audience: 'nobody' }, help_me_choose: { audience: 'nobody' } }, { previews: ['top_picks', 'help_me_choose'] })
+  const of = (id) => state.features.find((one) => one.feature === id)
+  assert.deepEqual(['studio', 'journal', 'ticket_stubs', 'help_me_choose', 'festival_mode'].map((id) => [admin.stateText(state, {}, of(id)), admin.limitText(state, {}, of(id)), admin.reachText(state, {}, of(id))]), [
+    ['Selected (2)', null, '2 of 10 members'], ['Everyone', 'Limited to members with studio', '2 of 10 members'], ['Selected (1)', 'No selected member has studio', 'No members'],
+    ['Preview for me', null, 'Only you'], ['Everyone', null, 'All 10 members'],
+  ])
+  assert.deepEqual(['studio', 'journal', 'ticket_stubs', 'top_picks'].map((id) => admin.accessOf(state, of(id), 'm3')), ['Not selected', 'No access to studio', 'No access to studio', 'In preview'])
+  assert.equal(admin.accessOf(state, of('journal'), 'm1'), null)
 })

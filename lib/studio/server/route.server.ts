@@ -11,7 +11,7 @@ export const reply = (body: unknown, status = 200) => NextResponse.json(body, { 
 
 /** The browser goes by `code` and has the words for it (lib/studio/problems.ts). */
 const REFUSALS = {
-  off: [403, 'This is turned off at the moment.'],
+  off: [403, 'This feature is currently unavailable.'],
   other_member: [403, 'Someone else is signed in now.'],
   not_found: [404, 'This does not exist.'],
   invalid: [400, 'Something in this could not be read.'],

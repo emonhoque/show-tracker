@@ -52,7 +52,7 @@ function refusal(error: DatabaseError, what: string, sentence: string) {
       return adminReply({ error: 'This badge was revoked, so it stays archived and cannot be restored. Use Reactivate badge instead.' }, 409)
   }
   if (error.code === '23505') return adminReply({ error: 'A badge for this artist already exists' }, 409)
-  if (error.code === '42501') return adminReply({ error: 'You no longer have the permission for this.' }, 403)
+  if (error.code === '42501') return adminReply({ error: 'You no longer have permission to do this.' }, 403)
   if (error.code === 'P0002') return adminReply({ error: 'Badge not found' }, 404)
   if (error.code === '22023' && error.hint) {
     return adminReply({ error: error.hint === 'picture' ? 'The picture must be the artist’s from Spotify, or none.' : error.message }, 400)

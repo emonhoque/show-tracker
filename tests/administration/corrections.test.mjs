@@ -39,7 +39,7 @@ test('every topic has words, every kind a permission, and an editor opens where 
   }
   assert.match(lib.editorHref({ id: ID, kind: 'release', topic: 'apple_music', record: null }), /\/admin\/releases\?tab=apple-music&/)
   assert.equal(lib.editorHref({ id: ID, kind: 'show', topic: 'details', record: null }), null)
-  assert.equal(lib.topicLabel('show', 'nonsense'), 'Something else')
+  assert.equal(lib.topicLabel('show', 'nonsense'), 'Other')
 })
 
 test('values read in words, a value that changed since is noticed, and a record that is gone can only be closed', () => {
@@ -73,6 +73,8 @@ test('sending: a signed-in member, a known kind, and the answer of the database 
     if (status !== 'sent') assert.match(said.body.error, /\.$/, status)
     assert.match(said.cache, /no-store/)
   }
+  fixture({ rpc: () => ({ data: { status: 'sent', id: ID, already_reported: true }, error: null }) })
+  assert.deepEqual((await answer(await own.POST(request('/api/corrections', 'POST', body)))).body, { id: ID, already_reported: true }, 'its id lets the member withdraw it at once')
   fixture({ rpc: () => ({ data: null, error: { code: '22023', message: 'Choose a country from the list.' } }) })
   const refused = await answer(await own.POST(request('/api/corrections', 'POST', body)))
   assert.deepEqual([refused.status, refused.body.error], [400, 'Choose a country from the list.'])

@@ -264,7 +264,7 @@ export function CreateBadgeDialog({ open, onClose, onCreated, returnFocus, defin
                   <Alert tone={existing.revoked ? 'warning' : 'info'}>
                     {existing.revoked ? (
                       <>
-                        A badge for this artist, <strong className="[overflow-wrap:anywhere]">{existing.name}</strong>, was revoked. {mayRevoke ? 'Reactivate it to let members earn it again; a' : 'Somebody who may revoke badges can reactivate it; a'} second badge
+                        A badge for this artist, <strong className="[overflow-wrap:anywhere]">{existing.name}</strong>, was revoked. {mayRevoke ? 'Reactivate it to let members earn it again; a' : 'An administrator with permission to revoke badges can reactivate it; a'} second badge
                         for the same artist cannot be created.
                       </>
                     ) : (

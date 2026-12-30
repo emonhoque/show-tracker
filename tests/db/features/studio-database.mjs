@@ -2,7 +2,6 @@
 // accounts that hold creations. Synthetic data only. PGlite is one session, so two saves together are not shown here.
 import { dbSession } from '../../helpers/database/db-session.mjs'
 import { removeShowsPermanently } from '../../helpers/database/show-removal.mjs'
-import { passJournalChecks } from './feature-availability-database.mjs'
 
 const id = (n) => `78000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const ADMIN = id(0xad), MIA = id(1), NOA = id(2), KAY = id(11), DEE = id(12)
@@ -40,7 +39,6 @@ export async function studioChecks(db, ok) {
     const before = [await call(MIA, 'studio_access', [true]), await call(ADMIN, 'studio_access', [false]), await call(ADMIN, 'studio_access', [true])].join()
     const refused = (await tear(MIA, next(), S1)).status, tried = next(), preview = (await tear(ADMIN, tried, S1)).status
     const denied = await failure(() => call(MIA, 'set_feature_enabled', ['studio', true]))
-    await passJournalChecks((sql, params) => member(ADMIN, () => q(sql, params)))
     await call(ADMIN, 'set_feature_enabled', ['journal', true])
     const journalOnly = `${await call(MIA, 'journal_access', [false])},${await call(MIA, 'studio_access', [false])}`
     await call(ADMIN, 'set_feature_enabled', ['journal', false])

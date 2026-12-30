@@ -6,7 +6,7 @@
 // right under it. Every behaviour is the list card's: the same interactions hook, RSVP, ticket, guest, attendance and action
 // components (DEC-130). Lists keep ShowCard.
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import Link from '@/components/PressLink'
 import { Route, Tent } from 'lucide-react'
@@ -24,7 +24,6 @@ import { ShowWeatherLine } from '@/components/ShowWeatherLine'
 import { SetOfTheNight } from '@/components/SetOfTheNight'
 import { useAvailable, useFeature, useStudioParts } from '@/components/features/FeatureVisibility'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
-import { CorrectionDialog } from '@/components/corrections/ReportCorrection'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
@@ -99,14 +98,13 @@ export function ShowOverview({
   // From here the member's own card is a column beside the lineup, and Set of the Night stands beneath it instead of under the lineup.
   const beside = useMediaQuery('(min-width: 960px)')
   const now = useNow()
-  const [reporting, setReporting] = useState(false)
 
   const artists = show.show_artists ?? []
   const hasLineup = artists.length > 0
   const countdown = isPast || !goes ? null : formatDaysUntilShow(show.date_time, now, show.venue_time_zone)
   const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
   const canRecordArtists = went && userStatus === 'going' && hasLineup
-  const concertDay = useAvailable('concert_day'), festivalMode = useAvailable('festival_mode'), nights = useAvailable('set_of_the_night'), weather = useAvailable('weather'), corrections = useAvailable('corrections')
+  const concertDay = useAvailable('concert_day'), festivalMode = useAvailable('festival_mode'), nights = useAvailable('set_of_the_night'), weather = useAvailable('weather')
   const journal = useFeature('journal'), { stubs } = useStudioParts(), member = usePageMember()
   const { seen, reload: reloadSeen } = useSeenArtists(show.id, canRecordArtists, show.lineup_revision)
   // After a lineup change the count of the old lineup is not shown while the new one is read.
@@ -135,7 +133,6 @@ export function ShowOverview({
     onAddMerch,
     onDelete,
     onEditTicket: () => openTicketEditor('menu'),
-    onReport: corrections ? () => setReporting(true) : undefined,
   }
 
   const people = (headingHidden: boolean) => (
@@ -226,7 +223,6 @@ export function ShowOverview({
           restoreFocus={restoreTicketFocus}
           onSaved={ticketEdited} />
       )}
-      {reporting && <CorrectionDialog kind="show" id={show.id} name={show.title} onEdit={onEdit && (() => onEdit(show))} onClose={() => setReporting(false)} />}
       {onDuplicate && !isPast && (
         <DuplicateShowDialog open={duplicate.open} onOpenChange={duplicate.onOpenChange} show={show}
           onConfirm={duplicate.onConfirm} loading={loading} error={duplicate.error} />

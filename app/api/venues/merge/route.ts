@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
       p_source: body.data.source_id, p_target: body.data.target_id, p_expected_shows: body.data.expected_shows,
     })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not merge venues.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to merge venues.' }, 403)
       console.error('Error merging venues:', error.code ?? 'unexpected')
       return adminReply({ error: 'The venues could not be merged. Nothing was changed.' }, 500)
     }

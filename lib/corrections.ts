@@ -1,4 +1,4 @@
-// Corrections (V2.3.6, FT-0408): what a member can report as wrong about a record, what each topic asks for, and how its values read. Shared by the
+// Corrections (V2.3.6, FT-0408): what a member can suggest about a record, what each topic asks for, and how its values read. Shared by the
 // dialog, the member's own list, the administrators' list and the routes. The rules themselves are in the database (MIG-159); this reads a pasted link
 // into the form they want and says why another one is refused.
 import { parseAppleMusicProfileUrl } from '@/lib/apple-music'
@@ -11,6 +11,8 @@ import { countryName } from '@/lib/venue-region'
 export const CORRECTION_KINDS = ['show', 'artist', 'venue', 'group', 'release'] as const
 export type CorrectionKind = (typeof CORRECTION_KINDS)[number]
 export type CorrectionState = 'open' | 'done' | 'declined' | 'withdrawn'
+/** What a state is called, for members and administrators alike. */
+export const STATE_LABELS: Record<CorrectionState, string> = { open: 'Pending', done: 'Resolved', declined: 'Declined', withdrawn: 'Withdrawn' }
 
 export const KIND_LABELS: Record<CorrectionKind, { one: string; many: string }> = {
   show: { one: 'Show', many: 'Shows' }, artist: { one: 'Artist', many: 'Artists' }, venue: { one: 'Venue', many: 'Venues' },
@@ -28,40 +30,40 @@ interface Topic { label: string; ask: string; input: CorrectionInput; placeholde
 
 export const TOPICS = {
   show: {
-    details: { label: 'Title, day, venue or ticket link', ask: 'What should it be?', input: 'own' },
-    lineup: { label: 'Lineup', ask: 'What should it be?', input: 'own' },
-    set_times: { label: 'Set times', ask: 'What should it be?', input: 'own' },
-    duplicate: { label: 'It is listed twice', ask: 'Which show is the same?', input: 'record' },
-    delete: { label: 'It should not be here', ask: 'Why should it go?', input: 'words' },
-    concert_day: { label: 'Concert Day details', ask: 'What is wrong, and what should it be?', input: 'words' },
-    presale: { label: 'Presale', ask: 'What is wrong, and what should it be?', input: 'words' },
+    details: { label: 'Title, date, venue or ticket link', ask: 'What should it say?', input: 'own' },
+    lineup: { label: 'Lineup', ask: 'What should it say?', input: 'own' },
+    set_times: { label: 'Set times', ask: 'What should it say?', input: 'own' },
+    concert_day: { label: 'Concert Day details', ask: 'What should it say?', input: 'words' },
+    presale: { label: 'Presale', ask: 'What should it say?', input: 'words' },
+    duplicate: { label: 'Duplicate show', ask: 'Which show is it a duplicate of?', input: 'record' },
+    delete: { label: 'Request removal', ask: 'Reason', input: 'words' },
   },
   artist: {
-    apple_music: { label: 'Apple Music link', ask: 'The right Apple Music artist link', input: 'link', placeholder: 'https://music.apple.com/us/artist/…' },
-    soundcloud: { label: 'SoundCloud link', ask: 'The right SoundCloud profile', input: 'link', placeholder: 'https://soundcloud.com/…' },
-    spotify: { label: 'Spotify profile', ask: 'The right Spotify artist link', input: 'link', placeholder: 'https://open.spotify.com/artist/…' },
-    duplicate: { label: 'Listed twice', ask: 'Which artist is the same?', input: 'record' },
+    apple_music: { label: 'Apple Music link', ask: 'Apple Music artist link', input: 'link', placeholder: 'https://music.apple.com/us/artist/…' },
+    soundcloud: { label: 'SoundCloud link', ask: 'SoundCloud profile link', input: 'link', placeholder: 'https://soundcloud.com/…' },
+    spotify: { label: 'Spotify link', ask: 'Spotify artist link', input: 'link', placeholder: 'https://open.spotify.com/artist/…' },
+    duplicate: { label: 'Duplicate artist', ask: 'Which artist is it a duplicate of?', input: 'record' },
   },
   venue: {
-    region: { label: 'Region or country', ask: 'The right region and country', input: 'region' },
-    time_zone: { label: 'Time zone', ask: 'The right time zone', input: 'zone', placeholder: 'America/Chicago' },
-    arrival: { label: 'Getting there and entry', ask: 'What is this about?', input: 'guide' },
-    alias: { label: 'Another name is missing', ask: 'The other name people know it by', input: 'name' },
-    duplicate: { label: 'Listed twice', ask: 'Which venue is the same?', input: 'record' },
+    region: { label: 'Region or country', ask: 'Region and country', input: 'region' },
+    time_zone: { label: 'Time zone', ask: 'Time zone', input: 'zone', placeholder: 'America/Chicago' },
+    arrival: { label: 'Getting there', ask: 'Section', input: 'guide' },
+    alias: { label: 'Missing alternate name', ask: 'Alternate name', input: 'name' },
+    duplicate: { label: 'Duplicate venue', ask: 'Which venue is it a duplicate of?', input: 'record' },
   },
   group: {
-    information: { label: 'Festival information', ask: 'What is wrong, and what should it be?', input: 'words' },
-    color: { label: 'Festival color', ask: 'The right color', input: 'color' },
-    duplicate: { label: 'Listed twice', ask: 'Which group is the same?', input: 'record' },
+    information: { label: 'Festival information', ask: 'What should it say?', input: 'words' },
+    color: { label: 'Festival color', ask: 'Color', input: 'color' },
+    duplicate: { label: 'Duplicate group', ask: 'Which group is it a duplicate of?', input: 'record' },
   },
   release: {
-    apple_music: { label: 'Apple Music link', ask: 'The right Apple Music link', input: 'link', placeholder: 'https://music.apple.com/us/album/…' },
+    apple_music: { label: 'Apple Music link', ask: 'Apple Music link', input: 'link', placeholder: 'https://music.apple.com/us/album/…' },
   },
 } as const satisfies Record<CorrectionKind, Record<string, Topic>>
 
 export const topicOf = (kind: string, topic: string): Topic | null =>
   (TOPICS as Record<string, Record<string, Topic>>)[kind]?.[topic] ?? null
-export const topicLabel = (kind: string, topic: string): string => topicOf(kind, topic)?.label ?? 'Something else'
+export const topicLabel = (kind: string, topic: string): string => topicOf(kind, topic)?.label ?? 'Other'
 
 export const GUIDE_TOPICS = [
   { field: 'transit_note', label: 'Public transit' }, { field: 'parking_note', label: 'Parking' }, { field: 'entry_note', label: 'Entry' },
@@ -96,7 +98,7 @@ export function readCorrectionLink(kind: string, topic: string, input: string): 
     const last = page[page.length - 1]
     return { value: `https://music.apple.com/${read.storefront}/${page[1].toLowerCase()}/${last}${last === read.id ? '' : `?i=${read.id}`}` }
   }
-  return { error: 'Describe this in a note.' }
+  return { error: 'Add a note instead.' }
 }
 
 /** A record as a request names it. */

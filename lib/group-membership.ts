@@ -13,7 +13,7 @@ export interface MovingShow { id: string; title: string; group: GroupName }
 export interface MoveQuestion { moving: MovingShow[]; to: GroupName | null; notes: string[] }
 
 /** For everybody who may not change it. */
-export const GROUP_REFUSED = 'You may not change the group of an existing show.'
+export const GROUP_REFUSED = 'You don’t have permission to change the group of an existing show.'
 
 /** A confirmed move, as it is sent. */
 export interface ShowMove { show_id: string; from: string }

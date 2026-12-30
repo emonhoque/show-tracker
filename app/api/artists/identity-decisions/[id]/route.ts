@@ -24,7 +24,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     })
     if (error) {
       console.error('Error reviewing identity decision:', error.code ?? 'unexpected')
-      return adminReply({ error: error.code === '42501' ? 'You may not review decisions.' : 'Could not save the review' }, error.code === '42501' ? 403 : 500)
+      return adminReply({ error: error.code === '42501' ? 'You don’t have permission to review decisions.' : 'Could not save the review' }, error.code === '42501' ? 403 : 500)
     }
     const status = (data as { status?: string } | null)?.status
     if (status === 'not_found') return adminReply({ error: 'Decision not found' }, 404)

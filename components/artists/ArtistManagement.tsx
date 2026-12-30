@@ -253,8 +253,8 @@ function Directory() {
         <AddArtistModal open={addOpen} onOpenChange={setAddOpen} onArtistAdded={reload} />
       </AdminPageActions>
       <CorrectionWorkCard work={work} automatic={Boolean(asked?.proposed)}>
-        {askedArtist && (asked?.topic !== 'duplicate' || mayMerge) && <Button type="button" variant="outline" onClick={openAsked}>Open the window</Button>}
-        {asked?.topic === 'duplicate' && !mayMerge && <p>Merging artists needs a permission you do not have. A full administrator can do it from here.</p>}
+        {askedArtist && (asked?.topic !== 'duplicate' || mayMerge) && <Button type="button" variant="outline" onClick={openAsked}>{asked?.topic === 'duplicate' ? 'Merge artists' : 'Edit links'}</Button>}
+        {asked?.topic === 'duplicate' && !mayMerge && <p>You don’t have permission to merge artists. A full administrator can do this.</p>}
       </CorrectionWorkCard>
       {view === 'all' && <IdentityDecisions mayMerge={mayMerge} />}
       {!load.data.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}

@@ -31,9 +31,12 @@ export function initializationOf(schemaText) {
 }
 /**
  * The initialization rows that migrations after the revision add, one line each: a settings row with nothing but its table's defaults, or one row of constants that
- * says what happens when it exists already (`on conflict`). Other inserts of a migration work on existing data.
+ * says what happens when it exists already (`on conflict`). Other inserts of a migration work on existing data. The rows of a table that a later one drops go with it.
  */
-export const initializationAfter = (texts) => texts.flatMap((t) => t.split('\n')).map((l) => l.trimEnd()).filter((l) => /^insert into private\.\w+ (?:default values|\([\w, ]+\) values \(.*\) on conflict \([\w, ]+\) do (?:nothing|update set .+));$/.test(l))
+export const initializationAfter = (texts) => texts.flatMap((t, i) => {
+  const dropped = new Set(texts.slice(i).flatMap((later) => [...later.matchAll(/^drop table (private\.\w+);/gm)].map(([, name]) => name)))
+  return t.split('\n').map((l) => l.trimEnd()).filter((l) => /^insert into private\.\w+ (?:default values|\([\w, ]+\) values \(.*\) on conflict \([\w, ]+\) do (?:nothing|update set .+));$/.test(l) && !dropped.has(/^insert into (private\.\w+)/.exec(l)[1]))
+})
 
 /** The `create extension` statements of a revision's schema file, verbatim: the application's own extensions, not whatever else a platform installs. */
 export const extensionsOf = (schemaText) => schemaText.split('\n').filter((l) => /^create extension /i.test(l))

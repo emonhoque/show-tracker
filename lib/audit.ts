@@ -166,11 +166,11 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
-  feature_setting: { audience: 'Available to', enabled: 'Available to members', check: 'Check', passed: 'Passed', note: 'Note', preview: 'Preview for themselves' },
+  feature_setting: { audience: 'Availability', enabled: 'Available to members', check: 'Check', passed: 'Passed', note: 'Note', preview: 'Preview' },
   feature_access: { feature: 'Feature' },
-  member_permissions: { permissions: 'May' },
+  member_permissions: { permissions: 'Permissions' },
   administrator: {},
-  correction: { state: 'Answer', requests: 'Requests answered together' },
+  correction: { state: 'Status', requests: 'Members who suggested it' },
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
   member_history: { association: 'Historical records' },
   account_consolidation: { basis: 'Common ownership verified by' },
@@ -384,11 +384,11 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     if ('check' in change.changes) {
       const passed = (change.changes.passed as { to?: boolean } | undefined)?.to === true
       const code = String((change.changes.check as { to?: string }).to ?? '')
-      return { title: passed ? `Recorded check ${code} of ${change.entity_label} as passed` : `Took back check ${code} of ${change.entity_label}`, detail: '', kind: 'updated' }
+      return { title: passed ? `Recorded check ${code} of ${change.entity_label} as passed` : `Cleared check ${code} of ${change.entity_label}`, detail: '', kind: 'updated' }
     }
     const audience = (change.changes.audience as { to?: string } | undefined)?.to
     if ('preview' in change.changes && !audience) {
-      return { title: `${(change.changes.preview as { to?: boolean }).to ? 'Started' : 'Stopped'} previewing ${change.entity_label} for themselves`, detail: 'No member is affected', kind: 'updated' }
+      return { title: `${(change.changes.preview as { to?: boolean }).to ? 'Started' : 'Stopped'} previewing ${change.entity_label}`, detail: 'Members are not affected', kind: 'updated' }
     }
     if (audience === 'selected') return { title: `Turned on ${change.entity_label} for selected members`, detail: '', kind: 'updated' }
     const on = audience ? audience === 'everyone' : (change.changes.enabled as { to?: boolean } | undefined)?.to === true
@@ -398,19 +398,19 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     const given = change.operation === 'created', feature = change.entity_detail ?? 'a feature'
     if (change.operation === 'updated') {
       const { from, to } = (change.changes.feature ?? {}) as { from?: string; to?: string }
-      return { title: `Gave ${to ?? 'a feature'} to ${quoted(change.entity_label)} and took ${from ?? 'a feature'}`, detail: '', kind: 'updated' }
+      return { title: `Moved ${quoted(change.entity_label)} from ${from ?? 'a feature'} to ${to ?? 'a feature'}`, detail: '', kind: 'updated' }
     }
-    return { title: given ? `Gave ${feature} to ${quoted(change.entity_label)}` : `Took ${feature} from ${quoted(change.entity_label)}`, detail: '', kind: change.operation }
+    return { title: given ? `Added ${quoted(change.entity_label)} to ${feature}` : `Removed ${quoted(change.entity_label)} from ${feature}`, detail: '', kind: change.operation }
   }
   if (change.entity_type === 'member_permissions') {
     const to = (change.changes.permissions as { to?: string[] } | undefined)?.to ?? []
-    return { title: to.length ? `${change.operation === 'created' ? 'Let' : 'Changed what'} ${quoted(change.entity_label)} ${change.operation === 'created' ? 'administer something' : 'may administer'}` : `Took all permissions from ${quoted(change.entity_label)}`,
+    return { title: `${!to.length ? 'Removed administrative access from' : change.operation === 'created' ? 'Gave administrative access to' : 'Changed administrative access for'} ${quoted(change.entity_label)}`,
       detail: to.map(permissionLabel).join(', '), kind: change.operation }
   }
   if (change.entity_type === 'correction') {
     const [kind, topic] = String((change.changes.correction_about as { to?: string } | undefined)?.to ?? '').split('.')
     const declined = (change.changes.state as { to?: string } | undefined)?.to === 'declined'
-    return { title: `${declined ? 'Declined' : 'Marked as done'} a correction for ${quoted(change.entity_label)}`, detail: topicLabel(kind, topic), kind: 'updated' }
+    return { title: `${declined ? 'Declined' : 'Resolved'} a correction for ${quoted(change.entity_label)}`, detail: topicLabel(kind, topic), kind: 'updated' }
   }
   if (change.entity_type === 'administrator') {
     return { title: `${quoted(change.entity_label)} ${change.operation === 'deleted' ? 'is no longer a full administrator' : 'became a full administrator'}`, detail: '', kind: change.operation }
@@ -504,16 +504,16 @@ function repeatsStart(change: AuditChange): boolean {
     || Boolean(start[side] && formatAdminTimestamp(start[side], '').includes(` ${clock12(String(listed[side]))}`)))
 }
 
-const AUDIENCE_TEXT: Record<string, string> = { nobody: 'Nobody', selected: 'Selected members', everyone: 'Everyone' }
+const AUDIENCE_TEXT: Record<string, string> = { nobody: 'Off', selected: 'Selected members', everyone: 'Everyone' }
 
 function fieldValue(field: string, value: unknown): AuditValue {
   // Nothing stored means that the show takes place (FT-0293), and that is what changed to or from.
   if (field === 'lifecycle_status') return { text: STATUS_LABELS[value as LifecycleStatus] ?? 'Takes place' }
   if (value === undefined || value === null) return null
   if (field === 'passed') return { text: value === true ? 'Yes' : 'No' }
-  if (field === 'state') return { text: { open: 'Open', done: 'Done', declined: 'Declined' }[String(value)] ?? String(value) }
+  if (field === 'state') return { text: { open: 'Pending', done: 'Resolved', declined: 'Declined' }[String(value)] ?? String(value) }
   if (field === 'audience') return { text: AUDIENCE_TEXT[String(value)] ?? String(value) }
-  if (field === 'permissions' && Array.isArray(value)) return { text: value.length ? value.map((one) => permissionLabel(String(one))).join(', ') : 'Nothing' }
+  if (field === 'permissions' && Array.isArray(value)) return { text: value.length ? value.map((one) => permissionLabel(String(one))).join(', ') : 'None' }
   if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' }
   if (Array.isArray(value)) return { text: value.length ? value.map(String).join(', ') : 'None' }
   // FT-0138: what an artist merge did not carry over, as the profile values it dropped (identifiers, never member data).

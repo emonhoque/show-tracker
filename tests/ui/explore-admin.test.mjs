@@ -31,9 +31,9 @@ async function mountPage(t, props, run) {
 }
 
 test('who has it is said in words, with the way to where it is set; there is no second switch', async (t) => {
-  for (const [available, text] of [[{ audience: 'nobody', selected: 0 }, 'Off'], [{ audience: 'everyone', selected: 0 }, 'Everyone'], [null, 'Could not be read. Reload the page.']]) {
+  for (const [available, text] of [[{ audience: 'nobody', selected: 0 }, 'Off'], [{ audience: 'everyone', selected: 0 }, 'Everyone'], [null, 'Could not load. Reload the page to try again.']]) {
     await mountPage(t, { available }, async ({ view }) => {
-      assert.match(view.text(), new RegExp(`Available to${text.replaceAll('.', '\\.')}`))
+      assert.match(view.text(), new RegExp(`Availability${text.replaceAll('.', '\\.')}`))
       assert.equal(view.container.querySelector('[role="switch"]'), null)
       assert.equal(view.container.querySelector('a[href^="/profile/settings/admin/access"]').getAttribute('href'), '/profile/settings/admin/access?feature=explore')
     })
@@ -77,7 +77,7 @@ test('the history is newest first; the guide names are only in the closed part',
 
 test('with no published guide the page says Explore is hidden, whoever has it', async (t) => {
   await mountPage(t, { available: { audience: 'everyone', selected: 0 }, catalog: { ...catalog, guides: [], history: [] } }, async ({ view }) => {
-    assert.match(view.text(), /No guide is published, so Explore Show Tracker is hidden from members whatever the setting\./)
+    assert.match(view.text(), /No guides are published, so Explore Show Tracker is hidden from members\./)
     assert.equal(view.container.querySelector('table'), null)
   })
 })

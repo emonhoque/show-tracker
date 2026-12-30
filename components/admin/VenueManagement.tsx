@@ -16,7 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { IdentityList, IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
@@ -439,23 +439,20 @@ function AliasDialog({ venue, proposed, onClose, onChanged }: { venue: Directory
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close() }}>
-      <DialogContent size="form" busy={busy !== null}>
+      <DialogContent size="form" busy={busy !== null} onOpenAutoFocus={focusDialogTitle}>
         <DialogHeader>
-          <DialogTitle>Other names for {venue.name}</DialogTitle>
-          <DialogDescription>
-            Names this venue also goes by in {venue.city}, such as a former or shortened name. Venue search and the AI Importer
-            suggest the venue for them; nothing is linked automatically. A name another venue in {venue.city} uses is refused.
-          </DialogDescription>
+          <DialogTitle tabIndex={-1}>Other names</DialogTitle>
+          <DialogDescription>{venue.name}, {venue.city}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           {aliases.length === 0
-            ? <p className="admin-card-lede">No other names yet.</p>
+            ? <p className="admin-card-lede">No other names yet. Search and the AI Importer use them to suggest this venue.</p>
             : (
               <ul className="admin-alias-list" aria-label="Other names">
                 {aliases.map((alias) => (
                   <li key={alias} className="admin-alias-item">
-                    {alias}
-                    <IconButton type="button" variant="ghost" label={`Remove ${alias}`} disabled={busy !== null} onClick={() => void send('DELETE', alias)}>
+                    <span>{alias}</span>
+                    <IconButton type="button" variant="ghost" size="icon-sm" label={`Remove ${alias}`} disabled={busy !== null} onClick={() => void send('DELETE', alias)}>
                       <X aria-hidden="true" />
                     </IconButton>
                   </li>
@@ -463,7 +460,7 @@ function AliasDialog({ venue, proposed, onClose, onChanged }: { venue: Directory
               </ul>
             )}
           <form className="admin-alias-form" onSubmit={(event) => { event.preventDefault(); if (text.trim()) void send('POST', text.trim()) }}>
-            <Field label="Add another name">
+            <Field label="Add a name" description={proposed && text === proposed ? 'From the correction' : undefined}>
               <Input value={text} maxLength={200} onChange={(event) => setText(event.target.value)} disabled={busy !== null} />
             </Field>
             <Button type="submit" variant="outline" loading={busy === '+'} disabled={!text.trim() || busy !== null}>Add</Button>
@@ -678,8 +675,8 @@ function VenueCorrection({ work, onMerge, onSaved }: { work: CorrectionWork; onM
   const merge = useRef(onMerge)
   useEffect(() => { merge.current = onMerge })
   // What the correction asks for beyond managing venues.
-  const beyond = correction?.topic === 'duplicate' && !mayMerge ? 'Merging venues needs a permission you do not have.'
-    : correction?.topic === 'time_zone' && !administrator ? 'Only a full administrator can change a time zone: it moves the times of past shows.' : null
+  const beyond = correction?.topic === 'duplicate' && !mayMerge ? 'You don’t have permission to merge venues.'
+    : correction?.topic === 'time_zone' && !administrator ? 'Only full administrators can change a time zone, because it affects the times of past shows.' : null
   const open = useCallback(async () => {
     if (!correction?.record || beyond) return
     setReading(true)
@@ -687,7 +684,7 @@ function VenueCorrection({ work, onMerge, onSaved }: { work: CorrectionWork; onM
     try {
       const { record, other, topic } = correction
       const [found, second] = await Promise.all([readVenue(record.id, record.label), topic === 'duplicate' && other ? readVenue(other.id, other.label) : null])
-      if (!found) throw new Error('This venue is not in the list any more.')
+      if (!found) throw new Error('This venue no longer exists.')
       if (topic === 'duplicate') merge.current(found, second)
       else setVenue(found)
     } catch (caught) { setError(failureText(caught, 'This venue could not be read. Try again.')) } finally { setReading(false) }
@@ -703,8 +700,8 @@ function VenueCorrection({ work, onMerge, onSaved }: { work: CorrectionWork; onM
   return (
     <>
       <CorrectionWorkCard work={{ ...work, error: work.error || error }} automatic={Boolean(proposed)}>
-        {beyond && <p className="admin-card-lede">{beyond}</p>}
-        {correction?.record && !beyond && <Button type="button" variant="outline" loading={reading} onClick={() => void open()}>Open the window</Button>}
+        {beyond && <p>{beyond}</p>}
+        {correction?.record && !beyond && <Button type="button" variant="outline" loading={reading} onClick={() => void open()}>{topic === 'alias' ? 'Edit names' : topic === 'arrival' ? 'Edit getting there' : topic === 'duplicate' ? 'Merge venues' : 'Edit venue'}</Button>}
       </CorrectionWorkCard>
       {venue && topic === 'alias' && <AliasDialog venue={venue} proposed={proposed?.value} onClose={() => setVenue(null)} onChanged={() => done('Other names saved')} />}
       {venue && topic === 'arrival' && (

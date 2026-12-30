@@ -133,7 +133,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     if (!id) return adminReply({ error: 'Invalid venue ID' }, 400)
     const { data: status, error } = await session.supabase.rpc('delete_unused_venue', { p_id: id })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not delete venues.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to delete venues.' }, 403)
       console.error('Error deleting venue:', error.code ?? 'unexpected')
       return adminReply({ error: 'Could not delete the venue.' }, 500)
     }

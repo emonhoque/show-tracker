@@ -28,7 +28,7 @@ import { signOutThisDevice } from '@/lib/sign-out-client'
 import { defaultThemeId, resolvePalette, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 import './settings-board.css'
 
-type MemberSection = Exclude<(typeof settingsSections)[number]['id'], 'administration'>
+type MemberSection = Exclude<(typeof settingsSections)[number]['id'], 'administration' | 'your-corrections'>
 
 export interface BoardProfile extends EditableProfile {
   is_admin: boolean
@@ -59,7 +59,7 @@ export function SettingsBoard(props: BoardProps) {
   const entries = administrationFor(props.access ?? NO_ACCESS)
   // With a single entry the tile leads straight there and carries its name (V2.3.6).
   const administration = entries.length === 1 ? entries[0] : settingsSections.find(({ id }) => id === 'administration')!
-  const members = settingsSections.map(({ id }) => id).filter((id): id is MemberSection => id !== 'administration')
+  const members = settingsSections.map(({ id }) => id).filter((id): id is MemberSection => id !== 'administration' && id !== 'your-corrections')
   return (
     <div className="settings-board">
       {members.map((id) => {
@@ -67,6 +67,7 @@ export function SettingsBoard(props: BoardProps) {
         return <Tile key={id} {...props} />
       })}
       <SignOutTile unsaved={Boolean(props.unsaved?.length)} />
+      <CorrectionsLine {...props} />
       {entries.length > 0 && (
         <SectionLink id={administration.id} onNavigate={onNavigate} className="settings-tile settings-board-admin">
           <ShieldCheck aria-hidden="true" />
@@ -250,13 +251,13 @@ function FeaturesTile({ onNavigate }: BoardProps) {
   return <Tile id="features" wide now={null} detail={featuresNow(useFeatures())} onNavigate={onNavigate}><FeatureIcons /></Tile>
 }
 
-/** Only for somebody who reported something (V2.3.6, FT-0408). */
-function CorrectionsTile({ facts: { corrections }, onNavigate }: BoardProps) {
+/** A quiet line beside Sign out, only for a member who has suggested a correction (V2.3.6, FT-0408): the tiles stand as they do for everybody else. */
+function CorrectionsLine({ facts: { corrections }, onNavigate }: BoardProps) {
   if (!corrections?.all) return null
   return (
-    <Tile id="your-corrections" onNavigate={onNavigate} now={corrections.open ? `${corrections.open} of ${corrections.all} ${corrections.open === 1 && corrections.all === 1 ? 'is' : 'are'} open` : 'All are answered'}>
-      <div className="settings-tile-sight" aria-hidden="true"><MessageCircleWarning /></div>
-    </Tile>
+    <SectionLink id="your-corrections" onNavigate={onNavigate} className="settings-board-signout settings-board-corrections">
+      <MessageCircleWarning aria-hidden="true" /><b>Your corrections</b>{corrections.open > 0 && <span>{corrections.open} pending</span>}<ChevronRight aria-hidden="true" />
+    </SectionLink>
   )
 }
 
@@ -268,7 +269,6 @@ const TILES: Record<MemberSection, (props: BoardProps) => ReactNode> = {
   calendar: CalendarTile,
   offline: AppTile,
   features: FeaturesTile,
-  'your-corrections': CorrectionsTile,
 }
 
 function SignOutTile({ unsaved }: { unsaved: boolean }) {

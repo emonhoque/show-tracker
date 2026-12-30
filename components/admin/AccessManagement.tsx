@@ -2,34 +2,34 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ErrorState } from '@/components/ui/state-panel'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AccessStatus } from '@/app/api/admin/access/route'
 import { readAccess } from '@/components/admin/access'
-import { AccessAreas } from '@/components/admin/AccessAreas'
-import { AccessPeople } from '@/components/admin/AccessPeople'
+import { AccessPeople, type PermissionDrafts } from '@/components/admin/AccessPeople'
 import { FeatureAccess } from '@/components/admin/FeatureAccess'
 import { useFeatures } from '@/components/features/FeatureVisibility'
 import type { Draft } from '@/lib/feature-admin'
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
 import './access.css'
 
-const VIEWS = [['features', 'Features'], ['people', 'People'], ['areas', 'Areas']] as const
-type View = (typeof VIEWS)[number][0]
 const PATH = '/profile/settings/admin/access'
-const addressOf = (view: View, member?: string) => PATH + (view === 'features' ? '' : `?tab=${view}${member ? `&member=${member}` : ''}`)
+const addressOf = (part: { feature?: string | null; member?: string | null } | 'people') => (part === 'people' ? `${PATH}?tab=people` : part.member ? `${PATH}?tab=people&member=${part.member}` : part.feature ? `${PATH}?feature=${part.feature}` : PATH)
 
-/** Who has which feature, and who may administer what (V2.3.6, FT-0407 and FT-0408). The view and the person are part of the address. */
+/** Who has which feature, and who may administer what (V2.3.6, FT-0407 and FT-0408). The view, the feature and the person are part of the address. */
 export function AccessManagement() {
   const search = useSearchParams(), router = useRouter()
-  const view = VIEWS.find(([id]) => id === search.get('tab'))?.[0] ?? 'features'
+  // "areas" was a view of its own; who administers what now stands beside the people.
+  const view = ['people', 'areas'].includes(search.get('tab') ?? '') ? 'people' : 'features'
   const [status, setStatus] = useState<AccessStatus | 'failed' | null>(null)
   const [attempt, setAttempt] = useState(0)
-  // What is not saved yet stands above the three views, so changing between them loses nothing. Leaving the page asks first.
+  // What is not saved yet stands above both views, so changing between them loses nothing. Leaving the page asks first.
   const [draft, setDraft] = useState<Draft>({})
-  const { pending, leave, stay } = useUnsavedGuard(Object.keys(draft).length > 0)
+  const [permissions, setPermissions] = useState<PermissionDrafts>({})
+  const unsaved = Object.keys(draft).length > 0
+  const { pending, leave, stay } = useUnsavedGuard(unsaved || Object.keys(permissions).length > 0)
   useEffect(() => {
     const request = new AbortController()
     // What is shown stays when it cannot be read again.
@@ -48,26 +48,21 @@ export function AccessManagement() {
   // Changed on another device (FeatureSync): the page follows, unless something here is not saved yet. That stands on what was seen, and saving it says so.
   const off = useFeatures().off.join()
   const [seen, setSeen] = useState(off)
-  if (off !== seen) { setSeen(off); if (!Object.keys(draft).length) setAttempt((value) => value + 1) }
-  const open = (next: View, member?: string) => window.history[next === view && !member ? 'replaceState' : 'pushState'](null, '', addressOf(next, member))
+  if (off !== seen) { setSeen(off); if (!unsaved) setAttempt((value) => value + 1) }
+  const go = (address: string, how: 'pushState' | 'replaceState' = 'pushState') => window.history[how](null, '', address)
   return (
-    <AdminWorkspaceLayout section="access" title="Access Management" description="Who has which feature, and who may administer what.">
+    <AdminWorkspaceLayout section="access" title="Access Management">
+      <AdminPageViews>
+        <SegmentedControl label="View" value={view} onValueChange={(next) => go(next === 'people' ? addressOf('people') : PATH)} options={[{ value: 'features', label: 'Features' }, { value: 'people', label: 'People' }]} />
+      </AdminPageViews>
       <div className="admin-directory-page">
-        {status === null ? <AdminRecordsLoading label="Loading who has access" />
-          : status === 'failed' ? <ErrorState title="Could not read who has access" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
-            : (
-              <Tabs value={view} onValueChange={(value) => open(value as View)} activationMode="manual" className="gap-5">
-                <TabsList aria-label="Access Management" className="w-full sm:w-fit">
-                  {VIEWS.map(([id, label]) => <TabsTrigger key={id} value={id} className="px-2 sm:px-3.5">{label}</TabsTrigger>)}
-                </TabsList>
-                <TabsContent value="features"><FeatureAccess status={status} draft={draft} onDraft={setDraft} start={search.get('feature')} onReread={featureChanged} /></TabsContent>
-                <TabsContent value="people"><AccessPeople status={status} member={search.get('member')} onOpen={(member) => open('people', member ?? undefined)} onChanged={async () => { await reread() }} /></TabsContent>
-                <TabsContent value="areas"><AccessAreas status={status} onOpen={(member) => open('people', member)} /></TabsContent>
-              </Tabs>
-            )}
+        {status === null ? <AdminRecordsLoading label="Loading access" />
+          : status === 'failed' ? <ErrorState title="Couldn’t load access" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
+            : view === 'features' ? <FeatureAccess status={status} draft={draft} onDraft={setDraft} about={search.get('feature')} onAbout={(feature) => go(addressOf({ feature }), 'replaceState')} onReread={featureChanged} />
+              : <AccessPeople status={status} drafts={permissions} onDrafts={setPermissions} member={search.get('member')} onOpen={(member) => go(member ? addressOf({ member }) : addressOf('people'))} onFeature={(feature) => go(addressOf({ feature }))} onChanged={async () => { await reread() }} />}
       </div>
-      <ConfirmDialog open={pending} onOpenChange={(next) => { if (!next) stay() }} title="Discard unsaved changes?" description="Feature availability has changes that are not saved."
-        confirmLabel="Discard changes" cancelLabel="Keep editing" onConfirm={leave} />
+      <ConfirmDialog open={pending} onOpenChange={(next) => { if (!next) stay() }} title="Discard changes?" description="Your changes to access have not been saved."
+        confirmLabel="Discard" cancelLabel="Keep editing" onConfirm={leave} />
     </AdminWorkspaceLayout>
   )
 }

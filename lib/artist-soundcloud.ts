@@ -37,7 +37,7 @@ export async function setArtistSoundCloud(supabase: SupabaseClient, artistId: st
     p_artist_id: artistId, p_url: url, p_expected_url: request.expected_soundcloud_url,
   })
   if (error) {
-    if (error.code === '42501') return fail(403, 'You may not change a SoundCloud profile.')
+    if (error.code === '42501') return fail(403, 'You don’t have permission to change a SoundCloud profile.')
     console.error('Error saving the SoundCloud profile:', error.code ?? 'unknown')
     return fail(500, 'Could not save the artist. Try again.')
   }

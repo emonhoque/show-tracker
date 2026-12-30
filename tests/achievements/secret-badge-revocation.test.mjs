@@ -225,7 +225,7 @@ test('catalog route: a delegate changes what is sent and nothing else, and each 
   assert.deepEqual(globalThis.m19.rpcCalls, [['change_secret_badge', { p_id: BADGE, p_name: 'New', p_description: null, p_scope: null, p_archived: null }]])
   assert.equal((await patch({ id: BADGE })).status, 400)
   for (const [error, status, words] of [[{ code: '23514', message: 'secret_badge_locked' }, 409, /locked/], [{ code: '23514', message: 'secret_badge_revoked' }, 409, /Reactivate badge/], [{ code: 'P0002', message: 'x' }, 404, /not found/],
-    [{ code: '42501', message: 'x' }, 403, /no longer have the permission/], [{ code: '22023', message: 'x', hint: 'picture' }, 400, /from Spotify/], [{ code: 'XX000', message: 'internal detail' }, 500, /Could not update/]]) {
+    [{ code: '42501', message: 'x' }, 403, /no longer have permission/], [{ code: '22023', message: 'x', hint: 'picture' }, 400, /from Spotify/], [{ code: 'XX000', message: 'internal detail' }, 500, /Could not update/]]) {
     reset({ who: 'manager', rpc: () => ({ data: null, error }) })
     const response = await patch({ id: BADGE, archived: true }), body = await response.json()
     assert.equal(response.status, status, error.message)

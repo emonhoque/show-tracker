@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useStartAddress } from '@/lib/hooks/use-start-address'
 import type { CorrectionPage } from '@/app/api/admin/corrections/route'
+import { openCorrectionsChanged } from '@/components/corrections/useOpenCorrections'
 import type { AdminCorrection } from '@/lib/corrections'
 import { failureText } from '@/lib/failure-text'
 
-export const TRY_AGAIN = 'Could not be saved. Try again.'
+export const TRY_AGAIN = 'Could not save this. Try again.'
 
 export async function readCorrections(query: Record<string, string>, signal?: AbortSignal): Promise<CorrectionPage> {
   const response = await fetch(`/api/admin/corrections?${new URLSearchParams(query)}`, { cache: 'no-store', signal })
@@ -22,15 +23,17 @@ export async function answerCorrection(id: string, state: 'done' | 'declined', r
   return data.answered ?? 1
 }
 
-export type WorkState = 'reading' | 'failed' | 'gone' | 'open' | 'closing' | 'done'
+export type WorkState = 'reading' | 'failed' | 'gone' | 'open' | 'closing' | 'done' | 'declined'
 export interface CorrectionWork {
   /** The request this page was opened for (`?correction=<id>`); null without one, and until it is read. */
   correction: AdminCorrection | null
   /** null: the page was opened for itself. */
   state: WorkState | null
   error: string
-  /** The record is right now: the request is done and its members are told. A failure leaves the record as saved and the request open. */
+  /** The record is right now: the request is resolved and its members are notified. A failure leaves the record as saved and the request pending. */
   finish: () => Promise<void>
+  /** It was declined from the card. */
+  declined: () => void
   /** Something was saved in the editor. When the record now is as the request asks, it is done; otherwise it stays open with today's value. */
   saved: () => Promise<void>
 }
@@ -59,9 +62,10 @@ export function useCorrectionWork(enabled = true): CorrectionWork {
   const close = useCallback(async (one: AdminCorrection) => {
     setState('closing')
     setError('')
-    try { await answerCorrection(one.id, 'done'); setState('done') } catch (caught) { setError(failureText(caught, TRY_AGAIN)); setState('open') }
+    try { await answerCorrection(one.id, 'done'); setState('done'); openCorrectionsChanged() } catch (caught) { setError(failureText(caught, TRY_AGAIN)); setState('open') }
   }, [])
   const finish = useCallback(async () => { if (correction) await close(correction) }, [correction, close])
+  const declined = useCallback(() => { setState('declined'); openCorrectionsChanged() }, [])
   const saved = useCallback(async () => {
     if (!id || !correction) return
     try {
@@ -69,7 +73,7 @@ export function useCorrectionWork(enabled = true): CorrectionWork {
       if (!now) return setState('gone')
       setCorrection(now)
       if (now.met) await close(now)
-    } catch { setError('The change is saved. The correction could not be read again.') }
+    } catch { setError('Your change was saved, but the correction could not be refreshed.') }
   }, [id, correction, close])
-  return { correction, state: id ? state : null, error, finish, saved }
+  return { correction, state: id ? state : null, error, finish, declined, saved }
 }

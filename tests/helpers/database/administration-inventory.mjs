@@ -22,7 +22,7 @@ export const FUNCTIONS = {
   'private.consolidate_accounts': 'internal', 'private.consolidation_plan': 'internal',
   'private.require_invitation_admin': 'internal', 'public.claim_invitation_email': 'server', 'public.finish_invitation_email': 'server', 'public.invitation_email_state': 'server', 'public.regenerate_invitation_link': 'server',
   // Which features members have
-  'public.set_feature_enabled': 'administrator', 'public.apply_feature_changes': 'administrator', 'public.record_feature_requirement': 'administrator', 'public.admin_features': 'administrator',
+  'public.set_feature_enabled': 'administrator', 'public.apply_feature_changes': 'administrator', 'public.admin_features': 'administrator',
   'private.feature_open': 'part', 'private.feature_state': 'internal',
   // Members read them; a full administrator also sees what somebody without the feature chose or earned (tests/db/features/feature-switches-database.mjs)
   'public.member_hall_of_fame': 'part', 'public.show_sets_of_the_night': 'part', 'public.member_badges': 'part',

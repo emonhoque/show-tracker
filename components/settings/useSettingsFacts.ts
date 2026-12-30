@@ -18,7 +18,7 @@ export interface SettingsFacts {
   spendingShown?: boolean
   /** The member's name may appear on show artwork and in Discord reminders. */
   nameShared?: boolean
-  /** What the member reported as wrong; the tile is there once there is something. */
+  /** The corrections the member suggested; their line is there once there is one. */
   corrections?: { all: number; open: number }
 }
 

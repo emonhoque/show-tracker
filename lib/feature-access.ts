@@ -39,11 +39,11 @@ export function featureStatesOf(value: unknown): FeatureStates | null {
 }
 
 /** What a request for a feature that is off is answered, and what its page says. */
-export const FEATURE_OFF = 'This is turned off at the moment.'
+export const FEATURE_OFF = 'This feature is currently unavailable.'
 /** What this member does not have, for the pages (components/features/FeatureVisibility.tsx). */
 export const turnedOff = (states: FeatureStates): AvailableFeature[] => AVAILABLE_FEATURES.filter((feature) => states[feature] === 'off')
 
 export interface AvailableToRow { audience: Audience; selected: number }
 /** Who has a feature, in words, never by colour alone. */
 export const audienceWords = ({ audience, selected }: AvailableToRow, partOf: string | null = null): string => audience === 'everyone' ? (partOf ? `Everyone with ${partOf}` : 'Everyone')
-  : audience === 'nobody' ? 'Off' : selected ? `${selected.toLocaleString('en-US')} selected member${selected === 1 ? '' : 's'}` : 'Selected members, nobody chosen'
+  : audience === 'nobody' ? 'Off' : selected ? `${selected.toLocaleString('en-US')} selected member${selected === 1 ? '' : 's'}` : 'No members selected'

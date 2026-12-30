@@ -39,10 +39,10 @@ export function StudioAdmin() {
     return () => request.abort()
   }, [attempt])
   return (
-    <AdminWorkspaceLayout section="studio" title="Studio" description="Private things members make from their shows. You see totals here, never what somebody made.">
+    <AdminWorkspaceLayout section="studio" title="Studio" description="Photo storage and limits for Journal cards.">
       <div className="admin-directory-page">
-        {status === null ? <AdminRecordsLoading label="Loading Studio’s settings" />
-          : status === 'failed' ? <ErrorState title="Could not read Studio’s settings" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
+        {status === null ? <AdminRecordsLoading label="Loading Studio settings" />
+          : status === 'failed' ? <ErrorState title="Could not load Studio settings" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
             : <>
               <AvailableTo feature="studio" available={status.available} />
               <Store store={status.store} />
@@ -58,16 +58,16 @@ const TONE = { free: 'primary', notice: 'warning', stopped: 'danger' } as const
 
 function Store({ store }: { store: JournalStore }) {
   const { used, store_mb, state, notice_percent, stop_percent } = store
-  const percent = Math.round((used / 1048576 / store_mb) * 100)
   return (
     <section className="grid gap-2" aria-labelledby="studio-store">
-      <h3 id="studio-store" className="admin-section-title">Photo storage</h3>
-      <p className="admin-card-lede">The photos on Journal cards. Ticket stubs and dream festivals have none.</p>
-      <p className="tabular-nums"><strong>{mb(used)} MB</strong> of {store_mb.toLocaleString('en-US')} MB, {percent} percent</p>
+      <div className="studio-storage-head">
+        <h3 id="studio-store" className="admin-section-title">Photo storage</h3>
+        <p>{mb(used)} MB of {store_mb.toLocaleString('en-US')} MB used</p>
+      </div>
       <ProgressBar value={used / 1048576} max={store_mb} tone={TONE[state]} decorative />
-      {state === 'free' && <p className="admin-card-lede">All members together. You get a notice here at {notice_percent} percent. At {stop_percent} percent nobody can add photos.</p>}
-      {state === 'notice' && <Alert tone="warning">More than {notice_percent} percent is used. At {stop_percent} percent nobody can add photos; saved cards can still be changed.</Alert>}
-      {state === 'stopped' && <Alert tone="danger">Nobody can add photos now. Saved cards can still be opened, changed and saved. Raise the size below only if your storage plan has the room.</Alert>}
+      {state === 'free' && <p className="admin-card-lede">You’ll be notified at {notice_percent}%. Uploads pause at {stop_percent}%.</p>}
+      {state === 'notice' && <Alert tone="warning">More than {notice_percent}% is used. Uploads pause at {stop_percent}%. Existing cards can still be edited.</Alert>}
+      {state === 'stopped' && <Alert tone="danger">Uploads are paused. Existing cards can still be opened and edited. Raise the total limit only if your storage plan has room.</Alert>}
     </section>
   )
 }
@@ -88,18 +88,21 @@ function Limits({ store, onSaved }: { store: JournalStore; onSaved: (store: Jour
     try {
       const { store: saved } = await patch({ member_mb: memberMb, store_mb: storeMb })
       if (saved) onSaved(saved)
-      showToast({ title: 'Limits saved', description: 'They apply now. Nothing was deleted.', type: 'success', duration: 5000 })
+      showToast({ title: 'Limits saved', type: 'success', duration: 4000 })
     } catch (caught) { setError(failureText(caught, TRY_AGAIN)) } finally { setSaving(false) }
   }
   return (
-    <form className="grid max-w-md gap-3" onSubmit={(event) => void save(event)} noValidate aria-labelledby="studio-limits">
-      <h3 id="studio-limits" className="admin-section-title">Photo limits</h3>
-      <Field label="For each member (MB)" description="250 MB hold about 600 photos. Lowering it deletes nothing: a member above it keeps every card and can change them." error={memberMb === null ? 'Choose a whole number from 1 to 1,000.' : undefined}>
+    <form className="grid gap-3" onSubmit={(event) => void save(event)} noValidate aria-labelledby="studio-limits">
+      <h3 id="studio-limits" className="admin-section-title">Limits</h3>
+      <div className="studio-limits">
+      <Field label="Per member (MB)" description={memberMb === null ? undefined : `About ${(Math.round(memberMb * 2.4 / 10) * 10 || Math.round(memberMb * 2.4)).toLocaleString('en-US')} photos`} error={memberMb === null ? 'Enter a whole number from 1 to 1,000.' : undefined}>
         <Input type="number" inputMode="numeric" min={1} max={1000} step={1} value={member} onChange={(event) => setMember(event.target.value)} />
       </Field>
-      <Field label="For everybody together (MB)" description="What your storage plan has room for. The free Supabase plan has 1,000 MB." error={storeMb === null ? 'Choose a whole number from 100 to 1,000,000.' : undefined}>
+      <Field label="Total (MB)" description="The free Supabase plan includes 1,000 MB" error={storeMb === null ? 'Enter a whole number from 100 to 1,000,000.' : undefined}>
         <Input type="number" inputMode="numeric" min={100} max={1_000_000} step={1} value={total} onChange={(event) => setTotal(event.target.value)} />
       </Field>
+      </div>
+      <p className="admin-card-lede">Lowering a limit doesn’t delete existing photos.</p>
       {error && <p role="alert" className="settings-error">{error}</p>}
       <div><Button type="submit" variant="outline" loading={saving} disabled={!changed || memberMb === null || storeMb === null}>Save limits</Button></div>
     </form>
@@ -109,17 +112,17 @@ function Limits({ store, onSaved }: { store: JournalStore; onSaved: (store: Jour
 function Tidying({ waiting_files, waiting_bytes, late_files, last_run, last_deleted, last_failures, stray_files }: JournalStore['tidying']) {
   return (
     <section className="grid gap-2" aria-labelledby="studio-tidying">
-      <h3 id="studio-tidying" className="admin-section-title">Deleted photos</h3>
-      <p className="admin-card-lede">A photo taken off a card, or deleted with it, leaves the storage a day later, by itself.</p>
-      <dl className="venue-guides-counts">
+      <h3 id="studio-tidying" className="admin-section-title">Photo cleanup</h3>
+      <dl className="studio-facts">
         {([
-          ['Waiting', waiting_files ? `${files(waiting_files)}, ${mb(waiting_bytes)} MB` : 'None'],
-          ['Last run', last_run ? formatAdminTimestamp(last_run) : 'Not yet'],
-          ...(last_run ? [['Deleted then', files(last_deleted)]] : []),
+          ['Waiting to be deleted', waiting_files ? `${files(waiting_files)}, ${mb(waiting_bytes)} MB` : 'None'],
+          ['Last cleanup', last_run ? formatAdminTimestamp(last_run) : 'Not run yet'],
+          ...(last_run ? [['Deleted in last cleanup', files(last_deleted)]] : []),
         ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
-      {(last_failures > 0 || late_files > 0) && <Alert tone="warning">{files(Math.max(last_failures, late_files))} could not be deleted in time. The next daily run tries again.</Alert>}
-      {stray_files > 0 && <Alert tone="info">{files(stray_files)} in the storage belong to no card. They are left alone.</Alert>}
+      <p className="admin-card-lede">Removed photos are deleted from storage after one day.</p>
+      {(last_failures > 0 || late_files > 0) && <Alert tone="warning">{files(Math.max(last_failures, late_files))} could not be deleted. The next daily cleanup will try again.</Alert>}
+      {stray_files > 0 && <Alert tone="info">{files(stray_files)} in storage don’t belong to any card. They are not deleted automatically.</Alert>}
     </section>
   )
 }

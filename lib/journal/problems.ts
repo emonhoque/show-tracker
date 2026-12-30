@@ -7,7 +7,7 @@ const KEPT = 'Everything is kept on this device.'
 const SAVING: Partial<Record<ErrorCode, string>> = {
   offline: `Not saved yet. ${KEPT} Tap Done again when you have a connection.`,
   signed_out: `Not saved: you are signed out. ${KEPT} Sign in again to finish it.`,
-  off: `Not saved: the Journal is turned off at the moment. ${KEPT}`,
+  off: `Not saved: the Journal is currently unavailable. ${KEPT}`,
   demo: 'Cards are not kept in the demo. You can save this one as an image.',
   member_full: `Not saved: your Journal is full. ${KEPT} Words and layout can still be saved. Remove a photo to add another.`,
   store_full: `Not saved: no new photos can be added at the moment. ${KEPT} Words and layout can still be saved.`,
@@ -22,7 +22,7 @@ export const savingProblem = (code: ErrorCode): string => SAVING[code] ?? `Not s
 const OPENING: Partial<Record<ErrorCode, string>> = {
   offline: 'The Journal needs a connection to open. Unfinished cards are kept on this device.',
   signed_out: 'You are signed out. Sign in again to open your Journal.',
-  off: 'The Journal is turned off at the moment. Your cards are kept.',
+  off: 'The Journal is currently unavailable. Your cards are saved.',
   not_found: 'This card does not exist.',
 }
 export const openingProblem = (code: ErrorCode): string => OPENING[code] ?? 'Your Journal could not be loaded. Try again.'

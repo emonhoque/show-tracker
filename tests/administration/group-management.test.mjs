@@ -51,13 +51,13 @@ test('removal: each group goes through the established removal on its own; one f
   const seen = []
   const outcomes = await groupModel.removeGroups([{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }, { id: 'c', name: 'Gamma' }, { id: 'd', name: 'Delta' }], async (id) => {
     seen.push(id)
-    if (id === 'b') return { ok: false, error: 'You may not delete groups.' }
+    if (id === 'b') return { ok: false, error: 'You don’t have permission to delete groups.' }
     if (id === 'c') throw new Error('network')
     return { ok: true }
   })
   assert.deepEqual(seen, ['a', 'b', 'c', 'd'], 'sequential, in the order shown, none skipped after a failure')
   assert.deepEqual(outcomes.map((o) => [o.name, o.ok]), [['Alpha', true], ['Beta', false], ['Gamma', false], ['Delta', true]])
-  assert.equal(outcomes[1].error, 'You may not delete groups.')
+  assert.equal(outcomes[1].error, 'You don’t have permission to delete groups.')
   assert.equal(outcomes[2].error, 'Could not reach Show Tracker.')
   assert.equal(outcomes[0].error, undefined)
 })

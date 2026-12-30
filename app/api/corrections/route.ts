@@ -5,7 +5,7 @@ import { signInNotChecked } from '@/lib/auth/refusal'
 import { CORRECTION_KINDS, type CorrectionForm, type OwnCorrection } from '@/lib/corrections'
 import { whileOn } from '@/lib/feature-gate.server'
 
-// A member's corrections (V2.3.6, FT-0408): what can be reported about a record (?kind=&id=), sending one, and their own list. Every rule is in the
+// A member's corrections (V2.3.6, FT-0408): what can be corrected about a record (?kind=&id=), sending one, and their own list. Every rule is in the
 // database, on the member's own session; nothing here changes a record.
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     return status === 'ok' ? reply(form) : reply({ error: 'This record could not be found.' }, 404)
   } catch (error) {
     console.error('Error in GET /api/corrections:', (error as { code?: string })?.code ?? 'unexpected')
-    return reply({ error: 'Could not be read. Try again.' }, 500)
+    return reply({ error: 'Could not load this. Try again.' }, 500)
   }
 }
 
@@ -42,10 +42,10 @@ const body = z.object({
 }).strict()
 
 const REFUSED: Record<string, string> = {
-  same: 'It already is as you propose.',
-  already_yours: 'You already reported this. Your request is still open.',
-  too_many_open: 'You have 10 open corrections. Send another one when some of them are answered.',
-  too_many_today: 'You sent 20 corrections in the last day. Try again tomorrow.',
+  same: 'This is already the current value.',
+  already_yours: 'You already have a pending correction for this.',
+  too_many_open: 'You have 10 pending corrections. You can send more once some are reviewed.',
+  too_many_today: 'You’ve sent 20 corrections in the last 24 hours. Try again tomorrow.',
 }
 
 export const POST = whileOn('corrections', async function (request: NextRequest) {
@@ -53,21 +53,21 @@ export const POST = whileOn('corrections', async function (request: NextRequest)
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401)
     const read = body.safeParse(await request.json().catch(() => null))
-    if (!read.success) return reply({ error: 'This correction could not be read.' }, 400)
+    if (!read.success) return reply({ error: 'Something is missing. Check the form and try again.' }, 400)
     const wanted = read.data
     const { data, error } = await supabase.rpc('send_correction', {
       p_kind: wanted.kind, p_id: wanted.id, p_topic: wanted.topic, p_proposed: wanted.proposed ?? null, p_note: wanted.note ?? null, p_source_url: wanted.source_url ?? null,
     })
     // 22023: the sentence of the rule that refused it, written for the member.
     if (error?.code === '22023') return reply({ error: error.message }, 400)
-    if (error?.code === '42501') return reply({ error: 'Your account cannot send corrections at the moment.' }, 403)
+    if (error?.code === '42501') return reply({ error: 'Your account can’t send corrections right now.' }, 403)
     if (error) throw error
-    const { status, already_reported } = data as { status: string; already_reported?: boolean }
-    if (status === 'sent') return reply({ already_reported: already_reported === true }, 201)
+    const { status, id, already_reported } = data as { status: string; id?: string; already_reported?: boolean }
+    if (status === 'sent') return reply({ id, already_reported: already_reported === true }, 201)
     if (status === 'not_found') return reply({ error: 'This record could not be found.' }, 404)
-    return reply({ error: REFUSED[status] ?? 'Could not be sent. Try again.' }, 409)
+    return reply({ error: REFUSED[status] ?? 'Could not send this. Try again.' }, 409)
   } catch (error) {
     console.error('Error in POST /api/corrections:', (error as { code?: string })?.code ?? 'unexpected')
-    return reply({ error: 'Could not be sent. Try again.' }, 500)
+    return reply({ error: 'Could not send this. Try again.' }, 500)
   }
 })

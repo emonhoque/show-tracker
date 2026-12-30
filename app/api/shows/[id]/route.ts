@@ -81,7 +81,7 @@ export async function DELETE(
     const { data, error } = await supabase.rpc('recycle_shows', { p_ids: [id], p_note: null })
 
     if (error) {
-      if (error.code === '42501') return NextResponse.json({ error: 'You may not delete this show' }, { status: 403 })
+      if (error.code === '42501') return NextResponse.json({ error: 'You don’t have permission to delete this show' }, { status: 403 })
       console.error('Database error:', error.code ?? 'unexpected')
       return NextResponse.json(
         { error: 'Could not delete show' },

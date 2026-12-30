@@ -16,13 +16,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (!body.success) return adminReply({ error: 'Choose one of the stamps.' }, 400)
     const { data, error } = await session.supabase.rpc('set_venue_stamp', { p_venue_id: id.data, p_design: body.data.design, p_swap_with: body.data.swap_with })
     if (error) {
-      if (error.code === '42501') return adminReply({ error: 'You may not choose the stamp of a venue.' }, 403)
+      if (error.code === '42501') return adminReply({ error: 'You don’t have permission to choose the stamp of a venue.' }, 403)
       if (error.code === '22023') return adminReply({ error: 'Choose one of the stamps.' }, 400)
       console.error('Error setting venue stamp:', error.code)
       return adminReply({ error: 'Could not save the stamp.' }, 500)
     }
     if (data?.status === 'not_found') return adminReply({ error: 'Venue not found' }, 404)
-    if (data?.status === 'changed') return adminReply({ error: 'The stamps were changed in the meantime. Choose the stamp again.' }, 409)
+    if (data?.status === 'changed') return adminReply({ error: 'Someone else changed the stamps. Choose a stamp again.' }, 409)
     return adminReply({ stamp_design: data?.stamp_design ?? body.data.design })
   } catch (error) {
     console.error('Error in PUT /api/venues/[id]/stamp:', error)
