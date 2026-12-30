@@ -1905,6 +1905,8 @@ test('OAuth failures use safe notices and reject a session with missing or uncon
     ['error=provider_email_needs_verification&error_code=provider_email_needs_verification', 'oauth_email_required'],
     ['error=hook_error&error_description=Registration+requires+a+valid+invitation.', 'invitation_required'],
     ['error=hook_error&error_description=Registration+is+currently+closed.', 'signup_not_allowed'],
+    ['error=server_error&error_code=unexpected_failure&error_description=Error+creating+identity', 'method_not_connected'],
+    ['error=server_error&error_description=ERROR%3A+This+sign-in+method+is+not+confirmed+yet.+%28SQLSTATE+42501%29', 'method_not_connected'],
     ['error=server_error&error_description=do-not-echo-provider-details', 'auth_callback_failed'],
     ['code=missing', 'oauth_email_required'],
     ['code=unverified', 'oauth_email_required'],
