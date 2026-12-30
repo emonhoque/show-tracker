@@ -222,12 +222,12 @@ export async function heldAccounts(ctx) {
     const trap = await go(noaTab, victim), sprung = await land(miaTab, trap.to), claimed = await at(noaTab, account, () => methods.finishConnection(true)), into = new Browser(), attempt = await discordSignIn(into, victim)
     rec('LR-195b', 'a connection finished in another browser than the one that began it cannot be confirmed by anybody, and opens nothing', !claimed.ok && (await options(noaTab)).methods.connections.length === 0 && !session(into) && session(miaTab)?.user?.id === mia.id, `${sprung.location} ${JSON.stringify(claimed)} ${attempt.location}`)
     // The same, but Noa comes back with a code of her own, from an email link: it proves her mailbox, not that she was at Discord.
-    const kept = [...noaTab.jar]; await clearMail()
+    const cookiesBefore = [...noaTab.jar]; await clearMail()
     const { createServerClient } = await import('@supabase/ssr')
     const aside = createServerClient(API, ctx.PUB, { cookies: { getAll: () => noaTab.sent('/auth/callback').map(({ name, value }) => ({ name, value })), setAll: (list) => list.forEach((c) => noaTab.store(c.name, c.value, c.options)) } })
-    const otp = await aside.auth.signInWithOtp({ email: noa.email, options: { shouldCreateUser: false, emailRedirectTo: `${origin}/auth/callback` } }), link = (await mailLink(noa.email))?.link
-    const ownReturn = link ? (await reallyFetch(link, { redirect: 'manual' })).headers.get('location') : null
-    for (const [key, cookie] of kept) if (/^sb-127-auth-token[|.]/.test(key)) noaTab.jar.set(key, cookie)
+    const otp = await aside.auth.signInWithOtp({ email: noa.email, options: { shouldCreateUser: false, emailRedirectTo: `${origin}/auth/callback` } }), otpLink = (await mailLink(noa.email))?.link
+    const ownReturn = otpLink ? (await reallyFetch(otpLink, { redirect: 'manual' })).headers.get('location') : null
+    for (const [key, cookie] of cookiesBefore) if (/^sb-127-auth-token[|.]/.test(key)) noaTab.jar.set(key, cookie)
     const swapped = ownReturn ? await land(noaTab, ownReturn) : null, grabbed = await at(noaTab, account, () => methods.finishConnection(true)), third = new Browser(); await discordSignIn(third, victim)
     rec('LR-195e', 'nor with another code of the member who began it, from an email link', !otp.error && /[?&]code=/.test(ownReturn ?? '') && /connection=failed/.test(swapped?.location ?? '') && !grabbed.ok && !session(third) && session(noaTab)?.user?.id === noa.id, `${otp.error?.message ?? 'asked'} ${String(ownReturn).replace(/code=[^&]+/, 'code=…')} ${swapped?.location} ${JSON.stringify(grabbed)}`)
     psql(`update private.sign_in_permits set expires_at = now() - interval '1 minute'`)
