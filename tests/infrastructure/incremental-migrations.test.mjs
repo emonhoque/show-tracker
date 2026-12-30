@@ -216,6 +216,13 @@ const PINNED_INCREMENTAL = {
   '20270122001000_retire_feature_checks.sql': '4b521a31305edb683a8ab92890cccee87eb6755e9c71ad01249aab5beee8e40b',
   '20270122001100_correction_wording.sql': 'e65f857f5052383d9ee6cf0a7139eb91e0f878cb0fe578abd8630763432be683',
   '20270122001200_review_corrections.sql': 'c5666802fc29030c3bcba59fa94c98d831c00e815b14cf2e7651edeef4c6ed64',
+  '20270123000000_checked_show_fields.sql': '4432a84b19a48d6a28d448d079a7998c31b391d43dbdc06fd0b0f53544dd53d2',
+  '20270123000100_repeated_create_requests.sql': '5eff43b6e56c3725d1771dea5b72c4508ebaa8eccfb6a87e51a054b3e4768389',
+  '20270123000200_account_states.sql': '349486e86f106fe1b211caff5e734f9e478b2ad10de46c98ee6985633e684b0e',
+  '20270123000300_account_deletion.sql': '73aeed0470e69a9c62b401bde8a8bb8eb390a0cfc8a0c6d1f253317b589873d7',
+  '20270123000400_sign_in_methods.sql': '752108b5773212423deb81096b4dbca820e3baa33947fb7125f8abe2421dce05',
+  '20270123000500_withdraw_old_rights.sql': '7f37bd993f3071e25d15ea196af5792731ebdbb1ffcce54105523213ae4ebd25',
+  '20270123000600_old_discord_tables.sql': '0c01651511fc7c1ec36a06443058ee27d7829113b6e75dc75716fd082ba1e23b',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
