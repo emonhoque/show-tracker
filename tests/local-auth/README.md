@@ -22,7 +22,10 @@ routine execution, fixed `search_path` on SECURITY DEFINER) hold whatever the al
 (each rolled back) show omitted revokes and tampering are caught; a positive control shows a correct migration passes. A
 migration that adds an object the application uses must add its deliberate privileges to the allowlist in the same change
 (rules: `docs/v2/DATABASE.md` section 2).
-**What it is not.** Hosted verification. Google and Discord cannot run on a local stack, and the hosted Auth version and
+**Accounts that are held (LR-190 to LR-196, `held-accounts.mjs`).** Suspension, planned deletion, appeals and sign-in methods through the
+application's own code, the real Auth server and the real Storage service: old tokens, codes from the mailbox, the deletion by the scheduled
+job, and connecting an account. Discord is a made-up server that this run starts; the application's own emails are caught, not sent.
+**What it is not.** Hosted verification. The real Google and Discord cannot run on a local stack, and the hosted Auth version and
 mail provider are not compared. The application is not run against it and the hosted-project guard
 (`lib/supabase/project-guard.ts`) is untouched.
 
