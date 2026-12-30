@@ -26,7 +26,7 @@ export async function memberDirectoryChecks(db, ok) {
     const { members } = await list(ADA)
     const keys = Object.keys(members[0]).sort().join(',')
     const newestFirst = members.every((m, i) => i === 0 || new Date(members[i - 1].joined_at) >= new Date(m.joined_at))
-    return (keys === 'avatar_url,display_name,email_verified,id,is_admin,is_self,joined_at,last_sign_in_at,providers,username' && newestFirst
+    return (keys === 'avatar_url,condition,display_name,email_verified,id,is_admin,is_self,joined_at,last_sign_in_at,providers,username' && newestFirst
       && members.every((m) => !('email' in m) && !('identity_data' in m))) || keys
   })
   await step('a member is refused with 42501 and the avatar address is not readable through the function', async () => {

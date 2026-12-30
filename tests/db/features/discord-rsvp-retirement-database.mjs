@@ -82,10 +82,12 @@ export async function discordRsvpRetirementChecks(db, ok) {
   const writers = await q(`select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.prokind in ('f', 'p')
       and p.prosrc ~* '(insert\\s+into|update|delete\\s+from|truncate(\\s+table)?|merge\\s+into)\\s+(only\\s+)?(public\\.)?discord_(rsvps|user_mapping)\\y'`)
-  ok('no function in public or private writes either Discord table', writers.length === 0, JSON.stringify(writers))
+  // V2.3.7: deleting an account also deletes the old rows that name the person; nothing else may touch them.
+  const ERASE = 'private.erase_account(uuid,boolean)'
+  ok('no function in public or private writes either Discord table, except the deletion of an account', writers.length === 1 && writers[0].f === ERASE, JSON.stringify(writers))
   const sources = await q(`select p.oid::regprocedure::text f, p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and p.prokind in ('f', 'p')`)
   const touchers = sources.filter((s) => /discord_(rsvps|user_mapping)/i.test(code_(s.prosrc))).map((s) => s.f)
-  ok('no function code at all (reader or writer, comments aside) references the Discord RSVP tables any more', touchers.length === 0, JSON.stringify(touchers))
+  ok('no function code at all (reader or writer, comments aside) references the Discord RSVP tables any more, except the deletion of an account, which only deletes', touchers.length === 1 && touchers[0] === ERASE && !/(insert\s+into|update)\s+(public\.)?discord_/i.test(sources.find((s) => s.f === ERASE).prosrc), JSON.stringify(touchers))
   const dependents = await q(`select distinct c.oid::regclass::text v from pg_depend d join pg_rewrite r on r.oid = d.objid join pg_class c on c.oid = r.ev_class
     where d.refobjid = any (array['public.discord_rsvps'::regclass, 'public.discord_user_mapping'::regclass]) and c.oid not in ('public.discord_rsvps'::regclass, 'public.discord_user_mapping'::regclass)`)
   ok('no view or rule depends on the Discord RSVP tables', dependents.length === 0, JSON.stringify(dependents))

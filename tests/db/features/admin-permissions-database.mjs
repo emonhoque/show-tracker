@@ -5,7 +5,7 @@ import { dbSession } from '../../helpers/database/db-session.mjs'
 import { ACCESS, holdPermissions, mayPass, seedAccessRoles, setAreaDelegates } from '../../helpers/database/access-roles.mjs'
 import { ALSO_SERVER, FUNCTIONS, PERMISSION_RULE, POLICIES, TELLS_LESS_WITHOUT, THROUGH } from '../../helpers/database/administration-inventory.mjs'
 
-const ASKS = '(is_admin|private\\.may\\(|require_permission|require_invitation_admin|require_group_administrator|require_badge_revoker)'
+const ASKS = '(is_admin|private\\.may\\(|require_permission|require_invitation_admin|require_group_administrator|require_badge_revoker|require_account_admin)'
 const NAMED = /private\.(?:may|require_permission)\('([a-z.]+)'\)/g
 /** Equal, whatever the order of the keys: the database sorts those of its answers itself. */
 const plainOf = (v) => (Array.isArray(v) ? v.map(plainOf) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, plainOf(v[k])])) : v)

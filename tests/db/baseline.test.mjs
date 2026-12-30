@@ -54,6 +54,9 @@ import { UPDATE_FROM, featureUpgradeChecks } from './features/feature-upgrade-da
 import { correctionsChecks } from './features/corrections-database.mjs'
 import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks, artistPermissionsChecks, releasePermissionsChecks, venuePermissionsChecks, groupPermissionsChecks, showPermissionsChecks } from './features/admin-permissions-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
+import { accountStatesChecks } from './features/account-states-database.mjs'
+import { signInMethodChecks } from './features/sign-in-methods-database.mjs'
+import { accountDeletionChecks } from './features/account-deletion-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
@@ -142,9 +145,10 @@ const STUBS = `
     raw_user_meta_data jsonb default '{}'::jsonb, is_anonymous boolean default false);
   create table auth.identities (
     provider text not null, provider_id text not null,
-    user_id uuid not null references auth.users (id) on delete cascade, identity_data jsonb not null,
+    user_id uuid not null references auth.users (id) on delete cascade, identity_data jsonb not null, id uuid not null default gen_random_uuid(), created_at timestamptz default now(),
     primary key (provider, provider_id)
   );
+  create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users (id) on delete cascade, created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp);
   grant select, insert, update on auth.users, auth.identities to supabase_auth_admin;
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -1142,7 +1146,7 @@ ok('authenticated holds no insert or update on rsvps, and the own-row write poli
   (await q(`select has_any_column_privilege('authenticated', 'public.rsvps', 'insert') i, has_any_column_privilege('authenticated', 'public.rsvps', 'update') u,
     has_table_privilege('authenticated', 'public.rsvps', 'select') s, has_table_privilege('authenticated', 'public.rsvps', 'delete') d`))
     .every((r) => !r.i && !r.u && r.s && r.d) &&
-  JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_hide_recycled_show","rsvps_select_members"]')
+  JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_hide_leaving","rsvps_hide_recycled_show","rsvps_select_members"]')
 ok('set_my_rsvp keeps a fixed search_path, and no trigger other than the badge-input one, the guest-count cleanup (FT-0315) and the recycled-show refusal (FT-0304) stands on rsvps',
   JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: true, proconfig: ['search_path=""'] }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.rsvps'::regclass
@@ -3162,6 +3166,27 @@ await personalExports.exec(STUBS)
 for (const file of files) await personalExports.exec(readFileSync(join(dir, file), 'utf8'))
 await personalExportChecks(personalExports, ok)
 await personalExports.close()
+
+console.log('Suspended accounts, planned deletions, codes and appeals (MIG-173)')
+const accountStates = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await accountStates.exec(STUBS)
+for (const file of files) await accountStates.exec(readFileSync(join(dir, file), 'utf8'))
+await accountStatesChecks(accountStates, ok)
+await accountStates.close()
+
+console.log('An account goes for good, and a restored backup does not bring it back (MIG-174)')
+const accountDeletion = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await accountDeletion.exec(STUBS)
+for (const file of files) await accountDeletion.exec(readFileSync(join(dir, file), 'utf8'))
+await accountDeletionChecks(accountDeletion, ok)
+await accountDeletion.close()
+
+console.log('Connecting and removing a way to sign in (MIG-175)')
+const signInMethods = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await signInMethods.exec(STUBS)
+for (const file of files) await signInMethods.exec(readFileSync(join(dir, file), 'utf8'))
+await signInMethodChecks(signInMethods, ok)
+await signInMethods.close()
 
 console.log('New shows announced once, and Apple Music links added to release messages (V2.2.7)')
 const newShows = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

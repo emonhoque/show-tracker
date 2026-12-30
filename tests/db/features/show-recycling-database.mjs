@@ -73,6 +73,7 @@ const REVIEWED_WITHOUT_FILTER = {
   'public.correct_venue_dates': 'corrects every show of a venue, recycled ones included, by design (a restored show has the right time)',
   'private.move_consolidated_presales': 'account consolidation: moves a duplicate account presales to the kept account',
   'private.release_presales_of_deleted_show': 'cascade helper when a show is deleted for good',
+  'private.erase_account': 'account deletion: anonymises or deletes every record of the member, recycled shows included',
   'private.remove_member_data': 'member removal: deletes every record of the member, recycled shows included',
   'private.seed_legacy_identities': 'V1 identity seeding',
   'public.admin_release_history': 'administrator historical review',

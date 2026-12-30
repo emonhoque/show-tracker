@@ -20,6 +20,9 @@ export const FUNCTIONS = {
   'public.admin_member_removal_preview': 'administrator', 'public.admin_remove_member': 'administrator', 'private.member_removal_plan': 'internal', 'private.remove_member_data': 'internal',
   'public.admin_member_history': 'administrator', 'public.admin_associate_history': 'administrator', 'public.admin_history_association_preview': 'administrator', 'public.admin_release_history': 'administrator',
   'private.consolidate_accounts': 'internal', 'private.consolidation_plan': 'internal',
+  // Accounts (V2.3.7)
+  'private.require_account_admin': 'internal', 'public.admin_suspend_account': 'administrator', 'public.admin_lift_suspension': 'administrator', 'public.admin_plan_deletion': 'administrator', 'public.admin_stop_deletion': 'administrator',
+  'public.admin_appeals': 'administrator', 'public.admin_answer_appeal': 'administrator', 'public.admin_note_password_reset': 'administrator', 'public.admin_deletion_feedback': 'administrator',
   'private.require_invitation_admin': 'internal', 'public.claim_invitation_email': 'server', 'public.finish_invitation_email': 'server', 'public.invitation_email_state': 'server', 'public.regenerate_invitation_link': 'server',
   // Which features members have
   'public.set_feature_enabled': 'administrator', 'public.apply_feature_changes': 'administrator', 'public.admin_features': 'administrator',

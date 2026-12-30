@@ -1,0 +1,130 @@
+// V2.3.7 (MIG-174): an account goes for good, and a restored backup does not bring it back. The members come from the checks of the export, which fill
+// every place a member can have something. A new table with rows of a member fails here until it is filled there and handled by private.erase_account.
+import { seedFullMembers } from './personal-export-database.mjs'
+import { accountSessions, sha } from './account-states-database.mjs'
+
+// Columns with the number of an account and no foreign key. Whoever acted stays as a number that belongs to nobody; the rest goes with its parent row.
+const WITHOUT_KEY = {
+  'private.apple_music_release_matching.changed_by': 'who acted', 'private.apple_music_release_runs.started_by': 'who acted', 'private.audit_events.actor_id': 'who acted; the name is taken away',
+  'private.badge_holds.decided_by': 'who acted', 'private.data_transfers.created_by': 'who acted', 'private.feature_settings.changed_by': 'who acted', 'private.invitation_email_sends.requested_by': 'who acted',
+  'private.member_removals.removed_by': 'who acted', 'private.notification_events.actor_id': 'who acted', 'private.registration_policy_audit.changed_by': 'who acted; the name is taken away', 'private.show_imports.created_by': 'who acted',
+  'public.rsvp_guests.user_id': 'goes with the answer to the show', 'public.show_attendance_entries.user_id': 'goes with the artists they saw',
+}
+// Shared, or addresses for the store: the check writes its mark there, a real one says nothing about a person.
+const SHARED = /^(public\.music_references|private\.unused_pictures): /
+
+export async function accountDeletionChecks(db, ok) {
+  const { q, one, signIn, call, server, failure } = accountSessions(db)
+  const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : JSON.stringify(r) ?? String(r)) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
+  const every = (facts) => facts.every(Boolean) || { failed: facts.map((fact, i) => (fact ? null : i)).filter((i) => i !== null) }
+  const { ADA, BEN, CAL, NIGHT, DAY } = await seedFullMembers(db)
+  await q('update auth.users set email_confirmed_at = now()')
+  await q(`insert into auth.identities (provider, provider_id, user_id, identity_data) values ('google', 'ben-google', $1, '{"email": "benmark-other@example.test", "email_verified": true}')`, [BEN])
+  const ada = await signIn(ADA), ben = await signIn(BEN)
+  await q(`update public.profiles set avatar_url = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/' || $2 || '/me.webp' where id = $1`, [BEN, sha(BEN)])
+  await q(`update private.account_functions set is_on = true where name = 'deletion'`)
+
+  /** Every column that refers to an account: by a foreign key, or by its name. */
+  const columns = await q(`select distinct n.nspname || '.' || c.relname as t, a.attname as c from pg_attribute a join pg_class c on c.oid = a.attrelid and c.relkind = 'r' join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'private', 'auth') and a.attnum > 0 and not a.attisdropped and a.atttypid = 'uuid'::regtype
+      and (a.attname ~ '(user_id|member_id|_by|actor_id|requester|author)$' or exists (select 1 from pg_constraint k where k.conrelid = c.oid and k.contype = 'f' and a.attnum = any (k.conkey) and k.confrelid in ('auth.users'::regclass, 'public.profiles'::regclass)))
+    order by 1, 2`)
+  const held = async (user) => { const found = []; for (const { t, c } of columns) if ((await one(`select exists (select 1 from ${t} where ${c} = $1) e`, [user])).e) found.push(`${t}.${c}`); return found }
+  /** Every row of every table that says one of these texts anywhere. */
+  const tables = (await q(`select n.nspname || '.' || c.relname as t from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname in ('public', 'private', 'auth') order by 1`)).map((r) => r.t)
+  const rowsWith = async (...texts) => { const found = []; for (const t of tables) for (const { r } of await q(`select x::text as r from ${t} x where x::text ilike any ($1)`, [texts.map((text) => `%${text}%`)])) found.push(`${t}: ${r}`); return found }
+  const shared = async () => JSON.stringify(await one(`select (select jsonb_agg(to_jsonb(s) - 'updated_at' order by s.id) from public.shows s) shows, (select jsonb_agg(a.id order by a.id) from public.artists a) artists,
+    (select jsonb_agg(v.id order by v.id) from public.venues v) venues, (select jsonb_agg(l order by l.id) from public.show_lineup l) lineup, (select jsonb_agg(r order by r.id) from public.shows r where false) x`))
+
+  await step('the plan comes first: nothing is deleted before its day, and nothing before the plan is copied outside the database', async () => {
+    await server('request_deletion_code', BEN, ben.session, sha('1')); await server('plan_own_deletion', BEN, ben.session, sha('1'), 'BENMARK was too busy')
+    const early = await server('delete_due_account')
+    await q(`update private.account_deletions set planned_at = now() - interval '14 days', due_at = now() - interval '1 second'`)
+    const uncopied = await server('delete_due_account')
+    const [record] = await server('deletion_records_to_write', 10).then((r) => [r]).catch(() => [null])
+    const rows = await q('select user_sha256, noted_at::text as at, state from private.deletion_records where written_at is null')
+    await server('deletion_record_written', rows[0].user_sha256, '2020-01-01T00:00:00Z')
+    const stale = await server('delete_due_account')
+    await server('deletion_record_written', rows[0].user_sha256, rows[0].at)
+    return every([early.status === 'none', uncopied.status === 'none', record !== undefined, rows.length === 1 && rows[0].user_sha256 === sha(BEN) && rows[0].state === 'planned', stale.status === 'none', (await q('select 1 from private.deletion_records where written_at is null')).length === 0])
+  })
+  await q(`insert into private.account_suspensions (user_id, suspended_by, reason) values ($1, $2, 'BENMARK reason')`, [BEN, ADA])
+  const appeal = (await one(`insert into private.account_appeals (user_id, about, decision_id, message) values ($1, 'suspension', gen_random_uuid(), 'BENMARK appeal') returning id`, [BEN])).id
+  await q('select private.tell_administrators($1, $2)', [appeal, `appeal:${appeal}`])
+  const calBefore = (await rowsWith(CAL, 'calmark', 'pe-cal')).filter((r) => !/audit_|"?updated_at/.test(r)), sharedBefore = await shared(), dump = await db.dumpDataDir('none')
+  await step('a full administrator is never deleted, whatever a row says', async () => {
+    await q('insert into public.app_admins (user_id) values ($1)', [BEN])
+    const none = await server('delete_due_account'); await q('delete from public.app_admins where user_id = $1', [BEN])
+    return none.status === 'none'
+  })
+  await step('the job deletes one account whose day has come and returns the address for one last email', async () => {
+    const done = await server('delete_due_account'), next = await server('delete_due_account')
+    return (done.status === 'deleted' && done.email === 'pe-ben@example.test' && next.status === 'none') || { done, next }
+  })
+  await step('nothing anywhere leads to the person: not their number, name, address, notes or pictures', async () => {
+    const left = await rowsWith(BEN, 'benmark', 'pe-ben', 'Ben <b>')
+    const others = left.filter((r) => !/^private\.(deletion_feedback|audit_events|audit_changes): /.test(r) && !SHARED.test(r))
+    // The audit log keeps the number of an event's author, which belongs to nobody now, and no name.
+    const log = left.filter((r) => /^private\.audit_/.test(r) && /benmark|pe-ben|Ben </i.test(r))
+    return (others.length === 0 && log.length === 0) || { others: others.map((r) => r.slice(0, 260)), log: log.map((r) => r.slice(0, 400)) }
+  })
+  await step('every column that names an account lets go of it: by its foreign key, or it is listed above with the reason', async () => {
+    const free = new Set((await q(`select n.nspname || '.' || c.relname || '.' || a.attname as x from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and k.conkey = array[a.attnum]
+      where k.contype = 'f' and k.confrelid in ('auth.users'::regclass, 'public.profiles'::regclass)`)).map((r) => r.x))
+    const open = columns.map(({ t, c }) => `${t}.${c}`).filter((name) => !free.has(name) && !WITHOUT_KEY[name])
+    return open.length === 0 || open
+  })
+  await step('what the member said on leaving is kept with the month only', async () => {
+    const rows = await q('select to_jsonb(f) r from private.deletion_feedback f')
+    const seen = await call(ada, 'admin_deletion_feedback')
+    return every([rows.length === 1, Object.keys(rows[0].r).sort().join() === 'by_member,feedback,id,month', rows[0].r.month.endsWith('-01'), seen.length === 1 && Object.keys(seen[0]).sort().join() === 'feedback,id,month'])
+  })
+  await step('shared records and the other member’s are exactly as before', async () => {
+    const calAfter = (await rowsWith(CAL, 'calmark', 'pe-cal')).filter((r) => !/audit_|"?updated_at/.test(r))
+    const lost = calBefore.filter((r) => !calAfter.includes(r)), added = calAfter.filter((r) => !calBefore.includes(r))
+    return (lost.length === 0 && added.length === 0 && (await shared()) === sharedBefore) || { lost: lost.map((r) => r.slice(0, 300)), added: added.map((r) => r.slice(0, 300)), shared: (await shared()) === sharedBefore }
+  })
+  await step('the profile picture is listed for the store at once; merchandise pictures only once that is turned on, and never one in use', async () => {
+    const take = () => db.query('select url, kind from public.take_unused_pictures(50)').then((r) => r.rows)
+    const first = await take(), again = await take()
+    await q(`update private.unused_pictures set taken_at = null, listed_at = now() - interval '2 days'`)
+    const off = await take()
+    await q(`update private.account_functions set is_on = true where name = 'picture_cleanup'`)
+    await q(`update private.unused_pictures set taken_at = null`)
+    const item = (await one('select id from public.merch_items where user_id = $1', [CAL])).id
+    await q(`insert into public.merch_item_images (merch_item_id, image_url, display_order) values ($1, 'https://example.test/BENMARK.jpg', 3)`, [item])
+    const used = await take()
+    await q(`delete from public.merch_item_images where image_url like '%BENMARK%'`); await q(`update private.unused_pictures set taken_at = null, listed_at = now() - interval '2 days'`)
+    const on = await take()
+    await server('finish_unused_pictures', on.map((p) => p.url))
+    return every([first.length === 1 && first[0].kind === 'avatar', again.length === 0, off.every((p) => p.kind === 'avatar'), !used.some((p) => p.kind === 'merch'), on.length === 2, (await q('select 1 from private.unused_pictures')).length === 0])
+  })
+  await step('the same address can be invited and join again as a new account, with nothing of before', async () => {
+    const again = 'fe000000-0000-4000-8000-0000000000aa'
+    await q(`insert into public.invitations (email, token_hash, expires_at) values ('pe-ben@example.test', encode(extensions.digest('again', 'sha256'), 'hex'), now() + interval '7 days')`)
+    await q(`insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values ($1, 'pe-ben@example.test', '{"provider":"email"}', '{"invite_token":"again","display_name":"Ben"}')`, [again])
+    const me = await signIn(again)
+    const name = (await one('select username from public.profiles where id = $1', [again])).username
+    return every([(await q('select 1 from public.rsvps where user_id = $1', [again])).length === 0, (await call(me, 'my_account_status')).deletion === null, name === null || typeof name === 'string', (await held(again)).every((c) => /profiles|users|invitations|audit|usernames|sessions|preferences|introduc/.test(c)) || (await held(again))])
+  })
+  await step('an administrator can no longer remove a member at once', async () => {
+    const plan = await call(ada, 'admin_member_removal_preview', CAL)
+    return (await failure(() => call(ada, 'admin_remove_member', CAL, plan.confirm_with, plan.digest)))?.hint === 'planned_only'
+  })
+
+  // ---- A backup from before the deletion is restored
+  const { PGlite } = await import('@electric-sql/pglite'); const { pgcrypto } = await import('@electric-sql/pglite/contrib/pgcrypto'); const { uuid_ossp } = await import('@electric-sql/pglite/contrib/uuid_ossp'); const { unaccent } = await import('@electric-sql/pglite/contrib/unaccent')
+  const records = await q('select user_sha256, state, by_member, due_at from private.deletion_records')
+  const old = new PGlite({ loadDataDir: dump, extensions: { pgcrypto, uuid_ossp, unaccent } })
+  await step('a restored backup holds the account again, until the copied records are applied; then it is gone, and who waited waits', async () => {
+    const back = (await old.query('select 1 from auth.users where id = $1', [BEN])).rows.length
+    const withCal = [...records, { user_sha256: sha(CAL), state: 'planned', by_member: false, due_at: new Date(Date.now() + 3 * 864e5) }, { user_sha256: sha('nobody'), state: 'done', by_member: true, due_at: null }]
+    const result = (await old.query('select private.reapply_deletions($1) r', [JSON.stringify(withCal)])).rows[0].r
+    const twice = (await old.query('select private.reapply_deletions($1) r', [JSON.stringify(withCal)])).rows[0].r
+    const mark = (await old.query('select raw_app_meta_data ->> \'account\' m from auth.users where id = $1', [CAL])).rows[0].m
+    return (back === 1 && result.deleted === 1 && result.planned_again === 1 && twice.deleted === 0 && twice.planned_again === 0 && mark === 'leaving'
+      && (await old.query('select 1 from auth.users where id = $1', [BEN])).rows.length === 0) || { back, result, twice, mark }
+  })
+  await old.close()
+  void NIGHT; void DAY
+}
