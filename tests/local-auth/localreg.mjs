@@ -415,7 +415,7 @@ const ROUTINES = {
     'public.request_appeal_code(text, text, uuid, text)', 'public.enter_appeal_code(text, text, text, uuid)', 'public.appeal_status(text)', 'public.appeal_with_pass(text, text)',
     'public.keep_account_with_pass(text)', 'public.claim_account_reminders()', 'public.account_reminder_failed(uuid)', 'public.delete_due_account()', 'public.deletion_records_to_write(integer)',
     'public.deletion_record_written(text, timestamp with time zone)', 'public.unused_pictures_report()', 'public.take_unused_pictures(integer)', 'public.finish_unused_pictures(text[])',
-    'public.request_method_code(uuid, uuid, text, text, text)', 'public.confirm_method_code(uuid, uuid, text, text, text)', 'public.connection_code_fits(uuid, uuid, text)', 'public.connection_returned(uuid, uuid)',
+    'public.request_method_code(uuid, uuid, text, text, text)', 'public.confirm_method_code(uuid, uuid, text, text, text)', 'public.connection_code_fits(uuid, uuid, text)', 'public.connection_returned(uuid, uuid, uuid)',
     'public.held_connection(uuid, uuid)', 'public.finish_connection(uuid, uuid, boolean)', 'public.clear_unfinished_connections()',
     // FT-0404 (MIG-126, MIG-127): the zone of a show, a venue's zone and start times saved together (the audited actor must be an administrator),
     // the badges held because of it, and the terms of a member's goals to say how many would change.

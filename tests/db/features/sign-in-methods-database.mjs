@@ -22,6 +22,8 @@ export async function signInMethodChecks(db, ok) {
   const connected = async (user) => (await q(`select provider from auth.identities where user_id = $1 and provider <> 'email' order by 1`, [user])).map((r) => r.provider).join()
   const hash = (user, action, method, code) => sha(`${user}:${action}:${method}:${code}`)
   const allow = async (who, action, method, code = '123456') => { const sent = await server('request_method_code', who.user, who.session, action, method, hash(who.user, action, method, code)); if (sent.status !== 'sent') return sent.status; return (await server('confirm_method_code', who.user, who.session, action, method, hash(who.user, action, method, code))).status }
+  const permitOf = async (user) => (await one('select id from private.sign_in_permits where user_id = $1', [user]))?.id ?? null
+  const returned = async (who) => server('connection_returned', who.user, who.session, await permitOf(who.user))
   const forget = () => q('delete from private.account_codes')
   const ben = await signIn(BEN), cal = await signIn(CAL)
 
@@ -49,33 +51,36 @@ export async function signInMethodChecks(db, ok) {
   })
   await step('it cannot be confirmed before the browser that left is back, nor from another session', async () => {
     const early = await server('finish_connection', BEN, ben.session, true), unseen = await server('held_connection', BEN, ben.session), phone = await signIn(BEN)
-    const elsewhere = await server('connection_returned', BEN, phone.session)
+    const elsewhere = await returned(phone)
     return every([early.status === 'expired', unseen === null, elsewhere.status === 'expired', (await signsIn('discord', 'ben-d')) === 'sign_in_method_held'])
   })
   await step('the member sees whose account came back; no takes it away, yes connects it, and the address of the account stays', async () => {
-    await server('connection_returned', BEN, ben.session)
+    await returned(ben)
     const seen = await server('held_connection', BEN, ben.session), no = await server('finish_connection', BEN, ben.session, false), gone = await connected(BEN)
-    await forget(); await allow(ben, 'connect', 'discord'); await arrives(BEN, 'discord', 'ben-d'); await server('connection_returned', BEN, ben.session)
+    await forget(); await allow(ben, 'connect', 'discord'); await arrives(BEN, 'discord', 'ben-d'); await returned(ben)
     const yes = await server('finish_connection', BEN, ben.session, true), list = await call(ben, 'my_sign_in_methods')
     return every([seen.email === 'ben-d@elsewhere.test' && seen.name === 'ben-d the fan' && seen.provider === 'discord', no.status === 'cancelled', gone === '', yes.status === 'connected' && yes.email === 'ad-ben@example.test',
       (await signsIn('discord', 'ben-d')) === null, list.password === true && list.connections.length === 1 && !('email' in list), (await allow(ben, 'connect', 'discord')) === 'connected',
       (await server('finish_connection', BEN, ben.session, true)).status === 'expired'])
   })
   await step('only the code of this connection counts: of this member, from this provider, begun after the permit; not one of an email link', async () => {
-    const without = await server('connection_code_fits', BEN, ben.session, 'c1')
+    const without = (await server('connection_code_fits', BEN, ben.session, 'c1')).status
     await db.exec('create table if not exists auth.flow_state (id uuid default gen_random_uuid(), user_id uuid, auth_code text, provider_type text, created_at timestamptz default clock_timestamp()); grant select on auth.flow_state to postgres')
     await forget(); await allow(ben, 'connect', 'google'); await arrives(BEN, 'google', 'ben-g')
     const flow = (user, code, provider, at = '1 second') => q('insert into auth.flow_state (user_id, auth_code, provider_type, created_at) values ($1, $2, $3, clock_timestamp() + $4::interval)', [user, code, provider, at])
     await flow(BEN, 'mine', 'google'); await flow(BEN, 'link', 'magiclink'); await flow(BEN, 'other', 'discord'); await flow(CAL, 'theirs', 'google'); await flow(BEN, 'old', 'google', '-1 minute')
-    const says = []; for (const code of ['mine', 'link', 'other', 'theirs', 'old', 'unknown', '']) says.push(await server('connection_code_fits', BEN, ben.session, code))
-    const direct = await failure(() => call(ben, 'connection_code_fits', BEN, ben.session, 'mine')), phone = await server('connection_code_fits', BEN, randomUUID(), 'mine')
-    await q('drop table auth.flow_state'); await server('connection_returned', BEN, ben.session); await server('finish_connection', BEN, ben.session, false)
-    return (without === 'expired' && says.join() === 'yes,no,no,no,no,no,no' && direct?.code === '42501' && phone === 'expired') || { without, says, phone }
+    const says = []; for (const code of ['mine', 'link', 'other', 'theirs', 'old', 'unknown', '']) says.push((await server('connection_code_fits', BEN, ben.session, code)).status)
+    const direct = await failure(() => call(ben, 'connection_code_fits', BEN, ben.session, 'mine')), phone = (await server('connection_code_fits', BEN, randomUUID(), 'mine')).status
+    // Between the two calls a new permit takes in another account: the answer about the first one counts for the first one only.
+    const { permit } = await server('connection_code_fits', BEN, ben.session, 'mine'); await q('update private.sign_in_permits set id = gen_random_uuid() where user_id = $1', [BEN])
+    const swapped = (await server('connection_returned', BEN, ben.session, permit)).status, nothing = (await server('connection_returned', BEN, ben.session, null)).status
+    await q('drop table auth.flow_state'); await returned(ben); await server('finish_connection', BEN, ben.session, false)
+    return (without === 'expired' && says.join() === 'yes,no,no,no,no,no,no' && direct?.code === '42501' && phone === 'expired' && swapped === 'expired' && nothing === 'expired') || { without, says, phone, swapped, nothing }
   })
   await step('one nobody confirms is taken away after ten minutes, and is refused until then', async () => {
     await forget(); await allow(ben, 'connect', 'google'); await arrives(BEN, 'google', 'ben-g')
     const young = await server('clear_unfinished_connections'); await q(`update private.sign_in_permits set expires_at = now() - interval '1 second'`)
-    const late = await server('connection_returned', BEN, ben.session), refused = await signsIn('google', 'ben-g'), cleared = await server('clear_unfinished_connections')
+    const late = await returned(ben), refused = await signsIn('google', 'ben-g'), cleared = await server('clear_unfinished_connections')
     return every([young === 0, late.status === 'expired', refused === 'sign_in_method_held', cleared === 1, (await connected(BEN)) === 'discord'])
   })
   await step('signing out, a suspension or a planned deletion on the way ends the permit', async () => {
@@ -97,7 +102,7 @@ export async function signInMethodChecks(db, ok) {
   })
   await step('one that is held does not count as another way to sign in', async () => {
     await forget(); await allow(ben, 'connect', 'google'); await arrives(BEN, 'google', 'ben-g')
-    const held = await allow(ben, 'remove', 'discord'); await server('connection_returned', BEN, ben.session); await server('finish_connection', BEN, ben.session, true)
+    const held = await allow(ben, 'remove', 'discord'); await returned(ben); await server('finish_connection', BEN, ben.session, true)
     const now = await allow(ben, 'remove', 'discord'), meta = (await one('select raw_app_meta_data m from auth.users where id = $1', [BEN])).m
     return every([held === 'last', now === 'removed', (await connected(BEN)) === 'google', meta.providers.join() === 'email,google', meta.provider === 'email'])
   })

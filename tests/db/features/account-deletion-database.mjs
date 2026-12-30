@@ -74,10 +74,14 @@ export async function accountDeletionChecks(db, ok) {
     await q(`update private.account_deletions set failed_at = now(), failure = 'x' where user_id = $1`, [BEN])
     const alone = await server('delete_due_account'), row = await one('select failure, failed_at from private.account_deletions where user_id = $1', [ZOE]), whole = await held(ZOE)
     const soon = await server('delete_due_account'), told = await q(`select user_id, title, body from public.notifications where kind = 'account.deletion_failed'`), seen = (await one('select private.account_condition($1) c', [ZOE])).c
-    await q('drop table private.forgotten'); await q(`update private.account_deletions set failed_at = failed_at - interval '25 hours' where user_id = $1`, [ZOE])
+    // One that takes longer than a call may is the same.
+    await db.exec('create function private.too_long() returns trigger language plpgsql as $$ begin raise query_canceled; end $$; create trigger too_long before delete on private.forgotten for each row execute function private.too_long()')
+    await q('alter table private.forgotten drop constraint forgotten_user_id_fkey, add constraint forgotten_user_id_fkey foreign key (user_id) references auth.users (id) on delete cascade'); await q(`update private.account_deletions set failed_at = failed_at - interval '25 hours' where user_id = $1`, [ZOE])
+    const slow = await server('delete_due_account'), slowWhy = (await one('select failure from private.account_deletions where user_id = $1', [ZOE])).failure
+    await q('drop table private.forgotten'); await q('drop function private.too_long()'); await q(`update private.account_deletions set failed_at = failed_at - interval '25 hours' where user_id = $1`, [ZOE])
     const later = await server('delete_due_account'); await q('update private.account_deletions set failed_at = null, failure = null where user_id = $1', [BEN])
     return every([first.status === 'deleted' && first.failed === 1 && first.email === 'pe-ben@example.test', alone.status === 'none' && alone.failed === 1, row.failure === '23503 forgotten', whole.length > 1, soon.failed === 0, told.length === 1 && told[0].user_id === ADA && !/Zoe/.test(JSON.stringify(told)),
-      seen.deletion.failed === true, later.status === 'deleted' && later.email === 'zoe@example.test'])
+      seen.deletion.failed === true, slow.failed === 1 && slowWhy === '57014', later.status === 'deleted' && later.email === 'zoe@example.test'])
   })
   await step('the job deletes one account whose day has come and returns the address for one last email', async () => {
     const done = await server('delete_due_account'), next = await server('delete_due_account')

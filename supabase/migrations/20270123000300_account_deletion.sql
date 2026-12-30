@@ -307,7 +307,7 @@ begin
     -- One that cannot be deleted does not hold up the others. Nothing of it is changed; it is tried again a day later, and administrators are told.
     begin
       perform private.erase_account(v_user, v_plan.by_member);
-    exception when others then
+    exception when query_canceled or others then -- 'others' leaves out an account that takes longer than a call may
       get stacked diagnostics v_state = returned_sqlstate, v_table = table_name;
       update private.account_deletions d set failed_at = now(), failure = left(v_state || coalesce(' ' || nullif(v_table, ''), ''), 200) where d.user_id = v_user;
       insert into public.notifications (user_id, category, kind, title, body, url, reason, dedup_key)

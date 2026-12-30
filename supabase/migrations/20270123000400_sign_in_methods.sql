@@ -291,7 +291,7 @@ revoke all on function private.held_permit(uuid, uuid) from public, anon, authen
 -- Whether the code in the address Google or Discord returned to is the one of the connection that is held: of this member, from this provider, started after the
 -- permit. Only one connection can come back for a permit, so it can be no other. Any other code of the member, from an email link or an ordinary sign-in, says no.
 create function public.connection_code_fits(p_user uuid, p_session uuid, p_code text)
-returns text
+returns jsonb
 language plpgsql
 security definer
 set search_path = ''
@@ -300,17 +300,18 @@ declare
   v_permit private.sign_in_permits := private.held_permit(p_user, p_session);
   v_fits boolean := false;
 begin
-  if v_permit.id is null then return 'expired'; end if;
-  if coalesce(p_code, '') = '' or to_regclass('auth.flow_state') is null then return 'no'; end if;
+  if v_permit.id is null then return jsonb_build_object('status', 'expired'); end if;
+  if coalesce(p_code, '') = '' or to_regclass('auth.flow_state') is null then return jsonb_build_object('status', 'no'); end if;
   execute 'select exists (select 1 from auth.flow_state f where f.auth_code = $1 and f.user_id = $2 and f.provider_type = $3 and f.created_at >= $4)'
     into v_fits using p_code, p_user, v_permit.provider, v_permit.allowed_at;
-  return case when v_fits then 'yes' else 'no' end;
+  return case when v_fits then jsonb_build_object('status', 'yes', 'permit', v_permit.id) else jsonb_build_object('status', 'no') end;
 end;
 $$;
 comment on function public.connection_code_fits(uuid, uuid, text) is
-  'Server only, before the route exchanges the code: whether it belongs to the connection that is held. Without this another code of the same member could stand in for a return that happened in somebody else''s browser.';
+  'Server only, before the route exchanges the code: whether it belongs to the connection that is held. Its answer names the permit, for connection_returned. Without this another code of the same member could stand in for a return that happened in somebody else''s browser.';
 
-create function public.connection_returned(p_user uuid, p_session uuid)
+-- p_permit: the one the code was compared with. A new one that took its place in between is not meant.
+create function public.connection_returned(p_user uuid, p_session uuid, p_permit uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -319,12 +320,12 @@ as $$
 declare
   v_permit private.sign_in_permits := private.held_permit(p_user, p_session);
 begin
-  if v_permit.id is null then return jsonb_build_object('status', 'expired'); end if;
+  if v_permit.id is distinct from p_permit or v_permit.id is null then return jsonb_build_object('status', 'expired'); end if;
   update private.sign_in_permits p set returned_at = coalesce(p.returned_at, now()) where p.id = v_permit.id;
   return jsonb_build_object('status', 'held');
 end;
 $$;
-comment on function public.connection_returned(uuid, uuid) is
+comment on function public.connection_returned(uuid, uuid, uuid) is
   'Server only, by the route Google or Discord returns to, after it has exchanged the code in the address: the member is back in the browser that left. Without it a connection cannot be confirmed, so a link finished by somebody else connects nothing.';
 
 create function public.held_connection(p_user uuid, p_session uuid)
@@ -385,10 +386,10 @@ end;
 $$;
 comment on function public.clear_unfinished_connections() is 'Server only, by the scheduled job: takes away connections nobody confirmed within ten minutes.';
 
-revoke all on function public.my_sign_in_methods(), public.request_method_code(uuid, uuid, text, text, text), public.confirm_method_code(uuid, uuid, text, text, text), public.connection_code_fits(uuid, uuid, text), public.connection_returned(uuid, uuid),
+revoke all on function public.my_sign_in_methods(), public.request_method_code(uuid, uuid, text, text, text), public.confirm_method_code(uuid, uuid, text, text, text), public.connection_code_fits(uuid, uuid, text), public.connection_returned(uuid, uuid, uuid),
   public.held_connection(uuid, uuid), public.finish_connection(uuid, uuid, boolean), public.clear_unfinished_connections() from public, anon, authenticated, service_role;
 grant execute on function public.my_sign_in_methods() to authenticated;
-grant execute on function public.request_method_code(uuid, uuid, text, text, text), public.confirm_method_code(uuid, uuid, text, text, text), public.connection_code_fits(uuid, uuid, text), public.connection_returned(uuid, uuid),
+grant execute on function public.request_method_code(uuid, uuid, text, text, text), public.confirm_method_code(uuid, uuid, text, text, text), public.connection_code_fits(uuid, uuid, text), public.connection_returned(uuid, uuid, uuid),
   public.held_connection(uuid, uuid), public.finish_connection(uuid, uuid, boolean), public.clear_unfinished_connections() to service_role;
 
 -- Carriage-return guard (DR-144). Every incremental migration ends with this block, unchanged, just before its `commit;`.
