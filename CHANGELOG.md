@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.3.6] - Unreleased
+## [2.3.6] - 2026-12-30
 
 Members can suggest corrections to shared records, and full administrators can give members access to parts of Administration. The update does not remove or change member data.
 
