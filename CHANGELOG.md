@@ -19,7 +19,7 @@ What you save is safer: no change overwrites somebody else's, nothing is added t
 - **Appeals** — A new tab in Registration & Members shows the message, the decision it is about and its state. An answer is sent by email and does not lift anything by itself.
 - **Members by status** — The list can show active, suspended and leaving members, and each row says which it is.
 - **Password reset email** — A full administrator can send a member the usual email. Nobody sees a password or a link.
-- **Deleting an account, not turned on yet** — A deletion is scheduled 14 days ahead by the member or a full administrator, can be stopped until then, and waits while an appeal is open. Until then the member can still download their data and the photos on their Journal cards. It is turned on after its security review. Until then "Remove member" works as before.
+- **Deleting an account, not turned on yet** — A deletion is scheduled 14 days ahead by the member or a full administrator, can be stopped until then, and waits while an appeal is open. If the member is suspended meanwhile, it waits until an administrator has reviewed it. Until then the member can still download their data and the photos on their Journal cards. It is turned on after its security review. Until then "Remove member" works as before.
 - **Connecting Google or Discord, not turned on yet** — With a code sent to your email, and only after you confirm whose account it is.
 - **Audit log** — It also records suspensions, scheduled deletions, appeals and sent password emails.
 - **Unused merchandise pictures** — They are listed for a later clean-up. No picture is deleted.
