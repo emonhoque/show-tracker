@@ -12,3 +12,14 @@ export function markUnchecked(client: object): void {
 export function couldNotCheck(client: object): boolean {
   return unchecked.has(client)
 }
+
+/** The clients whose member Auth refused because the account is suspended (lib/suspended.ts): no user either, but not signed out. */
+const suspended = new WeakSet<object>()
+
+export function markSuspended(client: object): void {
+  suspended.add(client)
+}
+
+export function isSuspended(client: object): boolean {
+  return suspended.has(client)
+}

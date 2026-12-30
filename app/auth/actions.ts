@@ -61,7 +61,8 @@ export async function login(_: AuthOutcome, form: FormData): Promise<AuthOutcome
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.data, password: password.data })
   // Auth says so only after the right password, so this tells nobody else that the account exists.
   if (error?.code === 'email_not_confirmed') return { unconfirmed: email.data }
-  if (error) return 'Sign-in failed. Check your email and password and try again.'
+  // Auth says of a suspended account that it is suspended, also after a wrong password. Everybody gets the same answer, so it tells nobody that.
+  if (error) return 'Sign-in failed. Check your email and password. If you still can’t sign in, contact an administrator.'
   return enter(supabase, data.user, nextPath(form))
 }
 

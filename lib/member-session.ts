@@ -2,6 +2,7 @@ import { clearAllPassportSeen } from '@/lib/passport-seen'
 import { clearAllRecentlyViewed } from '@/lib/recent-search'
 import { discardAllSettingsDrafts } from '@/lib/settings-drafts-browser'
 import { MEMBER_KEY, clearMemberMarks, clearTabMarks } from '@/lib/this-member'
+import { SUSPENDED_HEADER, SUSPENDED_PATH } from '@/lib/suspended'
 import { leaveForGood } from '@/lib/unsaved-work'
 
 /*
@@ -9,7 +10,8 @@ import { leaveForGood } from '@/lib/unsaved-work'
  * whom it was made for:
  *   - signed out: nobody. Every tab goes to the sign-in page at once;
  *   - another member signed in: every tab of the last one is loaded again;
- *   - the server answers 401, because the session ended by itself: as signed out.
+ *   - the server answers 401, because the session ended by itself: as signed out;
+ *   - the server says that the member is suspended: the same, but to the page that says so.
  * Going is always a new document, so nothing of the last member stays in memory, and it is not held up by "unsaved changes": before a
  * sign-out the member was asked (lib/sign-out-client.ts), and without a session what is on the screen is nobody's to see.
  * Unfinished journal cards have rules of their own (lib/journal/drafts.ts). Other devices are not touched.
@@ -44,11 +46,18 @@ export function sessionEnded(): void {
   if (madeFor.has(window)) goToSignIn()
 }
 
+/** The server says this page's member is suspended. On the page that says so nothing happens: it still has to sign them out. */
+export function memberSuspended(): void {
+  if (window.location.pathname === SUSPENDED_PATH) return
+  forgetMember()
+  if (madeFor.has(window)) leave((location) => location.replace(SUSPENDED_PATH))
+}
+
 /** On a signed-out page where the last session ended without a sign-out: once the server confirms it, as signed out. An outage answers 503. */
 export async function checkSessionEnded(): Promise<void> {
   if (lastMember() === null) return
   const answer = await fetch('/api/profile', { cache: 'no-store' }).catch(() => null)
-  if (answer?.status === 401) sessionEnded()
+  if (answer?.status === 401 || answer?.headers.has(SUSPENDED_HEADER)) sessionEnded()
 }
 
 /** False once this page's member is not the one signed in here: nothing may be sent for them any more, or read into their page. */

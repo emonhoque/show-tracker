@@ -147,6 +147,17 @@ test('a really ended session stays 401, and an active-member check that cannot r
   assert.equal(signInNotChecked(answer.supabase)?.status, 503)
 })
 
+test('a member Auth calls suspended gets 403 and is told so, from their own reads and from the active-member check', async () => {
+  const suspended = { error: { status: 403, code: 'user_banned', message: 'User is banned' } }
+  const reading = session(suspended); reading.release()
+  const response = await ask(async () => Response.json({ mine: true }))
+  assert.deepEqual([response.status, response.headers.get('x-show-tracker-suspended'), await response.json()],
+    [403, '1', { error: 'Your account is suspended. Contact an administrator.', code: 'suspended' }])
+  const { release } = session(suspended); release()
+  const answer = await getActiveMember()
+  assert.deepEqual([answer.user, signInNotChecked(answer.supabase)?.status], [null, 403])
+})
+
 test('every refusal of a request without a member asks first whether the check could be made', () => {
   const files = (dir) => readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? files(`${dir}${entry.name}/`) : entry.name.endsWith('.ts') ? [`${dir}${entry.name}`] : [])

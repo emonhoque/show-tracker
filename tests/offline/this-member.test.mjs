@@ -7,7 +7,7 @@ import test from 'node:test'
 import { installIndexedDb } from '../helpers/app/indexed-db.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { checkSessionEnded, forgetMember, pageIsCurrent, pageMember, sessionEnded, watchMember } = await import('../../lib/member-session.ts')
+const { checkSessionEnded, forgetMember, memberSuspended, pageIsCurrent, pageMember, sessionEnded, watchMember } = await import('../../lib/member-session.ts')
 const { liveStorageKey } = await import('../../lib/companion/live.ts')
 const sync = await import('../../lib/offline/sync.ts')
 
@@ -27,8 +27,8 @@ function browser() {
   const tell = (from, key) => { for (const tab of tabs) if (tab !== from && !tab.asleep) tab.in(() => tab.window.dispatchEvent(Object.assign(new Event('storage'), { key }))) }
   const local = area('local')
   const open = () => {
-    const tab = { reloads: 0, signIn: 0, asleep: false }
-    tab.window = Object.assign(new EventTarget(), { location: { reload() { tab.reloads += 1 }, replace(to) { assert.equal(to, '/auth/login'); tab.signIn += 1 } }, sessionStorage: area('session').view(tab) })
+    const tab = { reloads: 0, signIn: 0, told: 0, asleep: false }
+    tab.window = Object.assign(new EventTarget(), { location: { pathname: '/', reload() { tab.reloads += 1 }, replace(to) { if (to === '/auth/suspended') tab.told += 1; else { assert.equal(to, '/auth/login'); tab.signIn += 1 } } }, sessionStorage: area('session').view(tab) })
     tab.window.localStorage = local.view(tab)
     tab.document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
     tab.in = (work) => {
@@ -124,6 +124,17 @@ test('a session that ended by itself is a sign-out for every tab, on the server\
   const asked = globalThis.fetch.mock.callCount()
   await ask()
   assert.equal(globalThis.fetch.mock.callCount(), asked, 'without traces nothing is asked')
+})
+
+test('a suspended member\'s tab goes to the page that says so, their other tabs leave, and that page itself stays able to sign them out', () => {
+  const { open } = browser(), [one, two] = [open(), open()]
+  one.in(() => watchMember(ANN)); two.in(() => watchMember(ANN)); leaveMarks(one)
+  one.in(memberSuspended)
+  assert.deepEqual([one.told, one.signIn, two.signIn, marks(one)], [1, 0, 1, ['show-tracker.density']])
+  const told = browser().open()
+  told.window.location.pathname = '/auth/suspended'
+  told.in(() => watchMember(ANN)); told.in(memberSuspended)
+  assert.deepEqual([told.told, told.signIn, told.in(pageIsCurrent)], [0, 0, true])
 })
 
 test('a second tab of the same member changes nothing, and neither does blocked storage', () => {

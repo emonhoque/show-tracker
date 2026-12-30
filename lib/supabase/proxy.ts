@@ -9,6 +9,8 @@ import { sessionCookieOptions } from './session-cookie'
 import { sessionNotChecked, sessionRenewal } from './session-renewal'
 import { calendarFeedPath } from '@/lib/calendar-subscription'
 import { isForAnotherMember, OTHER_MEMBER_HEADER, OTHER_MEMBER_TEXT } from '@/lib/page-member'
+import { suspendedReply } from '@/lib/auth/refusal'
+import { isSuspension, SUSPENDED_PATH } from '@/lib/suspended'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { appearanceCookie, appearanceCookieName, parseAppearanceCookie } from '@/lib/theme-registry'
@@ -76,6 +78,8 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (!isAuthenticated && !isPublicPath(pathname)) {
     // Nobody is let in, but only an answer from Auth says that a member is signed out.
     if (renewal.unavailable || isAuthRetryableFetchError(error)) return sessionNotChecked(pathname)
+    // A session that could not be renewed because its member is suspended: they are told, instead of asked to sign in again.
+    if (isSuspension(error)) return withCookies(pathname.startsWith('/api/') ? suspendedReply() : toSuspended(request), response)
     if (pathname.startsWith('/api/')) {
       return withCookies(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }), response)
     }
@@ -94,11 +98,15 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return withCookies(NextResponse.json({ error: OTHER_MEMBER_TEXT, code: 'other_member' }, { status: 412, headers: { [OTHER_MEMBER_HEADER]: '1' } }), response)
   }
 
+  const guestOnly = isGuestOnlyRequest(request.method, request.nextUrl)
+  if (guestOnly && isSuspension(error)) return withCookies(toSuspended(request), response)
+
   // Guest-only pages (DEC-273): a signed-in member goes Home, before anything renders. The destination is fixed, so a
   // `next` parameter is never followed. Confirmed with the Auth server, not only the token: a revoked session can still
   // hold a valid token, and sending it Home would loop with Home, which sends it back to sign in.
-  if (isAuthenticated && isGuestOnlyRequest(request.method, request.nextUrl)) {
-    const { data: current } = await supabase.auth.getUser()
+  if (isAuthenticated && guestOnly) {
+    const { data: current, error: refused } = await supabase.auth.getUser()
+    if (isSuspension(refused)) return withCookies(toSuspended(request), response)
     if (current.user && !current.user.is_anonymous) {
       const home = request.nextUrl.clone()
       home.pathname = '/'
@@ -203,6 +211,14 @@ async function checkUsernameGate(
   const cookie = usernameGateCookie(userId)
   response.cookies.set(cookie.name, cookie.value, cookie.options)
   return { redirect: false, response }
+}
+
+/** The page that tells a suspended member so. It is public and leads nowhere by itself, so nothing goes round in circles. */
+function toSuspended(request: NextRequest): NextResponse {
+  const page = request.nextUrl.clone()
+  page.pathname = SUSPENDED_PATH
+  page.search = ''
+  return NextResponse.redirect(page)
 }
 
 /** Carry refreshed session cookies and cache headers onto a new response. */

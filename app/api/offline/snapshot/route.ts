@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 import { buildOfflineSnapshot } from '@/lib/offline/snapshot.server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 import { readAuthenticatedUser } from '@/lib/supabase/server'
 
 /*
@@ -9,7 +10,7 @@ import { readAuthenticatedUser } from '@/lib/supabase/server'
  *
  * 200  the snapshot, with an ETag over its content; the browser stores it on the device (lib/offline/store.ts)
  * 304  the device's copy (If-None-Match) is still current: nothing is sent again
- * 401  no member session: the device deletes its copy
+ * 401  no member session: the device deletes its copy; 403 for a suspended member, who loses it too
  * 503  the Auth server or the database could not answer: the device keeps its copy and tries again later
  *
  * Never cached by the browser, a CDN or the service worker (private, no-store; /api/* is network-only in public/sw.js).
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
     if (!user) {
       return unavailable
         ? NextResponse.json({ error: 'Could not check your session. Try again shortly.' }, { status: 503, headers: HEADERS })
-        : NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: HEADERS })
+        : signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: HEADERS })
     }
     const snapshot = await buildOfflineSnapshot(supabase, user.id)
     // The tag covers everything except the moment of reading, so an unchanged copy keeps its tag.

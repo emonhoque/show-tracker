@@ -7,6 +7,7 @@ import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { invitationTokenSchema, oauthFailureNotice } from '@/lib/auth/registration'
+import { SUSPENDED_PATH } from '@/lib/suspended'
 
 /**
  * Exchanges a Supabase OAuth PKCE code for a session cookie.
@@ -46,6 +47,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // Auth says so after the provider has proved who it is.
+  if (searchParams.get('error_code') === 'user_banned') return NextResponse.redirect(new URL(SUSPENDED_PATH, origin))
   const notice = oauthFailureNotice(searchParams)
   // Someone who came from their invitation goes back to it: another account, or a password, is chosen there.
   if (invitation.success && ['invitation_required', 'oauth_cancelled', 'oauth_email_required'].includes(notice)) {

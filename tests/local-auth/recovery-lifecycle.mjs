@@ -736,6 +736,31 @@ export async function recoveryLifecycle(ctx) {
   const anonymous = await emailChange.requestEmailChange(null, form({ email: `nobody-${rand()}@example.test` }))
   rec('LR-110i', 'with no member session the email-change action refuses and sends nothing', !anonymous.ok && /Sign in again/.test(anonymous.message), anonymous.message)
 
+  // ---- LR-186 a suspended member with an open session (DEC-1073): told so everywhere, let back in by lifting it, and never by an old session ----
+  const wHeld = new Browser()
+  stand(wHeld, '/auth/login')
+  await redirectOf(() => actions.login('', form({ email: holderEmail, password: holder.pass, next: '/' })))
+  const suspend = (until) => psql(`update auth.users set banned_until = ${until} where id = '${holder.signIn.id}'`)
+  const callback = await load('app/auth/callback/route.ts')
+  suspend("now() + interval '100 years'")
+  const heldRead = await request(wHeld, 'GET', '/api/profile', profileRoute)
+  const heldChange = await request(wHeld, 'PATCH', '/api/profile', profileRoute, form({ display_name: 'While Suspended' }))
+  const heldSignIn = await request(wHeld, 'GET', '/auth/login')
+  const heldPage = await request(wHeld, 'GET', '/auth/suspended')
+  const said = [heldRead, heldChange].every((answer) => answer.status === 403 && /"code":"suspended"/.test(answer.body ?? ''))
+  rec('LR-186a', 'a suspended member with an open session is answered "suspended", not "signed out": reading and changing alike; the sign-in page leads to the page that says so, and that one is reached without a circle',
+    said && heldSignIn.location === '/auth/suspended' && heldPage.passed && nameOf(holder.signIn.id) !== 'While Suspended', `${heldRead.status} ${heldChange.status} ${heldSignIn.location}`)
+  const formAnswers = []
+  for (const pass of [holder.pass, 'not-the-password-1']) { stand(new Browser(), '/auth/login'); formAnswers.push((await redirectOf(() => actions.login('', form({ email: holderEmail, password: pass, next: '/' })))).returned) }
+  stand(new Browser(), '/auth/login')
+  const unknown = (await redirectOf(() => actions.login('', form({ email: `nobody-${rand()}@example.test`, password: password(), next: '/' })))).returned
+  rec('LR-186b', 'the sign-in form tells nobody that an account is suspended: the right password, a wrong one and an unknown address get one answer', formAnswers.every((answer) => typeof answer === 'string' && answer === unknown), String(unknown))
+  const fromProvider = await callback.GET(new NextRequest(new URL('/auth/callback?error=access_denied&error_code=user_banned&error_description=User+is+banned', origin)))
+  rec('LR-186c', 'a refused sign-in with a provider leads to the same page', where(fromProvider.headers.get('location')) === '/auth/suspended', String(where(fromProvider.headers.get('location'))))
+  suspend('null')
+  const back = await request(wHeld, 'GET', '/api/profile', profileRoute)
+  rec('LR-186d', 'once the suspension is lifted the member is answered again', back.status === 200, String(back.status))
+
   // ---- LR-111, LR-112 the codes in the same emails (FT-0380): they confirm and reset on the page that asked, and sign nobody in ----------
   /** The code Auth would put in the email, for an account that exists. Asking for it replaces the one before. */
   const codeFor = async (type, address, extra = {}) => {

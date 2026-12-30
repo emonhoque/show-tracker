@@ -9,7 +9,8 @@ import { getSupabasePublicEnv } from './env'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
 import { sessionCookieOptions } from './session-cookie'
-import { couldNotCheck, markUnchecked } from '@/lib/supabase/unchecked'
+import { couldNotCheck, markSuspended, markUnchecked } from '@/lib/supabase/unchecked'
+import { isSuspension } from '@/lib/suspended'
 
 /**
  * Per-request Supabase client acting as the signed-in user.
@@ -101,6 +102,7 @@ export async function claimedMemberOrUnchecked(): Promise<ClaimedMember | 'unche
   const supabase = await memberClient()
   const { data, error } = await supabase.auth.getClaims()
   if (error && isNoAnswer(error)) markUnchecked(supabase)
+  if (isSuspension(error)) markSuspended(supabase)
   const claims = data?.claims
   if (claims?.sub && claims.is_anonymous !== true && hasPrimaryCredential(claims)) return { supabase, userId: claims.sub }
   return couldNotCheck(supabase) ? 'unchecked' : null
@@ -126,6 +128,7 @@ export async function readAsMember<T>(read: (session: MemberSession) => Promise<
   const { data, error } = await supabase.auth.getClaims()
   const claims = data?.claims
   if (error && isNoAnswer(error)) markUnchecked(supabase)
+  if (isSuspension(error)) markSuspended(supabase)
   if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims)) return { supabase, user: null }
   const reading = read({ supabase, user: { id: claims.sub } })
   reading.catch(() => {}) // awaited below, and only for a verified member
@@ -162,6 +165,7 @@ async function verify(supabase: MemberSession['supabase']) {
   if (error) {
     const unavailable = isNoAnswer(error)
     if (unavailable) markUnchecked(supabase)
+    if (isSuspension(error)) markSuspended(supabase)
     return { supabase, user: null, unavailable }
   }
   if (!data.user || data.user.is_anonymous) return { supabase, user: null, unavailable: false }

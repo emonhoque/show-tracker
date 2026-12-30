@@ -158,6 +158,11 @@ test('another member never sees it: sign-out, an expired session, and a page mad
   assert.equal(app.keptAnswer(URL_A), null, 'the session has ended')
 
   await keepOne()
+  answers[URL_B] = () => new Response('{}', { status: 403, headers: { 'x-show-tracker-suspended': '1' } })
+  await app.window.fetch(URL_B)
+  assert.equal(app.keptAnswer(URL_A), null, 'suspended')
+
+  await keepOne()
   await app.render(app.page(BEN, { [URL_B]: '{"id":"ben"}' }, URL_B))
   assert.equal(app.keptAnswer(URL_A), null, 'Ann\'s answers are gone')
   assert.deepEqual(app.keptAnswer(URL_B), { id: 'ben' }, 'and Ben has his own')
