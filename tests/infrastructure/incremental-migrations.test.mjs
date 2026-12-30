@@ -205,7 +205,7 @@ const PINNED_INCREMENTAL = {
   // MIG-156 to MIG-164 (V2.3.6; FT-0407 to FT-0409): final and tested locally.
   '20270122000000_admin_permissions.sql': 'e76f9e68201207d0e9fe1d5bbb9fca86bd9f9ae131e574bbd264af8b7a422d41',
   '20270122000100_secret_badge_permissions.sql': '2387928a7dacc99fffd1c35fc7c196f81e04d440e5b163ec7bd82feebf479063',
-  '20270122000200_feature_audience.sql': '26c5fa6a281b5ba3dc06a1435ff9b2d5f403bb89dea93b37b66e8c7db2522dda',
+  '20270122000200_feature_audience.sql': 'ea3a86382aecdf76ca42837aaf1083047c033bfb57831ae05dec03c663a97e90',
   '20270122000300_corrections.sql': '8edb5f3c75fdbcbf528c75673f4101689d128643fcafd8a18cdcb38bef3bcc09',
   '20270122000400_artist_permissions.sql': '4b7f3aeeccc91a0c6548c55d006fc4574c98f0931227d60b2aaabe605c3d0b3b',
   '20270122000500_release_permissions.sql': '496316056c201bf1264b479181aa1bd0b70de418fdf49950feb63722bf5d5e9a',

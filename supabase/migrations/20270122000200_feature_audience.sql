@@ -5,6 +5,8 @@
 -- audience is "selected". private.feature_requirements holds the checks that must have passed before any member may have a feature. The Journal's four
 -- (S1, S2 and S7 of DR-529, V4 of DR-530) are written as open: until an administrator records each as passed, no audience but "nobody" is accepted,
 -- through no function.
+-- Journal cards, ticket stubs and dream festivals are parts of Studio ("part_of"): each has its own audience, and nobody has a part who does not have
+-- Studio. Studio's writers ask for the part they write; reading, downloading and deleting one's own never depends on any of it.
 --   private.feature_open(feature)     active member, and: everyone, or selected and on the list, or a full administrator
 --   public.my_features(previews)      every feature of the caller in one answer, instead of one question for each
 --   public.admin_features(), set_feature_audience, set_feature_member, record_feature_requirement   full administrators; each change is audited
@@ -12,10 +14,12 @@
 -- Explore cannot be given to single members and keeps asking for "everyone" (private.explore_progress_enabled, public.award_show_tracker_expert).
 --
 -- Accounts: access goes with a removed account, rests while it is suspended, and is carried over when two accounts are joined.
--- Compatibility: nothing is turned on or off; a feature without a row until now gets one with "nobody". The previous application works on this database;
--- its switches set everyone or nobody, and its switch of the Journal is refused while a check is open.
+-- Compatibility: nobody gains or loses anything while Studio and the Journal are off for members, as on every database this meets. A feature without a row
+-- until now gets one with "nobody"; ticket stubs and dream festivals start with "everyone", as they came with Studio before. The previous application works on
+-- this database; its switches set everyone or nobody, its switch of the Journal is refused while a check is open, and the Journal needs Studio there too.
 -- Rollback: set every audience to everyone or nobody, drop the new functions and the two tables, add "enabled" again as an ordinary column from
--- audience = 'everyone' with the constraint of MIG-155, then drop the new columns and restore the replaced functions from their earlier files.
+-- audience = 'everyone' with the constraint of MIG-155, then drop the new columns and restore the replaced functions
+-- (private.studio_open first) from their earlier files.
 begin;
 set local lock_timeout = '5s';
 
@@ -23,13 +27,18 @@ alter table private.feature_settings add column label text;
 alter table private.feature_settings add column audit_id uuid;
 alter table private.feature_settings add column selectable boolean not null default true;
 alter table private.feature_settings add column audience text not null default 'nobody';
+alter table private.feature_settings add column part_of text;
 update private.feature_settings set audience = 'everyone' where enabled;
+-- The names were listed here; the register names its features itself.
+alter table private.feature_settings drop constraint feature_settings_feature;
 -- One line for each row, so that a new baseline takes these rows over as they stand (scripts/lib/baseline-generator.mjs, initializationAfter).
 insert into private.feature_settings (feature, label, audit_id, selectable) values ('explore', 'Explore Show Tracker', '00000000-0000-4000-8000-000000000101', false) on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable;
 insert into private.feature_settings (feature, label, audit_id, selectable) values ('venue_guides', 'Venue guides', '00000000-0000-4000-8000-000000000102', true) on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable;
-insert into private.feature_settings (feature, label, audit_id, selectable) values ('journal', 'Journal', '00000000-0000-4000-8000-000000000103', true) on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable;
+insert into private.feature_settings (feature, label, audit_id, selectable, part_of) values ('journal', 'Journal cards', '00000000-0000-4000-8000-000000000103', true, 'studio') on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable, part_of = excluded.part_of;
 insert into private.feature_settings (feature, label, audit_id, selectable) values ('studio', 'Studio', '00000000-0000-4000-8000-000000000104', true) on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable;
-alter table private.feature_settings drop constraint feature_settings_feature;
+-- Whoever has Studio had both of these before: they start for everyone, which is nobody while Studio is off.
+insert into private.feature_settings (feature, label, audit_id, selectable, part_of, audience) values ('ticket_stubs', 'Ticket stubs', '00000000-0000-4000-8000-000000000105', true, 'studio', 'everyone') on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable, part_of = excluded.part_of;
+insert into private.feature_settings (feature, label, audit_id, selectable, part_of, audience) values ('dream_festivals', 'Dream festivals', '00000000-0000-4000-8000-000000000106', true, 'studio', 'everyone') on conflict (feature) do update set label = excluded.label, audit_id = excluded.audit_id, selectable = excluded.selectable, part_of = excluded.part_of;
 alter table private.feature_settings alter column label set not null;
 alter table private.feature_settings alter column audit_id set not null;
 alter table private.feature_settings drop column enabled;
@@ -37,8 +46,12 @@ alter table private.feature_settings add column enabled boolean generated always
 alter table private.feature_settings add constraint feature_settings_feature check (feature ~ '^[a-z][a-z_]{1,39}$');
 alter table private.feature_settings add constraint feature_settings_audience check (audience in ('nobody', 'selected', 'everyone') and (selectable or audience <> 'selected'));
 alter table private.feature_settings add constraint feature_settings_audit_id unique (audit_id);
+alter table private.feature_settings add constraint feature_settings_part_of check (part_of <> feature);
 comment on table private.feature_settings is
   'The register of the features a full administrator makes available: one row each. Asked through private.feature_open and public.my_features, changed only through public.set_feature_audience.';
+-- No foreign key, for the reason given at private.feature_access. A part of something that does not exist is open to nobody.
+comment on column private.feature_settings.part_of is
+  'The feature this one belongs to: whoever does not have that has no part of it, whatever its own audience is.';
 
 -- "feature" is no foreign key on purpose: set_feature_member checks it, and restoring a backup empties private.feature_settings, whose rows this file writes,
 -- before it loads them. That is refused while a table that is not emptied with it refers to it.
@@ -78,6 +91,23 @@ insert into private.feature_requirements (feature, code, position, sentence) val
 insert into private.feature_requirements (feature, code, position, sentence) values ('journal', 'S7', 3, 'The warning when signing out with an unfinished card') on conflict (feature, code) do nothing;
 insert into private.feature_requirements (feature, code, position, sentence) values ('journal', 'V4', 4, 'The daily deletion of unused photos, seen on production') on conflict (feature, code) do nothing;
 
+-- One feature by itself; what it belongs to is asked by the two functions below.
+create function private.feature_given(p_feature text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from private.feature_settings f
+                  where f.feature = p_feature
+                    and (f.audience = 'everyone'
+                      or (f.audience = 'selected' and exists (select 1 from private.feature_access a where a.feature = f.feature and a.user_id = (select auth.uid())))))
+$$;
+comment on function private.feature_given(text) is
+  'Whether a feature''s own audience holds the caller. Not enough by itself: it asks neither for an active member nor for what the feature is a part of.';
+revoke all on function private.feature_given(text) from public, anon, authenticated, service_role;
+
 create function private.feature_open(p_feature text)
 returns boolean
 language sql
@@ -89,14 +119,14 @@ as $$
   select (select private.is_member())
      and exists (select 1 from private.feature_settings f
                   where f.feature = p_feature
-                    and (f.audience = 'everyone' or (select private.is_admin())
-                      or (f.audience = 'selected' and exists (select 1 from private.feature_access a where a.feature = f.feature and a.user_id = (select auth.uid())))))
+                    and ((select private.is_admin())
+                      or (private.feature_given(f.feature) and (f.part_of is null or private.feature_given(f.part_of)))))
 $$;
 comment on function private.feature_open(text) is
-  'Whether the caller may use a feature: an active member, and it is for everyone, or for selected members and they are on the list, or they are a full administrator.';
+  'Whether the caller may use a feature: an active member whom its audience holds, and also that of the feature it is a part of, or a full administrator.';
 revoke all on function private.feature_open(text) from public, anon, authenticated, service_role;
 
-create function private.feature_state(p_feature text, p_preview boolean)
+create function private.feature_state(p_feature text, p_previews text[])
 returns text
 language sql
 stable
@@ -105,18 +135,20 @@ set search_path = ''
 as $$
   select case
     when not (select private.is_member()) then 'off'
-    when exists (select 1 from private.feature_settings f
-                  where f.feature = p_feature
-                    and (f.audience = 'everyone'
-                      or (f.audience = 'selected' and exists (select 1 from private.feature_access a where a.feature = f.feature and a.user_id = (select auth.uid()))))) then 'on'
-    when coalesce(p_preview, false) and (select private.is_admin())
-     and exists (select 1 from private.feature_settings f where f.feature = p_feature and f.selectable) then 'preview'
-    else 'off'
+    else coalesce((
+      select case
+          when private.feature_given(f.feature) and (f.part_of is null or private.feature_given(f.part_of)) then 'on'
+          when (select private.is_admin())
+           and (private.feature_given(f.feature) or (f.selectable and f.feature = any (p_previews)))
+           and (f.part_of is null or private.feature_given(f.part_of) or f.part_of = any (p_previews)) then 'preview'
+          else 'off'
+        end
+        from private.feature_settings f where f.feature = p_feature), 'off')
   end
 $$;
-comment on function private.feature_state(text, boolean) is
-  'What the caller is shown of a feature: "on", "preview" for a full administrator who asked for it, or "off". A preview exists for the features that can be given to single members.';
-revoke all on function private.feature_state(text, boolean) from public, anon, authenticated, service_role;
+comment on function private.feature_state(text, text[]) is
+  'What the caller is shown of a feature: "on", "preview" for a full administrator who asked for it, or "off". A part follows what it belongs to. A preview exists for the features that can be given to single members.';
+revoke all on function private.feature_state(text, text[]) from public, anon, authenticated, service_role;
 
 create function public.my_features(p_previews text[] default '{}')
 returns jsonb
@@ -125,7 +157,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_object_agg(f.feature, private.feature_state(f.feature, f.feature = any (coalesce(p_previews, '{}')))), '{}'::jsonb)
+  select coalesce(jsonb_object_agg(f.feature, private.feature_state(f.feature, coalesce(p_previews, '{}'))), '{}'::jsonb)
     from private.feature_settings f
 $$;
 comment on function public.my_features(text[]) is
@@ -340,7 +372,7 @@ begin
   end if;
   return jsonb_build_object(
     'members', (select count(*) from public.profiles p where private.account_is_active(p.id)),
-    'features', (select jsonb_agg(jsonb_build_object('feature', f.feature, 'label', f.label, 'audit_id', f.audit_id, 'audience', f.audience, 'selectable', f.selectable,
+    'features', (select jsonb_agg(jsonb_build_object('feature', f.feature, 'label', f.label, 'audit_id', f.audit_id, 'audience', f.audience, 'selectable', f.selectable, 'part_of', f.part_of,
         'changed_at', f.changed_at, 'changed_by', (select c.display_name from public.profiles c where c.id = f.changed_by),
         'selected', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.display_name, 'username', p.username, 'avatar_url', p.avatar_url,
             'active', private.account_is_active(p.id), 'given_at', a.given_at) order by lower(p.display_name), p.id)
@@ -363,33 +395,141 @@ create or replace function private.journal_open()
  SET search_path TO ''
 as $$ select private.feature_open('journal') $$;
 
-create or replace function private.studio_open()
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-as $$ select private.feature_open('studio') $$;
+-- Studio's writers ask for the part they write. Rights and comments stay as they are. Reading and deleting one's own creations asks for none of it.
+create or replace function public.tear_studio_stub(p_save uuid, p_stub uuid, p_show uuid, p_facts jsonb, p_document jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := (select auth.uid());
+  v_old public.studio_creations;
+begin
+  if not (select private.is_member()) then
+    raise exception 'Only members have a Studio' using errcode = '42501';
+  end if;
+  if p_save is null or p_stub is null or p_show is null or not private.studio_facts_ok(p_facts) or not private.studio_stub_ok(p_document) then
+    raise exception 'This stub cannot be saved as it is' using errcode = '22023';
+  end if;
+  perform private.studio_lock(v_user);
+  select * into v_old from public.studio_creations c where c.id = p_stub;
+  if found then
+    if v_old.user_id <> v_user then return jsonb_build_object('status', 'not_found'); end if;
+    -- The answer to this very save got lost: it is given again, and nothing is done twice. This holds also after Studio was turned off.
+    if v_old.last_save = p_save then return jsonb_build_object('status', 'saved', 'revision', v_old.revision); end if;
+    return jsonb_build_object('status', 'revision', 'revision', v_old.revision, 'save', v_old.last_save);
+  end if;
+  if not (select private.feature_open('ticket_stubs')) then return jsonb_build_object('status', 'off'); end if;
+  -- A ticket is torn for a show the member went to, whose day at the venue has come and which was neither postponed nor cancelled (MIG-152). The show row is held until the stub stands.
+  perform 1 from public.shows s where s.id = p_show and s.recycled_at is null for key share;
+  if not found or not exists (
+    select 1 from public.shows s join public.rsvps r on r.show_id = s.id and r.user_id = v_user and r.status = 'going'
+      left join public.venues v on v.id = s.venue_id
+     where s.id = p_show and s.lifecycle_status is null
+       and (s.date_time at time zone private.show_zone(v.time_zone))::date <= (now() at time zone private.show_zone(v.time_zone))::date) then
+    return jsonb_build_object('status', 'not_attended');
+  end if;
+  if exists (select 1 from public.studio_creations c where c.user_id = v_user and c.show_id = p_show) then
+    return jsonb_build_object('status', 'exists');
+  end if;
+  insert into public.studio_creations (id, user_id, kind, show_id, facts, document, last_save)
+    values (p_stub, v_user, 'stub', p_show, p_facts, p_document, p_save);
+  return jsonb_build_object('status', 'saved', 'revision', 1);
+end;
+$$;
+
+create or replace function public.note_studio_stub(p_save uuid, p_stub uuid, p_base integer, p_note text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := (select auth.uid());
+  v_old public.studio_creations;
+begin
+  if not (select private.is_member()) then
+    raise exception 'Only members have a Studio' using errcode = '42501';
+  end if;
+  if p_save is null or p_stub is null or p_base is null or not private.studio_line(to_jsonb(p_note), 60) then
+    raise exception 'This note cannot be saved as it is' using errcode = '22023';
+  end if;
+  perform private.studio_lock(v_user);
+  select * into v_old from public.studio_creations c where c.id = p_stub and c.user_id = v_user and c.kind = 'stub' for update;
+  if not found then return jsonb_build_object('status', 'not_found'); end if;
+  if v_old.last_save = p_save then return jsonb_build_object('status', 'saved', 'revision', v_old.revision); end if;
+  if v_old.revision <> p_base then return jsonb_build_object('status', 'revision', 'revision', v_old.revision, 'save', v_old.last_save); end if;
+  if not (select private.feature_open('ticket_stubs')) then return jsonb_build_object('status', 'off'); end if;
+  update public.studio_creations c set document = jsonb_set(c.document, '{note}', to_jsonb(p_note)), last_save = p_save, revision = c.revision + 1, updated_at = now()
+   where c.id = p_stub;
+  return jsonb_build_object('status', 'saved', 'revision', v_old.revision + 1);
+end;
+$$;
+
+create or replace function public.save_studio_festival(p_save uuid, p_festival uuid, p_base integer, p_document jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := (select auth.uid());
+  v_old public.studio_creations;
+  v_new boolean;
+begin
+  if not (select private.is_member()) then
+    raise exception 'Only members have a Studio' using errcode = '42501';
+  end if;
+  if p_save is null or p_festival is null or p_base is null or p_base < 0 or not private.studio_festival_ok(p_document) then
+    raise exception 'This festival cannot be saved as it is' using errcode = '22023';
+  end if;
+  perform private.studio_lock(v_user);
+  select * into v_old from public.studio_creations c where c.id = p_festival for update;
+  v_new := not found;
+  if not v_new then
+    if v_old.user_id <> v_user or v_old.kind <> 'festival' then return jsonb_build_object('status', 'not_found'); end if;
+    if v_old.last_save = p_save then return jsonb_build_object('status', 'saved', 'revision', v_old.revision); end if;
+    if v_old.revision <> p_base then return jsonb_build_object('status', 'revision', 'revision', v_old.revision, 'save', v_old.last_save); end if;
+  elsif p_base <> 0 then
+    return jsonb_build_object('status', 'not_found');
+  end if;
+  if not (select private.feature_open('dream_festivals')) then return jsonb_build_object('status', 'off'); end if;
+  if v_new then
+    -- A member may have more after two accounts were joined; those stay, and can be changed.
+    if (select count(*) from public.studio_creations c where c.user_id = v_user and c.kind = 'festival') >= 50 then
+      return jsonb_build_object('status', 'full');
+    end if;
+    insert into public.studio_creations (id, user_id, kind, document, last_save) values (p_festival, v_user, 'festival', p_document, p_save);
+    return jsonb_build_object('status', 'saved', 'revision', 1);
+  end if;
+  update public.studio_creations c set document = p_document, last_save = p_save, revision = c.revision + 1, updated_at = now() where c.id = p_festival;
+  return jsonb_build_object('status', 'saved', 'revision', v_old.revision + 1);
+end;
+$$;
+
+drop function private.studio_open();
 
 create or replace function public.journal_access(p_preview boolean DEFAULT false)
  RETURNS text
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
-as $$ select private.feature_state('journal', p_preview) $$;
+as $$ select private.feature_state('journal', case when p_preview then array['journal', 'studio'] else '{}' end) $$;
 
 create or replace function public.studio_access(p_preview boolean DEFAULT false)
  RETURNS text
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
-as $$ select private.feature_state('studio', p_preview) $$;
+as $$ select private.feature_state('studio', case when p_preview then array['studio'] else '{}' end) $$;
 
 create or replace function public.venue_guide_access(p_preview boolean DEFAULT false)
  RETURNS text
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
-as $$ select private.feature_state('venue_guides', p_preview) $$;
+as $$ select private.feature_state('venue_guides', case when p_preview then array['venue_guides'] else '{}' end) $$;
 
 -- Accounts.
 create or replace function private.member_removal_plan(p_user uuid)

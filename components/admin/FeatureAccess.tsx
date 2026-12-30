@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Check, CircleDashed } from 'lucide-react'
 import Link from '@/components/PressLink'
 import { Avatar } from '@/components/ui/avatar'
@@ -18,23 +18,17 @@ import { AccessError, changeAccess, TRY_AGAIN } from '@/components/admin/access'
 import { PersonPicker } from '@/components/admin/PersonPicker'
 import { formatAdminDate } from '@/lib/admin-time'
 import { failureText } from '@/lib/failure-text'
-import { AUDIENCES, audienceChange, audienceText, FEATURE_TEXT, openChecks, type Audience, type FeatureAdmin, type FeatureRequirement } from '@/lib/feature-access'
+import { AUDIENCES, audienceChange, audienceText, FEATURE_TEXT, openChecks, reach, type Audience, type FeatureAdmin, type FeatureRequirement } from '@/lib/feature-access'
 
 const LABELS: Record<Audience, string> = { nobody: 'Nobody', selected: 'Selected members', everyone: 'Everyone' }
 
 /** Who has each feature (FT-0407). Nothing changes before it was confirmed, except one member's access, which is one tap and taken back the same way. */
 export function FeatureAccess({ status, start, onChanged }: { status: AccessStatus; /** The feature to open first. */ start: string | null; onChanged: () => Promise<void> }) {
-  const [open, setOpen] = useState<string | null>(start)
+  // An address may name a part: then what it belongs to opens too.
+  const whole = status.features.find(({ feature }) => feature === start)?.part_of ?? null
   return (
     <>
-      <div className="grid gap-3">
-        {status.features.map((feature) => (
-          <Disclosure key={feature.feature} title={feature.label} summary={FEATURE_TEXT[feature.feature].about} status={<span className="access-state" data-audience={feature.audience}>{audienceText(feature)}</span>}
-            open={open === feature.feature} onOpenChange={(next) => setOpen(next ? feature.feature : null)}>
-            <FeaturePanel feature={feature} members={status.members} preview={(status.previews as string[]).includes(feature.feature)} onChanged={onChanged} />
-          </Disclosure>
-        ))}
-      </div>
+      <FeatureList status={status} features={status.features.filter((feature) => !feature.part_of)} whole={null} start={whole ?? start} startPart={whole && start} onChanged={onChanged} />
       <section className="grid gap-2" aria-labelledby="access-elsewhere">
         <h3 id="access-elsewhere" className="admin-section-title">Set elsewhere</h3>
         <ul className="access-links">
@@ -46,14 +40,47 @@ export function FeatureAccess({ status, start, onChanged }: { status: AccessStat
   )
 }
 
-function FeaturePanel({ feature, members, preview, onChanged }: { feature: FeatureAdmin; members: number; preview: boolean; onChanged: () => Promise<void> }) {
+/** Features one below the other, each opened by itself. The parts of a feature are such a list too, inside it. */
+function FeatureList({ status, features, whole, start, startPart = null, onChanged }: {
+  status: AccessStatus; features: FeatureAdmin[]; /** What they are parts of. */ whole: FeatureAdmin | null; start: string | null; startPart?: string | null; onChanged: () => Promise<void>
+}) {
+  const [open, setOpen] = useState<string | null>(start)
+  return (
+    <div className="grid gap-3">
+      {features.map((feature) => {
+        const parts = status.features.filter(({ part_of }) => part_of === feature.feature)
+        return (
+          <Disclosure key={feature.feature} as={whole ? 'h5' : 'h3'} title={feature.label} summary={FEATURE_TEXT[feature.feature].about} status={<span className="access-state" data-audience={feature.audience}>{audienceText(feature)}</span>}
+            open={open === feature.feature} onOpenChange={(next) => setOpen(next ? feature.feature : null)}>
+            <FeaturePanel feature={feature} whole={whole} members={status.members} previews={status.previews} onChanged={onChanged}>
+              {parts.length > 0 && (
+                <section className="access-parts" aria-labelledby={`access-in-${feature.feature}`}>
+                  <h4 id={`access-in-${feature.feature}`} className="admin-section-title">In {feature.label}</h4>
+                  <p className="admin-card-lede">Each has its own switch. Nobody has one of them without {feature.label}.</p>
+                  {feature.audience !== 'nobody' && parts.every(({ audience }) => audience === 'nobody') && <Alert tone="info">Nothing in {feature.label} is on, so no member sees it.</Alert>}
+                  <FeatureList status={status} features={parts} whole={feature} start={startPart} onChanged={onChanged} />
+                </section>
+              )}
+            </FeaturePanel>
+          </Disclosure>
+        )
+      })}
+    </div>
+  )
+}
+
+function FeaturePanel({ feature, whole, members, previews, onChanged, children }: {
+  feature: FeatureAdmin; whole: FeatureAdmin | null; members: number; previews: AccessStatus['previews']; onChanged: () => Promise<void>; /** Its parts. */ children?: ReactNode
+}) {
   const { showToast } = useToast(), id = useId()
   const [asking, setAsking] = useState<Audience | null>(null)
   const [picking, setPicking] = useState(false)
   const [recording, setRecording] = useState<FeatureRequirement | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const text = FEATURE_TEXT[feature.feature], open = openChecks(feature)
+  const text = FEATURE_TEXT[feature.feature], open = openChecks(feature), previewed = (id: string) => (previews as string[]).includes(id), preview = previewed(feature.feature)
+  // A part is seen inside what it belongs to, so there must be that to see: on for everyone, or its own preview.
+  const seen = !whole || whole.audience === 'everyone' || previewed(whole.feature)
   const run = async (change: object, done: string, description?: string): Promise<boolean> => {
     setBusy(true)
     setError('')
@@ -73,12 +100,12 @@ function FeaturePanel({ feature, members, preview, onChanged }: { feature: Featu
   const says: Record<Audience, string> = {
     nobody: text.off,
     selected: feature.selected.length ? 'Only the members on the list below.' : 'Only members on a list. Nobody is on it yet.',
-    everyone: feature.feature === 'explore' || feature.feature === 'venue_guides' ? 'Every member.' : 'Every member. Each can hide it for themselves.',
+    everyone: whole ? `Every member who has ${whole.label}.` : feature.feature === 'explore' || feature.feature === 'venue_guides' ? 'Every member.' : 'Every member. Each can hide it for themselves.',
   }
-  const change = asking && audienceChange(feature, asking, members)
+  const change = asking && audienceChange(feature, asking, members, whole)
   const confirm = async () => {
     if (!asking) return
-    const went = await run({ change: 'audience', feature: feature.feature, audience: asking, expected: feature.audience }, asking === 'nobody' ? `${feature.label} is off for members` : `${feature.label} is on for ${asking === 'everyone' ? 'everyone' : 'selected members'}`)
+    const went = await run({ change: 'audience', feature: feature.feature, audience: asking, expected: feature.audience }, asking === 'nobody' ? `${feature.label}: off for members` : `${feature.label}: on for ${asking === 'everyone' ? `everyone${whole ? ` with ${whole.label}` : ''}` : 'selected members'}`)
     if (went) setAsking(null)
   }
   return (
@@ -96,6 +123,7 @@ function FeaturePanel({ feature, members, preview, onChanged }: { feature: Featu
           )
         })}
       </fieldset>
+      {whole && feature.audience !== 'nobody' && reach(feature, feature.audience, whole, members) === 0 && <p className="admin-card-lede">{whole.audience === 'nobody' ? `${whole.label} is off for members, so nobody has this now.` : `Nobody chosen here has ${whole.label}, so nobody has this now.`}</p>}
       {feature.changed_at && <p className="admin-card-lede">Changed on {formatAdminDate(feature.changed_at)}{feature.changed_by ? ` by ${feature.changed_by}` : ''}.</p>}
 
       {feature.selectable && (
@@ -116,7 +144,7 @@ function FeaturePanel({ feature, members, preview, onChanged }: { feature: Featu
 
       {feature.selectable && feature.audience !== 'everyone' && (
         <IdentityList>
-          <IdentityRow title={<span id={`${id}-preview`}>Preview for me</span>} meta={<span id={`${id}-preview-state`}>{preview ? 'On. Only you, in this browser, after the next page load.' : 'Off. You see the app as members do.'}</span>}
+          <IdentityRow title={<span id={`${id}-preview`}>Preview for me</span>} meta={<span id={`${id}-preview-state`}>{!preview ? 'Off. You see the app as members do.' : seen ? 'On. Only you, in this browser.' : `On, but you do not see ${whole!.label} now. Turn on its preview too.`}</span>}
             actions={<Switch checked={preview} aria-disabled={busy} aria-labelledby={`${id}-preview`} aria-describedby={`${id}-preview-state`} className="after:absolute after:-inset-[11px] aria-disabled:cursor-progress aria-disabled:opacity-50"
               onCheckedChange={(on) => { if (!busy) void run({ change: 'preview', feature: feature.feature, on }, on ? 'Preview is on' : 'Preview is off', on ? `In this browser you have ${feature.label}; members do not.` : 'You see the app as members do.') }} />} />
         </IdentityList>
@@ -135,6 +163,7 @@ function FeaturePanel({ feature, members, preview, onChanged }: { feature: Featu
           </IdentityList>
         </section>
       )}
+      {children}
       {error && !asking && !picking && !recording && <Alert tone="danger">{error}</Alert>}
       <ul className="access-links">
         {text.page && <li><Link href={text.page.href}>{text.page.label}</Link></li>}

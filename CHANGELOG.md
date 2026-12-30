@@ -16,7 +16,9 @@ More hands for the shared records: a member can say that something is wrong, and
 - **Personal export** — The corrections you sent and what you may administer are part of it.
 
 ### For administrators and maintenance
-- **Access Management** — One place says who has a feature: nobody, selected members or everyone. The switches of the Journal, Studio, the venue guides and Explore moved here. A feature with required checks, such as the Journal, cannot be made available before they are recorded as passed.
+- **Access Management** — One place says who has a feature: nobody, selected members or everyone. The switches of the Journal, Studio, the venue guides and Explore moved here, and a change shows in your own navigation at once. A feature with required checks, such as the Journal, cannot be made available before they are recorded as passed.
+- **What is in Studio** — Journal cards, ticket stubs and dream festivals each have a switch of their own beneath Studio's. Without Studio nobody has any of them. Turning one off deletes nothing.
+- **One page for Studio** — The Journal's settings moved to Administration, Studio: photo storage, limits and deleted photos. The Journal's own entry is gone.
 - **Permissions for members** — A full administrator can let a member look after secret badges, artists, releases, venues, groups or shows, each on its own. Merging, deleting and revoking need a second permission. Members, registration, imports, time zones, the audit log and deleting for good stay with full administrators.
 - **Corrections** — The reports of members in one list, with the value of today beside the proposed one. "Open in editor" fills it in; nothing changes until somebody saves.
 - **Audit log** — It names the permission somebody used, and also records changes of a festival's look and information, Concert Day details, another member's presale, permissions, and who is a full administrator.

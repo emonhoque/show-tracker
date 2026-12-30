@@ -41,7 +41,7 @@ export const administrationSections = [
   { id: 'registration', group: 'community', label: 'Registration & Members', summary: 'Who can join, invitations and members.', href: '/profile/settings/admin/registration' },
   { id: 'access', group: 'community', label: 'Access Management', summary: 'Who has which feature, and who may administer what.', href: '/profile/settings/admin/access' },
   { id: 'explore', group: 'community', label: 'Explore Show Tracker', summary: 'Guide revisions and how many members explored them.', href: '/profile/settings/admin/explore' },
-  { id: 'journal', group: 'community', label: 'Journal', summary: 'Photo limits, storage and deleted photos.', href: '/profile/settings/admin/journal' },
+  { id: 'studio', group: 'community', label: 'Studio', summary: 'Photo limits, storage and deleted photos.', href: '/profile/settings/admin/studio' },
   { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Secret artist badges.', href: '/profile/settings/admin/badges', permission: 'badges.manage' },
   { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'Spotify, Apple Music, Discord and background jobs.', href: '/profile/settings/admin/integrations' },
   { id: 'data-management', group: 'system', label: 'Data Management', summary: 'Check the health of your catalog.', href: '/profile/settings/admin/data' },

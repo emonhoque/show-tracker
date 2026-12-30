@@ -31,7 +31,7 @@ test('navigation: three administration groups in order, short labels, unchanged 
   assert.deepEqual(sections.administrationGroups.map((group) => [group.id, group.label]), [['content', 'Content management'], ['community', 'Community'], ['system', 'System']])
   assert.deepEqual(sections.administrationByGroup({ administrator: true, permissions: [] }).map(({ id, sections: list }) => [id, list.map((s) => s.label)]), [
     ['content', ['Corrections', 'Shows', 'Artists', 'Releases', 'Venues', 'Groups', 'Import & Export']],
-    ['community', ['Registration & Members', 'Access Management', 'Explore Show Tracker', 'Journal', 'Secret Badges']],
+    ['community', ['Registration & Members', 'Access Management', 'Explore Show Tracker', 'Studio', 'Secret Badges']],
     ['system', ['Integrations & Jobs', 'Data Management', 'Audit Log']],
   ])
   const href = Object.fromEntries(sections.administrationSections.map((s) => [s.id, s.href]))
@@ -41,7 +41,7 @@ test('navigation: three administration groups in order, short labels, unchanged 
     'show-management': '/profile/settings/admin/shows', 'artist-management': '/profile/settings/admin/artists',
     'release-management': '/profile/settings/admin/releases', 'venue-management': '/profile/settings/admin/venues',
     'group-management': '/profile/settings/admin/groups', 'bulk-import': '/profile/settings/admin/bulk-importer',
-    registration: '/profile/settings/admin/registration', access: '/profile/settings/admin/access', explore: '/profile/settings/admin/explore', journal: '/profile/settings/admin/journal', 'secret-badges': '/profile/settings/admin/badges',
+    registration: '/profile/settings/admin/registration', access: '/profile/settings/admin/access', explore: '/profile/settings/admin/explore', studio: '/profile/settings/admin/studio', 'secret-badges': '/profile/settings/admin/badges',
     integrations: '/profile/settings/admin/integrations', 'data-management': '/profile/settings/admin/data',
     'audit-log': '/profile/settings/admin/audit',
   })

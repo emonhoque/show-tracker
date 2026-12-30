@@ -10,6 +10,7 @@
 .access-choice input { flex: none; width: 1.25rem; height: 1.25rem; accent-color: var(--primary); cursor: inherit; }
 .access-choice label > span { display: grid; gap: 2px; min-width: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; }
 .access-choice small { font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+.access-parts { display: grid; gap: 8px; min-width: 0; padding-inline-start: 16px; border-inline-start: 2px solid var(--border); }
 .access-links { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
 .access-links li { min-height: 32px; padding-block: 6px; }
 .access-links a { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }

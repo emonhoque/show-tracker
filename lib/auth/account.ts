@@ -2,11 +2,10 @@ import 'server-only'
 import { cache } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { memberPath } from '@/lib/entities'
-import { readJournalAccess } from '@/lib/journal/server/access.server'
-import { readStudioAccess } from '@/lib/studio/server/access.server'
+import { readMyFeatures } from '@/lib/feature-access.server'
 import { introductionStatusOf, readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
 import { readOwnAccount, type OwnAccount } from '@/lib/own-account'
-import { featureChoices, type FeatureChoices } from '@/lib/features'
+import { featureChoices, NO_PARTS, type FeatureChoices, type StudioParts } from '@/lib/features'
 import { linkServices, type LinkServices } from '@/lib/link-services'
 import { signedInMember } from '@/lib/auth/signed-in-member'
 import { readAdminAccess } from '@/lib/admin-access.server'
@@ -46,8 +45,9 @@ export interface AccountShell {
   features: FeatureChoices
   /** Whether the Journal is on for this member (MIG-137). */
   journal: boolean
-  /** Whether Studio is on for this member. */
+  /** Whether Studio is on for this member, and what is in it for them beside the Journal. */
   studio: boolean
+  studioParts: StudioParts
   /** Which music service and maps app come first (FT-0286). Unknown is the starting order. */
   links: LinkServices
 }
@@ -160,18 +160,18 @@ export async function getAccountShell(): Promise<AccountShell> {
   const readAt = Date.now()
   try {
     const session = await signedInMember()
-    if (!session) return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: linkServices(null) }
-    const [[member, introduction, features, links], companion, access, exploreEnabled, journal, studio] = await Promise.all([
+    if (!session) return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: NO_PARTS, links: linkServices(null) }
+    const [[member, introduction, features, links], companion, access, exploreEnabled, on] = await Promise.all([
       readIdentityAndIntroduction(session.supabase, session.userId),
       readSharedCompanionNav(),
       readAccessOnce(session.userId),
       readExploreEnabledOnce(session.userId),
-      readJournalAccess(session.supabase),
-      readStudioAccess(session.supabase),
+      readMyFeatures(session.supabase),
     ])
     // Row-level security answers the profile read only for an active member (SEC-041 (c)): without that row the status is not used.
-    return { member, introduction, companion, readAt, access: member?.preferences ? access : null, exploreEnabled, features, journal: journal !== 'off', studio: studio !== 'off', links }
+    return { member, introduction, companion, readAt, access: member?.preferences ? access : null, exploreEnabled, features, journal: on.journal !== 'off', studio: on.studio !== 'off',
+      studioParts: { stubs: on.ticket_stubs !== 'off', festivals: on.dream_festivals !== 'off' }, links }
   } catch {
-    return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: linkServices(null) }
+    return { member: null, introduction: null, companion: [], readAt, access: null, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: NO_PARTS, links: linkServices(null) }
   }
 }

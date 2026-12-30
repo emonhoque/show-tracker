@@ -122,7 +122,7 @@ function Pages({ journal, cards: withCards, api, first }: { journal: Kit; cards:
   const { studio, cards } = useMemo(() => {
     const to = (next: Anywhere) => { window.scrollTo(0, 0); setHere(({ visit }) => ({ ...next, visit: visit + 1 })) }
     return {
-      studio: { store, journal: withCards, go: (place) => to({ in: 'studio', place }), named: () => {} } satisfies StudioHost,
+      studio: { store, journal: withCards, stubs: true, festivals: true, go: (place) => to({ in: 'studio', place }), named: () => {} } satisfies StudioHost,
       cards: { member: MEMBER, api: journalApi, go: (place) => to(place.at === 'journal' ? { in: 'studio', place: { at: 'studio', shown: 'journal' } } : { in: 'journal', place }) } satisfies JournalHost,
     }
   }, [journalApi, store, withCards])

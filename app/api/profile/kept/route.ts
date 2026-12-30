@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic'
 export interface KeptData {
   /** `off`: the member does not have the feature, so this is the only place where it can be deleted. */
   journal: { off: boolean; cards: CardSummary[] }
-  studio: { off: boolean; creations: CreationRef[] }
+  stubs: { off: boolean; creations: CreationRef[] }
+  festivals: { off: boolean; creations: CreationRef[] }
 }
 
 export async function GET() {
@@ -21,7 +22,12 @@ export async function GET() {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401)
     const [access, cards, creations] = await Promise.all([readMyFeatures(supabase), readCards(supabase, user.id), listCreations(supabase, user.id)])
-    return reply({ journal: { off: access.journal === 'off', cards }, studio: { off: access.studio === 'off', creations } } satisfies KeptData)
+    const of = (kind: CreationRef['kind']) => creations.filter((one) => one.kind === kind)
+    return reply({
+      journal: { off: access.journal === 'off', cards },
+      stubs: { off: access.ticket_stubs === 'off', creations: of('stub') },
+      festivals: { off: access.dream_festivals === 'off', creations: of('festival') },
+    } satisfies KeptData)
   } catch (error) {
     console.error('Error in GET /api/profile/kept:', (error as { code?: string })?.code ?? 'unexpected')
     return reply({ error: 'Could not read what is kept.' }, 500)

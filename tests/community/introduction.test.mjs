@@ -184,26 +184,32 @@ test('the shell: one verified session; identity and status fail independently; n
     return rest
   }
   globalThis.introServerClient = shellClient(null, { data: null, error: null }, sample)
-  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: { music: 'spotify', maps: 'google' } })
+  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: { stubs: false, festivals: false }, links: { music: 'spotify', maps: 'google' } })
   globalThis.introServerClient = shellClient({ sub: USER, is_anonymous: true }, { data: null, error: null }, sample)
-  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: { music: 'spotify', maps: 'google' } })
+  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: { stubs: false, festivals: false }, links: { music: 'spotify', maps: 'google' } })
   // What they may administer (the detail pages' controls) comes with the member's row, from the verified account only.
   const none = { administrator: false, permissions: [] }
   const preferences = { theme_id: null, appearance_mode: 'system' }
   const member = { id: USER, displayName: 'Sample Member', avatarUrl: null, username: 'sample', profileHref: '/member/sample', preferences }
   globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null }, sample)
   access = { data: { administrator: false, permissions: [] }, error: null }
-  assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], access: none, exploreEnabled: false, features: {}, journal: false, studio: false, links: { music: 'spotify', maps: 'google' } })
+  assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], access: none, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: { stubs: false, festivals: false }, links: { music: 'spotify', maps: 'google' } })
   assert.deepEqual(asked, ['profiles'], 'one call answers both')
   // The optional features the member hid come in the same call; what this version does not know is left out (FT-0384).
   globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: null, feature_visibility: { spending: false, merch: true, later: false, goals: 'no' } }, error: null }, sample)
   assert.deepEqual((await getShell()).features, { spending: false, merch: true })
   assert.deepEqual(asked, ['profiles'])
   // Whether there is a Journal and a Studio is asked beside it (MIG-158), in one question; an answer that cannot be read means no.
-  for (const on of ['journal', 'studio']) {
-    globalThis.introServerClient = { ...shellClient({ sub: USER }, { data: null, error: null }, sample), rpc: async (name) => ({ data: name === 'my_features' ? { [on]: 'on' } : null, error: null }) }
-    const { journal, studio } = await getShell()
-    assert.deepEqual({ journal, studio }, { journal: on === 'journal', studio: on === 'studio' })
+  for (const [on, expected] of [
+    [['journal', 'studio'], { journal: true, studio: true, studioParts: { stubs: false, festivals: false } }],
+    [['studio', 'ticket_stubs'], { journal: false, studio: true, studioParts: { stubs: true, festivals: false } }],
+    [['studio', 'dream_festivals'], { journal: false, studio: true, studioParts: { stubs: false, festivals: true } }],
+    // A Studio with nothing in it is no page.
+    [['studio'], { journal: false, studio: false, studioParts: { stubs: false, festivals: false } }],
+  ]) {
+    globalThis.introServerClient = { ...shellClient({ sub: USER }, { data: null, error: null }, sample), rpc: async (name) => ({ data: name === 'my_features' ? Object.fromEntries(on.map((id) => [id, 'on'])) : null, error: null }) }
+    const { journal, studio, studioParts } = await getShell()
+    assert.deepEqual({ journal, studio, studioParts }, expected)
   }
   globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null }, sample)
   // The page for a missing address is part of every full load and names the member too: it asks the very same question, which one render answers once.
@@ -212,17 +218,17 @@ test('the shell: one verified session; identity and status fail independently; n
   assert.deepEqual(asked, ['profiles'], 'the joined call, which the shell has already made')
   assert.match(source('lib/auth/account.ts'), /getAccountIdentity[\s\S]{0,500}readIdentityAndIntroduction\(/)
   access = { data: { administrator: true, permissions: [] }, error: null }
-  assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], access: { administrator: true, permissions: [] }, exploreEnabled: false, features: {}, journal: false, studio: false, links: { music: 'spotify', maps: 'google' } })
+  assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], access: { administrator: true, permissions: [] }, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: { stubs: false, festivals: false }, links: { music: 'spotify', maps: 'google' } })
   // A permission comes along; a name this version does not know is left out.
   access = { data: { administrator: false, permissions: ['badges.manage', 'later.manage'] }, error: null }
   assert.deepEqual((await getShell()).access, { administrator: false, permissions: ['badges.manage'] })
   // A failed check is not an answer: the page asks for itself.
   access = { data: null, error: { message: 'unavailable' } }
-  assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: { music: 'spotify', maps: 'google' } })
+  assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: { stubs: false, festivals: false }, links: { music: 'spotify', maps: 'google' } })
   globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: '2026-12-08T12:00:00Z' }, error: null }, new Error('profile read failed'))
-  assert.deepEqual(await getShell(), { member: null, introduction: 'consumed', companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: { music: 'spotify', maps: 'google' } })
+  assert.deepEqual(await getShell(), { member: null, introduction: 'consumed', companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: { stubs: false, festivals: false }, links: { music: 'spotify', maps: 'google' } })
   globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: { message: 'preferences read failed' } }, sample)
-  assert.deepEqual(await getShell(), { member, introduction: 'unknown', companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, links: { music: 'spotify', maps: 'google' } })
+  assert.deepEqual(await getShell(), { member, introduction: 'unknown', companion: [], access: null, exploreEnabled: false, features: {}, journal: false, studio: false, studioParts: { stubs: false, festivals: false }, links: { music: 'spotify', maps: 'google' } })
 })
 
 // ---- The browser claim ----------------------------------------------------------------------------------------------

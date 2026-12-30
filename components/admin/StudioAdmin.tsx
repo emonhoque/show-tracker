@@ -1,6 +1,7 @@
 'use client'
 
-// Journal settings (DEC-995, DEC-999): who has the Journal, with the way to where that is set, the limits of its photo store and how full that is. Totals only: nothing here tells of a member, a card or a picture. Off, every card and photo is kept.
+// Studio's configuration (DEC-995, DEC-999; one page for Studio and the Journal since V2.3.6): the limits of the photo store of the Journal cards, how full it is and what
+// waits to be deleted. Who has Studio and what is in it is set in Access Management. Totals only: nothing here tells of a member, a card or a picture.
 import { useEffect, useState, type FormEvent } from 'react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { TRY_AGAIN } from '@/components/admin/access'
@@ -26,7 +27,7 @@ const patch = async (body: object) => {
   return data
 }
 
-export function JournalAdmin() {
+export function StudioAdmin() {
   const [status, setStatus] = useState<JournalStatus | 'failed' | null>(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -38,12 +39,12 @@ export function JournalAdmin() {
     return () => request.abort()
   }, [attempt])
   return (
-    <AdminWorkspaceLayout section="journal" title="Journal" description="Private cards members make for the shows they went to. You see totals here, never a card or a photo.">
+    <AdminWorkspaceLayout section="studio" title="Studio" description="Private things members make from their shows. You see totals here, never what somebody made.">
       <div className="admin-directory-page">
-        {status === null ? <AdminRecordsLoading label="Loading the Journal’s settings" />
-          : status === 'failed' ? <ErrorState title="Could not read the Journal’s settings" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
+        {status === null ? <AdminRecordsLoading label="Loading Studio’s settings" />
+          : status === 'failed' ? <ErrorState title="Could not read Studio’s settings" description="Check your connection and try again." onRetry={() => { setStatus(null); setAttempt((value) => value + 1) }} />
             : <>
-              <AvailableTo feature="journal" available={status.available} />
+              <AvailableTo feature="studio" available={status.available} />
               <Store store={status.store} />
               <Limits store={status.store} onSaved={(store) => setStatus({ ...status, store })} />
               <Tidying {...status.store.tidying} />
@@ -59,8 +60,9 @@ function Store({ store }: { store: JournalStore }) {
   const { used, store_mb, state, notice_percent, stop_percent } = store
   const percent = Math.round((used / 1048576 / store_mb) * 100)
   return (
-    <section className="grid gap-2" aria-labelledby="journal-store">
-      <h3 id="journal-store" className="admin-section-title">Photo storage</h3>
+    <section className="grid gap-2" aria-labelledby="studio-store">
+      <h3 id="studio-store" className="admin-section-title">Photo storage</h3>
+      <p className="admin-card-lede">The photos on Journal cards. Ticket stubs and dream festivals have none.</p>
       <p className="tabular-nums"><strong>{mb(used)} MB</strong> of {store_mb.toLocaleString('en-US')} MB, {percent} percent</p>
       <ProgressBar value={used / 1048576} max={store_mb} tone={TONE[state]} decorative />
       {state === 'free' && <p className="admin-card-lede">All members together. You get a notice here at {notice_percent} percent. At {stop_percent} percent nobody can add photos.</p>}
@@ -90,8 +92,8 @@ function Limits({ store, onSaved }: { store: JournalStore; onSaved: (store: Jour
     } catch (caught) { setError(failureText(caught, TRY_AGAIN)) } finally { setSaving(false) }
   }
   return (
-    <form className="grid max-w-md gap-3" onSubmit={(event) => void save(event)} noValidate aria-labelledby="journal-limits">
-      <h3 id="journal-limits" className="admin-section-title">Limits</h3>
+    <form className="grid max-w-md gap-3" onSubmit={(event) => void save(event)} noValidate aria-labelledby="studio-limits">
+      <h3 id="studio-limits" className="admin-section-title">Photo limits</h3>
       <Field label="For each member (MB)" description="250 MB hold about 600 photos. Lowering it deletes nothing: a member above it keeps every card and can change them." error={memberMb === null ? 'Choose a whole number from 1 to 1,000.' : undefined}>
         <Input type="number" inputMode="numeric" min={1} max={1000} step={1} value={member} onChange={(event) => setMember(event.target.value)} />
       </Field>
@@ -106,8 +108,8 @@ function Limits({ store, onSaved }: { store: JournalStore; onSaved: (store: Jour
 
 function Tidying({ waiting_files, waiting_bytes, late_files, last_run, last_deleted, last_failures, stray_files }: JournalStore['tidying']) {
   return (
-    <section className="grid gap-2" aria-labelledby="journal-tidying">
-      <h3 id="journal-tidying" className="admin-section-title">Deleted photos</h3>
+    <section className="grid gap-2" aria-labelledby="studio-tidying">
+      <h3 id="studio-tidying" className="admin-section-title">Deleted photos</h3>
       <p className="admin-card-lede">A photo taken off a card, or deleted with it, leaves the storage a day later, by itself.</p>
       <dl className="venue-guides-counts">
         {([

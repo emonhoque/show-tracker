@@ -22,7 +22,7 @@ import { ShowRsvp } from '@/components/ShowRsvp'
 import { ReconfirmAnswer, ShowStatusBadge, ShowStatusNotice } from '@/components/ShowStatus'
 import { ShowWeatherLine } from '@/components/ShowWeatherLine'
 import { SetOfTheNight } from '@/components/SetOfTheNight'
-import { useFeature } from '@/components/features/FeatureVisibility'
+import { useFeature, useStudioParts } from '@/components/features/FeatureVisibility'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
 import { CorrectionDialog } from '@/components/corrections/ReportCorrection'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
@@ -106,7 +106,7 @@ export function ShowOverview({
   const countdown = isPast || !goes ? null : formatDaysUntilShow(show.date_time, now, show.venue_time_zone)
   const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
   const canRecordArtists = went && userStatus === 'going' && hasLineup
-  const journal = useFeature('journal'), studio = useFeature('studio'), member = usePageMember()
+  const journal = useFeature('journal'), { stubs } = useStudioParts(), member = usePageMember()
   const { seen, reload: reloadSeen } = useSeenArtists(show.id, canRecordArtists, show.lineup_revision)
   // After a lineup change the count of the old lineup is not shown while the new one is read.
   const seenProgress = seen && seen.lineupRevision >= (show.lineup_revision ?? 0) ? seen : null
@@ -195,7 +195,7 @@ export function ShowOverview({
               </ShowRsvp>
               {/* A card is made, and a ticket torn, for a show that took place. What exists stays in reach, whatever became of its show since. */}
               {journal && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <NightCard key={show.id} member={member} showId={show.id} offered={went} />}
-              {studio && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <StubRow key={`stub-${show.id}`} member={member} showId={show.id} offered={went} />}
+              {stubs && member && userStatus === 'going' && (isPast || !goes || wasRescheduled(show)) && <StubRow key={`stub-${show.id}`} member={member} showId={show.id} offered={went} />}
             </section>
             {beside && setOfTheNight}
           </div>

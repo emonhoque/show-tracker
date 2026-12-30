@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
 import { readAvailableTo, type AvailableTo } from '@/lib/feature-admin.server'
 
-// The Journal for administrators (FT-0077, FT-0079): who has it (set in Access Management), the limits of its photo store, and how full that store is. Administrators only,
+// Studio's configuration (FT-0077, FT-0079): who has Studio (set in Access Management), the limits of the photo store of the Journal cards, and how full that store is. Administrators only,
 // checked here and again by each database function, which writes every change to the audit log. The answer holds totals of the whole store and
 // nothing about a member, a card or a picture.
 export const dynamic = 'force-dynamic'
@@ -17,7 +17,7 @@ export interface JournalStore {
   tidying: { waiting_files: number; waiting_bytes: number; late_files: number; last_run: string | null; last_deleted: number; last_failures: number; stray_files: number }
 }
 export interface JournalStatus {
-  /** null when it cannot be read. */
+  /** Studio's; null when it cannot be read. */
   available: AvailableTo | null
   store: JournalStore
 }
@@ -26,12 +26,12 @@ export async function GET() {
   try {
     const session = await adminSession()
     if (!session.ok) return session.response
-    const [available, store] = await Promise.all([readAvailableTo(session.supabase, 'journal'), session.supabase.rpc('admin_journal_store')])
+    const [available, store] = await Promise.all([readAvailableTo(session.supabase, 'studio'), session.supabase.rpc('admin_journal_store')])
     if (store.error) throw store.error
     return adminReply({ available, store: store.data as JournalStore } satisfies JournalStatus)
   } catch (error) {
     console.error('Error in GET /api/admin/journal:', (error as { code?: string })?.code ?? 'unexpected')
-    return adminReply({ error: 'Could not read the Journal’s settings.' }, 500)
+    return adminReply({ error: 'Could not read Studio’s settings.' }, 500)
   }
 }
 

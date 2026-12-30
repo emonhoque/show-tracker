@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
-import { AUDIENCES, AVAILABLE_FEATURES, type FeatureAdmin } from '@/lib/feature-access'
+import { AUDIENCES, AVAILABLE_FEATURES, STUDIO_PARTS, type FeatureAdmin } from '@/lib/feature-access'
 import { PREVIEW_COOKIES, wantedPreviews, type PreviewFeature } from '@/lib/feature-access.server'
 import { readFeatures } from '@/lib/feature-admin.server'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -86,9 +86,13 @@ export async function PATCH(request: NextRequest) {
     if (!body.success) return adminReply({ error: 'This change could not be understood. Reload the page and try again.' }, 400)
     const asked = body.data
     if (asked.change === 'preview') {
-      const store = await cookies(), name = PREVIEW_COOKIES[asked.feature]
-      if (asked.on) store.set(name, '1', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 24 * 90 })
-      else store.delete(name)
+      const store = await cookies()
+      // A part of Studio is seen inside it, so its preview brings Studio's along.
+      const names = asked.on && STUDIO_PARTS.some((part) => part === asked.feature) ? [PREVIEW_COOKIES[asked.feature], PREVIEW_COOKIES.studio] : [PREVIEW_COOKIES[asked.feature]]
+      for (const name of names) {
+        if (asked.on) store.set(name, '1', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 24 * 90 })
+        else store.delete(name)
+      }
       return adminReply({ status: 'updated' })
     }
     const db = session.supabase

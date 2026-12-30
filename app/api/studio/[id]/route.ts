@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 type Context = { params: Promise<{ id: string }> }
 const body = z.strictObject({ revision: z.number().int().positive() })
 
-export const DELETE = (request: Request, { params }: Context) => studioRoute('deleting a creation', false, async (db) => {
+export const DELETE = (request: Request, { params }: Context) => studioRoute('deleting a creation', null, async (db) => {
   const id = z.uuid().safeParse((await params).id), asked = body.safeParse(await request.json().catch(() => null))
   if (!id.success) return refuse('not_found')
   if (!asked.success) return refuse('invalid')

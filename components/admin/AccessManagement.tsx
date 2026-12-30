@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { ErrorState } from '@/components/ui/state-panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -19,7 +19,7 @@ const addressOf = (view: View, member?: string) => PATH + (view === 'features' ?
 
 /** Who has which feature, and who may administer what (V2.3.6, FT-0407 and FT-0408). The view and the person are part of the address. */
 export function AccessManagement() {
-  const search = useSearchParams()
+  const search = useSearchParams(), router = useRouter()
   const view = VIEWS.find(([id]) => id === search.get('tab'))?.[0] ?? 'features'
   const [status, setStatus] = useState<AccessStatus | 'failed' | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -34,6 +34,8 @@ export function AccessManagement() {
     const data = await readAccess(new AbortController().signal).catch(() => null)
     if (data) setStatus(data)
   }
+  // Who has a feature also decides what the administrator's own navigation holds, so the layout is read again and nothing has to be reloaded by hand.
+  const featureChanged = async () => { router.refresh(); await reread() }
   const open = (next: View, member?: string) => window.history[next === view && !member ? 'replaceState' : 'pushState'](null, '', addressOf(next, member))
   return (
     <AdminWorkspaceLayout section="access" title="Access Management" description="Who has which feature, and who may administer what.">
@@ -45,7 +47,7 @@ export function AccessManagement() {
                 <TabsList aria-label="Access Management" className="w-full sm:w-fit">
                   {VIEWS.map(([id, label]) => <TabsTrigger key={id} value={id} className="px-2 sm:px-3.5">{label}</TabsTrigger>)}
                 </TabsList>
-                <TabsContent value="features"><FeatureAccess status={status} start={search.get('feature')} onChanged={reread} /></TabsContent>
+                <TabsContent value="features"><FeatureAccess status={status} start={search.get('feature')} onChanged={featureChanged} /></TabsContent>
                 <TabsContent value="people"><AccessPeople status={status} member={search.get('member')} onOpen={(member) => open('people', member ?? undefined)} onChanged={reread} /></TabsContent>
                 <TabsContent value="areas"><AccessAreas status={status} onOpen={(member) => open('people', member)} /></TabsContent>
               </Tabs>

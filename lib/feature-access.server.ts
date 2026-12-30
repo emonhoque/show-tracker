@@ -8,7 +8,7 @@ import { ALL_OFF, featureStatesOf, type AvailableFeature, type FeatureStates } f
  * "Preview for me", kept by this browser under the names it always had. It gives nobody anything: the database shows a preview to full administrators
  * only. Explore has none.
  */
-export const PREVIEW_COOKIES = { journal: 'st-journal-preview', studio: 'st-studio-preview', venue_guides: 'st-guide-preview' } as const satisfies Partial<Record<AvailableFeature, string>>
+export const PREVIEW_COOKIES = { studio: 'st-studio-preview', journal: 'st-journal-preview', ticket_stubs: 'st-stubs-preview', dream_festivals: 'st-festivals-preview', venue_guides: 'st-guide-preview' } as const satisfies Partial<Record<AvailableFeature, string>>
 export type PreviewFeature = keyof typeof PREVIEW_COOKIES
 
 export async function wantedPreviews(): Promise<PreviewFeature[]> {

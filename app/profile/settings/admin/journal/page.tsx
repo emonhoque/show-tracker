@@ -1,11 +1,6 @@
-import type { Metadata } from 'next'
-import { JournalAdmin } from '@/components/admin/JournalAdmin'
-import { requireSettingsAdmin } from '@/lib/settings-admin.server'
+import { redirect } from 'next/navigation'
 
-export const metadata: Metadata = { title: 'Journal' }
-export const dynamic = 'force-dynamic'
-
-export default async function Page() {
-  await requireSettingsAdmin('journal')
-  return <JournalAdmin />
+/** The Journal's settings are part of Studio's (V2.3.6), whose page checks who opens it. The address stays for bookmarks. */
+export default function Page() {
+  redirect('/profile/settings/admin/studio')
 }

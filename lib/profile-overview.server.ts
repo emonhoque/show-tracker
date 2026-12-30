@@ -32,7 +32,11 @@ export async function readProfileOverview(db: SupabaseClient, userId: string, no
     settled('merch', readMerch(db, userId)),
     settled('spending', readSpending(db, userId)),
     settled('journal', access.then(async ({ journal }) => (journal === 'off' ? null : { cards: await countCards(db, userId) }))),
-    settled('studio', access.then(({ studio }) => (studio === 'off' ? null : countCreations(db, userId)))),
+    settled('studio', access.then(async ({ studio, ticket_stubs, dream_festivals }) => {
+      if (studio === 'off') return null
+      const { stubs, festivals } = await countCreations(db, userId)
+      return { stubs: ticket_stubs === 'off' ? 0 : stubs, festivals: dream_festivals === 'off' ? 0 : festivals }
+    })),
   ])
   return { figures: await figures, sections: { passport, badges, goals, bucketList, recap, merch, spending, journal, studio } }
 }
