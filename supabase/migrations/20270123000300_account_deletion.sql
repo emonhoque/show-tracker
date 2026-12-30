@@ -317,6 +317,7 @@ comment on function public.deletion_record_written(text, timestamp with time zon
 -- For whoever restores a backup, before the application is opened again. p_records: the copied records, [{user_sha256, state, by_member, due_at, noted_at}].
 -- Only a record newer than what the restored database knows counts. Who was deleted is deleted again. A plan is made again, or gets its later day; one whose day
 -- has passed gets seven days more, because an appeal may be lost and nobody can say from here whether it was carried out. Who kept the account keeps it.
+-- Run it with an empty list too: afterwards every record is copied again.
 create function private.reapply_deletions(p_records jsonb)
 returns jsonb
 language plpgsql
@@ -362,6 +363,8 @@ begin
       v_planned := v_planned + 1;
     end if;
   end loop;
+  -- The store beside a restored database may be a new, empty one: every record is copied again, and nothing is deleted before that.
+  update private.deletion_records r set written_at = null where r.written_at is not null;
   return jsonb_build_object('deleted', v_deleted, 'planned_again', v_planned, 'kept', v_kept);
 end;
 $$;
