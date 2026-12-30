@@ -6,7 +6,7 @@
 // schedules (docs: operations/BOT-SERVICE-CONTRACT.md). In the public demo no presale can be
 // added, because no reminder is ever delivered there.
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, ExternalLink, Pencil, Plus, X } from 'lucide-react'
 import { PresaleDialog } from '@/components/PresaleDialog'
 import { Badge } from '@/components/ui/badge'
@@ -38,6 +38,19 @@ export function ShowPresales({ showId }: { showId: string }) {
   // Closed until the member opens it: the heading still says how many presales there are.
   const [open, setOpen] = useState(false)
   const panelId = useId()
+  const section = useRef<HTMLElement>(null)
+
+  // A presale reminder links to `#presales`: the section is opened and brought into view, so the code and the sale page are there at once.
+  useEffect(() => {
+    const follow = () => {
+      if (window.location.hash !== '#presales') return
+      setOpen(true)
+      requestAnimationFrame(() => section.current?.scrollIntoView({ block: 'start' }))
+    }
+    queueMicrotask(follow)
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
+  }, [])
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -84,7 +97,7 @@ export function ShowPresales({ showId }: { showId: string }) {
   }
 
   return (
-    <section className="show-detail-section" aria-labelledby="show-presales-title">
+    <section ref={section} id="presales" className="show-detail-section" aria-labelledby="show-presales-title">
       <h2 id="show-presales-title" className="text-base font-bold">
         <button type="button" className="presale-section-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
           <span className="presale-section-title">Presales</span>
@@ -97,7 +110,7 @@ export function ShowPresales({ showId }: { showId: string }) {
       <p className="mb-2 text-sm text-muted-foreground">
         {DEMO_UI
           ? 'Presale reminders are not connected in the demo, so no presale can be added here.'
-          : `Add a presale and the group is reminded in Discord ${PRESALE_REMINDER_LEAD_MINUTES} minutes before it starts.`}
+          : `The group is reminded in Discord ${PRESALE_REMINDER_LEAD_MINUTES} minutes before a presale starts. If you are Going or Maybe and have no ticket yet, Show Tracker reminds you too.`}
       </p>
       {failed && (
         <div role="alert" className="flex items-center gap-3">
@@ -148,7 +161,7 @@ export function ShowPresales({ showId }: { showId: string }) {
         presale={editing === 'new' ? null : editing} onSaved={reload} />
       <ConfirmDialog open={cancelling !== null} onOpenChange={(open) => { if (!open) setCancelling(null) }}
         title="Cancel this presale?"
-        description="Its Discord reminder is cancelled too, and any announcement already posted is removed, so nothing more is posted for this presale."
+        description="Nobody is reminded of it any more, and an announcement already posted in Discord is removed."
         cancelLabel="Keep presale" confirmLabel="Cancel presale" loadingLabel="Cancelling…" loading={cancelBusy} error={cancelError} onConfirm={() => void confirmCancel()} />
     </section>
   )

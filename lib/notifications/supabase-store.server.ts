@@ -1,9 +1,9 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { effectiveChoices, effectiveSettings } from '@/lib/notifications/preferences'
-import { FESTIVAL_CANDIDATE_LIMIT, REMINDER_CANDIDATE_LIMIT } from '@/lib/notifications/store'
+import { FESTIVAL_CANDIDATE_LIMIT, PRESALE_CANDIDATE_LIMIT, REMINDER_CANDIDATE_LIMIT } from '@/lib/notifications/store'
 import type {
-  BucketListCandidate, ClaimedDelivery, DeliveryOutcome, DueEvent, FestivalCandidate, MemberChoices, NewDelivery, NewNotification, NewShow, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, ScheduledReminder, StoredNotification,
+  BucketListCandidate, ClaimedDelivery, DeliveryOutcome, DueEvent, FestivalCandidate, MemberChoices, NewDelivery, NewNotification, NewShow, NotificationStore, PresaleCandidate, ReminderCandidate, ReviewCandidate, ReviewShowRow, ScheduledReminder, StoredNotification,
 } from '@/lib/notifications/store'
 import type { ShowSnapshot } from '@/lib/notifications/templates'
 import type { VenuePlace } from '@/lib/place-label'
@@ -217,6 +217,11 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
       return withVenues(await pages(FESTIVAL_CANDIDATE_LIMIT, async (first, last) => (check('festival candidates',
         await db.rpc('notification_festival_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })
           .order('starts_at').order('user_id').order('item_id').range(first, last)) ?? []) as FestivalCandidate[]))
+    },
+    async presaleCandidates(from, to) {
+      return pages(PRESALE_CANDIDATE_LIMIT, async (first, last) => (check('presale candidates',
+        await db.rpc('notification_presale_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })
+          .order('starts_at').order('presale_id').order('user_id').range(first, last)) ?? []) as PresaleCandidate[])
     },
     async bucketListCandidates(now) {
       return withVenues((check('bucket list candidates', await db.rpc('notification_bucket_list_candidates', { p_now: now.toISOString() })) ?? []) as BucketListCandidate[])

@@ -29,6 +29,13 @@ export const NOTIFICATION_CATEGORIES = [
     status: 'active',
   },
   {
+    id: 'presales',
+    label: 'Presales',
+    description: 'A presale starts in 15 minutes, for a show you answered Going or Maybe and have no ticket for yet.',
+    defaults: { inApp: true, push: false },
+    status: 'active',
+  },
+  {
     id: 'achievements',
     label: 'Achievements',
     description: 'A badge you unlock, kept as a record.',

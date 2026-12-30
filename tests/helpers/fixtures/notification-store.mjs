@@ -30,6 +30,7 @@ export function memoryStore(seed = {}) {
     festivalCandidates: seed.festivalCandidates ?? [],
     bucketListCandidates: seed.bucketListCandidates ?? [],
     newShows: seed.newShows ?? [],
+    presaleCandidates: seed.presaleCandidates ?? [],
     events: (seed.events ?? []).map((event) => ({ created_at: '2027-07-09T14:59:00.000Z', ...event, done: false })),
     notifications: [],
     deliveries: [],
@@ -133,6 +134,8 @@ export function memoryStore(seed = {}) {
     // A list as it is, or a function of the window for a test whose timetable changes between runs.
     async festivalCandidates(from, to) { state.calls.push(['festivalCandidates']); return typeof state.festivalCandidates === 'function' ? state.festivalCandidates(from, to) : state.festivalCandidates },
     async bucketListCandidates() { state.calls.push(['bucketListCandidates']); return state.bucketListCandidates },
+    // As the database: only the presales that start inside the window.
+    async presaleCandidates(from, to) { state.calls.push(['presaleCandidates']); return state.presaleCandidates.filter((c) => new Date(c.starts_at) > from && new Date(c.starts_at) <= to) },
     async newShows() { state.calls.push(['newShows']); return state.newShows },
     async reviewShows() { state.calls.push(['reviewShows']); return state.reviewShows },
     async startRun(job) {

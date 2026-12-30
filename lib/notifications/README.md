@@ -79,6 +79,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 | Achievement | `achievement:<award id>` |
 | New shows | `new-shows:<member>:<when they were announced>` (one per announcement, however many shows) |
 | Correction | `correction:<request id>` (written by the database when the request is answered) |
+| Presales | `presale:<presale id>:<start ms>` (a presale moved to another time is a new reminder) |
 | Member's own test | `system-test:<30-second bucket>` (also the rate limit) |
 
 ## Consumers in this repository
@@ -124,7 +125,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 | `bucket_list` | **implemented** | bucket list consumer (`consumers/bucket-list.ts`) | on / **off**, and only for an entry whose alerts are on |
 | `new_shows` | **implemented** | new shows consumer (`consumers/new-shows.ts`) | on / **off** |
 | `corrections` | **implemented** | the database, when a correction is answered (`public.answer_correction`) | on / never |
-| presale | not an engine category | the Discord presale bot keeps it | — |
+| `presales` | **implemented** | presale consumer (`consumers/presales.ts`); the Discord presale bot is a separate channel | on / **off** |
 
 A reserved category is in the registry so a producer can be added without touching the engine, but members see no switch for it and
 `produce` ignores it until its registry entry is flipped to `active`. `attendance_review` was the first reserved category to get its producer (V2.1 Task 6); the other reserved ones below are not built in this repository.
@@ -140,7 +141,14 @@ the registry entry flipped to `active`.
 | ~~Festival stage-change reminders (FT-0174)~~ | `festival_schedule` | **Built (V2.2 WS-F, MIG-091)**, see the section below | — |
 | ~~Show changes and cancellations (FT-0293)~~ | `show_changes` | **Built (V2.3.4, MIG-152)**: part of `consumers/show-changes.ts` | — |
 | ~~Artist bucket-list alerts (FT-0140)~~ | `bucket_list` | **Built (V2.2 WS-G)**: `consumers/bucket-list.ts` reads the upcoming shows of listed artists in the scheduled job, with no outbox trigger | — |
-| Presale alerts | not in-app | — | The Discord presale bot owns presale reminders. An in-app presale notification would duplicate it; if wanted later it is one more consumer reading the same presale table |
+| ~~Presale reminders (FT-0314)~~ | `presales` | **Built (V2.3.8, DEC-1053)**, see the section below | — |
+
+**Presale reminders (FT-0314, V2.3.8, built).** `consumers/presales.ts` is one consumer and the `presales` step in `job.ts`:
+
+* **Who.** The service-role read `notification_presale_candidates(from, to)` returns active members who answered Going or Maybe and have no secured ticket. Cancelled presales, recycled shows and cancelled shows are left out; a postponed show can still go on sale.
+* **When.** At the first run within 15 minutes (and one more) of the start. Nothing is created ahead, so a presale that was cancelled or moved, a ticket that was secured and an answer that was changed need no withdrawal. After the start nothing is sent.
+* **What.** Category `presales`, kind `presale.reminder`, `url` `/shows/<id>#presales` (which opens the section), `topic` `show:<id>`, `urgent`: it does not wait for quiet hours, and push is off until the member chooses it. The text never holds the code or the link.
+* **Discord.** The presale bot keeps its own ledger (`presale_deliveries`). Neither channel reads the other.
 
 **Festival stage-change reminders (FT-0174, V2.2 WS-F, built).** `consumers/festival-stage-changes.ts` is one consumer and the `festival` step in `job.ts`, with no outbox trigger and no new schedule:
 
@@ -185,7 +193,7 @@ or the Discord senders directly.
   A push service answering 404/410 removes the device; 401/403 (our credentials) is a retry, never the device's fault; at most 3
   attempts; a device failing 5 times is dropped. A shared browser moves to the signed-in member on registration and the device is
   forgotten on sign out.
-* **Not here (by decision):** Discord, Pushover and email adapters. Discord bots, presale reminders and invitation email keep
+* **Not here (by decision):** Discord, Pushover and email adapters. Discord bots (with their own presale reminder) and invitation email keep
   their own working senders and are neither replaced nor called by this engine. The engine's channel boundary is the
   `PushSender` interface; a future adapter implements the same shape for a new `channel` value (the table and the ledger name the
   channel already).

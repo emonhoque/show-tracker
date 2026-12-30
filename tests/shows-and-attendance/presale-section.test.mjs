@@ -117,7 +117,7 @@ test('the Presales box is closed until opened, and its heading still says how ma
 test('the cancel dialog and the changelog describe the group reminder in Discord, not a member subscription', async () => {
   const { readFileSync } = await import('node:fs')
   const source = readFileSync(new URL('components/ShowPresales.tsx', root), 'utf8')
-  assert.match(source, /Its Discord reminder is cancelled too, and any announcement already posted is removed, so nothing more is posted for this presale\./)
+  assert.match(source, /Nobody is reminded of it any more, and an announcement already posted in Discord is removed\./)
   assert.doesNotMatch(source, /subscri/i)
   const changelog = readFileSync(new URL('CHANGELOG.md', root), 'utf8')
   const entry = changelog.split('\n').find((line) => line.startsWith('- **Presales on the show page**'))

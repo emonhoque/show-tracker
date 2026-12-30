@@ -3,6 +3,7 @@ import { processShowChanges } from '@/lib/notifications/consumers/show-changes'
 import { generateShowReminders } from '@/lib/notifications/consumers/show-reminders'
 import { generateAttendanceReviews } from '@/lib/notifications/consumers/attendance-review'
 import { generateFestivalStageReminders } from '@/lib/notifications/consumers/festival-stage-changes'
+import { generatePresaleReminders } from '@/lib/notifications/consumers/presales'
 import { generateBucketListAlerts } from '@/lib/notifications/consumers/bucket-list'
 import { announceNewShows } from '@/lib/notifications/consumers/new-shows'
 import type { NotificationStore } from '@/lib/notifications/store'
@@ -16,12 +17,13 @@ import type { NotificationStore } from '@/lib/notifications/store'
  *   2. show reminders    reminders due in the next 36 hours are created, scheduled, and those not sent yet follow the show and the answer;
  *   3. attendance review the post-show review prompt is created for members it is due for (FT-0074);
  *   4. festival          stage-change reminders for planned sets starting within 90 minutes are created (FT-0174);
- *   5. bucket list       members whose listed artist is on an upcoming show are told, once (FT-0140);
- *   6. new shows         shows added since the last run are announced together, once (FT-0403);
- *   7. plan              visible notifications become push deliveries, held for quiet hours;
- *   8. send              due deliveries are pushed, within the time budget;
- *   9. maintenance       four times a day: retention;
- *  10. journal           once a day: files of the Journal that belong to no photo any more are deleted (MIG-135). It has nothing to do with
+ *   5. presales          members without a ticket are told 15 minutes before a presale starts (FT-0314);
+ *   6. bucket list       members whose listed artist is on an upcoming show are told, once (FT-0140);
+ *   7. new shows         shows added since the last run are announced together, once (FT-0403);
+ *   8. plan              visible notifications become push deliveries, held for quiet hours;
+ *   9. send              due deliveries are pushed, within the time budget;
+ *  10. maintenance       four times a day: retention;
+ *  11. journal           once a day: files of the Journal that belong to no photo any more are deleted (MIG-135). It has nothing to do with
  *                        notifications and stands here, last, so that no second scheduler is needed.
  *
  * Every step is idempotent (dedup keys, a unique delivery per device, leases), so a run that dies halfway or two overlapping
@@ -58,6 +60,7 @@ export async function runNotificationJob(store: NotificationStore, sender: PushS
   await step('reminders', async () => { const r = await generateShowReminders(store, now); const found: Record<string, number> = { ...r }; delete found.scheduled; return found })
   await step('reviews', async () => { const r = await generateAttendanceReviews(store, now); return { candidates: r.candidates, prompts: r.prompts, created: r.created } })
   await step('festival', async () => { const r = await generateFestivalStageReminders(store, now); return { candidates: r.candidates, created: r.created } })
+  await step('presales', async () => { const r = await generatePresaleReminders(store, now); return { candidates: r.candidates, created: r.created } })
   await step('bucket', async () => { const r = await generateBucketListAlerts(store, now); return { candidates: r.candidates, created: r.created } })
   // After the bucket list, so that a member who was just told about a show for that reason is not told again.
   await step('new_shows', async () => { const r = await announceNewShows(store, now); return { shows: r.shows, created: r.created } })

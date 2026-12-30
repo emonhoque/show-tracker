@@ -218,6 +218,55 @@ export async function showPresaleChecks(db, ok) {
     return again !== p.id
   })
 
+  // -- The reminder in Show Tracker -----------------------------------------------------------------------------------------
+  const CANDIDATES = 'public.notification_presale_candidates(timestamp with time zone, timestamp with time zone)'
+  await step('FT-0314: only the notification job may read whom to remind of a presale', async () => {
+    const f = await one(`select prosecdef, proconfig, has_function_privilege('authenticated', oid, 'execute') auth, has_function_privilege('anon', oid, 'execute') anon,
+      has_function_privilege('service_role', oid, 'execute') svc from pg_proc where oid = '${CANDIDATES}'::regprocedure`)
+    return (f.prosecdef && !f.auth && !f.anon && f.svc && f.proconfig.includes('search_path=""')) || JSON.stringify(f)
+  })
+  await step('FT-0314: a presale about to start reminds who answered Going or Maybe and has no secured ticket, following every later change', async () => {
+    const people = ['b1', 'b2', 'b3', 'b4', 'b5'].map((end) => `f3140000-0000-4000-8000-0000000000${end}`)
+    const [going, maybe, no, secured, blocked] = people
+    await seedMembers(db, people.map((id, i) => ({ id, email: `ft314-r${i}@example.test`, name: `Reminder ${i}` })))
+    const show = (await one(`insert into public.shows (title, date_time, time_local, venue) values ('On Sale Soon', now() + interval '50 days', '20:00', 'Hall') returning id`)).id
+    await db.query(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going'), ($1, $3, 'maybe'), ($1, $4, 'not_going'), ($1, $5, 'going'), ($1, $6, 'going')`, [show, going, maybe, no, secured, blocked])
+    await db.query(`insert into public.show_ticket_status (show_id, user_id, status) values ($1, $2, 'secured')`, [show, secured])
+    await db.query(`update auth.users set banned_until = now() + interval '1 year' where id = $1`, [blocked])
+    const starts = inDays(6)
+    const presale = await save(BEN, { provider: 'Reminded', starts }, null, show)
+    const due = async (from, to, role = 'service_role') => (await as(role, null, () => q('select * from public.notification_presale_candidates($1, $2)', [from, to]))).filter((r) => r.show_id === show)
+    const before = (minutes, start = starts) => new Date(new Date(start).getTime() - minutes * 60000).toISOString()
+    const ids = async (...window) => (await due(...window)).map((r) => r.user_id).join()
+    const everyone = [going, maybe].join()
+    const seen = { rows: await due(before(15), before(0)) }
+    const shape = seen.rows.length === 2 && Object.keys(seen.rows[0]).join() === 'presale_id,show_id,title,presale_type,provider,starts_at,time_zone,user_id,answer' && seen.rows[0].presale_id === presale && seen.rows[0].title === 'On Sale Soon'
+    seen.early = await ids(before(30), before(1))
+    seen.started = await ids(before(0), before(-15))
+    seen.tooWide = await ids(before(60 * 49), before(0))
+    // The ticket is secured, and the answer changes: judged when the reminder is due.
+    await db.query(`insert into public.show_ticket_status (show_id, user_id, status) values ($1, $2, 'secured')`, [show, maybe])
+    seen.ticket = await ids(before(15), before(0))
+    await db.query(`delete from public.show_ticket_status where show_id = $1 and user_id = $2`, [show, maybe])
+    // Moved: due before the new start only.
+    const moved = inDays(7)
+    await save(BEN, { provider: 'Reminded', starts: moved }, presale, show)
+    seen.old = await ids(before(15), before(0))
+    seen.moved = await ids(before(15, moved), moved)
+    const during = async (change) => { await db.query(`update public.shows set ${change} where id = $1`, [show]); return ids(before(15, moved), moved) }
+    seen.postponed = await during("lifecycle_status = 'postponed', lifecycle_changed_at = now()")
+    seen.cancelledShow = await during("lifecycle_status = 'cancelled', lifecycle_changed_at = now()")
+    // Cancelling the show withdrew the presale for good (MIG-152), so a restored show does not bring it back.
+    seen.back = await during('lifecycle_status = null')
+    const other = inDays(8)
+    const called = await save(BEN, { provider: 'Called off', starts: other }, null, show)
+    seen.added = await ids(before(15, other), other)
+    await cancel(BEN, called)
+    seen.cancelled = await ids(before(15, other), other)
+    return (shape && seen.early === '' && seen.started === '' && seen.tooWide === '' && seen.ticket === going && seen.old === '' && seen.moved === everyone &&
+      seen.postponed === everyone && seen.cancelledShow === '' && seen.back === '' && seen.added === everyone && seen.cancelled === '') || JSON.stringify(seen)
+  })
+
   // -- A deleted show ------------------------------------------------------------------------------------------------------------
   await step('4.2: deleting a show cancels its presales as a member would, and each keeps the show\'s title', async () => {
     const show = (await one(`insert into public.shows (title, date_time, time_local, venue) values ('Going Away', now() + interval '80 days', '20:00', 'Hall') returning id`)).id
