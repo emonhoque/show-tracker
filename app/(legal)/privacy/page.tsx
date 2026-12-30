@@ -14,7 +14,7 @@ export default function PrivacyPolicy() {
     <article className="legal-document">
       <header>
         <h1>Privacy Policy</h1>
-        <p>Last updated December 29, 2026</p>
+        <p>Last updated December 30, 2026</p>
       </header>
 
       <section>
@@ -37,7 +37,8 @@ export default function PrivacyPolicy() {
           email address (which must be verified), an account identifier and basic profile details such as your name and
           profile picture. During setup we can offer your Google profile picture as your Show Tracker photo, and use it
           only if you choose it; a Discord picture is never used. We do not receive your Google or Discord password, and
-          we do not access your contacts, messages, servers or any other data in those accounts.</p>
+          we do not access your contacts, messages, servers or any other data in those accounts. If you connect one of them to an
+          account you already have, we keep the name and address it gives us so you can recognize it, and your Show Tracker address stays as it is.</p>
         <p><strong>What you add to Show Tracker.</strong> This includes:</p>
         <ul>
           <li>shows, venues, artists and lineups you add or edit;</li>
@@ -90,6 +91,8 @@ export default function PrivacyPolicy() {
           Features an administrator previews for themselves are saved with their account.</p>
         <p>When you suggest a correction, the administrators of that kind of record see your name, your suggestion, your note
           and the link you add. Other members do not. You can follow its status, and withdraw it while it is pending.</p>
+        <p>If an account is suspended or scheduled to be deleted by an administrator, full administrators see who decided it, when and why, and
+          the appeal its owner sends. The answer is sent to the owner by email. Other members see none of it.</p>
         <p><strong>Your Journal is yours alone.</strong> No page shows your cards, photos or notes to anyone else, administrators
           included, and nothing tells other members whether you have any. Administrators see only how much space all Journals take
           together. The people who run the servers hold the keys to the database and the photo store and could technically open what
@@ -136,7 +139,7 @@ export default function PrivacyPolicy() {
         <p>Show Tracker uses only the cookies it needs to work:</p>
         <ul>
           <li>authentication session cookies that keep you signed in;</li>
-          <li>a short-lived cookie used while you reset your password;</li>
+          <li>short-lived cookies used while you reset your password, connect a way to sign in or appeal a suspension;</li>
           <li>a cookie that remembers you have finished account setup;</li>
           <li>a cookie that remembers your theme and appearance.</li>
         </ul>
@@ -158,21 +161,29 @@ export default function PrivacyPolicy() {
       <section>
         <h2>Retention and account deletion</h2>
         <p>We keep your information while your account exists. You can view and change your profile, preferences and
-          records in the app at any time. To have your account removed, ask an administrator. Removal deletes your sign-in
-          account, profile, preferences, expenses, merchandise, private ticket records, followed artists, badges,
-          RSVPs, your Journal and what you made in Studio, the corrections you sent, and your uploaded profile photo is deleted with it. Photos you take off a Journal card, or delete
-          with it, leave the store about a day later. A Journal card or a ticket stub stays yours when the show itself is deleted. Merchandise photo files can remain in storage at
-          their unlisted addresses until they are cleaned up. Some shared records remain without being linked to
-          you: shows, venues and artists you added stay in the group&rsquo;s catalog, history from the earlier version of
-          Show Tracker returns to its original name, your username stays reserved so nobody else can take it, and
-          administrative records keep the action but not your identity. Copies in backups and technical logs remain
-          until they expire or are deleted.</p>
+          records in the app at any time.</p>
+        <p><strong>Deleting your account.</strong> You can schedule it in Settings, Account, with a code we send to your email address.
+          Your account is closed at once: you are signed out on other devices, and other members no longer see you. It is deleted 14 days later. Until then you
+          can sign in to download your information or keep your account. An administrator can also schedule a deletion; you can appeal it, and nothing
+          is deleted while your appeal is open. While Settings does not show &ldquo;Delete account&rdquo; yet, ask an administrator: they then remove the account at
+          once, and your username stays reserved.</p>
+        <p><strong>What is deleted.</strong> Your sign-in, profile and profile photo, preferences, RSVPs, tickets, expenses, merchandise, followed artists, goals, badges and
+          picks, your Journal and what you made in Studio, and the messages you sent with corrections or an appeal. You can join again later with the same address, as a new
+          member without your earlier history.</p>
+        <p><strong>What stays, without your name.</strong> Shows, venues and artists you added remain in the group&rsquo;s catalog, and administrative
+          records keep the action but not who you were. If you tell us why you are leaving, we keep your words and the month, not your name. Merchandise photo files can remain
+          in storage at their unlisted addresses until they are cleaned up.</p>
+        <p><strong>Backups.</strong> Copies remain in protected backups until those are replaced, normally within 90 days; the newest backup is always kept.
+          Backups are used only to recover the service, and accounts that were deleted are deleted again before a restored copy is used. For that we keep
+          a scrambled account number, without your name or address. Technical logs expire on the schedule of our providers.</p>
+        <p>Photos you take off a Journal card, or delete with it, leave the store about a day later. A Journal card or a ticket stub stays yours when
+          the show itself is deleted.</p>
       </section>
 
       <section>
         <h2>Your requests</h2>
         <p>You can download a copy of your information in Settings, Account. We note when you did, to limit how often it
-          can be done, never what was in it. To ask for a correction or deletion, or to ask a question about this policy,
+          can be done, never what was in it. To ask for a correction, or to ask a question about this policy,
           contact an administrator. We will respond as soon as we reasonably can.</p>
       </section>
 

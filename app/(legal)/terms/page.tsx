@@ -12,7 +12,7 @@ export default function TermsOfService() {
     <article className="legal-document">
       <header>
         <h1>Terms of Service</h1>
-        <p>Last updated December 13, 2026</p>
+        <p>Last updated December 30, 2026</p>
       </header>
 
       <section>
@@ -97,8 +97,8 @@ export default function TermsOfService() {
       <section>
         <h2>Suspension and termination</h2>
         <p>Administrators may suspend or remove an account that breaks these terms, puts other members or the service at
-          risk, or no longer belongs to a member of the group. You can stop using Show Tracker at any time and ask an
-          administrator to remove your account. The Privacy Policy explains what removal deletes and what remains.</p>
+          risk, or no longer belongs to a member of the group. You can appeal that decision. You can stop using Show Tracker
+          at any time and have your account deleted. The Privacy Policy explains how, what is deleted and what remains.</p>
       </section>
 
       <section>
