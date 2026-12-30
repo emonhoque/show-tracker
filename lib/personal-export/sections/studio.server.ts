@@ -25,10 +25,10 @@ export const readStudioSection: ReadSection = async (own) => {
       },
       {
         key: 'dream_festivals', title: 'Dream festivals',
-        columns: [{ key: 'festival_id', label: 'Festival id', id: true }, { key: 'name', label: 'Name' }, { key: 'days', label: 'Days' }, { key: 'lineup', label: 'Lineup' }, { key: 'design', label: 'Poster' }, { key: 'made', label: 'Made', kind: 'moment' }, { key: 'changed', label: 'Changed', kind: 'moment' }],
+        columns: [{ key: 'festival_id', label: 'Festival id', id: true }, { key: 'name', label: 'Name' }, { key: 'location', label: 'Location' }, { key: 'days', label: 'Days' }, { key: 'lineup', label: 'Lineup' }, { key: 'design', label: 'Poster' }, { key: 'made', label: 'Made', kind: 'moment' }, { key: 'changed', label: 'Changed', kind: 'moment' }],
         rows: festivals.sort((a, b) => a.created_at.localeCompare(b.created_at)).map(({ id, document, created_at, updated_at }) => {
-          const { name, days, acts, design } = document as FestivalDocument, names = daysOf({ days })
-          return { festival_id: id, name, days, lineup: acts.map((act) => `${actName(act)} (${[...(act.label ? [act.label.trim()] : []), TIERS[act.tier], ...(days > 1 ? [names[Math.min(act.day, days - 1)]] : [])].join(', ')})`), design, made: created_at, changed: updated_at }
+          const { name, location, days, acts, design } = document as FestivalDocument, names = daysOf({ days })
+          return { festival_id: id, name, location: location ?? null, days, lineup: acts.map((act) => `${actName(act)} (${[...(act.label ? [act.label.trim()] : []), TIERS[act.tier], ...(days > 1 ? [names[Math.min(act.day, days - 1)]] : [])].join(', ')})`), design, made: created_at, changed: updated_at }
         }),
       },
     ],

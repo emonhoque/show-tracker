@@ -41,9 +41,11 @@ function readAct(input: unknown): Act | null {
 
 export function readFestival(input: unknown): FestivalDocument | null {
   if (!isObject(input) || input.format !== FESTIVAL_FORMAT) return null
-  const { name, design, color, order, days, acts } = input
+  const { name, location, locationAt, design, color, order, days, acts } = input
+  if (location !== undefined && !(isLine(location, FESTIVAL_LIMITS.location) && location.trim())) return null
+  if (locationAt !== undefined && !oneOf(locationAt, ['top', 'bottom'] as const)) return null
   if (!isLine(name, FESTIVAL_LIMITS.name) || !oneOf(design, POSTER_DESIGNS) || !among(color, POSTER_COLORS) || !oneOf(order, ['billing', 'az'] as const) || !among(days, 5) || !days || !Array.isArray(acts) || acts.length > FESTIVAL_LIMITS.acts) return null
   const read = acts.map(readAct)
   if (read.includes(null) || read.reduce((sum, act) => sum + act!.artists.length, 0) > FESTIVAL_LIMITS.names || new Set(read.map((act) => act!.id)).size !== read.length) return null
-  return { format: FESTIVAL_FORMAT, name, design, color, order, days: days as FestivalDocument['days'], acts: read as Act[] }
+  return { format: FESTIVAL_FORMAT, name, ...(location !== undefined && { location }), ...(locationAt !== undefined && { locationAt }), design, color, order, days: days as FestivalDocument['days'], acts: read as Act[] }
 }

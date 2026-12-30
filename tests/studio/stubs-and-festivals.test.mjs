@@ -4,7 +4,7 @@ import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
 const { againWords, firstStub, ordinal, STUB_COLORS, STUB_DESIGNS, visitsOf } = await import('../../lib/studio/stub.ts')
-const { actName, addAct, actsOn, billFromSeen, billWords, FESTIVAL_LIMITS, isFull, joinActs, labelAct, moveAct, newFestival, playWith, playWithout, putOnDay, removeAct, returnAct, shiftAct, splitDays } = await import('../../lib/studio/festival.ts')
+const { actName, addAct, actsOn, billFromSeen, billWords, FESTIVAL_LIMITS, isFull, joinActs, labelAct, moveAct, newFestival, placeAt, playAlone, playElsewhere, playWith, playWithout, putOnDay, removeAct, returnAct, shiftAct, splitDays, undoActs } = await import('../../lib/studio/festival.ts')
 const { newestFirst, seenArtists, wholeTickets } = await import('../../lib/studio/wall.ts')
 
 const visit = (showId, day, venue, ...names) => ({ showId, day, startsAt: `${day}T20:00:00Z`, venue, artists: names.map((name) => ({ key: name.toLowerCase(), name })) })
@@ -92,6 +92,49 @@ test('two sets become one, which is moved, put on a day, removed and returned li
   assert.equal(joinActs(labelAct(festival, ondine, 'Live Set'), fen, ondine).acts[0].label, 'Live Set')
   assert.equal(joinActs(festival, fen, fen), festival)
   assert.deepEqual(names(playWithout(festival, fen, 0), 0), ['Fen'])
+})
+
+test('one artist of a set gets an entry of their own, or goes into another set; the set keeps its label, and nothing is lost where there is no room', () => {
+  let festival = bill('Fen', 'Umber', 'Ondine', 'Low Tide')
+  const [fen, umber, ondine, low] = festival.acts.map(({ id }) => id)
+  festival = labelAct(joinActs(putOnDay(festival, umber, 1), umber, ondine), umber, 'Vinyl Set')
+  const alone = playAlone(festival, umber, 1, 1, null), first = playAlone(festival, umber, 0, 0, fen)
+  assert.deepEqual([names(alone, 1), names(alone, 2), alone.acts.at(-1).day, alone.acts.find(({ id }) => id === umber).label], [['Ondine'], ['Umber', 'Low Tide'], 1, 'Vinyl Set'])
+  assert.deepEqual([names(first, 0), new Set(first.acts.map(({ id }) => id)).size], [['Umber', 'Fen'], 4])
+  const other = playElsewhere(festival, umber, 0, low)
+  assert.deepEqual(names(other, 2), ['Ondine', 'Low Tide b2b Umber'])
+  // Somebody who plays alone is moved or joined, never taken out; a full set, the same set and a full bill change nothing.
+  assert.equal(playAlone(festival, fen, 0, 1, null), festival)
+  for (const [from, to] of [[fen, low], [umber, umber], [umber, 99]]) assert.equal(playElsewhere(festival, from, 0, to), festival)
+  let eight = festival
+  for (let i = 0; i < 9; i++) eight = playWith(eight, low, { name: `Artist ${i}` })
+  assert.equal(playElsewhere(eight, umber, 0, low), eight)
+  const most = { ...festival, acts: Array.from({ length: FESTIVAL_LIMITS.acts }, (_, i) => ({ id: i + 1, artists: [{ name: 'Fen' }, ...(i ? [] : [{ name: 'Umber' }])], tier: 2, day: 0 })) }
+  assert.equal(playAlone(most, 1, 0, 0, null), most)
+})
+
+test('grouping, taking out and removing one artist can be undone, also after other changes, but never over a later change of the same set', () => {
+  const start = labelAct(bill('Fen', 'Umber', 'Ondine', 'Low Tide'), 3, 'Live Set'), joined = joinActs(start, 2, 3), out = playAlone(joined, 2, 0, 0, 1), over = playElsewhere(joined, 2, 0, 4), less = playWithout(joined, 2, 0)
+  for (const [before, after] of [[start, joined], [joined, out], [joined, over], [joined, less]]) {
+    assert.deepEqual(undoActs(after, before, after), before)
+    const later = { ...shiftAct(addAct(after, { name: 'New' }, 0), after.acts.at(-1).id, 1), name: 'Renamed', design: 'riso' }, back = undoActs(later, before, after)
+    assert.deepEqual([back.name, back.design, back.acts.map(actName).sort()], ['Renamed', 'riso', [...before.acts.map(actName), 'New'].sort()])
+    assert.equal(new Set(back.acts.map(({ id }) => id)).size, back.acts.length)
+  }
+  assert.equal(undoActs(labelAct(joined, 2, 'Other'), start, joined), null)
+  assert.equal(undoActs(removeAct(joined, 2), start, joined), null)
+  // No room any more: the bill was filled since.
+  let full = joined
+  while (!isFull(full)) full = addAct(full, { name: 'Fen' }, 0)
+  assert.equal(undoActs(full, start, joined), null)
+})
+
+test('a location is any words, up to 60 characters; without words there is none, and the rest of the festival stays', () => {
+  const festival = { ...bill('Fen'), locationAt: 'bottom' }, placed = placeAt(festival, 'An old quarry ')
+  assert.equal(placed.location, 'An old quarry ')
+  assert.deepEqual(placeAt(placed, '  '), festival)
+  assert.equal('location' in placeAt(placed, ''), false)
+  assert.equal(placeAt(festival, 'x'.repeat(99)).location.length, FESTIVAL_LIMITS.location)
 })
 
 test('a set label is any words, up to 40 characters; without words there is none', () => {
