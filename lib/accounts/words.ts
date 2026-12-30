@@ -7,6 +7,7 @@ export const accountErrors = {
   later: 'That didn’t work just now. Try again in a moment.',
   signedOut: 'You’re not signed in anymore. Reload the page and sign in again.',
   notSent: 'The email could not be sent. Try again in a moment.',
+  gone: 'It’s too late: this account has already been deleted.',
   off: 'This isn’t available right now.',
   code: codeMessages.wrong,
   expired: 'That code doesn’t work anymore. Send a new one.',

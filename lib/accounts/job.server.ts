@@ -49,21 +49,39 @@ async function deletePictures(service: SupabaseClient): Promise<number> {
 
 /**
  * Accounts that are leaving, once an hour. The database decides everything: whose day has come, that an appeal is open, that a member kept the
- * account in the last second. While deletion is turned off it deletes nobody. The counts name nobody.
+ * account in the last second. While deletion is turned off it deletes nobody. The counts name nobody. One step that fails doesn't keep the later ones from
+ * running; only without the records nothing is deleted.
  */
 export async function lookAfterAccounts(service: SupabaseClient): Promise<Record<string, number>> {
-  let records = await copyRecords(service)
-  const reminders = await rows<{ email: string; name: string | null; due_at: string; by_member: boolean }[]>(service.rpc('claim_account_reminders'), 'read whom to remind')
-  for (const { email, name, due_at, by_member } of reminders) await sendAccountEmail({ email, name }, { kind: 'reminder', due: due_at, byMember: by_member })
+  const counts: Record<string, number> = {}, failures: unknown[] = []
+  const step = async (work: () => Promise<void>) => { try { await work() } catch (error) { failures.push(error) } }
+  await step(async () => { await remind(service, counts) })
+  await step(async () => { await deleteDue(service, counts) })
+  await step(async () => { counts.pictures = await deletePictures(service) })
+  await step(async () => { counts.unfinished = await rows<number>(service.rpc('clear_unfinished_connections'), 'take away unfinished connections') })
+  if (failures.length) throw failures.length === 1 ? failures[0] : new AggregateError(failures, 'Several steps for accounts that are leaving failed')
+  return counts
+}
+
+async function remind(service: SupabaseClient, counts: Record<string, number>): Promise<void> {
+  const reminders = await rows<{ id: string; email: string; name: string | null; due_at: string; by_member: boolean }[]>(service.rpc('claim_account_reminders'), 'read whom to remind')
+  for (const { id, email, name, due_at, by_member } of reminders) {
+    if (!(await sendAccountEmail({ email, name }, { kind: 'reminder', due: due_at, byMember: by_member }))) await rows(service.rpc('account_reminder_failed', { p_id: id }), 'note a reminder that did not go out')
+  }
+  counts.reminders = reminders.length
+}
+
+async function deleteDue(service: SupabaseClient, counts: Record<string, number>): Promise<void> {
+  counts.records = await copyRecords(service)
   let deleted = 0
+  counts.failed = 0
   while (deleted < DELETIONS) {
-    const done = await rows<{ status: string; email?: string; name?: string | null }>(service.rpc('delete_due_account'), 'delete an account')
+    const done = await rows<{ status: string; failed?: number; email?: string; name?: string | null }>(service.rpc('delete_due_account'), 'delete an account')
+    counts.failed += done.failed ?? 0
     if (done.status !== 'deleted') break
     deleted++
     if (done.email) await sendAccountEmail({ email: done.email, name: done.name ?? null }, { kind: 'deleted' })
   }
-  if (deleted) records += await copyRecords(service)
-  const pictures = await deletePictures(service)
-  const unfinished = await rows<number>(service.rpc('clear_unfinished_connections'), 'take away unfinished connections')
-  return { records, reminders: reminders.length, deleted, pictures, unfinished }
+  counts.deleted = deleted
+  if (deleted) counts.records += await copyRecords(service)
 }

@@ -47,6 +47,7 @@ export async function keepMyAccount(member: string): Promise<AccountOutcome> {
   if (!holder.user || holder.user.id !== forMember.safeParse(member).data) return { ok: false, error: holder.user === null && holder.unavailable ? accountErrors.later : accountErrors.signedOut }
   const answer = answerOf(await holder.supabase.rpc('keep_my_account'))
   if (answer.status === 'administrator') return { ok: false, error: 'An administrator decided this. Only an administrator can stop it.' }
+  if (answer.status === 'gone') return { ok: false, error: accountErrors.gone }
   if (answer.status !== 'kept') return { ok: false, error: accountErrors.later }
   await holder.supabase.auth.refreshSession().catch(() => undefined)
   if (holder.leaving && holder.user.email) await sendAccountEmail({ email: holder.user.email, name: null }, { kind: 'kept' })

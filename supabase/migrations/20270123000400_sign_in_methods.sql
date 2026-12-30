@@ -21,6 +21,7 @@ create table private.sign_in_permits (
   user_id      uuid not null references auth.users (id) on delete cascade,
   session_id   uuid not null,
   provider     text not null,
+  allowed_at   timestamp with time zone not null default clock_timestamp(),
   expires_at   timestamp with time zone not null,
   identity_id  uuid,
   returned_at  timestamp with time zone,
@@ -88,6 +89,11 @@ begin
   if tg_op = 'DELETE' then
     if current_setting('show_tracker.removing_sign_in', true) = old.id::text then return old; end if;
     raise exception using errcode = '42501', message = 'A sign-in method is removed in Settings, with a code from an email.', hint = 'sign_in_method_needs_code';
+  end if;
+  -- Auth notes the address of somebody who has only used Google or Discord when they change it. It opens nothing without a password.
+  if new.provider = 'email' and lower(new.identity_data ->> 'email') in (lower(v_user.email), lower(nullif(to_jsonb(v_user) ->> 'email_change', '')))
+     and not exists (select 1 from auth.identities i where i.user_id = new.user_id and i.provider = 'email') then
+    return new;
   end if;
   -- The first way to sign in to a new account.
   if not exists (select 1 from auth.identities i where i.user_id = new.user_id) and (new.provider = 'email' or coalesce(v_user.encrypted_password, '') = '') then
@@ -242,7 +248,7 @@ begin
       perform private.drop_connection(p_user, v_identity);
     end loop;
     insert into private.sign_in_permits (user_id, session_id, provider, expires_at) values (p_user, p_session, p_method, now() + interval '10 minutes')
-      on conflict (user_id) do update set id = gen_random_uuid(), session_id = excluded.session_id, provider = excluded.provider, expires_at = excluded.expires_at, identity_id = null, returned_at = null;
+      on conflict (user_id) do update set id = gen_random_uuid(), session_id = excluded.session_id, provider = excluded.provider, allowed_at = clock_timestamp(), expires_at = excluded.expires_at, identity_id = null, returned_at = null;
     return jsonb_build_object('status', 'allowed');
   end if;
   select jsonb_build_object('email', u.email, 'name', p.display_name) into v_who from auth.users u join public.profiles p on p.id = u.id where u.id = p_user;
@@ -281,6 +287,28 @@ begin
 end;
 $$;
 revoke all on function private.held_permit(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- Whether the code in the address Google or Discord returned to is the one of the connection that is held: of this member, from this provider, started after the
+-- permit. Only one connection can come back for a permit, so it can be no other. Any other code of the member, from an email link or an ordinary sign-in, says no.
+create function public.connection_code_fits(p_user uuid, p_session uuid, p_code text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_permit private.sign_in_permits := private.held_permit(p_user, p_session);
+  v_fits boolean := false;
+begin
+  if v_permit.id is null then return 'expired'; end if;
+  if coalesce(p_code, '') = '' or to_regclass('auth.flow_state') is null then return 'no'; end if;
+  execute 'select exists (select 1 from auth.flow_state f where f.auth_code = $1 and f.user_id = $2 and f.provider_type = $3 and f.created_at >= $4)'
+    into v_fits using p_code, p_user, v_permit.provider, v_permit.allowed_at;
+  return case when v_fits then 'yes' else 'no' end;
+end;
+$$;
+comment on function public.connection_code_fits(uuid, uuid, text) is
+  'Server only, before the route exchanges the code: whether it belongs to the connection that is held. Without this another code of the same member could stand in for a return that happened in somebody else''s browser.';
 
 create function public.connection_returned(p_user uuid, p_session uuid)
 returns jsonb
@@ -357,10 +385,10 @@ end;
 $$;
 comment on function public.clear_unfinished_connections() is 'Server only, by the scheduled job: takes away connections nobody confirmed within ten minutes.';
 
-revoke all on function public.my_sign_in_methods(), public.request_method_code(uuid, uuid, text, text, text), public.confirm_method_code(uuid, uuid, text, text, text), public.connection_returned(uuid, uuid),
+revoke all on function public.my_sign_in_methods(), public.request_method_code(uuid, uuid, text, text, text), public.confirm_method_code(uuid, uuid, text, text, text), public.connection_code_fits(uuid, uuid, text), public.connection_returned(uuid, uuid),
   public.held_connection(uuid, uuid), public.finish_connection(uuid, uuid, boolean), public.clear_unfinished_connections() from public, anon, authenticated, service_role;
 grant execute on function public.my_sign_in_methods() to authenticated;
-grant execute on function public.request_method_code(uuid, uuid, text, text, text), public.confirm_method_code(uuid, uuid, text, text, text), public.connection_returned(uuid, uuid),
+grant execute on function public.request_method_code(uuid, uuid, text, text, text), public.confirm_method_code(uuid, uuid, text, text, text), public.connection_code_fits(uuid, uuid, text), public.connection_returned(uuid, uuid),
   public.held_connection(uuid, uuid), public.finish_connection(uuid, uuid, boolean), public.clear_unfinished_connections() to service_role;
 
 -- Carriage-return guard (DR-144). Every incremental migration ends with this block, unchanged, just before its `commit;`.

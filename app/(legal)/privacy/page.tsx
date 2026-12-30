@@ -171,11 +171,13 @@ export default function PrivacyPolicy() {
           picks, your Journal and what you made in Studio, and the messages you sent with corrections or an appeal. You can join again later with the same address, as a new
           member without your earlier history.</p>
         <p><strong>What stays, without your name.</strong> Shows, venues and artists you added remain in the group&rsquo;s catalog, and administrative
-          records keep the action but not who you were. If you tell us why you are leaving, we keep your words and the month, not your name. Merchandise photo files can remain
+          records keep the action but not who you were. What an administrator wrote as a reason is kept as written. If you tell us why you are leaving,
+          we keep your words, not your name or the date, and administrators see them only together with those of others. Merchandise photo files can remain
           in storage at their unlisted addresses until they are cleaned up.</p>
         <p><strong>Backups.</strong> Copies remain in protected backups until those are replaced, normally within 90 days; the newest backup is always kept.
           Backups are used only to recover the service, and accounts that were deleted are deleted again before a restored copy is used. For that we keep
-          a scrambled account number, without your name or address. Technical logs expire on the schedule of our providers.</p>
+          a scrambled account number, without your name or address. When you ask for a code to appeal a suspension, we keep a scrambled form of your network
+          address for about a day, to limit how many codes are sent. Technical logs expire on the schedule of our providers.</p>
         <p>Photos you take off a Journal card, or delete with it, leave the store about a day later. A Journal card or a ticket stub stays yours when
           the show itself is deleted.</p>
       </section>

@@ -61,7 +61,7 @@ export function MemberAccountDialog({ target, onClose, onDone }: { target: Accou
           {needsReason && (
             <DialogBody>
               {step === 'delete' && <p className="text-sm text-muted-foreground">On {due} their profile, plans, spending, merch, badges, Journal and Studio are deleted. Shows, artists and venues they added stay, without their name.</p>}
-              <Field label="Reason" required description="Only full administrators see it, in the Audit Log and with an appeal.">
+              <Field label="Reason" required description="Only full administrators see it, in the Audit Log and with an appeal. Don’t name other members.">
                 <Textarea rows={2} maxLength={300} disabled={busy} value={reason} onChange={(event) => setReason(event.target.value)} />
               </Field>
               {step === 'delete' && (

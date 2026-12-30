@@ -45,6 +45,9 @@ create table private.account_deletions (
   reason        text,
   feedback      text,
   reminded_at   timestamp with time zone,
+  reminder_fails smallint not null default 0,
+  failed_at     timestamp with time zone,
+  failure       text,
   export_sha256 text,
   export_until  timestamp with time zone,
   constraint account_deletions_pkey primary key (user_id),
@@ -52,12 +55,13 @@ create table private.account_deletions (
   constraint account_deletions_due check (due_at > planned_at),
   constraint account_deletions_reason check (case when by_member then reason is null else reason = btrim(reason) and char_length(reason) between 1 and 300 end),
   constraint account_deletions_feedback check (feedback is null or (by_member and feedback = btrim(feedback) and char_length(feedback) between 1 and 300)),
-  constraint account_deletions_export check ((export_sha256 is null) = (export_until is null))
+  constraint account_deletions_export check ((export_sha256 is null) = (export_until is null)),
+  constraint account_deletions_failure check ((failed_at is null) = (failure is null))
 );
 create index account_deletions_planned_by on private.account_deletions (planned_by) where planned_by is not null;
 create index account_deletions_due_at on private.account_deletions (due_at);
 comment on table private.account_deletions is
-  'Accounts that are planned to be deleted, one row until the account goes or is kept. feedback is what the member said on leaving: nobody reads it here, and it is kept without them only once the account is gone. export_*: the one-time key with which the server reads the member''s own data for a download.';
+  'Accounts that are planned to be deleted, one row until the account goes or is kept. feedback is what the member said on leaving: nobody reads it here, and it is kept without them only once the account is gone. failed_at, failure: the scheduled job could not delete it; the kind of error and the table, nothing of the person. export_*: the one-time key with which the server reads the member''s own data for a download.';
 
 create table private.session_cutoffs (
   user_id  uuid not null references auth.users (id) on delete cascade,
@@ -70,7 +74,8 @@ comment on table private.session_cutoffs is
 create table private.account_codes (
   id           uuid not null default gen_random_uuid(),
   user_id      uuid not null references auth.users (id) on delete cascade,
-  session_id   uuid,
+  session_id   uuid not null,
+  network      text,
   action       text not null,
   code_sha256  text not null,
   attempts     smallint not null default 0,
@@ -81,14 +86,15 @@ create table private.account_codes (
   pass_until   timestamp with time zone,
   constraint account_codes_pkey primary key (id),
   constraint account_codes_action check (action in ('delete', 'appeal', 'connect', 'remove')),
-  constraint account_codes_session check ((action = 'appeal') = (session_id is null)),
+  constraint account_codes_network check (network is null or (action = 'appeal' and network ~ '^[0-9a-f]{64}$')),
   constraint account_codes_pass check ((pass_sha256 is null) = (pass_until is null) and (pass_sha256 is null or action = 'appeal')),
   constraint account_codes_hashes check (code_sha256 ~ '^[0-9a-f]{64}$' and (pass_sha256 is null or pass_sha256 ~ '^[0-9a-f]{64}$'))
 );
 create index account_codes_user on private.account_codes (user_id, action, sent_at desc);
+create index account_codes_sent_at on private.account_codes (sent_at);
 create unique index account_codes_pass_key on private.account_codes (pass_sha256) where pass_sha256 is not null;
 comment on table private.account_codes is
-  'Codes sent to the confirmed address of an account before something that cannot be taken back. Only hashes. A code belongs to one member, one action and the session that asked; 10 minutes, five attempts, once. An appeal has no session: its code gives a pass of 30 minutes.';
+  'Codes sent to the confirmed address of an account before something that cannot be taken back. Only hashes. A code belongs to one member, one action and the session that asked; 10 minutes, five attempts, once. An appeal has no session: session_id is a random number of the browser that asked, network a keyed hash of where it came from, kept for a day; its code gives a pass of 30 minutes.';
 
 create table private.account_appeals (
   id          uuid not null default gen_random_uuid(),
@@ -266,6 +272,8 @@ create policy companion_arrivals_hide_leaving on public.companion_arrivals as re
   using (user_id is null or user_id = (select auth.uid()) or not (user_id = any ((select private.leaving_member_ids())::uuid[])));
 create policy companion_set_picks_hide_leaving on public.companion_set_picks as restrictive for select to authenticated
   using (user_id is null or user_id = (select auth.uid()) or not (user_id = any ((select private.leaving_member_ids())::uuid[])));
+create policy show_schedule_edits_hide_leaving on public.show_schedule_edits as restrictive for select to authenticated
+  using (edited_by is null or edited_by = (select auth.uid()) or not (edited_by = any ((select private.leaving_member_ids())::uuid[])));
 
 create or replace function public.show_sets_of_the_night(p_show_id uuid)
  RETURNS TABLE(user_id uuid, entry_ids uuid[], state text, label text, chosen_at timestamp with time zone)
@@ -341,6 +349,149 @@ create or replace view public.show_attendance_public_summary with (security_invo
     AND (NOT (EXISTS ( SELECT 1 FROM private.account_suspensions s WHERE (s.user_id = r.user_id))))
     AND (NOT (EXISTS ( SELECT 1 FROM private.account_deletions d WHERE (d.user_id = r.user_id)))))
   GROUP BY r.show_id;
+
+-- ---- Two accounts into one ------------------------------------------------------------------------------------------------------------------
+
+-- Joining is refused while either account is suspended or planned to be deleted: the job would delete everything that was moved.
+create or replace function private.consolidation_plan(p_canonical uuid, p_secondary uuid, p_adopt_photo boolean, p_adopt_bio boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+declare
+  a         public.profiles;
+  b         public.profiles;
+  v_blocked text;
+  v_done    private.account_consolidations;
+begin
+  if p_canonical is null or p_secondary is null or p_canonical = p_secondary then
+    return jsonb_build_object('status', 'same_account');
+  end if;
+  select * into v_done from private.account_consolidations c
+   where c.canonical_user_id = p_canonical and c.secondary_sha256 = encode(sha256(convert_to(p_secondary::text, 'UTF8')), 'hex');
+  if found then
+    return jsonb_build_object('status', 'already_consolidated', 'consolidation_id', v_done.id, 'counts', v_done.counts);
+  end if;
+  select * into a from public.profiles p where p.id = p_canonical;
+  if not found then return jsonb_build_object('status', 'not_a_member', 'account', 'canonical'); end if;
+  select * into b from public.profiles p where p.id = p_secondary;
+  if not found then return jsonb_build_object('status', 'not_a_member', 'account', 'secondary'); end if;
+
+  v_blocked := case
+    when exists (select 1 from private.account_deletions x where x.user_id in (p_canonical, p_secondary)) then 'deletion_is_planned'
+    when exists (select 1 from private.account_suspensions x where x.user_id in (p_canonical, p_secondary)) then 'account_is_suspended'
+    when exists (select 1 from public.app_admins x where x.user_id = p_secondary) then 'secondary_is_administrator'
+    when exists (select 1 from auth.users u where u.id in (p_canonical, p_secondary) and (u.email_confirmed_at is null or u.is_anonymous)) then 'email_not_verified'
+    when exists (select 1 from auth.users u where u.id = p_canonical and u.banned_until > now()) then 'canonical_is_frozen'
+    when not exists (select 1 from auth.users u where u.id = p_secondary and u.banned_until > now()) then 'secondary_not_frozen'
+    -- A frozen account cannot sign in or refresh, but a token issued before stays valid until it expires (at most one hour).
+    when exists (select 1 from auth.sessions s where s.user_id = p_secondary
+                  and greatest(s.created_at, s.updated_at, s.refreshed_at at time zone 'UTC') > now() - interval '1 hour') then 'recent_session'
+    when (p_adopt_photo and (a.avatar_url is not null or b.avatar_url is null)) or (p_adopt_bio and (a.bio is not null or b.bio is null)) then 'nothing_to_adopt'
+  end;
+
+  return jsonb_build_object(
+    'status', 'ok',
+    'blocked', v_blocked,
+    'confirm_with', format('keep %s retire %s', lower(coalesce(a.username, btrim(a.display_name))), lower(coalesce(b.username, btrim(b.display_name)))),
+    'choices', jsonb_build_object('adopt_photo', p_adopt_photo, 'adopt_bio', p_adopt_bio),
+    'offer', jsonb_build_object('photo', a.avatar_url is null and b.avatar_url is not null, 'bio', a.bio is null and b.bio is not null),
+    'rsvps', jsonb_build_object(
+      'secondary', (select count(*) from public.rsvps x where x.user_id = p_secondary),
+      'both_answered', (select count(*) from public.rsvps x join public.rsvps y on y.show_id = x.show_id and y.user_id = p_canonical where x.user_id = p_secondary),
+      'secondary_wins', (select count(*) from public.rsvps x join public.rsvps y on y.show_id = x.show_id and y.user_id = p_canonical
+                          where x.user_id = p_secondary and coalesce(x.updated_at, '-infinity') > coalesce(y.updated_at, '-infinity'))),
+    'tickets', jsonb_build_object(
+      'secondary', (select count(*) from public.show_ticket_status x where x.user_id = p_secondary),
+      'both', (select count(*) from public.show_ticket_status x join public.show_ticket_status y on y.show_id = x.show_id and y.user_id = p_canonical where x.user_id = p_secondary)),
+    'ticket_details', jsonb_build_object(
+      'secondary', (select count(*) from public.show_ticket_private x where x.user_id = p_secondary),
+      'both', (select count(*) from public.show_ticket_private x join public.show_ticket_private y on y.show_id = x.show_id and y.user_id = p_canonical where x.user_id = p_secondary)),
+    'attendance_choices', jsonb_build_object(
+      'secondary', (select count(*) from public.show_attendance_selections x where x.user_id = p_secondary),
+      'both', (select count(*) from public.show_attendance_selections x join public.show_attendance_selections y on y.show_id = x.show_id and y.user_id = p_canonical where x.user_id = p_secondary)),
+    'expenses', jsonb_build_object(
+      'secondary', (select count(*) from public.show_costs x where x.user_id = p_secondary),
+      'possible_duplicates', (select count(*) from public.show_costs x where x.user_id = p_secondary and exists (
+          select 1 from public.show_costs y where y.user_id = p_canonical and y.show_id = x.show_id and y.category = x.category
+             and y.amount_minor = x.amount_minor and y.currency = x.currency and coalesce(btrim(y.note), '') = coalesce(btrim(x.note), '')))),
+    'merchandise', jsonb_build_object(
+      'secondary', (select count(*) from public.merch_items x where x.user_id = p_secondary),
+      'images', (select count(*) from public.merch_item_images i join public.merch_items m on m.id = i.merch_item_id where m.user_id = p_secondary)),
+    'artists', jsonb_build_object(
+      'secondary', (select count(*) from public.user_artists x where x.user_id = p_secondary),
+      'both', (select count(*) from public.user_artists x join public.user_artists y on y.artist_id = x.artist_id and y.user_id = p_canonical where x.user_id = p_secondary)),
+    'achievements', jsonb_build_object(
+      'secondary', (select count(*) from public.user_badges x where x.user_id = p_secondary),
+      'both', (select count(*) from public.user_badges x join public.user_badges y on y.user_id = p_canonical and y.badge_key = x.badge_key
+                 and coalesce(y.scope_year, 0) = coalesce(x.scope_year, 0) where x.user_id = p_secondary)),
+    -- WS-Q (MIG-099): the member-owned tables added in V2.2, counts only. Nothing here is dropped without being named: a goal that is
+    -- not kept (the same goal with another target, or beyond the 12-goal limit) stays in the consolidation archive.
+    'goals', jsonb_build_object(
+      'secondary', (select count(*) from public.member_goals x where x.user_id = p_secondary),
+      'identical', (select count(*) from public.member_goals x join public.member_goals y on y.user_id = p_canonical and y.kind = x.kind
+                      and y.artist_id is not distinct from x.artist_id and y.period_kind = x.period_kind
+                      and y.period_start is not distinct from x.period_start and y.period_end is not distinct from x.period_end
+                     where x.user_id = p_secondary and y.target = x.target),
+      'same_period_other_target', (select count(*) from public.member_goals x join public.member_goals y on y.user_id = p_canonical and y.kind = x.kind
+                      and y.artist_id is not distinct from x.artist_id and y.period_kind = x.period_kind
+                      and y.period_start is not distinct from x.period_start and y.period_end is not distinct from x.period_end
+                     where x.user_id = p_secondary and y.target <> x.target),
+      'beyond_limit', greatest(
+        (select count(*) from public.member_goals x where x.user_id = p_secondary and not exists (
+            select 1 from public.member_goals y where y.user_id = p_canonical and y.kind = x.kind
+               and y.artist_id is not distinct from x.artist_id and y.period_kind = x.period_kind
+               and y.period_start is not distinct from x.period_start and y.period_end is not distinct from x.period_end))
+        - greatest(12 - (select count(*) from public.member_goals y where y.user_id = p_canonical), 0), 0),
+      -- One goal per kind, artist and period is the rule (member_goals_one_each). Said in words, so the preview explains the outcome.
+      'explanation', concat_ws(' ',
+        case when (select count(*) from public.member_goals x join public.member_goals y on y.user_id = p_canonical and y.kind = x.kind
+                      and y.artist_id is not distinct from x.artist_id and y.period_kind = x.period_kind
+                      and y.period_start is not distinct from x.period_start and y.period_end is not distinct from x.period_end
+                     where x.user_id = p_secondary and y.target <> x.target) > 0
+          then 'A goal of the retired account has the same kind, artist and period as a goal of the kept account with another target. A member keeps one such goal, so the kept account''s target stands and the other goal is saved, with its target, in the archive.' end,
+        case when (select count(*) from public.member_goals x join public.member_goals y on y.user_id = p_canonical and y.kind = x.kind
+                      and y.artist_id is not distinct from x.artist_id and y.period_kind = x.period_kind
+                      and y.period_start is not distinct from x.period_start and y.period_end is not distinct from x.period_end
+                     where x.user_id = p_secondary and y.target = x.target) > 0
+          then 'Identical goals are kept once.' end)),
+    'bucket_list', jsonb_build_object(
+      'secondary', (select count(*) from public.artist_bucket_list x where x.user_id = p_secondary),
+      'both', (select count(*) from public.artist_bucket_list x join public.artist_bucket_list y on y.user_id = p_canonical and y.artist_id = x.artist_id where x.user_id = p_secondary),
+      'earlier', (select count(*) from public.artist_bucket_history x where x.user_id = p_secondary)),
+    'explore_progress', jsonb_build_object(
+      'secondary', (select count(*) from public.explore_progress x where x.user_id = p_secondary),
+      'both', (select count(*) from public.explore_progress x join public.explore_progress y on y.user_id = p_canonical and y.guide_key = x.guide_key where x.user_id = p_secondary),
+      'secondary_ahead', (select count(*) from public.explore_progress x join public.explore_progress y on y.user_id = p_canonical and y.guide_key = x.guide_key
+                           where x.user_id = p_secondary and x.revision > y.revision)),
+    'explore_dismissal', jsonb_build_object(
+      'secondary', (select count(*) from public.explore_home_dismissal x where x.user_id = p_secondary),
+      'both', (select count(*) from public.explore_home_dismissal x join public.explore_home_dismissal y on y.user_id = p_canonical where x.user_id = p_secondary)),
+    'arrivals', jsonb_build_object(
+      'secondary', (select count(*) from public.companion_arrivals x where x.user_id = p_secondary),
+      'both', (select count(*) from public.companion_arrivals x join public.companion_arrivals y on y.user_id = p_canonical and y.show_id = x.show_id where x.user_id = p_secondary)),
+    -- Rights are not carried over (DEC-1019): said before, so that they can be given again on purpose.
+    'permissions', jsonb_build_object(
+      'secondary', (select count(*) from private.admin_permissions x where x.user_id = p_secondary),
+      'explanation', case when exists (select 1 from private.admin_permissions x where x.user_id = p_secondary)
+        then 'The permissions of the retired account are taken away and not handed on.' else '' end),
+    'feature_access', (select count(*) from private.feature_access x where x.user_id = p_secondary
+      and not exists (select 1 from private.feature_access y where y.user_id = p_canonical and y.feature = x.feature)),
+    'corrections', (select count(*) from private.correction_requests x where x.requester = p_secondary),
+    'historical_identities', (select count(*) from public.legacy_identities x where x.user_id = p_secondary),
+    'usernames_retired', (select count(*) from public.member_usernames x where x.user_id = p_secondary),
+    -- What a later Remove member of the duplicate would anonymise, and approvals that only its address could claim.
+    'secondary_invitations_used', (select count(*) from public.invitations i where i.used_by = p_secondary),
+    'secondary_audit_events', (select count(*) from private.audit_events e where e.actor_id = p_secondary),
+    'secondary_pending_approvals', (select count(*) from public.invitations i
+        join public.invitation_legacy_identities l on l.invitation_id = i.id
+        join public.legacy_identities li on li.id = l.legacy_identity_id and li.user_id is null
+        join auth.users u on lower(u.email) = i.email and u.id = p_secondary
+       where i.revoked_at is null),
+    'state', private.consolidation_fingerprint(p_canonical) || private.consolidation_fingerprint(p_secondary));
+end;
+$function$;
 
 create function private.function_is_on(p_name text)
 returns boolean
@@ -449,6 +600,34 @@ $$;
 revoke all on function private.keep_last_administrator() from public, anon, authenticated, service_role;
 create trigger app_admins_keep_last after delete on public.app_admins referencing old table as gone for each statement execute function private.keep_last_administrator();
 
+-- And nobody becomes one while the account is suspended or planned to be deleted.
+create function private.require_open_administrator()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.lock_account(new.user_id);
+  if exists (select 1 from private.account_suspensions s where s.user_id = new.user_id) or exists (select 1 from private.account_deletions d where d.user_id = new.user_id) then
+    raise exception using errcode = '23503', message = 'This account is suspended or planned to be deleted. End that first.', hint = 'account_not_open';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.require_open_administrator() from public, anon, authenticated, service_role;
+create trigger app_admins_open_account before insert or update of user_id on public.app_admins for each row execute function private.require_open_administrator();
+
+-- One appeal at a time, whichever decision it is about. While it is open nothing of the person is deleted.
+create function private.appeal_is_open(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$ select exists (select 1 from private.account_appeals a where a.user_id = p_user and a.state = 'open') $$;
+revoke all on function private.appeal_is_open(uuid) from public, anon, authenticated, service_role;
+
 -- What an administrator sees of an account that is not simply active; null when it is.
 create function private.account_condition(p_user uuid)
 returns jsonb
@@ -460,7 +639,7 @@ as $$
   select nullif(jsonb_strip_nulls(jsonb_build_object(
     'suspended_at', (select s.suspended_at from private.account_suspensions s where s.user_id = p_user),
     'deletion', (select jsonb_build_object('due_at', d.due_at, 'by_member', d.by_member,
-                   'waits', exists (select 1 from private.account_appeals a where a.user_id = p_user and a.state = 'open' and a.decision_id = d.id))
+                   'waits', private.appeal_is_open(p_user), 'failed', case when d.failed_at is not null then true end)
                    from private.account_deletions d where d.user_id = p_user),
     'appeal', (select a.id from private.account_appeals a where a.user_id = p_user and a.state = 'open'),
     'joined', case when exists (select 1 from private.account_consolidations c where c.secondary_sha256 = encode(sha256(convert_to(p_user::text, 'UTF8')), 'hex')) then true end)), '{}'::jsonb)
@@ -515,7 +694,8 @@ $function$;
 
 -- ---- Codes from an email --------------------------------------------------------------------------------------------------------------------
 
--- Notes a new code and says where to send it. At most five in an hour for a member and an action.
+-- Notes a new code and says where to send it. At most five in an hour for a member and an action. It replaces only an earlier code of the same session, so that
+-- nobody else's request can end it.
 create function private.issue_code(p_user uuid, p_session uuid, p_action text, p_code_sha256 text)
 returns jsonb
 language plpgsql
@@ -531,7 +711,7 @@ begin
   if v_count >= 5 then
     return jsonb_build_object('status', 'wait', 'seconds', greatest(1, ceil(extract(epoch from v_first + interval '1 hour' - now())))::integer);
   end if;
-  update private.account_codes c set expires_at = now() where c.user_id = p_user and c.action = p_action and c.used_at is null and c.expires_at > now();
+  update private.account_codes c set expires_at = now() where c.user_id = p_user and c.action = p_action and c.session_id = p_session and c.used_at is null and c.expires_at > now();
   insert into private.account_codes (user_id, session_id, action, code_sha256, expires_at) values (p_user, p_session, p_action, p_code_sha256, now() + interval '10 minutes');
   return (select jsonb_build_object('status', 'sent', 'email', u.email, 'name', p.display_name) from auth.users u join public.profiles p on p.id = u.id where u.id = p_user);
 end;
@@ -549,7 +729,7 @@ declare
   v_code private.account_codes;
 begin
   select * into v_code from private.account_codes c
-   where c.user_id = p_user and c.action = p_action and c.session_id is not distinct from p_session and c.used_at is null
+   where c.user_id = p_user and c.action = p_action and c.session_id = p_session and c.used_at is null
    order by c.sent_at desc limit 1 for update;
   if not found or v_code.expires_at <= now() then return 'expired'; end if;
   if v_code.attempts >= 5 then return 'expired'; end if;
@@ -657,11 +837,12 @@ as $$
     union all
     select d.id, 'deletion' from private.account_deletions d where d.user_id = p_user and not d.by_member
   ), last as (
-    select a.* from private.account_appeals a join decision c on c.id = a.decision_id order by a.sent_at desc limit 1
+    -- The one that is open counts, also when it is about an earlier decision; otherwise the last one about this decision.
+    select a.* from private.account_appeals a where a.user_id = p_user and (a.state = 'open' or a.decision_id in (select c.id from decision c)) order by (a.state = 'open') desc, a.sent_at desc limit 1
   )
   select jsonb_build_object(
     'suspended', exists (select 1 from private.account_suspensions s where s.user_id = p_user),
-    'deletion', (select jsonb_build_object('due_at', d.due_at, 'by_member', d.by_member, 'waits', exists (select 1 from last where last.state = 'open' and last.about = 'deletion'))
+    'deletion', (select jsonb_build_object('due_at', d.due_at, 'by_member', d.by_member, 'waits', private.appeal_is_open(p_user))
                    from private.account_deletions d where d.user_id = p_user),
     'appeal', (select jsonb_build_object('state', l.state, 'message', l.message, 'sent_at', l.sent_at, 'answer', l.answer, 'answered_at', l.answered_at) from last l),
     'can_appeal', exists (select 1 from decision) and (not exists (select 1 from last)
@@ -711,6 +892,25 @@ as $$
 $$;
 revoke all on function private.tell_administrators(uuid, text) from public, anon, authenticated, service_role;
 
+-- An appeal was answered or closed. A deletion that waited for it goes on, never sooner than a week from now, so that there is time to read the answer and to
+-- appeal that decision too. Returns its day.
+create function private.deletion_after_appeal(p_user uuid)
+returns timestamp with time zone
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_plan private.account_deletions;
+begin
+  update private.account_deletions d set due_at = greatest(d.due_at, now() + interval '7 days'), reminded_at = null, reminder_fails = 0 where d.user_id = p_user returning d.* into v_plan;
+  if not found then return null; end if;
+  perform private.note_deletion(p_user, 'planned', v_plan.by_member, v_plan.due_at);
+  return v_plan.due_at;
+end;
+$$;
+revoke all on function private.deletion_after_appeal(uuid) from public, anon, authenticated, service_role;
+
 create function private.keep_account(p_user uuid)
 returns jsonb
 language plpgsql
@@ -720,7 +920,7 @@ as $$
 declare
   v_by_member boolean;
 begin
-  perform private.lock_account(p_user);
+  if not private.lock_account(p_user) then return jsonb_build_object('status', 'gone'); end if;
   select d.by_member into v_by_member from private.account_deletions d where d.user_id = p_user for update;
   if not found then return jsonb_build_object('status', 'kept'); end if;
   if not v_by_member then return jsonb_build_object('status', 'administrator'); end if;
@@ -803,7 +1003,7 @@ as $$
 $$;
 revoke all on function private.appealing_account(text) from public, anon, authenticated, service_role;
 
-create function public.request_appeal_code(p_email text, p_code_sha256 text)
+create function public.request_appeal_code(p_email text, p_code_sha256 text, p_asker uuid, p_network text)
 returns jsonb
 language plpgsql
 security definer
@@ -811,15 +1011,29 @@ set search_path = ''
 as $$
 declare
   v_user uuid := private.appealing_account(p_email);
+  v_answer jsonb;
 begin
-  if v_user is null or not private.lock_account(v_user) then return jsonb_build_object('status', 'none'); end if;
-  return private.issue_code(v_user, null, 'appeal', p_code_sha256);
+  if p_asker is null or p_network is null or p_network !~ '^[0-9a-f]{64}$' then raise exception using errcode = '22023', message = 'Who asks is missing.'; end if;
+  if v_user is null then return jsonb_build_object('status', 'none'); end if;
+  -- One at a time, so that the limits below hold. From one network 3 in an hour and 6 in a day, for one account 10 in a day, for everybody 30 in a
+  -- day: the emails share an allowance with password resets.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('show_tracker.appeal_codes', 0));
+  if not private.lock_account(v_user) then return jsonb_build_object('status', 'none'); end if;
+  if (select count(*) from private.account_codes c where c.network = p_network and c.sent_at > now() - interval '1 hour') >= 3
+     or (select count(*) from private.account_codes c where c.network = p_network and c.sent_at > now() - interval '1 day') >= 6
+     or (select count(*) from private.account_codes c where c.user_id = v_user and c.action = 'appeal' and c.sent_at > now() - interval '1 day') >= 10
+     or (select count(*) from private.account_codes c where c.action = 'appeal' and c.sent_at > now() - interval '1 day') >= 30 then
+    return jsonb_build_object('status', 'wait');
+  end if;
+  v_answer := private.issue_code(v_user, p_asker, 'appeal', p_code_sha256);
+  update private.account_codes c set network = p_network where c.user_id = v_user and c.action = 'appeal' and c.session_id = p_asker and c.network is null;
+  return v_answer;
 end;
 $$;
-comment on function public.request_appeal_code(text, text) is
-  'Server only: notes a code for a suspended account with this address. The server tells the visitor the same whatever this answers.';
+comment on function public.request_appeal_code(text, text, uuid, text) is
+  'Server only: notes a code for a suspended account with this address, for the browser p_asker alone. The server tells the visitor the same whatever this answers.';
 
-create function public.enter_appeal_code(p_email text, p_code_sha256 text, p_pass_sha256 text)
+create function public.enter_appeal_code(p_email text, p_code_sha256 text, p_pass_sha256 text, p_asker uuid)
 returns text
 language plpgsql
 security definer
@@ -830,15 +1044,15 @@ declare
   v_code text;
 begin
   if v_user is null or not private.lock_account(v_user) then return 'wrong'; end if;
-  v_code := private.take_code(v_user, null, 'appeal', p_code_sha256);
+  v_code := private.take_code(v_user, p_asker, 'appeal', p_code_sha256);
   if v_code = 'ok' then
     update private.account_codes c set pass_sha256 = p_pass_sha256, pass_until = now() + interval '30 minutes'
-     where c.id = (select x.id from private.account_codes x where x.user_id = v_user and x.action = 'appeal' and x.used_at is not null order by x.used_at desc, x.sent_at desc limit 1);
+     where c.id = (select x.id from private.account_codes x where x.user_id = v_user and x.action = 'appeal' and x.session_id = p_asker and x.used_at is not null order by x.used_at desc, x.sent_at desc limit 1);
   end if;
   return case when v_code = 'expired' then 'wrong' else v_code end;
 end;
 $$;
-comment on function public.enter_appeal_code(text, text, text) is 'Server only: exchanges the right code for a pass of 30 minutes. It is no session and opens only the three functions below.';
+comment on function public.enter_appeal_code(text, text, text, uuid) is 'Server only: exchanges the right code, in the browser that asked for it, for a pass of 30 minutes. It is no session and opens only the three functions below.';
 
 create function private.pass_holder(p_pass_sha256 text)
 returns uuid
@@ -937,12 +1151,16 @@ begin
   perform private.require_account_admin(p_user);
   if private.account_condition(p_user) ? 'joined' then return jsonb_build_object('status', 'joined'); end if;
   delete from private.account_suspensions s where s.user_id = p_user;
-  if not found and not exists (select 1 from auth.users u where u.id = p_user and u.banned_until > now()) then return jsonb_build_object('status', 'already'); end if;
+  -- An account that was locked by hand, without a suspension, is not opened from here.
+  if not found then return jsonb_build_object('status', 'already'); end if;
   update auth.users u set banned_until = null where u.id = p_user;
   -- Nothing opened before comes back: whoever signs in now signs in anew.
   perform private.end_sessions(p_user);
   update private.account_codes c set expires_at = now(), pass_until = case when c.pass_until is null then null else now() end where c.user_id = p_user and c.action = 'appeal';
-  perform private.close_appeals(p_user, 'suspension', 'Your suspension was lifted.');
+  if private.appeal_is_open(p_user) then
+    perform private.close_appeals(p_user, 'suspension', 'Your suspension was lifted.');
+    if not private.appeal_is_open(p_user) then perform private.deletion_after_appeal(p_user); end if;
+  end if;
   perform private.audit_account(p_user, jsonb_build_object('account_state', jsonb_build_object('from', 'suspended', 'to', 'active')));
   return jsonb_build_object('status', 'lifted');
 end;
@@ -1063,9 +1281,7 @@ begin
   if not found then return jsonb_build_object('status', 'not_found'); end if;
   if v_one.state <> 'open' then return jsonb_build_object('status', 'answered', 'state', v_one.state); end if;
   update private.account_appeals a set state = p_state, answer = v_answer, answered_by = auth.uid(), answered_at = now() where a.id = p_id;
-  -- The deletion waited for this. It goes on, never sooner than a week from now.
-  update private.account_deletions d set due_at = greatest(d.due_at, now() + interval '7 days'), reminded_at = null where d.id = v_one.decision_id returning d.due_at into v_due;
-  if v_due is not null then perform private.note_deletion(v_one.user_id, 'planned', false, v_due); end if;
+  v_due := private.deletion_after_appeal(v_one.user_id);
   insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, operation, changes)
   values (private.audit_event(), 'account_appeal', v_one.user_id, coalesce((select nullif(btrim(p.display_name), '') from public.profiles p where p.id = v_one.user_id), 'Member'), 'updated',
     jsonb_build_object('appeal_about', jsonb_build_object('from', null, 'to', v_one.about), 'state', jsonb_build_object('from', 'open', 'to', p_state)));
@@ -1090,10 +1306,10 @@ begin
   with due as (
     update private.account_deletions d set reminded_at = now()
      where d.reminded_at is null and d.due_at between now() and now() + interval '2 days'
-       and not exists (select 1 from private.account_appeals a where a.decision_id = d.id and a.state = 'open')
-    returning d.user_id, d.due_at, d.by_member
+       and d.reminder_fails < 5 and not private.appeal_is_open(d.user_id)
+    returning d.id, d.user_id, d.due_at, d.by_member
   )
-  select coalesce(jsonb_agg(jsonb_build_object('email', u.email, 'name', p.display_name, 'due_at', due.due_at, 'by_member', due.by_member)), '[]'::jsonb) into v_leaving
+  select coalesce(jsonb_agg(jsonb_build_object('id', due.id, 'email', u.email, 'name', p.display_name, 'due_at', due.due_at, 'by_member', due.by_member)), '[]'::jsonb) into v_leaving
     from due join auth.users u on u.id = due.user_id join public.profiles p on p.id = due.user_id;
   -- An appeal nobody answers is brought up again every week.
   for v_late in update private.account_appeals a set reminded_at = now()
@@ -1107,16 +1323,25 @@ $$;
 comment on function public.claim_account_reminders() is
   'Server only, by the scheduled job: whom to remind two days before their account is deleted (each once), a weekly reminder of open appeals for administrators, and the end of old codes.';
 
+create function public.account_reminder_failed(p_id uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$ update private.account_deletions d set reminded_at = null, reminder_fails = d.reminder_fails + 1 where d.id = p_id and d.reminded_at is not null $$;
+comment on function public.account_reminder_failed(uuid) is 'Server only, by the scheduled job: the email did not go out, so the next run tries again, five times at most.';
+
 revoke all on function public.account_functions(), public.request_deletion_code(uuid, uuid, text), public.plan_own_deletion(uuid, uuid, text, text), public.my_account_status(), public.keep_my_account(),
-  public.appeal_my_deletion(text), public.open_account_export(uuid, text), public.request_appeal_code(text, text), public.enter_appeal_code(text, text, text), public.appeal_status(text),
+  public.appeal_my_deletion(text), public.open_account_export(uuid, text), public.request_appeal_code(text, text, uuid, text), public.enter_appeal_code(text, text, text, uuid), public.appeal_status(text),
   public.appeal_with_pass(text, text), public.keep_account_with_pass(text), public.admin_suspend_account(uuid, text), public.admin_lift_suspension(uuid),
   public.admin_plan_deletion(uuid, text, text), public.admin_stop_deletion(uuid), public.admin_note_password_reset(uuid), public.admin_appeals(text, integer),
-  public.admin_answer_appeal(uuid, text, text), public.claim_account_reminders() from public, anon, authenticated, service_role;
+  public.admin_answer_appeal(uuid, text, text), public.claim_account_reminders(), public.account_reminder_failed(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.account_functions(), public.my_account_status(), public.keep_my_account(), public.appeal_my_deletion(text), public.admin_suspend_account(uuid, text), public.admin_lift_suspension(uuid),
   public.admin_plan_deletion(uuid, text, text), public.admin_stop_deletion(uuid), public.admin_note_password_reset(uuid), public.admin_appeals(text, integer),
   public.admin_answer_appeal(uuid, text, text) to authenticated;
-grant execute on function public.request_deletion_code(uuid, uuid, text), public.plan_own_deletion(uuid, uuid, text, text), public.open_account_export(uuid, text), public.request_appeal_code(text, text),
-  public.enter_appeal_code(text, text, text), public.appeal_status(text), public.appeal_with_pass(text, text), public.keep_account_with_pass(text), public.claim_account_reminders(),
+grant execute on function public.request_deletion_code(uuid, uuid, text), public.plan_own_deletion(uuid, uuid, text, text), public.open_account_export(uuid, text), public.request_appeal_code(text, text, uuid, text),
+  public.enter_appeal_code(text, text, text, uuid), public.appeal_status(text), public.appeal_with_pass(text, text), public.keep_account_with_pass(text), public.claim_account_reminders(),
+  public.account_reminder_failed(uuid),
   public.account_functions() to service_role;
 
 -- Carriage-return guard (DR-144). Every incremental migration ends with this block, unchanged, just before its `commit;`.

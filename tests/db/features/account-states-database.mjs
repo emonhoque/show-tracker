@@ -82,18 +82,26 @@ export async function accountStatesChecks(db, ok) {
   })
 
   // ---- Appeal without a session
-  const pass = sha('pass-1')
+  const pass = sha('pass-1'), HERE = randomUUID(), ELSEWHERE = randomUUID(), HOME = sha('home network')
+  const askCode = (email, code, asker = HERE, network = HOME) => server('request_appeal_code', email, code, asker, network)
+  const enterCode = (email, code, key, asker = HERE) => server('enter_appeal_code', email, code, key, asker)
   await step('a suspended member gets a code by email; an unknown address, an active member and a wrong code get nothing', async () => {
-    const sent = await server('request_appeal_code', ' AC-Ben@example.test ', sha('111111'))
-    return every([sent.status === 'sent' && sent.email === 'ac-ben@example.test', (await server('request_appeal_code', 'nobody@example.test', sha('1'))).status === 'none',
-      (await server('request_appeal_code', 'ac-cal@example.test', sha('1'))).status === 'none', (await server('enter_appeal_code', 'ac-ben@example.test', sha('222222'), pass)) === 'wrong',
-      (await server('enter_appeal_code', 'ac-cal@example.test', sha('111111'), pass)) === 'wrong', (await server('appeal_status', pass)) === null])
+    const sent = await askCode(' AC-Ben@example.test ', sha('111111'))
+    return every([sent.status === 'sent' && sent.email === 'ac-ben@example.test', (await askCode('nobody@example.test', sha('1'))).status === 'none',
+      (await askCode('ac-cal@example.test', sha('1'))).status === 'none', (await enterCode('ac-ben@example.test', sha('222222'), pass)) === 'wrong',
+      (await enterCode('ac-cal@example.test', sha('111111'), pass)) === 'wrong', (await server('appeal_status', pass)) === null])
+  })
+  await step('nobody else can keep a member from appealing: another browser neither ends the code by asking, nor uses it, nor uses up its attempts', async () => {
+    const asked = await askCode('ac-ben@example.test', sha('999999'), ELSEWHERE, sha('another network')), tries = []
+    for (let i = 0; i < 6; i += 1) tries.push(await enterCode('ac-ben@example.test', sha(`guess${i}`), sha('x'), ELSEWHERE))
+    return every([asked.status === 'sent', tries.every((t) => t === 'wrong'), (await enterCode('ac-ben@example.test', sha('111111'), sha('x'), ELSEWHERE)) === 'wrong',
+      (await refused(() => askCode('ac-ben@example.test', sha('1'), null))) === '22023', (await refused(() => askCode('ac-ben@example.test', sha('1'), HERE, 'a plain address'))) === '22023'])
   })
   await step('the right code gives a pass once; the pass shows the state without the reason, and only the server can use any of it', async () => {
-    const entered = await server('enter_appeal_code', 'ac-ben@example.test', sha('111111'), pass), again = await server('enter_appeal_code', 'ac-ben@example.test', sha('111111'), sha('pass-2'))
+    const entered = await enterCode('ac-ben@example.test', sha('111111'), pass), again = await enterCode('ac-ben@example.test', sha('111111'), sha('pass-2'))
     const status = await server('appeal_status', pass)
     return every([entered === 'ok', again === 'wrong', status.suspended === true && status.can_appeal === true && status.deletion === null, !JSON.stringify(status).includes('Sold'),
-      (await refused(() => call(cal, 'appeal_status', pass))) === '42501', (await refused(() => call(cal, 'request_appeal_code', 'ac-ben@example.test', sha('1')))) === '42501', (await names(ben)) === ''])
+      (await refused(() => call(cal, 'appeal_status', pass))) === '42501', (await refused(() => call(cal, 'request_appeal_code', 'ac-ben@example.test', sha('1'), HERE, HOME))) === '42501', (await names(ben)) === ''])
   })
   await step('one appeal, one time; both full administrators are told, without the text', async () => {
     const first = await server('appeal_with_pass', pass, ' It was not me. '), second = await server('appeal_with_pass', pass, 'Again')
@@ -117,14 +125,21 @@ export async function accountStatesChecks(db, ok) {
     await q(`update private.account_appeals set sent_at = now() - interval '31 days' where user_id = $1`, [BEN])
     return (await server('appeal_status', pass)).can_appeal === true
   })
-  await step('five wrong codes use up a code, and a sixth code in an hour is not sent', async () => {
-    const answers = []
-    await server('request_appeal_code', 'ac-ben@example.test', sha('333333'))
-    for (let i = 0; i < 5; i += 1) answers.push(await server('enter_appeal_code', 'ac-ben@example.test', sha(`bad${i}`), sha('p')))
-    answers.push(await server('enter_appeal_code', 'ac-ben@example.test', sha('333333'), sha('p')))
-    const sent = []
-    for (let i = 0; i < 4; i += 1) sent.push((await server('request_appeal_code', 'ac-ben@example.test', sha(`c${i}`))).status)
-    return (answers.every((a) => a === 'wrong') && sent.join() === 'sent,sent,sent,wait') || { answers, sent }
+  await step('five wrong codes use up a code; codes are limited for a network, for an account and for everybody', async () => {
+    const answers = [], ask = async (network) => (await askCode('ac-ben@example.test', sha(randomUUID()), HERE, sha(network))).status
+    await askCode('ac-ben@example.test', sha('333333'))
+    for (let i = 0; i < 5; i += 1) answers.push(await enterCode('ac-ben@example.test', sha(`bad${i}`), sha('p')))
+    answers.push(await enterCode('ac-ben@example.test', sha('333333'), sha('p')))
+    // Three so far this hour, two of them from here.
+    const hour = [await ask('home network'), await ask('home network'), await ask('second'), await ask('third')]
+    const earlier = (hours) => q(`update private.account_codes set sent_at = sent_at - make_interval(hours => $1), expires_at = expires_at - make_interval(hours => $1) where pass_sha256 is null`, [hours])
+    await earlier(2)
+    const day = [await ask('home network'), await ask('home network'), await ask('home network'), await ask('home network'), await ask('fourth'), await ask('fifth'), await ask('sixth')]
+    await earlier(2); await q(`delete from private.account_codes where network is distinct from $1`, [HOME]); day.push(await ask('home network'), await ask('home network'), await ask('seventh'))
+    await q(`update private.account_codes set sent_at = now() - interval '2 days', expires_at = now() - interval '2 days' where pass_sha256 is null`)
+    await q(`insert into private.account_codes (user_id, session_id, action, code_sha256, sent_at, expires_at) select $1, gen_random_uuid(), 'appeal', $2, now() - interval '3 hours', now() - interval '2 hours' from generate_series(1, 30)`, [CAL, sha('many')])
+    const all = await ask('eighth'); await q('delete from private.account_codes where user_id = $1', [CAL])
+    return (answers.every((a) => a === 'wrong') && hour.join() === 'sent,wait,sent,wait' && day.join() === 'sent,sent,wait,wait,sent,sent,wait,sent,wait,sent' && all === 'wait' && (await ask('eighth')) === 'sent') || { answers, hour, day, all }
   })
   await step('lifting lets the member sign in anew: nothing opened before the suspension or during it comes back', async () => {
     await server('appeal_with_pass', pass, 'Please look again')
@@ -236,8 +251,9 @@ export async function accountStatesChecks(db, ok) {
   })
   await step('two days before, each leaving member is reminded once; an appeal nobody answers is brought up again each week', async () => {
     await q(`update private.account_deletions set due_at = now() + interval '40 hours' where user_id = $1`, [CAL])
+    const unsent = await server('claim_account_reminders'); await server('account_reminder_failed', unsent[0].id) // its email did not go out
     const first = await server('claim_account_reminders'), second = await server('claim_account_reminders')
-    await call(ada, 'admin_suspend_account', EVE, 'x'); await server('request_appeal_code', 'ac-eve@example.test', sha('5')); await server('enter_appeal_code', 'ac-eve@example.test', sha('5'), sha('eve')); await server('appeal_with_pass', sha('eve'), 'Hello')
+    await call(ada, 'admin_suspend_account', EVE, 'x'); await askCode('ac-eve@example.test', sha('5')); await enterCode('ac-eve@example.test', sha('5'), sha('eve')); await server('appeal_with_pass', sha('eve'), 'Hello')
     await q(`update private.account_appeals set sent_at = now() - interval '8 days' where user_id = $1`, [EVE])
     const count = async () => (await one(`select count(*)::int n from public.notifications where kind = 'account.appeal' and title like 'Eve%'`)).n
     const before = await count(); await server('claim_account_reminders'); const after = await count(); await server('claim_account_reminders')
@@ -248,6 +264,44 @@ export async function accountStatesChecks(db, ok) {
     const both = await conditionOf(CAL), stopped = await call(abe, 'admin_stop_deletion', CAL), then = await conditionOf(CAL)
     const lifted = await call(abe, 'admin_lift_suspension', CAL), back = await signIn(CAL)
     return every([both.suspended_at && both.deletion, stopped.status === 'stopped', then.suspended_at && !then.deletion, lifted.status === 'lifted', (await names(back)).includes('Cal'), (await conditionOf(CAL)) === null, (await call(ada, 'admin_stop_deletion', CAL)).status === 'already'])
+  })
+  await step('an appeal about the suspension holds a deletion planned later, whoever planned it; the answer leaves a week, and then that decision can be appealed too', async () => {
+    const plan = await call(ada, 'admin_plan_deletion', EVE, 'Eve', 'Also this'), status = await server('appeal_status', sha('eve'))
+    const due = () => q(`update private.account_deletions set planned_at = now() - interval '14 days', due_at = now() - interval '1 minute' where user_id = $1`, [EVE])
+    await due(); await q('update private.deletion_records set written_at = now()')
+    const held = await server('delete_due_account'), reminded = await server('claim_account_reminders'), seen = await conditionOf(EVE)
+    const item = (await call(ada, 'admin_appeals', 'open', 100)).appeals.find((a) => a.user_id === EVE), answered = await call(ada, 'admin_answer_appeal', item.id, 'declined', 'No.')
+    const left = (new Date(answered.due_at) - Date.now()) / 864e5, then = await server('appeal_status', sha('eve')), second = await server('appeal_with_pass', sha('eve'), 'Not deleted either, please')
+    await due(); await q('update private.deletion_records set written_at = now()'); const heldAgain = await server('delete_due_account')
+    // Lifting closes an appeal about the suspension only; this one is about the deletion and goes on waiting.
+    const lifted = await call(ada, 'admin_lift_suspension', EVE), still = await server('delete_due_account')
+    await call(ada, 'admin_stop_deletion', EVE); await call(ada, 'admin_suspend_account', EVE, 'x')
+    return every([plan.status === 'planned', status.deletion.waits === true && status.can_appeal === false && status.appeal.state === 'open', held.status === 'none', reminded.length === 0, seen.deletion.waits === true,
+      Math.abs(left - 7) < 0.01, then.can_appeal === true && then.deletion.waits === false, second.status === 'sent', heldAgain.status === 'none', lifted.status === 'lifted', still.status === 'none'])
+  })
+  await step('lifting a suspension whose appeal held the member’s own deletion leaves a week as well', async () => {
+    const dev = await signIn(DEV), ask = async (code) => { await server('request_deletion_code', DEV, dev.session, sha(code)); return server('plan_own_deletion', DEV, dev.session, sha(code), null) }
+    const planned = await ask('777777'); await call(ada, 'admin_suspend_account', DEV, 'x')
+    await askCode('ac-dev@example.test', sha('7'), HERE, sha('dev')); await enterCode('ac-dev@example.test', sha('7'), sha('dev-pass')); await server('appeal_with_pass', sha('dev-pass'), 'Hello')
+    await q(`update private.account_deletions set planned_at = now() - interval '14 days', due_at = now() - interval '1 minute' where user_id = $1`, [DEV]); await q('update private.deletion_records set written_at = now()')
+    const held = await server('delete_due_account'); await call(ada, 'admin_lift_suspension', DEV)
+    const left = (new Date((await conditionOf(DEV)).deletion.due_at) - Date.now()) / 864e5, back = await signIn(DEV), kept = await call(back, 'keep_my_account')
+    return every([planned.status === 'planned', held.status === 'none', Math.abs(left - 7) < 0.01, kept.status === 'kept'])
+  })
+  await step('an account locked by hand is not opened by lifting a suspension it does not have', async () => {
+    await q(`update auth.users set banned_until = now() + interval '1 year' where id = $1`, [DEV])
+    const answer = await call(ada, 'admin_lift_suspension', DEV), still = (await row(DEV)).banned_until; await q('update auth.users set banned_until = null where id = $1', [DEV])
+    return answer.status === 'already' && still !== null
+  })
+  await step('nobody becomes a full administrator while suspended or leaving', async () => {
+    const suspended = await hint(() => q('insert into public.app_admins (user_id) values ($1)', [EVE])); await call(ada, 'admin_plan_deletion', DEV, 'Dev', 'x')
+    const leaving = await hint(() => q('insert into public.app_admins (user_id) values ($1)', [DEV])); await call(ada, 'admin_stop_deletion', DEV)
+    return suspended === 'account_not_open' && leaving === 'account_not_open'
+  })
+  await step('two accounts are not joined while one of them is suspended or planned to be deleted', async () => {
+    const plan = async (a, b) => JSON.stringify((await one('select private.consolidation_plan($1, $2, false, false) r', [a, b])).r)
+    const [suspended, other] = [await plan(BEN, EVE), await plan(EVE, BEN)]; await call(ada, 'admin_plan_deletion', DEV, 'Dev', 'x'); const leaving = await plan(DEV, BEN); await call(ada, 'admin_stop_deletion', DEV)
+    return every([suspended.includes('account_is_suspended'), other.includes('account_is_suspended'), leaving.includes('deletion_is_planned'), !(await plan(BEN, DEV)).includes('deletion_is_planned')])
   })
   await step('a password reset email is noted three times a day, never for a suspended member, and returns neither address nor link', async () => {
     const answers = []; for (let i = 0; i < 4; i += 1) answers.push(await call(ada, 'admin_note_password_reset', BEN))

@@ -8,7 +8,7 @@ import { Browser, install } from './recovery-lifecycle.mjs'
 const origin = 'http://127.0.0.1:3000'
 
 export async function heldAccounts(ctx) {
-  const { rec, psql, one, auth, http, rest, rpc, API, SEC, PORT, rand, password, signIn, invited, admin, pause } = ctx
+  const { rec, psql, one, auth, http, rest, rpc, API, SEC, PORT, rand, password, signIn, invited, admin, pause, mailLink, clearMail } = ctx
   await install(ctx)
   const base = new URL('../../', import.meta.url).href
   const load = (path) => import(new URL(path, base).href)
@@ -93,13 +93,17 @@ export async function heldAccounts(ctx) {
       !session(again) && typeof again.to === 'string' && again.to === wrongPass.to && again.to === nobody.to && !reset.json?.access_token, `${again.to}; reset ${reset.status} ${reset.json?.error_code ?? ''}`)
 
     const page = new Browser()
-    const known = await at(page, '/auth/suspended', () => held.sendAppealCode(sam.email)), code = await codeOf(sam.email)
+    const known = await at(page, '/auth/suspended', () => held.sendAppealCode(sam.email)), code = await codeOf(sam.email), passes = () => [...page.jar.values()].filter((c) => c.name === 'st-account-pass')
+    // Somebody else who knows the address asks as well and guesses: the member's code goes on working, in the member's browser only.
+    const stranger = new Browser(); await at(stranger, '/auth/suspended', () => held.sendAppealCode(sam.email)); const strangersCode = await codeOf(sam.email)
+    for (let i = 0; i < 6; i += 1) await at(stranger, '/auth/suspended', () => held.enterAppealCode(sam.email, wrong(strangersCode ?? '000000')))
+    const stolen = await at(stranger, '/auth/suspended', () => held.enterAppealCode(sam.email, code ?? ''))
     const unknown = await at(page, '/auth/suspended', () => held.sendAppealCode(`nobody-${rand()}@example.test`)); await pause(500)
-    const bad = await at(page, '/auth/suspended', () => held.enterAppealCode(sam.email, wrong(code ?? '000000'))), none = page.names().length
-    const good = await at(page, '/auth/suspended', () => held.enterAppealCode(sam.email, code ?? '')), pass = [...page.jar.values()][0]
+    const bad = await at(page, '/auth/suspended', () => held.enterAppealCode(sam.email, wrong(code ?? '000000'))), none = passes().length
+    const good = await at(page, '/auth/suspended', () => held.enterAppealCode(sam.email, code ?? '')), pass = passes()[0]
     const twice = await at(new Browser(), '/auth/suspended', () => held.enterAppealCode(sam.email, code ?? ''))
-    rec('LR-191a', 'without a session, a code from the mailbox opens the page of a suspension: a wrong code and a used one do not, an unknown address is answered alike and gets no email, and what the browser keeps is for that page alone',
-      known.ok && unknown.ok && Object.keys(known).join() === Object.keys(unknown).join() && mail.length === 0 && !bad.ok && none === 0 && good.ok && !twice.ok && pass?.path === '/auth/suspended' && pass.httpOnly === true && page.names().length === 1, `code ${code ? 'sent' : 'missing'}, ${page.names()}`)
+    rec('LR-191a', 'without a session, a code from the mailbox opens the page of a suspension: a wrong code, a used one and one from another browser do not, nobody else can end it by asking or guessing, an unknown address is answered alike and gets no email, and what the browser keeps is for that page alone',
+      known.ok && unknown.ok && Object.keys(known).join() === Object.keys(unknown).join() && mail.length === 0 && !bad.ok && none === 0 && good.ok && !twice.ok && pass?.path === '/auth/suspended' && pass.httpOnly === true && !stolen.ok && [...page.jar.values()].every((c) => c.path === '/auth/suspended' && c.httpOnly), `code ${code ? 'sent' : 'missing'}, ${page.names()}`)
     const sent = await at(page, '/auth/suspended', () => held.appealSuspension('Please look again.')), second = await at(page, '/auth/suspended', () => held.appealSuspension('And again.'))
     const list = (await rpc('admin_appeals', { p_state: 'open' }, admin)).json, appeal = list?.appeals?.find((a) => a.message === 'Please look again.')
     const notMine = await rpc('admin_appeals', { p_state: 'open' }, old.access_token)
@@ -122,7 +126,7 @@ export async function heldAccounts(ctx) {
     for (const [who, words] of [[lea, 'the photo of lea'], [sam, 'the photo of sam']]) {
       const [card, photo, name] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()], bytes = Buffer.from(words)
       await service.storage.from('journal').upload(`${name}.jpg`, bytes, { contentType: 'image/jpeg' })
-      psql(`insert into public.journal_cards (last_save, id, user_id, show_id, facts, layout, notes) values (gen_random_uuid(), '${card}', '${who.id}', '${show}', '{"showName":"Held Night","day":"2026-11-30","venue":null,"city":null,"code":null,"artists":[]}', '{"format":1}', '')`)
+      psql(`insert into public.journal_cards (last_save, id, user_id, show_id, facts, layout, notes) values (gen_random_uuid(), '${card}', '${who.id}', '${show}', '{"showName":"Held Night","day":"2026-11-30","venue":null,"city":null,"code":null,"artists":[]}', '{"format":1,"pieces":[]}', '')`)
       psql(`insert into public.journal_photos (id, user_id, meant_for, card_id, kind, file, bytes, arrived) values ('${photo}', '${who.id}', '${card}', '${card}', 'photo', '${name}', ${bytes.length}, true)`)
       photoOf[who.id] = name
     }
@@ -147,7 +151,7 @@ export async function heldAccounts(ctx) {
     const listed = await request(tab, 'POST', '/api/profile/export', exporting.POST, { format: 'photos' }), photos = JSON.parse(listed.body), opened = photos.photos?.[0] ? await (await fetch(photos.photos[0].url)).text() : null
     const make = (file, headers = {}) => http(API, `/storage/v1/object/sign/journal/${file}.jpg`, { method: 'POST', body: { expiresIn: 60 }, token: session(tab).access_token, headers }).then((r) => r.status)
     const alone = [await make(photoOf[lea.id]), await make(photoOf[lea.id], { 'x-show-tracker-export': 'a-guess' }), await make(photoOf[sam.id])]
-    rec('LR-192e', 'and the photos on their Journal cards, by addresses for these files only: their token alone, a guessed key and a photo of somebody else open nothing', listed.status === 200 && photos.photos.length === 1 && photos.missing === 0 && photos.photos[0].path === 'held-night-2026-11-30/photo-1.jpg' && opened === 'the photo of lea' && alone.every((s) => s >= 400), `${listed.status} ${photos.photos?.length} "${opened}" ${alone}`)
+    rec('LR-192f', 'and the photos on their Journal cards, by addresses for these files only: their token alone, a guessed key and a photo of somebody else open nothing', listed.status === 200 && photos.photos.length === 1 && photos.missing === 0 && photos.photos[0].path === 'held-night-2026-11-30/photo-1.jpg' && opened === 'the photo of lea' && alone.every((s) => s >= 400), `${listed.status} ${photos.photos?.length}, missing ${photos.missing}, "${opened}" ${alone}`)
     const otherMember = await at(tab, '/auth/leaving', () => leaving.keepMyAccount(sam.id)), kept = await at(tab, '/auth/leaving', () => leaving.keepMyAccount(lea.id))
     const backAgain = [await request(tab, 'GET', '/api/profile', profile.GET), await request(tab, 'GET', '/shows')]
     rec('LR-192d', 'keeping the account gives everything back at once, in the same browser', !otherMember.ok && kept.ok && backAgain[0].status === 200 && backAgain[1].passed && one(`select count(*)::int n from public.rsvps where user_id = '${lea.id}'`).n === 1, `${JSON.stringify(otherMember)} ${JSON.stringify(kept)} ${backAgain[0].status} ${JSON.stringify(backAgain[1])}`)
@@ -165,7 +169,13 @@ export async function heldAccounts(ctx) {
     const daysLeft = one(`select extract(epoch from due_at - now()) / 86400 as d from private.account_deletions where user_id = '${lea.id}'`).d, tokenOfLast = session(returned).access_token
     psql(`update private.account_deletions set planned_at = planned_at - interval '20 days', due_at = now() - interval '1 minute' where user_id = '${lea.id}'`)
     mail.length = 0
+    // One that cannot be deleted, before Lea in the row: a table a later release forgot. It must not hold her up, nor what the job does after it.
+    const stuck = await person('ivo'); await rpc('admin_plan_deletion', { p_user: stuck.id, p_confirm: one(`select username d from public.profiles where id = '${stuck.id}'`).d, p_reason: 'A made-up reason' }, admin)
+    psql(`create table private.forgotten (user_id uuid references auth.users (id)); insert into private.forgotten values ('${stuck.id}'); update private.account_deletions set planned_at = planned_at - interval '20 days', due_at = now() - interval '2 minutes' where user_id = '${stuck.id}'`)
     const done = await job.lookAfterAccounts(service), goodbye = await last(lea.email)
+    const stays = one(`select (select count(*) from public.profiles where id = '${stuck.id}') as n, (select failure from private.account_deletions where user_id = '${stuck.id}') as why`)
+    psql('drop table private.forgotten'); await rpc('admin_stop_deletion', { p_user: stuck.id }, admin)
+    rec('LR-193d', 'one that cannot be deleted stays whole, is counted and noted, and holds nobody up', done.failed === 1 && done.deleted === 1 && Number(stays.n) === 1 && stays.why === '23503 forgotten' && typeof done.unfinished === 'number', `${JSON.stringify(done)} ${JSON.stringify(stays)}`)
     const gone = one(`select (select count(*) from auth.users where id = '${lea.id}') + (select count(*) from public.profiles where id = '${lea.id}') + (select count(*) from public.rsvps where user_id = '${lea.id}') + (select count(*) from auth.identities where user_id = '${lea.id}') as n`).n
     const { data: files } = await service.storage.from('account-records').list(), { data: record } = await service.storage.from('account-records').download(`${ctx.sha(lea.id)}.json`)
     const forMembers = await http(API, `/storage/v1/object/account-records/${ctx.sha(lea.id)}.json`, { token: session(fresh).access_token }), forEverybody = await http(API, `/storage/v1/object/public/account-records/${ctx.sha(lea.id)}.json`)
@@ -211,6 +221,15 @@ export async function heldAccounts(ctx) {
     await (await allow(noaTab, noa.email)).confirm()
     const trap = await go(noaTab, victim), sprung = await land(miaTab, trap.to), claimed = await at(noaTab, account, () => methods.finishConnection(true)), into = new Browser(), attempt = await discordSignIn(into, victim)
     rec('LR-195b', 'a connection finished in another browser than the one that began it cannot be confirmed by anybody, and opens nothing', !claimed.ok && (await options(noaTab)).methods.connections.length === 0 && !session(into) && session(miaTab)?.user?.id === mia.id, `${sprung.location} ${JSON.stringify(claimed)} ${attempt.location}`)
+    // The same, but Noa comes back with a code of her own, from an email link: it proves her mailbox, not that she was at Discord.
+    const kept = [...noaTab.jar]; await clearMail()
+    const { createServerClient } = await import('@supabase/ssr')
+    const aside = createServerClient(API, ctx.PUB, { cookies: { getAll: () => noaTab.sent('/auth/callback').map(({ name, value }) => ({ name, value })), setAll: (list) => list.forEach((c) => noaTab.store(c.name, c.value, c.options)) } })
+    const otp = await aside.auth.signInWithOtp({ email: noa.email, options: { shouldCreateUser: false, emailRedirectTo: `${origin}/auth/callback` } }), link = (await mailLink(noa.email))?.link
+    const ownReturn = link ? (await reallyFetch(link, { redirect: 'manual' })).headers.get('location') : null
+    for (const [key, cookie] of kept) if (/^sb-127-auth-token[|.]/.test(key)) noaTab.jar.set(key, cookie)
+    const swapped = ownReturn ? await land(noaTab, ownReturn) : null, grabbed = await at(noaTab, account, () => methods.finishConnection(true)), third = new Browser(); await discordSignIn(third, victim)
+    rec('LR-195e', 'nor with another code of the member who began it, from an email link', !otp.error && /[?&]code=/.test(ownReturn ?? '') && /connection=failed/.test(swapped?.location ?? '') && !grabbed.ok && !session(third) && session(noaTab)?.user?.id === noa.id, `${otp.error?.message ?? 'asked'} ${String(ownReturn).replace(/code=[^&]+/, 'code=…')} ${swapped?.location} ${JSON.stringify(grabbed)}`)
     psql(`update private.sign_in_permits set expires_at = now() - interval '1 minute'`)
     await job.lookAfterAccounts(service)
     const free = connections(noa.id)
@@ -238,6 +257,11 @@ export async function heldAccounts(ctx) {
     const only = joinedId ? await at(joining, account, () => methods.sendMethodCode(remove)) : { ok: null }
     const directPassword = joinedId ? await auth('/user', { method: 'PUT', token: session(joining).access_token, body: { password: password() } }) : { status: 0 }
     rec('LR-196b', 'joining with Discord by invitation works as before while linking is on; that only way in cannot be removed, and a password cannot be set without the mailbox', Boolean(joinedId) && only.ok === false && /only way to sign in/.test(only.error) && directPassword.status >= 400, `${joined.location ?? JSON.stringify(joined)} ${only.error} ${directPassword.status}`)
+    const nextAddress = `moved-${rand()}@example.test`; await clearMail()
+    const wish = joinedId ? await auth('/user', { method: 'PUT', token: session(joining).access_token, body: { email: nextAddress } }) : { status: 0 }, moves = []
+    for (const address of [onlyDiscord.email, nextAddress]) { const mailed = (await mailLink(address))?.link; moves.push(mailed ? (await reallyFetch(mailed, { redirect: 'manual' })).status : 0) }
+    const movedTo = joinedId ? one(`select email from auth.users where id = '${joinedId}'`).email : null
+    rec('LR-196d', 'somebody who joined with Discord alone can change the address of the account while linking is on', wish.status === 200 && movedTo === nextAddress && connections(joinedId) === 'discord,email', `${wish.status} ${moves} ${movedTo === nextAddress} ${joinedId && connections(joinedId)}`)
     turn('linking', false)
     const asBefore = new Browser(); await discordSignIn(asBefore, onlyDiscord)
     rec('LR-196c', 'turned off again, whoever is connected signs in as before', session(asBefore)?.user?.id === joinedId)

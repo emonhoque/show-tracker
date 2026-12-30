@@ -1,5 +1,4 @@
 import { downloadFile } from '@/lib/download'
-import { createStoredZip } from '@/lib/show-import/zip'
 
 // The photos on a member's Journal cards as ZIP files, put together in the browser from addresses the server made for this one download. For a member
 // whose account is scheduled to be deleted, to whom the Journal itself does not open any more; everybody else has "Download pictures" there.
@@ -32,5 +31,7 @@ export async function savePhotoFile(photos: readonly ExportPhoto[], name: string
       return { path, bytes: new Uint8Array(await response.arrayBuffer()) }
     })))
   }
+  // Only now: the module brings the importer's schemas along, which no page of Settings needs.
+  const { createStoredZip } = await import('@/lib/show-import/zip')
   downloadFile(new Blob([createStoredZip(files) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name)
 }

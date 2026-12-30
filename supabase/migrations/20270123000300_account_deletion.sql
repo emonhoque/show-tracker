@@ -6,7 +6,7 @@
 --           claimed again. An account that was joined into this one goes with it.
 --   stays   shows, artists, venues, groups and every other shared record, without who added them; the audit log without the name.
 --   free    all usernames of the account. Names retired when two accounts were joined stay retired.
---   kept    what the person said on leaving, with the month and nothing that leads to them.
+--   kept    what the person said on leaving, with nothing that leads to them, not even when.
 -- Pictures: the profile picture is listed for deletion when the account goes. Merchandise pictures are listed when no record uses them any more. The
 -- list is only a report until 'picture_cleanup' is turned on, because Preview and production share one store.
 -- private.reapply_deletions(records) is for a restored backup: it deletes again who was deleted, plans again who was waiting, and drops the plan of who had stayed.
@@ -19,14 +19,12 @@ set local lock_timeout = '5s';
 
 create table private.deletion_feedback (
   id        uuid not null default gen_random_uuid(),
-  month     date not null,
-  by_member boolean not null default true,
+  shown     boolean not null default false,
   feedback  text not null,
   constraint deletion_feedback_pkey primary key (id),
-  constraint deletion_feedback_month check (month = date_trunc('month', month)::date),
   constraint deletion_feedback_length check (char_length(feedback) between 1 and 300)
 );
-comment on table private.deletion_feedback is 'What members said when they deleted their account. Only the month: nothing here leads to a person.';
+comment on table private.deletion_feedback is 'What members said when they deleted their account, without who or when. Administrators see an entry only together with at least two others that are new to them (shown), so that one departure does not say whose it is.';
 
 create table private.unused_pictures (
   url         text not null,
@@ -80,7 +78,9 @@ begin
   if tg_op <> 'DELETE' then
     delete from private.unused_pictures u where u.url = new.image_url;
   end if;
-  if tg_op <> 'INSERT' and old.image_url like 'https://%' and not private.merch_picture_is_used(old.image_url) then
+  -- Only an address the upload route could have made; the store decides again whether it is ours. Before 'picture_cleanup' is turned on, each environment needs
+  -- files of its own: they share one store, and a member can write any address here (DR-560).
+  if tg_op <> 'INSERT' and old.image_url ~ '^https://[a-z0-9.-]+/merch/([0-9]{4}/[0-9]{2}/)?[0-9]+-[a-z0-9]+\.[a-z]{3,4}$' and not private.merch_picture_is_used(old.image_url) then
     insert into private.unused_pictures (url, kind) values (old.image_url, 'merch') on conflict (url) do nothing;
   end if;
   return null;
@@ -226,8 +226,8 @@ begin
   update private.audit_changes c set entity_label = 'Removed member', entity_detail = null, changes = '{}'::jsonb, replaced = null
    where (c.entity_type = 'member_history' and c.entity_id = any (v_identities)) or (c.entity_type = 'invitation' and c.entity_id = any (v_invitations));
   update private.registration_policy_audit g set changed_by_name = 'Removed member' where g.changed_by = p_user;
-  insert into private.deletion_feedback (month, feedback)
-    select date_trunc('month', now() at time zone 'America/New_York')::date, d.feedback from private.account_deletions d where d.user_id = p_user and d.feedback is not null;
+  insert into private.deletion_feedback (feedback) select d.feedback from private.account_deletions d where d.user_id = p_user and d.feedback is not null;
+  update private.deletion_feedback f set shown = true where not f.shown and (select count(*) from private.deletion_feedback x where not x.shown) >= 3;
 
   -- What administrators were told about an appeal has the name in it.
   delete from public.notifications n using private.account_appeals q where q.user_id = p_user and n.kind = 'account.appeal' and n.dedup_key like 'appeal:' || q.id::text || '%';
@@ -266,13 +266,17 @@ declare
   v_plan private.account_deletions;
   v_email text;
   v_name text;
+  v_state text;
+  v_table text;
+  v_failed integer := 0;
 begin
   if not private.function_is_on('deletion') then return jsonb_build_object('status', 'off'); end if;
   for v_user in
     select d.user_id from private.account_deletions d
       join private.deletion_records r on r.user_sha256 = encode(sha256(convert_to(d.user_id::text, 'UTF8')), 'hex')
      where d.due_at <= now() and r.state = 'planned' and r.written_at is not null
-       and not exists (select 1 from private.account_appeals a where a.user_id = d.user_id and a.state = 'open' and a.decision_id = d.id)
+       and (d.failed_at is null or d.failed_at < now() - interval '1 day')
+       and not private.appeal_is_open(d.user_id)
        and not exists (select 1 from public.app_admins a where a.user_id = d.user_id)
      order by d.due_at limit 20
   loop
@@ -282,17 +286,30 @@ begin
     continue when not private.lock_account(v_user);
     select * into v_plan from private.account_deletions d where d.user_id = v_user and d.due_at <= now() for update;
     continue when not found;
-    continue when exists (select 1 from private.account_appeals a where a.user_id = v_user and a.state = 'open' and a.decision_id = v_plan.id);
+    continue when private.appeal_is_open(v_user);
     continue when exists (select 1 from public.app_admins a where a.user_id = v_user);
     select u.email, p.display_name into v_email, v_name from auth.users u join public.profiles p on p.id = u.id where u.id = v_user;
-    perform private.erase_account(v_user, v_plan.by_member);
-    return jsonb_build_object('status', 'deleted', 'email', v_email, 'name', v_name);
+    -- One that cannot be deleted does not hold up the others. Nothing of it is changed; it is tried again a day later, and administrators are told.
+    begin
+      perform private.erase_account(v_user, v_plan.by_member);
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate, v_table = table_name;
+      update private.account_deletions d set failed_at = now(), failure = left(v_state || coalesce(' ' || nullif(v_table, ''), ''), 200) where d.user_id = v_user;
+      insert into public.notifications (user_id, category, kind, title, body, url, reason, dedup_key)
+        select a.user_id, 'system', 'account.deletion_failed', 'An account could not be deleted', 'Its day has come, but something still depends on it. It is tried again every day.',
+               '/profile/settings/admin/registration?tab=members', 'You are an administrator.', 'deletion-failed:' || v_plan.id::text
+          from public.app_admins a where private.account_is_active(a.user_id)
+        on conflict (user_id, dedup_key) do nothing;
+      v_failed := v_failed + 1;
+      continue;
+    end;
+    return jsonb_build_object('status', 'deleted', 'email', v_email, 'name', v_name, 'failed', v_failed);
   end loop;
-  return jsonb_build_object('status', 'none');
+  return jsonb_build_object('status', 'none', 'failed', v_failed);
 end;
 $$;
 comment on function public.delete_due_account() is
-  'Server only, by the scheduled job: deletes one account whose day has come, all or nothing, and returns the address for one last email. Nothing else keeps it.';
+  'Server only, by the scheduled job: deletes one account whose day has come, all or nothing, and returns the address for one last email. Nothing else keeps it. One that fails is noted, counted and passed over for a day.';
 
 create function public.deletion_records_to_write(p_limit integer default 100)
 returns table (user_sha256 text, state text, by_member boolean, due_at timestamp with time zone, noted_at timestamp with time zone)
@@ -330,6 +347,7 @@ declare
   v_deleted integer := 0;
   v_planned integer := 0;
   v_kept integer := 0;
+  v_administrators integer := 0;
 begin
   if jsonb_typeof(p_records) is distinct from 'array' then raise exception using errcode = '22023', message = 'A list of records is needed.'; end if;
   for v_one in
@@ -340,6 +358,11 @@ begin
   loop
     -- One that was joined into an account before may have gone with it.
     continue when not exists (select 1 from auth.users u where u.id = v_one.id);
+    -- A full administrator in the backup is left as they are and counted. Take the role away and run this again: their record still counts.
+    if v_one.state <> 'stopped' and exists (select 1 from public.app_admins a where a.user_id = v_one.id) then
+      v_administrators := v_administrators + 1;
+      continue;
+    end if;
     if v_one.state = 'done' then
       perform private.erase_account(v_one.id, coalesce(v_one.by_member, true));
       v_deleted := v_deleted + 1;
@@ -365,10 +388,10 @@ begin
   end loop;
   -- The store beside a restored database may be a new, empty one: every record is copied again, and nothing is deleted before that.
   update private.deletion_records r set written_at = null where r.written_at is not null;
-  return jsonb_build_object('deleted', v_deleted, 'planned_again', v_planned, 'kept', v_kept);
+  return jsonb_build_object('deleted', v_deleted, 'planned_again', v_planned, 'kept', v_kept, 'administrators_left', v_administrators);
 end;
 $$;
-comment on function private.reapply_deletions(jsonb) is 'For the operator, after a backup was restored and before it is opened: deletes again who was deleted since, plans again who was waiting, and leaves alone who had kept the account.';
+comment on function private.reapply_deletions(jsonb) is 'For the operator, after a backup was restored and before it is opened: deletes again who was deleted since, plans again who was waiting, and leaves alone who had kept the account. administrators_left: full administrators who should be deleted or are waiting; take the role away and run it again.';
 revoke all on function private.reapply_deletions(jsonb) from public, anon, authenticated, service_role;
 
 create function public.admin_deletion_feedback()
@@ -380,11 +403,11 @@ set search_path = ''
 as $$
 begin
   if not (select private.is_admin()) then raise exception using errcode = '42501', message = 'Only full administrators can read this.'; end if;
-  -- In no order that would say who left when: by month, then by a random number.
-  return coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'month', f.month, 'feedback', f.feedback) order by f.month desc, f.id) from private.deletion_feedback f), '[]'::jsonb);
+  -- In no order that would say who left when: by a random number.
+  return coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'feedback', f.feedback) order by f.id) from private.deletion_feedback f where f.shown), '[]'::jsonb);
 end;
 $$;
-comment on function public.admin_deletion_feedback() is 'Full administrators: what members said when they deleted their account, by month, without who.';
+comment on function public.admin_deletion_feedback() is 'Full administrators: what members said when they deleted their account, without who or when, and only from the third new entry on.';
 
 create or replace function public.admin_remove_member(p_user uuid, p_confirm text, p_digest text)
  RETURNS jsonb
@@ -428,6 +451,8 @@ begin
     raise exception using errcode = 'PT409', hint = 'stale', message = 'This member changed while the removal was running. Nothing was removed. Review the impact again.';
   end if;
   perform set_config('show_tracker.member_removal', '', true);
+  -- A backup from before knows this person: the record says to delete them again.
+  perform private.note_deletion(p_user, 'done', false, null);
 
   return (v_result - 'status' - 'confirm_with' - 'has_username') || jsonb_build_object('status', 'removed', 'profile_photo_url', v_avatar);
 end;

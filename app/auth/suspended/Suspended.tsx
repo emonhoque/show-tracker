@@ -56,7 +56,7 @@ export function Suspended({ status }: { status: AccountStatus | null }) {
       </>
     )
   }
-  const send = (again: boolean) => run(() => sendAppealCode(email), () => { setCode(''); setStep('code'); if (again) setNote('If the address belongs to a suspended account, a new code is on its way.') })
+  const send = (again: boolean) => run(() => sendAppealCode(email), () => { setCode(''); setStep('code'); if (again) setNote('If the address belongs to a suspended account, a new code is on its way. You can ask for 3 in an hour.') })
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (step === 'code') run(() => enterAppealCode(email, code), () => router.refresh())

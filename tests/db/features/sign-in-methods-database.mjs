@@ -61,6 +61,17 @@ export async function signInMethodChecks(db, ok) {
       (await signsIn('discord', 'ben-d')) === null, list.password === true && list.connections.length === 1 && !('email' in list), (await allow(ben, 'connect', 'discord')) === 'connected',
       (await server('finish_connection', BEN, ben.session, true)).status === 'expired'])
   })
+  await step('only the code of this connection counts: of this member, from this provider, begun after the permit; not one of an email link', async () => {
+    const without = await server('connection_code_fits', BEN, ben.session, 'c1')
+    await db.exec('create table if not exists auth.flow_state (id uuid default gen_random_uuid(), user_id uuid, auth_code text, provider_type text, created_at timestamptz default clock_timestamp()); grant select on auth.flow_state to postgres')
+    await forget(); await allow(ben, 'connect', 'google'); await arrives(BEN, 'google', 'ben-g')
+    const flow = (user, code, provider, at = '1 second') => q('insert into auth.flow_state (user_id, auth_code, provider_type, created_at) values ($1, $2, $3, clock_timestamp() + $4::interval)', [user, code, provider, at])
+    await flow(BEN, 'mine', 'google'); await flow(BEN, 'link', 'magiclink'); await flow(BEN, 'other', 'discord'); await flow(CAL, 'theirs', 'google'); await flow(BEN, 'old', 'google', '-1 minute')
+    const says = []; for (const code of ['mine', 'link', 'other', 'theirs', 'old', 'unknown', '']) says.push(await server('connection_code_fits', BEN, ben.session, code))
+    const direct = await failure(() => call(ben, 'connection_code_fits', BEN, ben.session, 'mine')), phone = await server('connection_code_fits', BEN, randomUUID(), 'mine')
+    await q('drop table auth.flow_state'); await server('connection_returned', BEN, ben.session); await server('finish_connection', BEN, ben.session, false)
+    return (without === 'expired' && says.join() === 'yes,no,no,no,no,no,no' && direct?.code === '42501' && phone === 'expired') || { without, says, phone }
+  })
   await step('one nobody confirms is taken away after ten minutes, and is refused until then', async () => {
     await forget(); await allow(ben, 'connect', 'google'); await arrives(BEN, 'google', 'ben-g')
     const young = await server('clear_unfinished_connections'); await q(`update private.sign_in_permits set expires_at = now() - interval '1 second'`)
@@ -95,6 +106,11 @@ export async function signInMethodChecks(db, ok) {
     const set = () => auth(`update auth.users set encrypted_password = 'new' where id = $1`, [BEN])
     const without = await set(); await q(`insert into auth.mfa_amr_claims values ($1, 'otp', now())`, [ben.session]); const proven = await set()
     return without === 'sign_in_method_needs_code' && proven === null || { without, proven }
+  })
+  await step('somebody who joined with Discord alone can change their address: Auth may note the new one, once and only theirs', async () => {
+    await q('alter table auth.identities disable trigger sign_in_method_guard'); await q(`delete from auth.identities where user_id = $1`, [CAL]); await q(`insert into auth.identities (provider, provider_id, user_id, identity_data) values ('discord', 'cal-only', $1, '{"email": "ad-cal@example.test", "email_verified": true}')`, [CAL]); await q('alter table auth.identities enable trigger sign_in_method_guard')
+    const strange = await arrives(CAL, 'email', CAL, 'someone@example.test'), own = await arrives(CAL, 'email', CAL, 'ad-cal@example.test'), twice = await arrives(CAL, 'email', 'again', 'ad-cal@example.test')
+    return (strange === 'sign_in_method_needs_code' && own === null && twice === 'sign_in_method_needs_code') || { strange, own, twice }
   })
   await step('a new person can still join with a provider, and an account that goes takes its connections with it', async () => {
     const fresh = randomUUID()

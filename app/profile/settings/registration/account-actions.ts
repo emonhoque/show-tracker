@@ -132,7 +132,7 @@ export async function answerAppeal(input: { id: string; state: 'resolved' | 'dec
   return { ok: true, emailed: await tell(String(data.user_id), { kind: 'answered', state, answer, about: data.about, due: data.due_at ?? null }) }
 }
 
-const feedbackSchema = z.array(z.object({ id: z.uuid(), month: z.string(), feedback: z.string() }))
+const feedbackSchema = z.array(z.object({ id: z.uuid(), feedback: z.string() }))
 export type DeletionFeedback = z.infer<typeof feedbackSchema>
 
 /** What members wrote when they left, by month and without who. */

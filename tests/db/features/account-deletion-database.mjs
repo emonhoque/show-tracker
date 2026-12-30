@@ -54,9 +54,30 @@ export async function accountDeletionChecks(db, ok) {
   await q('select private.tell_administrators($1, $2)', [appeal, `appeal:${appeal}`])
   const calBefore = (await rowsWith(CAL, 'calmark', 'pe-cal')).filter((r) => !/audit_|"?updated_at/.test(r)), sharedBefore = await shared(), dump = await db.dumpDataDir('none')
   await step('a full administrator is never deleted, whatever a row says', async () => {
-    await q('insert into public.app_admins (user_id) values ($1)', [BEN])
-    const none = await server('delete_due_account'); await q('delete from public.app_admins where user_id = $1', [BEN])
+    await q('alter table public.app_admins disable trigger app_admins_open_account'); await q('insert into public.app_admins (user_id) values ($1)', [BEN])
+    const none = await server('delete_due_account'); await q('delete from public.app_admins where user_id = $1', [BEN]); await q('alter table public.app_admins enable trigger app_admins_open_account')
     return none.status === 'none'
+  })
+  await step('an open appeal holds it, whichever decision it is about', async () => {
+    const none = await server('delete_due_account'); await q(`update private.account_appeals set state = 'declined', answer = 'BENMARK no', answered_at = now() where user_id = $1`, [BEN])
+    return none.status === 'none'
+  })
+  const ZOE = 'fe000000-0000-4000-8000-0000000000ab'
+  await step('one that cannot be deleted does not stop the next: it stays whole, is noted without a word about the person, administrators are told, and it is tried again a day later', async () => {
+    await q(`insert into public.invitations (email, token_hash, expires_at) values ('zoe@example.test', encode(extensions.digest('zoe', 'sha256'), 'hex'), now() + interval '7 days')`)
+    await q(`insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values ($1, 'zoe@example.test', '{"provider":"email"}', '{"invite_token":"zoe","display_name":"Zoe"}')`, [ZOE])
+    await q(`insert into private.account_deletions (user_id, by_member, planned_at, due_at) values ($1, true, now() - interval '15 days', now() - interval '1 day')`, [ZOE])
+    await q(`select private.note_deletion($1, 'planned', true, now())`, [ZOE]); await q('update private.deletion_records set written_at = now()')
+    await q('create table private.forgotten (user_id uuid references auth.users (id))'); await q('insert into private.forgotten values ($1)', [ZOE])
+    await db.exec('begin'); const first = await server('delete_due_account'); await db.exec('rollback')
+    // Without the other one, so that this says what happens to the one that fails.
+    await q(`update private.account_deletions set failed_at = now(), failure = 'x' where user_id = $1`, [BEN])
+    const alone = await server('delete_due_account'), row = await one('select failure, failed_at from private.account_deletions where user_id = $1', [ZOE]), whole = await held(ZOE)
+    const soon = await server('delete_due_account'), told = await q(`select user_id, title, body from public.notifications where kind = 'account.deletion_failed'`), seen = (await one('select private.account_condition($1) c', [ZOE])).c
+    await q('drop table private.forgotten'); await q(`update private.account_deletions set failed_at = failed_at - interval '25 hours' where user_id = $1`, [ZOE])
+    const later = await server('delete_due_account'); await q('update private.account_deletions set failed_at = null, failure = null where user_id = $1', [BEN])
+    return every([first.status === 'deleted' && first.failed === 1 && first.email === 'pe-ben@example.test', alone.status === 'none' && alone.failed === 1, row.failure === '23503 forgotten', whole.length > 1, soon.failed === 0, told.length === 1 && told[0].user_id === ADA && !/Zoe/.test(JSON.stringify(told)),
+      seen.deletion.failed === true, later.status === 'deleted' && later.email === 'zoe@example.test'])
   })
   await step('the job deletes one account whose day has come and returns the address for one last email', async () => {
     const done = await server('delete_due_account'), next = await server('delete_due_account')
@@ -75,10 +96,11 @@ export async function accountDeletionChecks(db, ok) {
     const open = columns.map(({ t, c }) => `${t}.${c}`).filter((name) => !free.has(name) && !WITHOUT_KEY[name])
     return open.length === 0 || open
   })
-  await step('what the member said on leaving is kept with the month only', async () => {
-    const rows = await q('select to_jsonb(f) r from private.deletion_feedback f')
-    const seen = await call(ada, 'admin_deletion_feedback')
-    return every([rows.length === 1, Object.keys(rows[0].r).sort().join() === 'by_member,feedback,id,month', rows[0].r.month.endsWith('-01'), seen.length === 1 && Object.keys(seen[0]).sort().join() === 'feedback,id,month'])
+  await step('what the member said on leaving is kept without who or when, and shown only together with two others', async () => {
+    const rows = await q('select to_jsonb(f) r from private.deletion_feedback f'), alone = await call(ada, 'admin_deletion_feedback')
+    await q(`insert into private.deletion_feedback (feedback) values ('One'), ('Two')`); await db.exec('begin'); await q('select private.erase_account($1, true)', [CAL]); const three = await call(ada, 'admin_deletion_feedback').catch((e) => e.message); await db.exec('rollback')
+    await q(`delete from private.deletion_feedback where feedback in ('One', 'Two')`)
+    return every([rows.length === 1, Object.keys(rows[0].r).sort().join() === 'feedback,id,shown', alone.length === 0, Array.isArray(three)])
   })
   await step('shared records and the other member’s are exactly as before', async () => {
     const calAfter = (await rowsWith(CAL, 'calmark', 'pe-cal')).filter((r) => !/audit_|"?updated_at/.test(r))
@@ -92,13 +114,15 @@ export async function accountDeletionChecks(db, ok) {
     const off = await take()
     await q(`update private.account_functions set is_on = true where name = 'picture_cleanup'`)
     await q(`update private.unused_pictures set taken_at = null`)
+    // Only an address of the upload form is listed: a member can write any other there.
+    const OURS = 'https://example.test/merch/2026/12/1798600000000-benmark1.jpg'
     const item = (await one('select id from public.merch_items where user_id = $1', [CAL])).id
-    await q(`insert into public.merch_item_images (merch_item_id, image_url, display_order) values ($1, 'https://example.test/BENMARK.jpg', 3)`, [item])
+    await q(`insert into public.merch_item_images (merch_item_id, image_url, display_order) values ($1, $2, 3)`, [item, OURS])
     const used = await take()
-    await q(`delete from public.merch_item_images where image_url like '%BENMARK%'`); await q(`update private.unused_pictures set taken_at = null, listed_at = now() - interval '2 days'`)
+    await q('delete from public.merch_item_images where image_url = $1', [OURS]); await q(`update private.unused_pictures set taken_at = null, listed_at = now() - interval '2 days'`)
     const on = await take()
     await server('finish_unused_pictures', on.map((p) => p.url))
-    return every([first.length === 1 && first[0].kind === 'avatar', again.length === 0, off.every((p) => p.kind === 'avatar'), !used.some((p) => p.kind === 'merch'), on.length === 2, (await q('select 1 from private.unused_pictures')).length === 0])
+    return every([first.length === 1 && first[0].kind === 'avatar', again.length === 0, off.every((p) => p.kind === 'avatar'), !used.some((p) => p.kind === 'merch'), on.length === 2 && on.some((p) => p.url === OURS) && on.some((p) => p.kind === 'avatar'), (await q('select 1 from private.unused_pictures')).length === 0])
   })
   await step('the same address can be invited and join again as a new account, with nothing of before', async () => {
     const again = 'fe000000-0000-4000-8000-0000000000aa'

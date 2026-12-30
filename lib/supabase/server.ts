@@ -17,7 +17,7 @@ import { isLeaving, isSuspension } from '@/lib/account-state'
  * All user-facing reads/writes go through this client so RLS applies.
  * Create a new client for every request; never share one across requests.
  */
-/** `heading`: headers for the Data API only, for the one reader that needs them (lib/accounts/export.server.ts). */
+/** `heading`: headers for the Data API and the file store only, never for Auth, for the one reader that needs them (lib/accounts/export.server.ts). */
 export async function createSupabaseServerClient(heading?: Readonly<Record<string, string>>) {
   assertV2SupabaseEnv('public')
   const cookieStore = await cookies()
@@ -44,7 +44,7 @@ export async function createSupabaseServerClient(heading?: Readonly<Record<strin
 }
 
 const withHeading = (heading: Readonly<Record<string, string>>): typeof fetch => (input, init) => {
-  if (!new URL(input instanceof Request ? input.url : String(input)).pathname.startsWith('/rest/v1/')) return limitedFetch(input, init)
+  if (!/^\/(rest|storage)\/v1\//.test(new URL(input instanceof Request ? input.url : String(input)).pathname)) return limitedFetch(input, init)
   const headers = new Headers(init?.headers)
   for (const [name, value] of Object.entries(heading)) headers.set(name, value)
   return limitedFetch(input, { ...init, headers })

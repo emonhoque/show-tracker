@@ -29,6 +29,12 @@ export async function connectionReturned(request: NextRequest): Promise<Connecti
   const session = user && (await supabase.auth.getClaims()).data?.claims.session_id
   if (!user || typeof session !== 'string') return 'failed'
 
+  // Any code of this member would do for the exchange, also one from an email link. Only the one of this connection counts, or somebody else's return could be
+  // confirmed with it.
+  const service = createSupabaseAdminClient({ auditActorId: user.id })
+  const { data: fits } = await service.rpc('connection_code_fits', { p_user: user.id, p_session: session, p_code: code })
+  if (fits !== 'yes') return fits === 'expired' ? 'expired' : 'failed'
+
   const { url, publishableKey } = getSupabasePublicEnv()
   // Reads the browser's half from its cookies and writes none back.
   const aside = createServerClient(url, publishableKey, { global: { fetch: limitedFetch }, cookieOptions: sessionCookieOptions(), cookies: { getAll: () => request.cookies.getAll(), setAll: () => {} } })
@@ -36,6 +42,6 @@ export async function connectionReturned(request: NextRequest): Promise<Connecti
   if (error || !data.session) return 'failed'
   await aside.auth.signOut({ scope: 'local' }).catch(() => undefined)
   if (data.user.id !== user.id) return 'failed'
-  const answer = answerOf(await createSupabaseAdminClient({ auditActorId: user.id }).rpc('connection_returned', { p_user: user.id, p_session: session }))
+  const answer = answerOf(await service.rpc('connection_returned', { p_user: user.id, p_session: session }))
   return answer.status === 'held' ? 'ready' : answer.status === 'expired' ? 'expired' : 'failed'
 }

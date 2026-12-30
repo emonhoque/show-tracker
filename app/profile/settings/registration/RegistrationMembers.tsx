@@ -22,7 +22,6 @@ import { MemberAccountDialog, type AccountStep, type AccountTarget } from './Mem
 import type { DeletionFeedback } from './account-actions'
 import { RemoveMemberDialog, type RemovalTarget } from './RemoveMemberDialog'
 import { MemberHistoryDialog, type HistoryTarget } from './MemberHistoryDialog'
-import { monthName } from '@/lib/accounts/status'
 import { formatAdminDate, formatAdminTimestamp } from '@/lib/admin-time'
 import '@/app/profile/invitations/admin/invitations-admin.css'
 import './appeals.css'
@@ -49,7 +48,7 @@ function Condition({ condition }: { condition: Member['condition'] }) {
   return (
     <>
       {condition.suspended_at && <Badge variant="danger">Suspended</Badge>}
-      {deletion && <Badge variant="warning">{deletion.waits ? 'Deletion on hold' : `${deletion.by_member ? 'Leaving' : 'To be deleted'} ${formatAdminDate(deletion.due_at)}`}</Badge>}
+      {deletion && <Badge variant="warning">{deletion.failed ? 'Deletion failed, tried again daily' : deletion.waits ? 'Deletion on hold' : `${deletion.by_member ? 'Leaving' : 'To be deleted'} ${formatAdminDate(deletion.due_at)}`}</Badge>}
       {condition.appeal && <Link href={`${settingsHref('registration')}?tab=appeals`} className="settings-text-link">Appeal</Link>}
       {condition.joined && <Badge variant="neutral">Joined to another account</Badge>}
     </>
@@ -267,7 +266,7 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
           )}
           {feedback.length > 0 && (
             <Disclosure title="Why members left" summary={`${feedback.length} ${feedback.length === 1 ? 'answer' : 'answers'}, without names`}>
-              <ul className="member-feedback">{feedback.map(({ id, month, feedback: text }) => <li key={id}>{text}<small>{monthName(month)}</small></li>)}</ul>
+              <ul className="member-feedback">{feedback.map(({ id, feedback: text }) => <li key={id}>{text}</li>)}</ul>
             </Disclosure>
           )}
         </>

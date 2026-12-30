@@ -21,10 +21,5 @@ const shortDay = new Intl.DateTimeFormat('en-US', { timeZone: SHOW_TIME_ZONE, mo
 /** "December 30": when an appeal was sent. */
 export const appealDay = (sent: string): string => shortDay.format(new Date(sent))
 
-const monthYear = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' })
-
-/** "December 2026", of a date that stands for a whole month. */
-export const monthName = (month: string): string => monthYear.format(new Date(month))
-
 /** What becomes of an appeal, as the member reads it. */
 export const APPEAL_STATES = { open: 'Waiting for an answer', resolved: 'Resolved', declined: 'Declined' } as const
