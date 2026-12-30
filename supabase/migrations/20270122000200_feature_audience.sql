@@ -9,7 +9,10 @@
 -- Studio. Studio's writers ask for the part they write; reading, downloading and deleting one's own never depends on any of it.
 --   private.feature_open(feature)     active member, and: everyone, or selected and on the list, or a full administrator
 --   public.my_features(previews)      every feature of the caller in one answer, instead of one question for each
---   public.admin_features(), set_feature_audience, set_feature_member, record_feature_requirement   full administrators; each change is audited
+--   private.member_has_feature(feature, member)   the same question for work nobody asked for (the jobs)
+--   public.admin_features(), apply_feature_changes, record_feature_requirement   full administrators; each change is audited
+-- Changes are saved together: apply_feature_changes takes every changed audience and list at once, does all of it or nothing, and refuses when anything
+-- in the register or on a list changed since it was read ("revision"). What a feature leaves in the notification queue goes with it (private.settle_features).
 -- feature_enabled, set_feature_enabled, venue_guide_access, journal_access and studio_access stay for the version before and answer from the same place.
 -- Explore cannot be given to single members and keeps asking for "everyone" (private.explore_progress_enabled, public.award_show_tracker_expert).
 --
@@ -28,6 +31,7 @@ alter table private.feature_settings add column audit_id uuid;
 alter table private.feature_settings add column selectable boolean not null default true;
 alter table private.feature_settings add column audience text not null default 'nobody';
 alter table private.feature_settings add column part_of text;
+alter table private.feature_settings add column category text;
 update private.feature_settings set audience = 'everyone' where enabled;
 -- The names were listed here; the register names its features itself.
 alter table private.feature_settings drop constraint feature_settings_feature;
@@ -48,12 +52,14 @@ alter table private.feature_settings add constraint feature_settings_audience ch
 alter table private.feature_settings add constraint feature_settings_audit_id unique (audit_id);
 alter table private.feature_settings add constraint feature_settings_part_of check (part_of <> feature);
 comment on table private.feature_settings is
-  'The register of the features a full administrator makes available: one row each. Asked through private.feature_open and public.my_features, changed only through public.set_feature_audience.';
+  'The register of the features a full administrator makes available: one row each. Asked through private.feature_open and public.my_features, changed only through public.apply_feature_changes.';
 -- No foreign key, for the reason given at private.feature_access. A part of something that does not exist is open to nobody.
 comment on column private.feature_settings.part_of is
   'The feature this one belongs to: whoever does not have that has no part of it, whatever its own audience is.';
+comment on column private.feature_settings.category is
+  'The category of the notifications that are this feature''s own (public.notifications.category): none is made or sent for a member who does not have it.';
 
--- "feature" is no foreign key on purpose: set_feature_member checks it, and restoring a backup empties private.feature_settings, whose rows this file writes,
+-- "feature" is no foreign key on purpose: apply_feature_changes checks it, and restoring a backup empties private.feature_settings, whose rows this file writes,
 -- before it loads them. That is refused while a table that is not emptied with it refers to it.
 create table private.feature_access (
   feature  text not null,
@@ -65,7 +71,7 @@ create table private.feature_access (
 create index feature_access_user on private.feature_access (user_id);
 create index feature_access_given_by on private.feature_access (given_by) where given_by is not null;
 comment on table private.feature_access is
-  'The selected members of a feature. A row counts only while the feature''s audience is "selected". Written only by public.set_feature_member. No API role has any right on it.';
+  'The selected members of a feature. A row counts only while the feature''s audience is "selected". Written only by public.apply_feature_changes. No API role has any right on it.';
 alter table private.feature_access enable row level security;
 revoke all on table private.feature_access from public, anon, authenticated, service_role;
 
@@ -91,8 +97,8 @@ insert into private.feature_requirements (feature, code, position, sentence) val
 insert into private.feature_requirements (feature, code, position, sentence) values ('journal', 'S7', 3, 'The warning when signing out with an unfinished card') on conflict (feature, code) do nothing;
 insert into private.feature_requirements (feature, code, position, sentence) values ('journal', 'V4', 4, 'The daily deletion of unused photos, seen on production') on conflict (feature, code) do nothing;
 
--- One feature by itself; what it belongs to is asked by the two functions below.
-create function private.feature_given(p_feature text)
+-- One feature by itself; what it belongs to is asked by the functions below.
+create function private.feature_given(p_feature text, p_member uuid)
 returns boolean
 language sql
 stable
@@ -102,11 +108,25 @@ as $$
   select exists (select 1 from private.feature_settings f
                   where f.feature = p_feature
                     and (f.audience = 'everyone'
-                      or (f.audience = 'selected' and exists (select 1 from private.feature_access a where a.feature = f.feature and a.user_id = (select auth.uid())))))
+                      or (f.audience = 'selected' and exists (select 1 from private.feature_access a where a.feature = f.feature and a.user_id = p_member))))
 $$;
-comment on function private.feature_given(text) is
-  'Whether a feature''s own audience holds the caller. Not enough by itself: it asks neither for an active member nor for what the feature is a part of.';
-revoke all on function private.feature_given(text) from public, anon, authenticated, service_role;
+comment on function private.feature_given(text, uuid) is
+  'Whether a feature''s own audience holds this member. Not enough by itself: it asks neither for an active member nor for what the feature is a part of.';
+revoke all on function private.feature_given(text, uuid) from public, anon, authenticated, service_role;
+
+create function private.member_has_feature(p_feature text, p_member uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from private.feature_settings f
+                  where f.feature = p_feature and private.feature_given(f.feature, p_member) and (f.part_of is null or private.feature_given(f.part_of, p_member)))
+$$;
+comment on function private.member_has_feature(text, uuid) is
+  'Whether a feature is there for this member, for work that runs without them. An administrator''s preview is a matter of their browser and counts for nothing here.';
+revoke all on function private.member_has_feature(text, uuid) from public, anon, authenticated, service_role;
 
 create function private.feature_open(p_feature text)
 returns boolean
@@ -120,7 +140,7 @@ as $$
      and exists (select 1 from private.feature_settings f
                   where f.feature = p_feature
                     and ((select private.is_admin())
-                      or (private.feature_given(f.feature) and (f.part_of is null or private.feature_given(f.part_of)))))
+                      or private.member_has_feature(f.feature, (select auth.uid()))))
 $$;
 comment on function private.feature_open(text) is
   'Whether the caller may use a feature: an active member whom its audience holds, and also that of the feature it is a part of, or a full administrator.';
@@ -137,10 +157,10 @@ as $$
     when not (select private.is_member()) then 'off'
     else coalesce((
       select case
-          when private.feature_given(f.feature) and (f.part_of is null or private.feature_given(f.part_of)) then 'on'
+          when private.member_has_feature(f.feature, (select auth.uid())) then 'on'
           when (select private.is_admin())
-           and (private.feature_given(f.feature) or (f.selectable and f.feature = any (p_previews)))
-           and (f.part_of is null or private.feature_given(f.part_of) or f.part_of = any (p_previews)) then 'preview'
+           and (private.feature_given(f.feature, (select auth.uid())) or (f.selectable and f.feature = any (p_previews)))
+           and (f.part_of is null or private.feature_given(f.part_of, (select auth.uid())) or f.part_of = any (p_previews)) then 'preview'
           else 'off'
         end
         from private.feature_settings f where f.feature = p_feature), 'off')
@@ -165,74 +185,200 @@ comment on function public.my_features(text[]) is
 revoke all on function public.my_features(text[]) from public, anon, authenticated, service_role;
 grant execute on function public.my_features(text[]) to authenticated;
 
--- The one place where an audience changes. Callers have asked for a full administrator; it is asked again after the wait.
-create function private.change_feature_audience(p_feature text, p_audience text, p_expected text)
-returns jsonb
-language plpgsql
+-- The members whose upcoming shows have an artist of their bucket list, whom nobody told yet: what the job announces, and what turning the alerts on
+-- again settles without a word.
+create function private.bucket_list_matches(p_now timestamp with time zone)
+returns table (user_id uuid, artist_id uuid, show_id uuid)
+language sql
+stable
+security definer
 set search_path = ''
 as $$
-declare
-  v_row private.feature_settings%rowtype;
-  v_open text;
-begin
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('private.feature_settings'));
-  if not (select private.is_admin()) then
-    raise exception using errcode = '42501', message = 'Only administrators can change feature availability.';
-  end if;
-  select * into v_row from private.feature_settings f where f.feature = p_feature for update;
-  if not found then
-    raise exception using errcode = '22023', message = 'Unknown feature.';
-  end if;
-  if p_expected is not null and p_expected <> v_row.audience then
-    raise exception using errcode = 'PT409', message = 'This changed since you opened it. Look at it again.', hint = 'stale';
-  end if;
-  if p_audience = v_row.audience then
-    return jsonb_build_object('status', 'unchanged', 'audience', v_row.audience);
-  end if;
-  if p_audience = 'selected' and not v_row.selectable then
-    raise exception using errcode = '22023', message = 'This feature cannot be given to single members.';
-  end if;
-  if p_audience <> 'nobody' then
-    select string_agg(r.code, ', ' order by r.position) into v_open from private.feature_requirements r where r.feature = p_feature and r.passed_at is null;
-    if v_open is not null then
-      raise exception using errcode = '55000', message = 'Required checks are still open: ' || v_open || '.', hint = 'requirements', detail = v_open;
-    end if;
-  end if;
-  if p_audience = 'selected' and not exists (select 1 from private.feature_access a where a.feature = p_feature) then
-    raise exception using errcode = '55000', message = 'Choose at least one member first.', hint = 'empty';
-  end if;
-  update private.feature_settings set audience = p_audience, changed_at = now(), changed_by = (select auth.uid()) where feature = p_feature;
-  -- "enabled" beside it is what the version before reads.
-  insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, operation, changes)
-    values (private.audit_event(), 'feature_setting', v_row.audit_id, v_row.label, 'updated',
-            jsonb_build_object('audience', jsonb_build_object('from', v_row.audience, 'to', p_audience))
-            || case when (v_row.audience = 'everyone') <> (p_audience = 'everyone')
-                 then jsonb_build_object('enabled', jsonb_build_object('from', v_row.audience = 'everyone', 'to', p_audience = 'everyone')) else '{}'::jsonb end);
-  return jsonb_build_object('status', 'updated', 'audience', p_audience);
-end;
+  select distinct b.user_id, b.artist_id, s.id
+    from public.artist_bucket_list b
+    join public.show_lineup l on l.artist_id = b.artist_id
+    join public.shows s on s.id = l.show_id and s.recycled_at is null and s.lifecycle_status is null
+                       and s.date_time > p_now and s.date_time < p_now + interval '1 year'
+   where b.alerts
+     and private.account_is_active(b.user_id)
+     and private.member_has_feature('bucket_list', b.user_id)
+     and not exists (select 1 from public.member_preferences m where m.user_id = b.user_id and m.feature_visibility -> 'bucket_list' = 'false'::jsonb)
+     and not exists (select 1 from public.rsvps r where r.show_id = s.id and r.user_id = b.user_id and r.status in ('going', 'maybe'))
+     and not exists (select 1 from private.bucket_list_alerts x where x.user_id = b.user_id and x.artist_id = b.artist_id and x.show_id = s.id)
 $$;
-revoke all on function private.change_feature_audience(text, text, text) from public, anon, authenticated, service_role;
+revoke all on function private.bucket_list_matches(timestamp with time zone) from public, anon, authenticated, service_role;
 
-create function public.set_feature_audience(p_feature text, p_audience text, p_expected text)
-returns jsonb
+create function private.settle_features(p_features text[], p_before text[])
+returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
+  -- Gone for somebody: what waits to be sent is called off, and what nobody has seen yet is taken back, so that it can be made again under its key.
+  update public.notification_deliveries d set status = 'cancelled', leased_until = null
+    from public.notifications n join private.feature_settings f on f.category = n.category
+   where n.id = d.notification_id and d.status = 'pending' and f.feature = any (p_features) and not private.member_has_feature(f.feature, n.user_id);
+  delete from public.notifications n using private.feature_settings f
+   where f.category = n.category and f.feature = any (p_features) and n.visible_at > now() and n.read_at is null and n.dismissed_at is null
+     and not private.member_has_feature(f.feature, n.user_id);
+  -- There for somebody who did not have it: the alerts begin with the next show, not with all that were added meanwhile.
+  if 'bucket_list' = any (p_features) then
+    insert into private.bucket_list_alerts (user_id, artist_id, show_id, sent_at)
+      select m.user_id, m.artist_id, m.show_id, now() from private.bucket_list_matches(now()) m where not ('bucket_list ' || m.user_id::text = any (p_before))
+      on conflict do nothing;
+  end if;
+end;
+$$;
+comment on function private.settle_features(text[], text[]) is
+  'After a change of who has a feature: nothing of it stays in the notification queue for whoever lost it, and whoever has it again is not told everything that happened meanwhile. "before" names feature and member of who had it.';
+revoke all on function private.settle_features(text[], text[]) from public, anon, authenticated, service_role;
+
+create function private.features_revision()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select pg_catalog.md5(coalesce((select string_agg(f.feature || ' ' || f.audience, ',' order by f.feature) from private.feature_settings f), '')
+    || '|' || coalesce((select string_agg(a.feature || ' ' || a.user_id::text, ',' order by a.feature, a.user_id) from private.feature_access a), '')
+    || '|' || coalesce((select string_agg(r.feature || ' ' || r.code || ' ' || (r.passed_at is not null)::text, ',' order by r.feature, r.code) from private.feature_requirements r), ''))
+$$;
+comment on function private.features_revision() is
+  'One word for the whole state of the register, the lists and the checks: it differs as soon as anything of it changed.';
+revoke all on function private.features_revision() from public, anon, authenticated, service_role;
+
+-- The one place where an audience or a list changes. Callers have asked for a full administrator; it is asked again after the wait. All or nothing: a
+-- refusal undoes what stands before it.
+create function private.change_features(p_changes jsonb)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_change jsonb;
+  v_row private.feature_settings%rowtype;
+  v_audience text;
+  v_open text;
+  v_member uuid;
+  v_name text;
+  v_given boolean;
+  v_features text[];
+  v_before text[];
+  v_done integer := 0;
+begin
+  select coalesce(array_agg(f.feature), '{}') into v_features from private.feature_settings f
+   where f.feature in (select c ->> 'feature' from jsonb_array_elements(p_changes) c) or f.part_of in (select c ->> 'feature' from jsonb_array_elements(p_changes) c);
+  select coalesce(array_agg(f.feature || ' ' || p.id::text), '{}') into v_before from private.feature_settings f cross join public.profiles p
+   where f.feature = any (v_features) and f.category is not null and private.member_has_feature(f.feature, p.id);
+
+  for v_change in select c from jsonb_array_elements(p_changes) c order by c ->> 'feature' loop
+    select * into v_row from private.feature_settings f where f.feature = v_change ->> 'feature' for update;
+    if not found then
+      raise exception using errcode = '22023', message = 'Unknown feature.';
+    end if;
+    if not v_row.selectable and (v_change ? 'add' or v_change ->> 'audience' = 'selected') then
+      raise exception using errcode = '22023', message = v_row.label || ' cannot be given to single members.';
+    end if;
+
+    for v_member, v_given in
+      select (m #>> '{}')::uuid, true from jsonb_array_elements(coalesce(v_change -> 'add', '[]'::jsonb)) m
+      union all select (m #>> '{}')::uuid, false from jsonb_array_elements(coalesce(v_change -> 'remove', '[]'::jsonb)) m order by 1
+    loop
+      -- The account first, as its removal does.
+      perform 1 from auth.users u where u.id = v_member for key share;
+      select p.display_name into v_name from public.profiles p where p.id = v_member;
+      if not found then
+        raise exception using errcode = 'P0002', message = 'Member not found.', hint = 'not_found';
+      end if;
+      continue when v_given = exists (select 1 from private.feature_access a where a.feature = v_row.feature and a.user_id = v_member);
+      if v_given and not private.account_is_active(v_member) then
+        raise exception using errcode = '55000', message = 'A suspended account cannot be put on a list.', hint = 'inactive';
+      end if;
+      if v_given then
+        insert into private.feature_access (feature, user_id, given_by) values (v_row.feature, v_member, (select auth.uid()));
+      else
+        delete from private.feature_access a where a.feature = v_row.feature and a.user_id = v_member;
+      end if;
+      insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, entity_detail, operation, changes)
+        values (private.audit_event(), 'feature_access', v_member, coalesce(nullif(pg_catalog.btrim(v_name), ''), 'Member'), v_row.label,
+                case when v_given then 'created' else 'deleted' end, jsonb_build_object('feature', jsonb_build_object(case when v_given then 'to' else 'from' end, v_row.label)));
+      v_done := v_done + 1;
+    end loop;
+
+    v_audience := coalesce(v_change ->> 'audience', v_row.audience);
+    if v_audience not in ('nobody', 'selected', 'everyone') then
+      raise exception using errcode = '22023', message = 'Choose nobody, selected members or everyone.';
+    end if;
+    if v_audience = 'selected' and not exists (select 1 from private.feature_access a where a.feature = v_row.feature) then
+      raise exception using errcode = '55000', message = v_row.label || ': choose at least one member, or turn it off.', hint = 'empty';
+    end if;
+    continue when v_audience = v_row.audience;
+    if v_audience <> 'nobody' then
+      select string_agg(r.code, ', ' order by r.position) into v_open from private.feature_requirements r where r.feature = v_row.feature and r.passed_at is null;
+      if v_open is not null then
+        raise exception using errcode = '55000', message = v_row.label || ': required checks are still open: ' || v_open || '.', hint = 'requirements', detail = v_open;
+      end if;
+    end if;
+    update private.feature_settings set audience = v_audience, changed_at = now(), changed_by = (select auth.uid()) where feature = v_row.feature;
+    -- "enabled" beside it is what the version before reads.
+    insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, operation, changes)
+      values (private.audit_event(), 'feature_setting', v_row.audit_id, v_row.label, 'updated',
+              jsonb_build_object('audience', jsonb_build_object('from', v_row.audience, 'to', v_audience))
+              || case when (v_row.audience = 'everyone') <> (v_audience = 'everyone')
+                   then jsonb_build_object('enabled', jsonb_build_object('from', v_row.audience = 'everyone', 'to', v_audience = 'everyone')) else '{}'::jsonb end);
+    v_done := v_done + 1;
+  end loop;
+  if v_done > 0 then perform private.settle_features(v_features, v_before); end if;
+  return v_done;
+end;
+$$;
+revoke all on function private.change_features(jsonb) from public, anon, authenticated, service_role;
+
+create function public.apply_feature_changes(p_revision text, p_changes jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id constant text := '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
+  v_done integer;
+begin
   if not (select private.is_admin()) then
     raise exception using errcode = '42501', message = 'Only administrators can change feature availability.';
   end if;
-  if p_audience is null or p_audience not in ('nobody', 'selected', 'everyone') or p_expected is null then
-    raise exception using errcode = '22023', message = 'Choose nobody, selected members or everyone.';
+  if p_revision is null or p_changes is null or not coalesce(jsonb_typeof(p_changes) = 'array' and jsonb_array_length(p_changes) between 1 and 60, false) or exists (
+      select 1 from jsonb_array_elements(p_changes) c
+       where not coalesce(jsonb_typeof(c) = 'object' and (c - array['feature', 'audience', 'add', 'remove']) = '{}'::jsonb and jsonb_typeof(c -> 'feature') = 'string'
+                          and jsonb_typeof(coalesce(c -> 'audience', '""'::jsonb)) = 'string' and jsonb_typeof(coalesce(c -> 'add', '[]'::jsonb)) = 'array'
+                          and jsonb_typeof(coalesce(c -> 'remove', '[]'::jsonb)) = 'array', false)) then
+    raise exception using errcode = '22023', message = 'These changes could not be understood.';
   end if;
-  return private.change_feature_audience(p_feature, p_audience, p_expected);
+  if (select count(distinct c ->> 'feature') <> count(*) from jsonb_array_elements(p_changes) c) or exists (
+      select 1 from jsonb_array_elements(p_changes) c cross join lateral jsonb_array_elements(coalesce(c -> 'add', '[]'::jsonb) || coalesce(c -> 'remove', '[]'::jsonb)) m
+       where jsonb_typeof(m) <> 'string' or (m #>> '{}') !~ v_id) or exists (
+      select 1 from jsonb_array_elements(p_changes) c cross join lateral jsonb_array_elements(coalesce(c -> 'add', '[]'::jsonb) || coalesce(c -> 'remove', '[]'::jsonb)) m
+       group by c ->> 'feature', m having count(*) > 1) then
+    raise exception using errcode = '22023', message = 'These changes could not be understood.';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('private.feature_settings'));
+  if not (select private.is_admin()) then
+    raise exception using errcode = '42501', message = 'Only administrators can change feature availability.';
+  end if;
+  -- Any difference counts, also in another feature: who is affected was worked out from all of it.
+  if p_revision <> private.features_revision() then
+    raise exception using errcode = 'PT409', message = 'This changed since you opened it. Look at it again.', hint = 'stale';
+  end if;
+  v_done := private.change_features(p_changes);
+  return jsonb_build_object('status', case when v_done > 0 then 'updated' else 'unchanged' end, 'revision', private.features_revision());
 end;
 $$;
-comment on function public.set_feature_audience(text, text, text) is
-  'Full administrators: who has a feature. It names the audience that was seen (an outdated one is refused), refuses while a required check is open, and writes the audit log.';
-revoke all on function public.set_feature_audience(text, text, text) from public, anon, authenticated, service_role;
-grant execute on function public.set_feature_audience(text, text, text) to authenticated;
+comment on function public.apply_feature_changes(text, jsonb) is
+  'Full administrators: who has which features, all changes at once or none: [{"feature", "audience", "add": [members], "remove": [members]}]. It names the state that was seen (public.admin_features, "revision"; an outdated one is refused), refuses while a required check is open, and writes the audit log.';
+revoke all on function public.apply_feature_changes(text, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.apply_feature_changes(text, jsonb) to authenticated;
 
 create or replace function public.set_feature_enabled(p_feature text, p_enabled boolean)
 returns jsonb
@@ -247,70 +393,18 @@ begin
   if p_enabled is null then
     raise exception using errcode = '22023', message = 'Choose on or off.';
   end if;
-  return jsonb_build_object('status', private.change_feature_audience(p_feature, case when p_enabled then 'everyone' else 'nobody' end, null) ->> 'status', 'enabled', p_enabled);
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('private.feature_settings'));
+  if not (select private.is_admin()) then
+    raise exception using errcode = '42501', message = 'Only administrators can change feature availability.';
+  end if;
+  return jsonb_build_object('status', case when private.change_features(jsonb_build_array(jsonb_build_object('feature', p_feature, 'audience', case when p_enabled then 'everyone' else 'nobody' end))) > 0
+                                        then 'updated' else 'unchanged' end, 'enabled', p_enabled);
 end;
 $$;
 comment on function public.set_feature_enabled(text, boolean) is
-  'The switch of 2.3.5 and before: everyone or nobody, by the rules of public.set_feature_audience. It leaves one release after 2.3.6.';
+  'The switch of 2.3.5 and before: everyone or nobody, by the rules of public.apply_feature_changes. It leaves one release after 2.3.6.';
 revoke all on function public.set_feature_enabled(text, boolean) from public, anon, authenticated, service_role;
 grant execute on function public.set_feature_enabled(text, boolean) to authenticated;
-
-create function public.set_feature_member(p_feature text, p_member uuid, p_given boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row private.feature_settings%rowtype;
-  v_name text;
-  v_has boolean;
-begin
-  if not (select private.is_admin()) then
-    raise exception using errcode = '42501', message = 'Only administrators can choose members.';
-  end if;
-  if p_member is null or p_given is null then
-    raise exception using errcode = '22023', message = 'Choose a member.';
-  end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('private.feature_settings'));
-  if not (select private.is_admin()) then
-    raise exception using errcode = '42501', message = 'Only administrators can choose members.';
-  end if;
-  select * into v_row from private.feature_settings f where f.feature = p_feature;
-  if not found then
-    raise exception using errcode = '22023', message = 'Unknown feature.';
-  end if;
-  if not v_row.selectable then
-    raise exception using errcode = '22023', message = 'This feature cannot be given to single members.';
-  end if;
-  -- The account first, as its removal does.
-  perform 1 from auth.users u where u.id = p_member for key share;
-  select p.display_name into v_name from public.profiles p where p.id = p_member;
-  if not found then
-    raise exception using errcode = 'P0002', message = 'Member not found.', hint = 'not_found';
-  end if;
-  v_has := exists (select 1 from private.feature_access a where a.feature = p_feature and a.user_id = p_member);
-  if v_has = p_given then
-    return jsonb_build_object('status', 'unchanged', 'given', v_has);
-  end if;
-  if p_given and not private.account_is_active(p_member) then
-    raise exception using errcode = '55000', message = 'This account is suspended. Access can only be taken away from it.', hint = 'inactive';
-  end if;
-  if p_given then
-    insert into private.feature_access (feature, user_id, given_by) values (p_feature, p_member, (select auth.uid()));
-  else
-    delete from private.feature_access a where a.feature = p_feature and a.user_id = p_member;
-  end if;
-  insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, entity_detail, operation, changes)
-    values (private.audit_event(), 'feature_access', p_member, coalesce(nullif(pg_catalog.btrim(v_name), ''), 'Member'), v_row.label,
-            case when p_given then 'created' else 'deleted' end, jsonb_build_object('feature', jsonb_build_object(case when p_given then 'to' else 'from' end, v_row.label)));
-  return jsonb_build_object('status', 'updated', 'given', p_given);
-end;
-$$;
-comment on function public.set_feature_member(text, uuid, boolean) is
-  'Full administrators: puts one member on the list of a feature or takes them off. It has an effect only while the feature is for selected members. Audited.';
-revoke all on function public.set_feature_member(text, uuid, boolean) from public, anon, authenticated, service_role;
-grant execute on function public.set_feature_member(text, uuid, boolean) to authenticated;
 
 create function public.record_feature_requirement(p_feature text, p_code text, p_passed boolean, p_note text)
 returns jsonb
@@ -371,6 +465,7 @@ begin
     raise exception using errcode = '42501', message = 'Only administrators can see who has a feature.';
   end if;
   return jsonb_build_object(
+    'revision', private.features_revision(),
     'members', (select count(*) from public.profiles p where private.account_is_active(p.id)),
     'features', (select jsonb_agg(jsonb_build_object('feature', f.feature, 'label', f.label, 'audit_id', f.audit_id, 'audience', f.audience, 'selectable', f.selectable, 'part_of', f.part_of,
         'changed_at', f.changed_at, 'changed_by', (select c.display_name from public.profiles c where c.id = f.changed_by),
@@ -383,7 +478,7 @@ begin
 end;
 $$;
 comment on function public.admin_features() is
-  'Full administrators: each feature with who has it, the selected members and the required checks, and how many active members there are.';
+  'Full administrators: each feature with who has it, the selected members and the required checks, how many active members there are, and the revision a change has to name.';
 revoke all on function public.admin_features() from public, anon, authenticated, service_role;
 grant execute on function public.admin_features() to authenticated;
 

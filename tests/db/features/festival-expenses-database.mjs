@@ -115,7 +115,7 @@ export async function festivalExpensesChecks(db, ok) {
   const grants = await q(`select grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name = 'festival_costs' and grantee in ('public', 'anon', 'authenticated', 'service_role') order by 1, 2`)
   ok('festival expenses: only authenticated holds table privileges (select, delete) and the same column grants as show costs',
     grants.every((g) => g.grantee === 'authenticated') && grants.map((g) => g.privilege_type).join() === 'DELETE,SELECT' &&
-    (await one(`select count(*)::int n from pg_policies where tablename = 'festival_costs'`)).n === 4 &&
+    (await one(`select count(*)::int n from pg_policies where tablename = 'festival_costs' and permissive = 'PERMISSIVE'`)).n === 4 &&
     (await one(`select count(*)::int n from information_schema.column_privileges where table_name = 'festival_costs' and grantee = 'authenticated' and privilege_type = 'UPDATE'`)).n === 4, JSON.stringify(grants))
   const fn = await one(`select p.prosecdef, has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') auth, has_function_privilege('service_role', p.oid, 'execute') service
     from pg_proc p where p.proname = 'save_festival_costs'`)

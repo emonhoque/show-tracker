@@ -49,6 +49,7 @@ import { chosenSetIdentityChecks } from './features/chosen-set-identity-database
 import { setOfTheNightApplicationChecks } from './features/set-of-the-night-application.mjs'
 import { studioChecks } from './features/studio-database.mjs'
 import { featureAvailabilityChecks } from './features/feature-availability-database.mjs'
+import { featureSwitchChecks } from './features/feature-switches-database.mjs'
 import { correctionsChecks } from './features/corrections-database.mjs'
 import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks, artistPermissionsChecks, releasePermissionsChecks, venuePermissionsChecks, groupPermissionsChecks, showPermissionsChecks } from './features/admin-permissions-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
@@ -2143,7 +2144,7 @@ await as('authenticated', MAL, async () => { await expectError('a profile-less a
 await as('anon', null, async () => { await expectError('anonymous callers cannot hide a feature', "select public.set_my_feature_visibility('goals', false)", /permission denied/) })
 ok('hiding is never part of access: no policy reads the choices, and of all functions only the setter and the bucket list alerts do',
   (await q("select count(*)::int c from pg_policies where coalesce(qual, '') || coalesce(with_check, '') like '%feature_visibility%'"))[0].c === 0 &&
-  JSON.stringify((await q("select proname from pg_proc where prosrc like '%feature_visibility%' order by 1")).map((r) => r.proname)) === '["notification_bucket_list_candidates","set_my_feature_visibility"]')
+  JSON.stringify((await q("select proname from pg_proc where prosrc like '%feature_visibility%' order by 1")).map((r) => r.proname)) === '["bucket_list_matches","set_my_feature_visibility"]')
 ok('set_my_feature_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_feature_visibility(text, boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
@@ -3199,6 +3200,13 @@ await availability.exec(STUBS)
 for (const file of files) await availability.exec(readFileSync(join(dir, file), 'utf8'))
 await featureAvailabilityChecks(availability, ok)
 await availability.close()
+
+console.log('Every optional feature can be turned off and on again: writes, jobs, alerts, records (V2.3.6, FT-0407, DEC-1080)')
+const switches = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await switches.exec(STUBS)
+for (const file of files) await switches.exec(readFileSync(join(dir, file), 'utf8'))
+await featureSwitchChecks(switches, ok)
+await switches.close()
 
 console.log('Corrections members ask for, and who answers them (V2.3.6, FT-0408)')
 const corrections = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

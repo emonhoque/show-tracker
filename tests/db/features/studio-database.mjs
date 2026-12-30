@@ -152,13 +152,13 @@ export async function studioChecks(db, ok) {
   })
 
   await step('stubs and festivals are turned off each by itself: no change there, the other goes on, and what was made is read and deleted by its member', async () => {
-    const [mine, other] = [next(), next()], says = async () => [(await plan(MIA, mine, 1)).status, (await write(MIA, TORN, 2, 'x')).status].join(), audience = (part, to, from) => call(ADMIN, 'set_feature_audience', [part, to, from])
+    const [mine, other] = [next(), next()], says = async () => [(await plan(MIA, mine, 1)).status, (await write(MIA, TORN, 2, 'x')).status].join(), audience = async (feature, audience) => call(ADMIN, 'apply_feature_changes', [(await one('select private.features_revision() r')).r, JSON.stringify([{ feature, audience }])])
     await plan(MIA, mine, 0); await plan(MIA, other, 0)
-    await audience('dream_festivals', 'nobody', 'everyone')
+    await audience('dream_festivals', 'nobody')
     const noFestivals = [(await plan(MIA, mine, 1)).status, (await plan(MIA, next(), 0)).status].join(), read = (await member(MIA, () => one("select count(*)::int n from public.studio_creations where kind = 'festival'"))).n, gone = (await call(MIA, 'delete_studio_creation', [other, 1])).status
-    await audience('dream_festivals', 'everyone', 'nobody'); await audience('ticket_stubs', 'nobody', 'everyone')
+    await audience('dream_festivals', 'everyone'); await audience('ticket_stubs', 'nobody')
     const noStubs = await says(), torn = (await tear(MIA, next(), S1)).status
-    await audience('ticket_stubs', 'everyone', 'nobody')
+    await audience('ticket_stubs', 'everyone')
     const left = (await call(MIA, 'delete_studio_creation', [mine, 2])).status
     return (noFestivals === 'off,off' && read === 2 && gone === 'deleted' && noStubs === 'saved,off' && ['off', 'not_attended'].includes(torn) && left === 'deleted') || JSON.stringify({ noFestivals, read, gone, noStubs, torn, left })
   })

@@ -43,6 +43,11 @@ export async function correctionsChecks(db, ok) {
   }
   check('visitors, the server and suspended members are refused everywhere', outside.length === 0, outside)
 
+  // Turned off (MIG-158), as after the update: nobody but a full administrator sends one.
+  const whileOff = await failure(() => send(ada, 'artist', ARTIST, 'duplicate', { id: TWIN }))
+  check('while corrections are turned off a member sends none', whileOff?.code === 'PT403' && whileOff.hint === 'feature_off' && (await one('select count(*)::int n from private.correction_requests')).n === 0, [whileOff?.code, whileOff?.hint])
+  await q("update private.feature_settings set audience = 'everyone' where feature = 'corrections'")
+
   // What can be reported
   const topics = async (who, kind, record) => (await call(who, 'correction_form', kind, record)).topics?.map((t) => t.topic).join()
   check('each kind of record has its own topics; a tour has no festival information', await topics(ada, 'artist', ARTIST) === 'apple_music,soundcloud,spotify,duplicate' && await topics(ada, 'group', FESTIVAL) === 'information,color,duplicate'

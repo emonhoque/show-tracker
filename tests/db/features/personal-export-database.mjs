@@ -79,6 +79,7 @@ export async function personalExportChecks(db, ok) {
   await q('insert into public.show_attendance_entries (user_id, show_id, entry_id) values ($1, $2, $3)', [BEN, DAY, lineup[DAY][0]])
   await q('update public.shows set recycled_at = now(), recycled_by = $2 where id = $1', [BINNED, ADA])
   // V2.3.6: what each reported, and what an administrator let them look after.
+  await q("update private.feature_settings set audience = 'everyone' where feature = 'corrections'")
   for (const [user, mark] of [[BEN, 'BENMARK'], [CAL, 'CALMARK']]) await member(user, () => q("select public.send_correction('artist', $1, 'soundcloud', $3, $2, 'https://example.test/source')", [NOVA, `${mark} report`, '{"value":"https://soundcloud.com/nova-lane"}']))
   await member(ADA, () => q("select public.set_admin_permissions($1, array['venues.manage'], '{}'), public.set_admin_permissions($2, array['badges.manage'], '{}')", [BEN, CAL]))
 

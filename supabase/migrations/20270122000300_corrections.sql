@@ -285,6 +285,10 @@ begin
   if v_user is null or not (select private.is_member()) then
     raise exception using errcode = '42501', message = 'Only active members can report a correction.';
   end if;
+  -- Members have it once an administrator made it available (MIG-167).
+  if not (select private.feature_open('corrections')) then
+    raise exception using errcode = 'PT403', message = 'This is turned off at the moment.', hint = 'feature_off';
+  end if;
   if p_kind is null or p_id is null or p_topic is null then
     raise exception using errcode = '22023', message = 'Choose what is wrong.';
   end if;

@@ -226,7 +226,10 @@ test('the repository declares exactly the revision this test generates its succe
   assert.equal(initializationOf(schemaText).length, 3)
   assert.equal(initialization[3], 'insert into private.journal_settings default values;')
   const written = initialization.slice(4).map((line) => /^insert into (private\.\w+) \([^)]*\) values \('(\w+)', '(\w+)/.exec(line).slice(1, 4).join(' '))
-  assert.deepEqual(written, ['explore Explore', 'venue_guides Venue', 'journal Journal', 'studio Studio', 'ticket_stubs Ticket', 'dream_festivals Dream'].map((x) => `private.feature_settings ${x}`).concat(['S1', 'S2', 'S7', 'V4'].map((x) => `private.feature_requirements journal ${x}`)))
+  const feature = (x) => `private.feature_settings ${x}`
+  assert.deepEqual(written, ['explore Explore', 'venue_guides Venue', 'journal Journal', 'studio Studio', 'ticket_stubs Ticket', 'dream_festivals Dream'].map(feature).concat(['S1', 'S2', 'S7', 'V4'].map((x) => `private.feature_requirements journal ${x}`),
+    ['spending Spending', 'merch Merch', 'goals Goals', 'bucket_list Bucket', 'top_picks Top', 'help_me_choose Help', 'set_of_the_night Set', 'recap Recap', 'passport Passport', 'badges Badges', 'profile_card Profile',
+      'concert_day Concert', 'festival_mode Festival', 'weather Weather', 'calendar_feed Calendar', 'corrections Corrections'].map(feature)))
 })
 
 // The command, run on a catalog file and on the repository's own migrations; it writes only into the new directory it is given.

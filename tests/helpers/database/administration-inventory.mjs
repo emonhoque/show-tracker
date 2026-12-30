@@ -22,8 +22,8 @@ export const FUNCTIONS = {
   'private.consolidate_accounts': 'internal', 'private.consolidation_plan': 'internal',
   'private.require_invitation_admin': 'internal', 'public.claim_invitation_email': 'server', 'public.finish_invitation_email': 'server', 'public.invitation_email_state': 'server', 'public.regenerate_invitation_link': 'server',
   // Which features members have
-  'public.set_feature_enabled': 'administrator', 'public.set_feature_audience': 'administrator', 'public.set_feature_member': 'administrator', 'public.record_feature_requirement': 'administrator', 'public.admin_features': 'administrator',
-  'private.feature_open': 'internal', 'private.feature_state': 'internal', 'private.change_feature_audience': 'internal',
+  'public.set_feature_enabled': 'administrator', 'public.apply_feature_changes': 'administrator', 'public.record_feature_requirement': 'administrator', 'public.admin_features': 'administrator',
+  'private.feature_open': 'part', 'private.feature_state': 'internal',
   'public.admin_explore_counts': 'administrator', 'public.admin_journal_store': 'administrator', 'public.set_journal_limits': 'administrator',
   // Corrections: which kinds of record somebody answers for comes from the "manage" permission of each (tests/db/features/corrections-database.mjs)
   'private.correction_kinds': 'internal', 'public.answer_correction': 'part',
