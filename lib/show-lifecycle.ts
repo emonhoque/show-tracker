@@ -15,6 +15,68 @@ import { SHOW_TIME_ZONE, appDay } from '@/lib/show-calendar'
  * next day stays one tap away.
  */
 
+
+// ---- Postponed, cancelled, rescheduled (V2.3.4, FT-0293) ----------------------------------------------------------------
+
+/**
+ * The one thing about a show's lifecycle that is stored, because only an administrator can know it (shows.lifecycle_status, MIG-152).
+ * Nothing stored means that the show takes place, and then its state follows from time, as described above. Written by
+ * public.set_show_lifecycle alone.
+ */
+export type LifecycleStatus = 'postponed' | 'cancelled'
+
+/** What the rules below need of a show. A read that does not ask for the status says nothing about it, so every read of shows asks. */
+export interface ShowLifecycle {
+  date_time: string
+  lifecycle_status?: LifecycleStatus | null
+}
+/** With the first announced start, for the words on a show that was moved. */
+export interface RescheduledShow extends ShowLifecycle {
+  rescheduled_from?: string | null
+}
+
+/** The columns of a `shows` read that shows what became of a show. */
+export const LIFECYCLE_COLUMNS = 'lifecycle_status, rescheduled_from'
+
+/** The show takes place (or took place) at its date. A postponed show has no date, only an old one; a cancelled show never happens. */
+export const goesAhead = (show: Pick<ShowLifecycle, 'lifecycle_status'>): boolean => !show.lifecycle_status
+
+/**
+ * The state of a show in one word:
+ *   upcoming, active, completed   computed from its start and timetable
+ *   postponed, cancelled          as stored, whatever its date says
+ * A rescheduled show is an upcoming (or active, or completed) one; `wasRescheduled` says that it had another day before.
+ */
+export type ShowState = 'upcoming' | 'active' | 'completed' | LifecycleStatus
+
+export function showState(show: ShowLifecycle, now: Date = new Date(), entries: readonly TimedEntry[] = []): ShowState {
+  if (show.lifecycle_status) return show.lifecycle_status
+  if (now.getTime() < time(show.date_time)) return 'upcoming'
+  return now.getTime() < showEnd(show.date_time, entries, DEFAULT_SHOW_HOURS) ? 'active' : 'completed'
+}
+
+/** It takes place on another day than the one first announced. */
+export const wasRescheduled = (show: RescheduledShow): boolean => goesAhead(show) && Boolean(show.rescheduled_from)
+
+/**
+ * Whether a member is asked if their answer holds for the new day of a show that was moved: they had said Going or Maybe before the change, and
+ * the show is still to come. Any answer after it, the same one included, settles the question for good, so there is nothing else to store. The
+ * answer itself is never changed or cleared.
+ */
+export function asksToReconfirm(show: RescheduledShow & { lifecycle_changed_at?: string | null }, answer: { status: string; updated_at: string } | null, now: Date = new Date()): boolean {
+  return wasRescheduled(show) && time(show.date_time) > now.getTime() && (answer?.status === 'going' || answer?.status === 'maybe')
+    && !!show.lifecycle_changed_at && time(answer.updated_at) < time(show.lifecycle_changed_at)
+}
+
+/**
+ * A postponed or cancelled show is told about beside the plans while that is news: a postponed one until it has a date, a cancelled one until
+ * it would have started. After that a cancelled show is history, listed with the past and marked.
+ */
+export const isPending = (show: ShowLifecycle, now: Date = new Date()): boolean =>
+  show.lifecycle_status === 'postponed' || (show.lifecycle_status === 'cancelled' && now.getTime() <= time(show.date_time))
+
+// ---- Concert Day Mode and Festival Mode ----------------------------------------------------------------------------------
+
 export const COMPANION_OPENING_HOUR = 6
 export const COMPANION_MIN_LEAD_HOURS = 12
 /** A start this close to (or before) the day's opening is an early-morning start, opened the evening before. */

@@ -7,6 +7,7 @@ import { artistKey, artistsAtShow, normalizedArtistName } from '@/lib/artist-att
 import { performancesOf } from '@/lib/performances'
 import { badgesRemovedBySelection, evaluateAndUnlockBadges, readBadgeInputEpoch, type BadgeRemoval } from '@/lib/badges'
 import { artistIdentityLabel, LINEUP_MAX } from '@/lib/entities'
+import { goesAhead } from '@/lib/show-lifecycle'
 import { logStatisticsError, readAll } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
@@ -77,6 +78,8 @@ export interface AttendancePerformance {
 export interface AttendanceSheet {
   /** A past show the member is Going to; only then can the selection change. */
   eligible: boolean
+  /** False for a postponed or cancelled show: nobody went to it, whatever they answered (FT-0293). */
+  goesAhead: boolean
   custom: boolean
   lineupRevision: number
   stateVersion: number
@@ -124,7 +127,7 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
   const failed = (cause: unknown) => new Error('Could not load attendance', { cause })
   // The versions first: if anything changes while the rest is read, a later save is refused instead of overwriting it.
   const [show, state] = await Promise.all([
-    supabase.from('shows').select('id, date_time, lineup_revision, place:venues(time_zone)').eq('id', showId).maybeSingle(),
+    supabase.from('shows').select('id, date_time, lifecycle_status, lineup_revision, place:venues(time_zone)').eq('id', showId).maybeSingle(),
     supabase.from('member_attendance_state').select('version').eq('user_id', userId).maybeSingle(),
   ])
   if (show.error || state.error) throw failed(show.error ?? state.error)
@@ -178,7 +181,8 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
 
   const zone = (show.data.place as { time_zone?: string | null } | null)?.time_zone ?? null
   const sheet: AttendanceSheet = {
-    eligible: isAttended(show.data.date_time, rsvp.data?.status ?? null, now),
+    eligible: isAttended(show.data, rsvp.data?.status ?? null, now),
+    goesAhead: goesAhead(show.data),
     custom,
     lineupRevision: show.data.lineup_revision,
     stateVersion: Number(state.data?.version ?? 0),

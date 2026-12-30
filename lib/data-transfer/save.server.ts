@@ -1,4 +1,5 @@
 import 'server-only'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { TRANSFER_LIMITS } from '@/lib/data-transfer/file'
@@ -164,6 +165,8 @@ function moveShow(show: StoredShow, { start, place }: RequestedChange, venues: P
     || (place && (place.from.venue_id !== show.venue_id || place.from.venue !== show.venue || place.from.city !== show.city))) {
     return bad('It changed since the review. Check the file again. Nothing was saved.', 409)
   }
+  // A new date brings a postponed or cancelled show back, which is not for a file to decide (FT-0293).
+  if (start && show.lifecycle_status) return bad(`${show.title} was ${show.lifecycle_status}. Give it its new date with “Change status” in its menu. Nothing was saved.`, 409)
   if (place) {
     const [venue, city] = (['venue', 'city'] as const).map((key) => fieldOf('shows', key)!.check!(place.to[key]))
     if (!venue.ok || !city.ok) return bad(!venue.ok ? venue.error : (city as { error: string }).error)
@@ -197,7 +200,7 @@ function moveShow(show: StoredShow, { start, place }: RequestedChange, venues: P
 export interface StoredEntry { id: string; billed_name: string; billing: string | null; artist_id: string | null; set_tag: string | null; b2b_group: number | null }
 export interface StoredShow {
   title: string; revision: number; zone: string | null
-  date_time: string; time_local: string; venue_id: string | null; venue: string; city: string; series_id: string | null
+  date_time: string; lifecycle_status: LifecycleStatus | null; time_local: string; venue_id: string | null; venue: string; city: string; series_id: string | null
   entries: StoredEntry[]
   /** The billing record keeps the picture and link of an artist without a profile. */
   billed: Array<{ spotify_id?: string; spotify_url?: string; image_url?: string }>
@@ -205,11 +208,11 @@ export interface StoredShow {
 }
 
 async function readShows(db: SupabaseClient, ids: string[]): Promise<Map<string, StoredShow>> {
-  type Row = Pick<StoredShow, 'title' | 'date_time' | 'time_local' | 'venue_id' | 'venue' | 'city' | 'series_id'> & { id: string; lineup_revision: number; show_artists: StoredShow['billed'] | null; place: { time_zone: string | null } | null
+  type Row = Pick<StoredShow, 'title' | 'date_time' | 'lifecycle_status' | 'time_local' | 'venue_id' | 'venue' | 'city' | 'series_id'> & { id: string; lineup_revision: number; show_artists: StoredShow['billed'] | null; place: { time_zone: string | null } | null
     lineup: Array<StoredEntry & { slot: number }>; items: Array<{ id: string; kind: string; entry_id: string | null; starts_at: string; ends_at: string | null }> }
   const rows = (await readChunks(ids, async (chunk) => {
     const { data, error } = await db.from('shows')
-      .select('id, title, date_time, time_local, venue_id, venue, city, series_id, lineup_revision, show_artists, place:venues(time_zone), lineup:show_lineup(id, slot, billed_name, billing, artist_id, set_tag, b2b_group), items:show_schedule_items(id, kind, entry_id, starts_at, ends_at)')
+      .select('id, title, date_time, lifecycle_status, time_local, venue_id, venue, city, series_id, lineup_revision, show_artists, place:venues(time_zone), lineup:show_lineup(id, slot, billed_name, billing, artist_id, set_tag, b2b_group), items:show_schedule_items(id, kind, entry_id, starts_at, ends_at)')
       .in('id', chunk)
     if (error) throw error
     return (data ?? []) as unknown as Row[]

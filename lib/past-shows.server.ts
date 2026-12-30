@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizeSearchText } from '@/lib/search'
 import { matchesMyRsvp, matchesShowSearch, type PastRsvpFilter, type SearchableShow } from '@/lib/show-list-filters'
 import { countMonths, type MonthCount } from '@/lib/show-months'
+import { goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
 import { readAll } from '@/lib/statistics-read'
 import type { Show } from '@/lib/types'
 
@@ -18,10 +19,11 @@ export async function matchingPastShowIds(
   { search, rsvp, sort, now }: { search: string; rsvp: PastRsvpFilter; sort: 'soonest' | 'latest'; now: string },
 ): Promise<string[]> {
   const query = normalizeSearchText(search)
-  const rows = await readAll<SearchableShow & { id: string }>((from, to) => supabase
+  const rows = await readAll<SearchableShow & { id: string; lifecycle_status: LifecycleStatus | null }>((from, to) => supabase
     .from('shows')
-    .select('id, title, venue, city, show_artists', { count: 'exact' })
+    .select('id, title, venue, city, show_artists, lifecycle_status', { count: 'exact' })
     .lt('date_time', now)
+    .or(NOT_POSTPONED)
     .order('date_time', { ascending: sort === 'soonest' })
     .order('id', { ascending: true })
     .range(from, to), (row) => row.id)
@@ -38,9 +40,15 @@ export async function matchingPastShowIds(
   }
   return rows
     .filter((show) => matchesShowSearch(show, query))
-    .filter((show) => answers === null || (rsvp === 'none' ? !answers.has(show.id) : answers.get(show.id) === rsvp))
+    .filter((show) => answers === null || (rsvp === 'none' ? !answers.has(show.id) && goesAhead(show) : answers.get(show.id) === rsvp && (rsvp !== 'going' || goesAhead(show))))
     .map((show) => show.id)
 }
+
+/** The answers that are about having been there: "Going", and none yet, which can only be given for a show that took place (FT-0293). */
+const TOOK_PLACE: ReadonlySet<PastRsvpFilter> = new Set(['going', 'none'])
+
+/** The past list of the database: a postponed show has not passed, whatever its old date. (A plain `neq` would also drop every show without a status.) */
+export const NOT_POSTPONED = 'lifecycle_status.is.null,lifecycle_status.neq.postponed'
 
 /** The function is not in this database (the application was deployed before the migration, or the migration was rolled back). */
 const FUNCTION_MISSING = new Set(['PGRST202', '42883'])
@@ -94,19 +102,20 @@ export async function pastShowMonths(
     }
     return ids
   }
-  type Row = { id: string; date_time: string; venue_zone: { time_zone: string | null } | null; rsvps: { status: Show['myStatus'] }[] }
+  type Row = { id: string; date_time: string; lifecycle_status: LifecycleStatus | null; venue_zone: { time_zone: string | null } | null; rsvps: { status: Show['myStatus'] }[] }
   const [rows, matching] = await Promise.all([
     readAll<Row>((from, to) => supabase
       .from('shows')
-      .select('id, date_time, venue_zone:venues(time_zone), rsvps(status)', { count: 'exact' })
+      .select('id, date_time, lifecycle_status, venue_zone:venues(time_zone), rsvps(status)', { count: 'exact' })
       .eq('rsvps.user_id', userId)
       .lt('date_time', now)
+      .or(NOT_POSTPONED)
       .order('date_time', { ascending: true })
       .order('id', { ascending: true })
       .range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: { message: string } | null; count: number | null }>, (row) => row.id),
     search ? matches() : null,
   ])
   return countMonths(rows
-    .map((row) => ({ id: row.id, date_time: row.date_time, venue_time_zone: row.venue_zone?.time_zone ?? null, myStatus: row.rsvps[0]?.status ?? null }))
-    .filter((show) => (matching ? matching.has(show.id) : matchesMyRsvp(show, rsvp))))
+    .map((row) => ({ id: row.id, date_time: row.date_time, lifecycle_status: row.lifecycle_status, venue_time_zone: row.venue_zone?.time_zone ?? null, myStatus: row.rsvps[0]?.status ?? null }))
+    .filter((show) => (matching ? matching.has(show.id) : matchesMyRsvp(show, rsvp) && (!TOOK_PLACE.has(rsvp) || goesAhead(show)))))
 }

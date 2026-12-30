@@ -27,11 +27,12 @@ export const DIAGNOSTIC_IDS = [
   'unused_venues', 'empty_groups', 'unused_artists',
   'shows_without_poster', 'lineup_unlinked', 'artists_without_streaming', 'venues_without_address',
   'artists_marked_unavailable', 'shows_without_headliner', 'shows_placeholder_venue', 'legacy_unclaimed', 'recycled_shows',
+  'ticket_broken', 'ticket_check', 'ticket_old', 'ticket_missing',
 ] as const
 export type DiagnosticId = (typeof DIAGNOSTIC_IDS)[number]
 
 /** How a check's sample records are shaped (what the database returns for it). */
-export type SampleKind = 'show' | 'show_clock' | 'show_venue' | 'venue_zone' | 'venue' | 'venue_pair' | 'artist_group' | 'group' | 'artist' | 'none'
+export type SampleKind = 'show' | 'show_clock' | 'show_venue' | 'show_link' | 'venue_zone' | 'venue' | 'venue_pair' | 'artist_group' | 'group' | 'artist' | 'none'
 
 export interface DiagnosticDefinition {
   title: string
@@ -269,6 +270,44 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     why: 'They are hidden from every member but keep their RSVPs, attendance and other records until they are restored or deleted for good. A venue or artist they use cannot be deleted while they wait.',
     action: 'Restore the ones removed by mistake and delete the rest permanently. Nothing is deleted automatically.',
     where: { label: 'Recycling bin in Show Management', href: `${ADMIN}/shows?view=recycling` },
+    samples: 'show',
+  },
+  // FT-0239: worked out by the application from the links alone (lib/ticket-link-review.ts). No ticketing site is asked anything, so none
+  // of these says that a page is gone, sold out or behind a sign-in.
+  ticket_broken: {
+    title: 'Ticket links that cannot open',
+    kind: 'issue',
+    what: 'Shows whose ticket link is not a web address, or leads to no public website.',
+    why: 'Nobody can open these links. When the value is not a web address, the show has no Tickets button at all.',
+    action: 'Edit each show and enter the right link, or clear the field.',
+    where: { label: 'Show Management, links that cannot open', href: showsWith('ticket_broken') },
+    samples: 'show_link',
+  },
+  ticket_check: {
+    title: 'Ticket links to check',
+    kind: 'review',
+    what: 'Upcoming shows whose link opens but looks wrong: a front page, a search or account address, a site that resembles a ticketing site, http instead of https, or another provider than the one set.',
+    why: 'Members may land somewhere other than the page of this show.',
+    action: 'Open each link and see where it leads. Some are right as they are: a small venue may sell from its front page. A page that asks you to sign in, or that a provider only shows in its app, is not a broken link.',
+    where: { label: 'Show Management, links to check', href: showsWith('ticket_check') },
+    samples: 'show_link',
+  },
+  ticket_old: {
+    title: 'Ticket links that may be out of date',
+    kind: 'review',
+    what: 'Upcoming shows whose link names another date, or is also the link of a show on another day outside their group.',
+    why: 'This happens when a show moves or is copied from an earlier one. The link may still sell the old date.',
+    action: 'Open each link and compare the date. Show Tracker does not open links itself, so it cannot tell whether a listing has ended.',
+    where: { label: 'Show Management, links that may be out of date', href: showsWith('ticket_old') },
+    samples: 'show_link',
+  },
+  ticket_missing: {
+    title: 'Upcoming shows without a ticket link',
+    kind: 'optional',
+    what: 'Shows still to come that have no ticket link. Past shows are not counted: they need none.',
+    why: 'Their cards and pages have no Tickets button.',
+    action: 'Add the link where there is one. Free shows and shows not on sale yet have none.',
+    where: { label: 'Show Management, no ticket link yet', href: showsWith('ticket_missing') },
     samples: 'show',
   },
 }

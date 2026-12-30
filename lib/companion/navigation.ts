@@ -1,4 +1,4 @@
-import { combinedWindow, festivalEditions, isWindowOpen, showWindow, type CompanionWindow, type LaunchWindow } from '@/lib/show-lifecycle'
+import { combinedWindow, festivalEditions, goesAhead, isWindowOpen, showWindow, type CompanionWindow, type LaunchWindow, type ShowLifecycle } from '@/lib/show-lifecycle'
 
 /** One companion the navigation may offer (FT-0172, FT-0174): a show, or a festival group with all its days. */
 export interface CompanionNavEvent extends CompanionWindow {
@@ -58,9 +58,10 @@ export interface CompanionDoor {
 
 /**
  * The doorway of one show, or of one festival edition with all its days: offered until a day after the last start, open from the
- * first day's opening (FT-0379). Null once it is no longer offered. No rule of its own: the two above and the lifecycle's window.
+ * first day's opening (FT-0379). A postponed or cancelled day opens nothing. Null once it is no longer offered. No rule of its own: the two above and the lifecycle's window.
  */
-export function companionDoor(days: readonly { date_time: string }[], now: Date = new Date()): CompanionDoor | null {
+export function companionDoor(all: readonly ShowLifecycle[], now: Date = new Date()): CompanionDoor | null {
+  const days = all.filter(goesAhead)
   if (!days.some((day) => offersCompanionLink(day.date_time, now))) return null
   const window = combinedWindow(days.map((day) => showWindow(day.date_time)))
   return window && { opensAt: window.opensAt, open: days.some((day) => hasCompanionOpened(day.date_time, now)) }
@@ -70,7 +71,7 @@ export function companionDoor(days: readonly { date_time: string }[], now: Date 
  * The doorway of a festival's own page. A group holds every year's days, so it is about one edition, the first still offered:
  * an edition that is over never makes the next one read as open (DR-470).
  */
-export function festivalDoor(days: readonly { date_time: string }[], now: Date = new Date()): CompanionDoor | null {
+export function festivalDoor(days: readonly ShowLifecycle[], now: Date = new Date()): CompanionDoor | null {
   for (const edition of festivalEditions(days)) {
     const door = companionDoor(edition, now)
     if (door) return door

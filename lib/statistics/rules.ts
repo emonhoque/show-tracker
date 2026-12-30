@@ -12,7 +12,7 @@ export function showAttendees(show: RecapShowRow, now: Date): string[] {
   if (!hasShowStarted(show.date_time, now)) return []
   const keys = new Set<string>()
   for (const rsvp of show.rsvps ?? []) {
-    if (!isAttended(show.date_time, rsvp.status, now)) continue
+    if (!isAttended(show, rsvp.status, now)) continue
     const key = attendeeKey(rsvp)
     if (key) keys.add(key)
   }

@@ -4,6 +4,29 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.4] - 2026-12-29
+
+Plans change: a show can now be postponed, cancelled or moved, everybody who is coming hears about it, and nothing you saved is lost. No member data is removed or changed by the update.
+
+### Added
+- **Postponed, cancelled, new date** — A show says what happened to it wherever it appears, with its old day beside the new one. Your answer, ticket, guests, costs and Journal stay with it. If you said Going or Maybe you get one notice. A cancelled show that was still to come is urgent, and the reminders for the old day are taken back.
+- **Can you still make it?** — After a show moves to another day, its page asks once whether you are still coming. Until you change it, your answer stays as it was.
+
+### Improved
+- **What counts** — A cancelled or postponed show counts for nothing: not for your attendance, badges, goals, Passport, Recap or statistics. Badges you already earned stay. If the show takes place after all, everything is back as it was, also a Set of the Night and a place in your Top Picks.
+- **Calendar** — In your calendar the event moves with the show, is marked as cancelled, or stops blocking your time while a show waits for its new date.
+- **Lists and search** — Cancelled shows are counted apart, "9 past shows, 1 cancelled", and search still finds them.
+- **Reminders** — A reminder follows the show and your answer until it reaches you. It stays when the venue changes, and comes back when a show takes place after all or you are Going again.
+- **When a service does not answer** — A page no longer waits without end for the sign-in service, and you stay signed in. A Journal photo that could not be sent says so after 20 seconds and can be sent again, without a second copy. A broken answer from Spotify or Songstats is no longer taken for "nothing there".
+- **Help me choose** — In your Top Picks: two large choices side by side, the years as buttons, and your progress always in view. Answers you gave before are kept.
+- **Back-to-back sets in Top Picks** — The picture of a set shows every artist who played it, up to four.
+
+### For administrators and maintenance
+- **Postpone, cancel, move, restore** — On the page of a show and in Show Management. For a show in the past you see first what it changes for members. Show Management has a filter for the status.
+- **Ticket links** — Data Management lists links that cannot open, look wrong, may belong to an old date, or are missing. Show Management shows the reason on each row. Show Tracker opens none of these links itself.
+
+---
+
 ## [2.3.3] - 2026-12-29
 
 Your favorites get a place: the set of a night, Top Picks on your profile, and a card of your profile to share. No member data is removed or changed by the update.

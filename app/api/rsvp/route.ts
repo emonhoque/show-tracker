@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getActiveMember } from '@/lib/active-member.server'
 import { isShowPast } from '@/lib/time'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { showYear } from '@/lib/show-calendar'
 import { validateRsvpStatus } from '@/lib/validation'
 import { afterAnswer } from '@/lib/after-answer'
@@ -38,9 +39,9 @@ export async function POST(request: NextRequest) {
     // Check if the show is in the past
     const { data: show, error: showError } = await supabase
       .from('shows')
-      .select('date_time, place:venues(time_zone)')
+      .select('date_time, lifecycle_status, place:venues(time_zone)')
       .eq('id', show_id)
-      .single<{ date_time: string; place: { time_zone: string | null } | null }>()
+      .single<{ date_time: string; lifecycle_status: LifecycleStatus | null; place: { time_zone: string | null } | null }>()
 
     if (showError || !show) {
       return NextResponse.json(
@@ -49,8 +50,11 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // A cancelled show keeps the answers it has. A postponed one is still to come, whatever its old date (FT-0293).
+    if (show.lifecycle_status === 'cancelled') return NextResponse.json({ error: 'This show was cancelled' }, { status: 409 })
+
     // For past shows, only allow "going" status (the "I went" control)
-    if (isShowPast(show.date_time) && statusValidation.sanitizedValue !== 'going') {
+    if (isShowPast(show.date_time) && !show.lifecycle_status && statusValidation.sanitizedValue !== 'going') {
       return NextResponse.json(
         { error: 'Cannot RSVP to past shows' },
         { status: 409 }

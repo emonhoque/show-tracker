@@ -5,10 +5,12 @@
 
 import { BOSTON_TZ, zoned } from '@/lib/time'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
+import { goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
+import { countWords } from '@/lib/show-lifecycle-text'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
-export interface MonthOfShow { date_time: string; venue_time_zone?: string | null }
+export interface MonthOfShow { date_time: string; venue_time_zone?: string | null; lifecycle_status?: LifecycleStatus | null }
 
 /** The month a show is in ("2027-01"), or null when its date cannot be read. */
 export function showMonthKey(show: MonthOfShow): string | null {
@@ -38,19 +40,21 @@ export function monthHeadings<T>(items: readonly T[], monthOf: (item: T) => stri
 // ---- What each month holds (V2.2) --------------------------------------------------------------------------------
 // The count is of shows, one per date, the way the page's own total counts them: a tour stop or a festival day counts in
 // the month it happens, also when its group card stands under another month. "Mine" are the member's own Going answers,
-// which on a past show means attended (the attendance definition everywhere else).
+// which on a past show means attended (the attendance definition everywhere else). A cancelled show stands in its month and is counted
+// apart: it is none of its shows, and nobody is or was at it.
 
-export interface MonthCount { month: string; shows: number; mine: number }
+export interface MonthCount { month: string; shows: number; mine: number; cancelled?: number }
 
 type Answer = 'going' | 'maybe' | 'not_going' | null
 type CountedShow = MonthOfShow & { myStatus?: Answer }
 
-const byMonth = (counts: Map<string, MonthCount>, latestFirst: boolean) => [...counts.values()].filter(({ shows }) => shows > 0)
+const byMonth = (counts: Map<string, MonthCount>, latestFirst: boolean) => [...counts.values()].filter(({ shows, cancelled }) => shows > 0 || (cancelled ?? 0) > 0)
   .sort((a, b) => (a.month < b.month ? -1 : 1) * (latestFirst ? -1 : 1))
 
-function tally(counts: Map<string, MonthCount>, month: string, shows: number, mine: number) {
+function tally(counts: Map<string, MonthCount>, month: string, shows: number, mine: number, cancelled = 0) {
   const current = counts.get(month) ?? { month, shows: 0, mine: 0 }
-  counts.set(month, { month, shows: current.shows + shows, mine: current.mine + mine })
+  const off = (current.cancelled ?? 0) + cancelled
+  counts.set(month, { month, shows: current.shows + shows, mine: current.mine + mine, ...(off > 0 ? { cancelled: off } : {}) })
 }
 
 /** The months of these shows, each with its counts, in the list's direction. */
@@ -58,14 +62,15 @@ export function countMonths(shows: readonly CountedShow[], latestFirst = false):
   const counts = new Map<string, MonthCount>()
   for (const show of shows) {
     const month = showMonthKey(show)
-    if (month) tally(counts, month, 1, show.myStatus === 'going' ? 1 : 0)
+    if (month && goesAhead(show)) tally(counts, month, 1, show.myStatus === 'going' ? 1 : 0)
+    else if (month && show.lifecycle_status === 'cancelled') tally(counts, month, 0, 0, 1)
   }
   return byMonth(counts, latestFirst)
 }
 
-/** "3 shows, you’re going to 2": the count beside a month's heading. The member's part is left out where it is none. */
-export function monthSummary({ shows, mine }: MonthCount, past: boolean): string {
-  return `${shows} show${shows === 1 ? '' : 's'}${mine > 0 ? `, ${past ? 'you went' : 'you’re going'} to ${mine}` : ''}`
+/** "3 shows, 1 cancelled, you’re going to 2": the count beside a month's heading. The member's part is left out where it is none. */
+export function monthSummary({ mine, ...counts }: MonthCount, past: boolean): string {
+  return `${countWords(counts)}${mine > 0 ? `, ${past ? 'you went' : 'you’re going'} to ${mine}` : ''}`
 }
 
 /**
@@ -81,6 +86,7 @@ export function monthsAfterAnswers<T extends CountedShow & { id: string }>(
     if (before === undefined || before === now) continue
     const month = showMonthKey(show)
     if (!month) continue
+    if (!goesAhead(show)) continue
     const was = matches({ ...show, myStatus: before }), is = matches(show)
     tally(counts, month, Number(is) - Number(was), Number(is && now === 'going') - Number(was && before === 'going'))
   }

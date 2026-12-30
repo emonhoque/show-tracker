@@ -4,7 +4,7 @@ import { normalizeSearchText } from '@/lib/search'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { zoned } from '@/lib/time'
 import { performancesOf, seenPerformances, type PerformanceEntry } from '@/lib/performances'
-import { festivalEditions } from '@/lib/show-lifecycle'
+import { festivalEditions, goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
 
 /*
  * Top Picks (FT-0389; `hall_of_fame` in the code and the database): up to three favorite concerts, sets, festival editions, artists, songs and
@@ -122,8 +122,8 @@ export interface HallSet {
   tag: string | null
   /** Two or more artists share the set. */
   b2b: boolean
-  /** A picture of one of its artists, where the reader has one: two sets of one night share a poster. */
-  art?: string | null
+  /** A picture for each of its artists, in lineup order, null where the reader has none: two sets of one night share a poster. */
+  faces?: (string | null)[]
   /** The viewer of a profile was there too. */
   together?: boolean
 }
@@ -163,11 +163,12 @@ export const MUSIC_KIND = { artists: 'artist', songs: 'song', albums: 'album' } 
 export const musicKey = (kind: HallMusic['kind'], id: string) => `${kind}:${id}`
 
 /** Why a stored choice is not shown to others. */
-export type HallHiddenReason = 'gone' | 'not_attended' | 'lineup_changed' | 'not_seen' | 'not_festival'
+export type HallHiddenReason = 'gone' | 'show_off' | 'not_attended' | 'lineup_changed' | 'not_seen' | 'not_festival'
 /** A stored choice that does not hold now, for its member alone. */
 export interface HallHidden { kind: 'hidden'; key: string; pick: HallPick; text: string; reason: HallHiddenReason }
 export const HIDDEN_NOTES: Record<HallHiddenReason, string> = {
   gone: 'It was removed.',
+  show_off: 'The show was postponed or cancelled. Your choice is back if it takes place after all.',
   not_attended: 'The show is no longer marked as one you went to.',
   lineup_changed: 'The lineup changed, so this set is no longer listed as you chose it.',
   not_seen: 'You no longer have this set ticked in Artists Seen.',
@@ -203,6 +204,8 @@ export function shownOf(draft: HallDraft): HallOfFame {
 /** A show the entries are drawn from: its card fields, its lineup and its group. */
 export interface HallSourceShow extends HallShow {
   series_id: string | null
+  /** Postponed or cancelled: nobody went to it (FT-0293). */
+  lifecycle_status?: LifecycleStatus | null
   lineup: readonly (PerformanceEntry & { id: string })[]
 }
 
@@ -230,8 +233,8 @@ function setOf(show: HallSourceShow, performance: ReturnType<typeof performances
   }
 }
 
-const withArt = (entry: HallSet, art: ReadonlyMap<string, string>): HallSet =>
-  ({ ...entry, art: entry.artists.map((artist) => (artist.artistId ? art.get(artist.artistId) : undefined)).find(Boolean) ?? null })
+const withFaces = (entry: HallSet, art: ReadonlyMap<string, string>): HallSet =>
+  ({ ...entry, faces: entry.artists.map((artist) => (artist.artistId && art.get(artist.artistId)) || null) })
 
 function festivalOf(series: HallSourceSeries, edition: ReadonlyArray<{ id: string; date_time: string }>, anchor: HallSourceShow, attended: ReadonlySet<string> | null): HallFestival {
   return {
@@ -267,7 +270,7 @@ export function resolveHall(picks: HallPicks, shows: ReadonlyMap<string, HallSou
       if (!show) return null
       // Exactly the chosen performance: one that shares an entry with it (a new partner, half of a split set) is another.
       const entry = performancesOf(show.lineup).flatMap((performance) => setOf(show, performance) ?? []).find((set) => set.key === pickKey(pick))
-      return entry ? withArt(entry, artistArt) : null
+      return entry ? withFaces(entry, artistArt) : null
     })),
     festivals: once(picks.festivals.map((pick) => {
       const group = series.get(pick.series)
@@ -280,7 +283,7 @@ export function resolveHall(picks: HallPicks, shows: ReadonlyMap<string, HallSou
 }
 
 /** What the editor needs to know about a show a hidden choice names: its title, and its lineup when the member went to it. */
-export interface HallKnownShow { title: string; series_id: string | null; lineup: readonly (PerformanceEntry & { id: string })[] }
+export interface HallKnownShow { title: string; lifecycle_status?: LifecycleStatus | null; series_id: string | null; lineup: readonly (PerformanceEntry & { id: string })[] }
 
 /**
  * The member's own list as they stored it: each choice that holds as it is drawn, and each hidden one in its place, as it read, with the reason.
@@ -294,6 +297,7 @@ export function hallDraft(stored: unknown, current: HallOfFame, known: ReadonlyM
     if (!('show' in pick)) return 'gone'
     const show = known.get(pick.show)
     if (!show) return 'gone'
+    if (!goesAhead(show)) return 'show_off'
     if (!attended.has(pick.show)) return 'not_attended'
     if (category === 'festivals') return 'not_festival'
     return performancesOf(show.lineup).some((performance) => 'entries' in pick && [...performance.entryIds].sort().join() === pick.entries.join()) ? 'not_seen' : 'lineup_changed'
@@ -339,7 +343,7 @@ export function hallCandidates(attended: readonly HallAttendedShow[], series: Re
     concerts: newest.map((show) => ({ kind: 'concert' as const, key: show.id, pick: { show: show.id }, show: cardOf(show) })),
     sets: newest.flatMap((show) => seenPerformances(show.lineup, show.selected).flatMap((performance) => {
       const entry = setOf(show, performance)
-      return entry ? withArt(entry, artistArt) : []
+      return entry ? withFaces(entry, artistArt) : []
     })),
     festivals: festivals.reverse(),
   }

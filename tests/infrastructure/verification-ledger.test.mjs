@@ -278,6 +278,37 @@ test('a rerun of one step is recorded as partial, names the files that failed, a
   } finally { repo.cleanup() }
 })
 
+test('a change is measured from the newest release, also when the local main has fallen behind it', () => {
+  const repo = repository()
+  try {
+    for (const file of ['scripts/test.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/test-weights.json', 'scripts/lib/verification.mjs', 'scripts/lib/file-seconds-reporter.mjs', 'scripts/lib/lint-batches.mjs']) {
+      mkdirSync(dirname(join(repo.folder, file)), { recursive: true }); copyFileSync(join(root, file), join(repo.folder, file))
+    }
+    git(repo.folder, 'checkout', '-q', '-b', 'work')
+    repo.commit('a release', 'app/api/x/route.ts', 'export const GET = 1\n')
+    git(repo.folder, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    repo.commit('a component', 'components/Y.tsx', 'export const Y = 1\n')
+    assert.match(planIn(repo), /Cumulative vs main: standard \(1 files\)\nMain is read from origin\/main/)
+    // the other way round, an old origin/main never widens or narrows what the local main says
+    git(repo.folder, 'update-ref', 'refs/remotes/origin/main', 'main')
+    git(repo.folder, 'branch', '-f', 'main', 'HEAD~1')
+    assert.match(planIn(repo), /Cumulative vs main: standard \(1 files\)\n(?!Main is read)/)
+    // a pushed commit is CI's to verify, and the runner says how to record that
+    assert.doesNotMatch(planIn(repo), /trust-ci/)
+    git(repo.folder, 'update-ref', 'refs/remotes/origin/work', 'HEAD')
+    assert.match(planIn(repo), /This commit is on GitHub.*trust-ci/)
+  } finally { repo.cleanup() }
+})
+
+test('an option a command does not know is refused before anything runs', () => {
+  for (const words of [['changed', '--help'], ['changed', '--relaese'], ['quick', '--release'], ['record', 'auth', '--fresh', '--', 'npm', 'run', 'test:auth'], ['trust-ci', '--force']]) {
+    const result = spawnSync(process.execPath, ['scripts/test.mjs', ...words], { cwd: root, encoding: 'utf8', env: CLEAN })
+    assert.equal(result.status, 2, words.join(' '))
+    assert.match(result.stderr, /does not know .*nothing was run/)
+    assert.equal(result.stdout, '')
+  }
+})
+
 // ---- Trusting CI ---------------------------------------------------------------------------------------------------------------
 
 const COMMIT = 'a'.repeat(40)

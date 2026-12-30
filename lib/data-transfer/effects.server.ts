@@ -1,8 +1,9 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
-import { hasShowStarted } from '@/lib/attendance'
+import { hasShowStarted, tookPlace } from '@/lib/attendance'
 import { asText, type TransferKind } from '@/lib/data-transfer/kinds'
 import { isPastEither, type DatabaseChange, type PresentRecords } from '@/lib/data-transfer/save.server'
+import { goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
 import { LINEUP_COLUMNS, idChunks, readAll } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { memberEffects, type MemberEffects } from '@/lib/venue-dates/effects.server'
@@ -45,7 +46,7 @@ export function weightyChanges(kind: TransferKind, changes: readonly DatabaseCha
 
 type Answer = { user_id: string | null; status: string }
 interface Row {
-  id: string; date_time: string; venue_id: string | null; series_id: string | null; place: { time_zone: string | null } | null
+  id: string; date_time: string; lifecycle_status: LifecycleStatus | null; venue_id: string | null; series_id: string | null; place: { time_zone: string | null } | null
   going: Answer[]; lineup: Array<{ id: string; slot: number; identity: { spotify_id: string | null } | null } & Record<string, unknown>>
 }
 type Group = Omit<ReadGroup, 'days'> & { days: Array<ReadGroup['days'][number] & { going: Answer[] }> }
@@ -59,7 +60,7 @@ export async function workOutImport(kind: TransferKind, changes: readonly Databa
   const rows: Row[] = []
   for (const ids of idChunks([...byId.keys()])) {
     rows.push(...await readAll<Row>((from, to) => db.from('shows')
-      .select(`id, date_time, venue_id, series_id, place:venues(time_zone), going:rsvps(user_id, status), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id))`, { count: 'exact' })
+      .select(`id, date_time, lifecycle_status, venue_id, series_id, place:venues(time_zone), going:rsvps(user_id, status), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id))`, { count: 'exact' })
       .in(column, ids).in('going.status', ['going', 'maybe']).is('recycled_at', null).order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id))
   }
   const setOf = (row: Row) => (kind === 'shows' ? byId.get(row.id)!.set : {})
@@ -98,7 +99,7 @@ export async function workOutImport(kind: TransferKind, changes: readonly Databa
     places: new Map(kind === 'venues' ? weighty.map(({ id, set }) => [id!, Object.fromEntries(PLACE.filter((key) => key in set).map((key) => [key, asText(set[key]) || null]))]) : []),
   }
 
-  const past = rows.filter((row) => hasShowStarted(row.date_time, now) || hasShowStarted(startOf(row), now))
+  const past = rows.filter((row) => tookPlace(row, now) || tookPlace({ ...row, date_time: startOf(row) }, now))
   const goingTo = new Map<string, string[]>()
   for (const row of past) for (const { user_id, status } of row.going) if (user_id && status === 'going') goingTo.set(user_id, [...(goingTo.get(user_id) ?? []), row.id])
   const members = [...new Set([...goingTo.keys(), ...others(now)])].sort()
@@ -109,7 +110,7 @@ export async function workOutImport(kind: TransferKind, changes: readonly Databa
 
   const told = rows.filter((row) => {
     const set = setOf(row)
-    return !hasShowStarted(row.date_time, now) && !hasShowStarted(startOf(row), now) && (Date.parse(startOf(row)) !== Date.parse(row.date_time) || 'venue_id' in set || ('venue' in set && !row.venue_id))
+    return goesAhead(row) && !hasShowStarted(row.date_time, now) && !hasShowStarted(startOf(row), now) && (Date.parse(startOf(row)) !== Date.parse(row.date_time) || 'venue_id' in set || ('venue' in set && !row.venue_id))
   })
   const shown = {
     shows: past.length, members: goingTo.size, badges, keptDates: holds.filter((hold) => hold.kind === 'date').length, years, goals, figures,
@@ -124,7 +125,7 @@ async function regrouped(db: ReturnType<typeof createSupabaseAdminClient>, kind:
     : [...new Set(rows.flatMap((row) => (starts.has(row.id) || series.has(row.id) ? [row.series_id, series.get(row.id)].flatMap((id) => id ?? []) : [])))]
   const stored: Group[] = []
   for (const chunk of idChunks(ids)) {
-    const { data, error } = await db.from('show_series').select('id, type, days:shows(id, date_time, venue_id, place:venues(time_zone), going:rsvps(user_id, status))')
+    const { data, error } = await db.from('show_series').select('id, type, days:shows(id, date_time, lifecycle_status, venue_id, place:venues(time_zone), going:rsvps(user_id, status))')
       .in('id', chunk).is('days.recycled_at', null).overrideTypes<Group[], { merge: false }>()
     if (error || !data) throw new Error('Could not read the groups', { cause: error })
     stored.push(...data)
@@ -132,9 +133,9 @@ async function regrouped(db: ReturnType<typeof createSupabaseAdminClient>, kind:
   const joined = (id: string) => rows.filter((row) => series.get(row.id) === id && row.series_id !== id)
   const groups = new Map(stored.map((group): [string, ReadGroup] => [group.id, {
     id: group.id, type: kind === 'groups' ? asText(changes.get(group.id)!.set.type) : group.type,
-    days: [...group.days.filter((day) => !series.has(day.id) || series.get(day.id) === group.id), ...joined(group.id)].map(({ id, date_time, venue_id, place }) => ({ id, date_time, venue_id, place })),
+    days: [...group.days.filter((day) => !series.has(day.id) || series.get(day.id) === group.id), ...joined(group.id)].map(({ id, date_time, lifecycle_status, venue_id, place }) => ({ id, date_time, lifecycle_status, venue_id, place })),
   }]))
   const others = (now: Date) => stored.filter((group) => group.type === 'festival' || groups.get(group.id)!.type === 'festival')
-    .flatMap((group) => group.days.filter((day) => hasShowStarted(day.date_time, now)).flatMap((day) => day.going.flatMap(({ user_id, status }) => (user_id && status === 'going' ? [user_id] : []))))
+    .flatMap((group) => group.days.filter((day) => tookPlace(day, now)).flatMap((day) => day.going.flatMap(({ user_id, status }) => (user_id && status === 'going' ? [user_id] : []))))
   return { groups, others }
 }

@@ -72,12 +72,20 @@ function outputFolder() {
   return out
 }
 
+// The browser comes last, after minutes of build: a wrong setting is found here instead. verify.mjs loads it the same way.
+if (full) {
+  const chrome = process.env.CHROMIUM_PATH
+  if (chrome && !existsSync(chrome)) throw new Error(`CHROMIUM_PATH names no file: ${chrome}`)
+  await import(process.env.DEMO_PLAYWRIGHT ?? 'playwright-core').catch((error) => {
+    throw new Error(`The browser package did not load (${error.code ?? error.message}). DEMO_PLAYWRIGHT must be a file:/// address of playwright-core/index.mjs`)
+  })
+}
+
 step('Snapshot: migrations, synthetic seed, badge backfill', process.execPath, ['demo/build-snapshot.mjs'])
 step('Demo tests (configuration, sessions, engine, query conformance)', process.execPath, ['--test', 'tests/demo/*.test.mjs'])
 
 if (full) {
   if (!process.env.npm_execpath) throw new Error('Run the full check through npm: npm run demo:check -- --full')
-  if (!process.env.DEMO_PLAYWRIGHT && !process.env.CHROMIUM_PATH) console.warn('DEMO_PLAYWRIGHT / CHROMIUM_PATH not set: verify.mjs will try the playwright-core package')
   // next build rewrites public/sw.js (scripts/update-version.mjs); put the checked-in file back afterwards.
   const swPath = join(root, 'public/sw.js')
   const sw = readFileSync(swPath)

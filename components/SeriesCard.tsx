@@ -8,6 +8,7 @@ import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { ShowDay, groupReach } from '@/components/ShowDay'
 import { SeriesArtwork } from '@/components/SeriesArtwork'
 import { seriesArtwork, seriesAttendanceLine, seriesCountLabel, seriesTypeLabel, summarizeSeries } from '@/lib/series'
+import { offDates } from '@/lib/show-lifecycle-text'
 import { seriesPath } from '@/lib/show-share'
 import type { SeriesRef, Show } from '@/lib/types'
 
@@ -36,7 +37,7 @@ export function SeriesCard({ series, shows, expanded, onExpandedChange, renderSh
   const typeLabel = seriesTypeLabel(series.type)
   const countLabel = seriesCountLabel(series.type, shows, filtered)
   const before = [typeLabel, countLabel].filter(Boolean).join(' · ')
-  const after = [summary.places, yours].filter(Boolean).join(' · ')
+  const after = [offDates(shows), summary.places, yours].filter(Boolean).join(' · ')
   return (
     <section className="series-card" aria-label={`${series.name}, ${typeLabel.toLowerCase()}`} id={`series-${series.id}`} data-expanded={expanded ? '' : undefined}>
       {/* The whole header toggles the dates (FC-050), as a Compact show card's surface does (DEC-070): the artwork, the

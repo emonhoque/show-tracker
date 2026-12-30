@@ -83,7 +83,9 @@ import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
 import { showGuestChecks } from './features/show-guests-database.mjs'
 import { calendarFeedChecks, calendarFeedPrototypeCleanupChecks } from './features/calendar-feed-database.mjs'
-import { showLifecycleChecks } from './features/show-lifecycle-database.mjs'
+import { showLifecycleChecks, showStatusChecks } from './features/show-lifecycle-database.mjs'
+import { showStatusApplicationChecks } from './features/show-status-application.mjs'
+import { showStatusFavoritesChecks } from './features/show-status-favorites-database.mjs'
 import { performanceChecks } from './features/performances-database.mjs'
 import { performanceApplicationChecks } from './features/performances-application.mjs'
 import { figuresChecks } from './features/figures-application.mjs'
@@ -2579,13 +2581,13 @@ const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(chain, file), 'utf8'))
 // FT-0304 and V2.1 Task 8: the application code these checks run (the badge evaluator, the member-profile read) asks for columns that later incrementals add
-// (shows.recycled_at, profiles.pronouns). This historical chain predates both, so the fixture gets the columns the code asks for and gives them back
+// (shows.recycled_at and the lifecycle columns, profiles.pronouns). This historical chain predates them, so the fixture gets the columns the code asks for and gives them back
 // before the incremental files (which add them properly) are applied below.
-await fresh.exec('alter table public.shows add column recycled_at timestamptz')
+await fresh.exec('alter table public.shows add column recycled_at timestamptz, add column lifecycle_status text, add column rescheduled_from timestamptz')
 await fresh.exec('alter table public.profiles add column pronouns text')
 await withRecapYears(fresh, () => badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok))
 await fresh.exec('alter table public.profiles drop column pronouns')
-await fresh.exec('alter table public.shows drop column recycled_at')
+await fresh.exec('alter table public.shows drop column recycled_at, drop column lifecycle_status, drop column rescheduled_from')
 // The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/README.md):
 // four artists constraints were added NOT VALID by MIG-029 (the table could hold legacy rows) and a database built from empty has none, so the
 // baseline creates them validated. Every other catalog fact must be identical, so the comparison for the main database in baseline mode ignores
@@ -2995,6 +2997,9 @@ const showLifecycle = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent }
 await showLifecycle.exec(STUBS)
 for (const file of files) await showLifecycle.exec(readFileSync(join(dir, file), 'utf8'))
 await showLifecycleChecks(showLifecycle, ok)
+await showStatusChecks(showLifecycle, ok)
+await showStatusFavoritesChecks(showLifecycle, ok)
+await showStatusApplicationChecks(showLifecycle, ok)
 await showLifecycle.close()
 
 console.log('Personal Going calendar feed: credential, owner controls and the feed function (FT-0053)')

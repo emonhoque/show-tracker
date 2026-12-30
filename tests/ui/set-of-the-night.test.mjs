@@ -192,6 +192,16 @@ test('A hidden pick says why in one sentence, and can be changed or removed righ
   }
 })
 
+test('A pick at a show that was cancelled after all: its member is told why it is hidden (FT-0293)', async (t) => {
+  const show = past({ lifecycle_status: 'cancelled' })
+  const off = board({ eligible: false, choices: [], mine: { entryIds: [id(1)], label: 'Aurora Vale', state: 'show_off', set: null } })
+  await visit(t, show, async (view) => {
+    const note = view.container.querySelector('.night-gone')
+    assert.deepEqual([...note.querySelectorAll('p')].map(words), ['Your pick: Aurora Vale', 'This show was postponed or cancelled. Your pick is saved but hidden from other members.'])
+    assert.ok(!view.has('button.night-one'), 'nothing to choose')
+  }, { [`/api/shows/${show.id}/set-of-the-night`]: json(off) })
+})
+
 test('Nothing takes room when there is nothing to show; an upcoming show and a show without a lineup ask nothing', async (t) => {
   const show = past({ myStatus: null })
   const url = `/api/shows/${show.id}/set-of-the-night`

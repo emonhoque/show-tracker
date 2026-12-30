@@ -39,9 +39,12 @@ let client
 let queue = Promise.resolve()
 // `rowLimit` stands for the service's own cap on the rows one read returns.
 let rowLimit = Infinity
+/** A table whose writes fail. */
+let databaseDown = null
 const databaseFetch = (input, init = {}) => {
   const task = queue.then(async () => {
     const url = new URL(String(input))
+    if (init.method === 'POST' && url.pathname.endsWith(`/${databaseDown}`)) return Response.json({ code: '57014', message: 'canceling statement due to statement timeout' }, { status: 500 })
     if ((init.method ?? 'GET') === 'GET' && Number(url.searchParams.get('limit') ?? Infinity) > rowLimit) url.searchParams.set('limit', String(rowLimit))
     const result = await engine.executeRest({
       method: (init.method ?? 'GET').toUpperCase(),
@@ -62,6 +65,8 @@ const databaseFetch = (input, init = {}) => {
 // The Spotify double: which artists were asked for, and which answers fail.
 let asked = []
 let failing = new Map()
+/** What an artist's catalog holds; nothing unless a test says so. */
+let catalogs = new Map()
 const realFetch = globalThis.fetch
 const realError = console.error
 
@@ -92,7 +97,7 @@ before(async () => {
     const id = text.match(/\/v1\/artists\/([^/]+)\/albums/)?.[1]
     assert.ok(id, `only the album endpoint is called: ${text}`)
     asked.push(id)
-    return failing.has(id) ? new Response('no', { status: failing.get(id) }) : Response.json({ items: [] })
+    return failing.has(id) ? new Response('no', { status: failing.get(id) }) : Response.json({ items: catalogs.get(id) ?? [] })
   }
   console.error = () => {}
 })
@@ -109,7 +114,9 @@ beforeEach(async () => {
   journal = emptyJournal()
   asked = []
   failing = new Map()
+  catalogs = new Map()
   rowLimit = Infinity
+  databaseDown = null
   globalThis.refreshGuardSession = { user: { id: 'fixture-member' } }
   // Every tracked artist starts an hour stale.
   const { error } = await client.from('artists').update({ last_checked: HOUR_AGO() }).eq('is_active', true)
@@ -290,4 +297,39 @@ test('nobody signed out can claim an artist', async () => {
   assert.equal((await post()).status, 401)
   assert.equal(asked.length, 0)
   assert.deepEqual(await stamps(), before)
+})
+
+const album = (id, extra = {}) => ({
+  id, name: `Release ${id}`, album_type: 'single', release_date: new Date().toISOString().slice(0, 10), external_urls: { spotify: `https://open.spotify.com/album/${id}` },
+  images: [{ url: `https://i.scdn.co/image/${id}`, height: 640, width: 640 }], total_tracks: 1, artists: [], ...extra,
+})
+const storedReleases = async (...ids) => (await client.from('releases').select('spotify_id, name, release_date, image_url').in('spotify_id', ids).order('spotify_id')).data
+
+test('releases that were read but could not be stored do not count as checked, in a full refresh and for one artist', async () => {
+  const before = await stamps()
+  const [first] = await tracked()
+  for (const artist of await tracked()) catalogs.set(artist.spotify_id, [album(`x${artist.spotify_id.slice(0, 8)}`)])
+  databaseDown = 'releases'
+  const answer = await (await post()).json()
+  assert.equal(answer.results.every(({ status }) => status === 'error'), true)
+  assert.equal(answer.stoppedEarly, true, 'the database is down: Spotify is not asked for everybody')
+  assert.equal(asked.length, 5)
+  assert.deepEqual(await stamps(), before)
+  assert.equal((await post({ artistId: first.id })).status, 500)
+  assert.deepEqual(await stamps(), before)
+  databaseDown = null
+  assert.equal((await post({ artistId: first.id })).status, 200, 'and it can be asked for again at once')
+})
+
+test('one incomplete release does not keep the others out, and an answer without a picture keeps the stored one', async () => {
+  const [artist] = await tracked()
+  const month = new Date().toISOString().slice(0, 7)
+  catalogs.set(artist.spotify_id, [album('b1'), album('b2', { external_urls: undefined }), album('b3', { release_date: month }), album('b4', { name: null })])
+  assert.equal((await post({ artistId: artist.id })).status, 200)
+  assert.deepEqual((await storedReleases('b1', 'b2', 'b3', 'b4')).map((row) => [row.spotify_id, row.release_date]), [['b1', album('b1').release_date], ['b3', `${month}-01`]])
+
+  await client.from('artists').update({ last_checked: HOUR_AGO() }).eq('id', artist.id)
+  catalogs.set(artist.spotify_id, [album('b1', { images: [], name: 'Renamed' }), album('b3', { release_date: month, name: 'Also renamed' })])
+  assert.equal((await post({ artistId: artist.id })).status, 200)
+  assert.deepEqual((await storedReleases('b1', 'b3')).map((row) => [row.name, row.image_url]), [['Renamed', 'https://i.scdn.co/image/b1'], ['Also renamed', 'https://i.scdn.co/image/b3']])
 })

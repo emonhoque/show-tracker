@@ -38,7 +38,12 @@ function useShareable() {
   return useSyncExternalStore(noopSubscribe, canShareImageFile, () => false)
 }
 
-export function ShareShowImage({ show, className, iconOnly = false }: ShareShowImageProps) {
+/** A picture names a day, so there is none of a show that was postponed or cancelled (FT-0293). */
+export function ShareShowImage(props: ShareShowImageProps) {
+  return props.show.lifecycle_status ? null : <ShareButton {...props} />
+}
+
+function ShareButton({ show, className, iconOnly = false }: ShareShowImageProps) {
   const [open, setOpen] = useState(false)
   const shareable = useShareable()
   const mounted = useOnceOpen(open)

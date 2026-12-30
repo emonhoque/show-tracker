@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
 import { ErrorState } from '@/components/ui/state-panel'
-import { DUPLICATE_REASON_LABELS, type DuplicateReason } from '@/lib/admin-directories'
+import { DUPLICATE_REASON_LABELS, type DuplicateReason, type TicketLinkNote } from '@/lib/admin-directories'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import {
   ATTENTION_CLASSES, DIAGNOSTIC_CLASS_LABELS, DIAGNOSTIC_CLASS_TONES, OVERVIEW_COUNT_LABELS, OVERVIEW_COUNT_LINKS, diagnosticClassCount, diagnosticSummary, findingsByNeed, orderedDiagnostics,
@@ -185,6 +185,10 @@ function renderSample(kind: DiagnosticDefinition['samples'], raw: unknown): Reac
     case 'venue_zone': {
       const venue = sample as Ref & { name: string; city: string; time_zone: string }
       return <><Link href={venuePath(venue)}>{venue.name}</Link> <span>· {venue.city} · {venue.time_zone}</span></>
+    }
+    case 'show_link': {
+      const show = sample as Ref & { title: string; date_time: string; venue: string; link: TicketLinkNote }
+      return <><Link href={showPath(show)}>{show.title}</Link> <span>· {formatBostonDate(show.date_time)} · {[show.venue, show.link.site, ...show.link.reasons].filter(Boolean).join(' · ')}</span></>
     }
     case 'venue': {
       const venue = sample as Ref & { name: string; city: string }

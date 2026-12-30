@@ -23,7 +23,7 @@ const SHOWS = [
 
 function fake(shows, mine = []) {
   const query = (rows, count = rows.length) => {
-    const chain = { select: () => chain, lt: () => chain, eq: () => chain, order: () => chain, range: (from, to) => Promise.resolve({ data: rows.slice(from, to + 1), error: null, count }) }
+    const chain = { select: () => chain, lt: () => chain, eq: () => chain, or: (rule) => { assert.equal(rule, 'lifecycle_status.is.null,lifecycle_status.neq.postponed', 'a postponed show has not passed'); return chain }, order: () => chain, range: (from, to) => Promise.resolve({ data: rows.slice(from, to + 1), error: null, count }) }
     return chain
   }
   return { from: (table) => (table === 'shows' ? query(shows) : query(mine)) }
@@ -55,6 +55,11 @@ test('the answer filter narrows by the member\'s own RSVP, and "none" is no answ
   assert.deepEqual(await ask(SHOWS, { rsvp: 'none' }, mine), ['s3'])
   assert.deepEqual(await ask(SHOWS, { rsvp: 'going', search: 'spring' }, mine), ['s1'], 'both together')
   assert.deepEqual(await ask(SHOWS, { rsvp: 'not_going' }, mine), [])
+  // A cancelled show stays in the list, but nobody went and nobody is asked whether they did (FT-0293).
+  const cancelled = SHOWS.map((show) => ({ ...show, lifecycle_status: 'cancelled' }))
+  assert.deepEqual(await ask(cancelled, {}, mine), ['s1', 's2', 's3'])
+  assert.deepEqual(await ask(cancelled, { rsvp: 'maybe' }, mine), ['s2'])
+  for (const rsvp of ['going', 'none']) assert.deepEqual(await ask(cancelled, { rsvp }, mine), [], rsvp)
 })
 
 // WS-P (MIG-098): one database call answers the page and the total; a database without the function is read the previous way.
@@ -101,6 +106,9 @@ test('the months of the whole past list, counted once each, with the shows the m
 test('the months follow the answer filter and the search, through the database function or without it', async () => {
   assert.deepEqual(await months({ rsvp: 'going' }), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 1 }])
   assert.deepEqual(await months({ rsvp: 'none' }), [{ month: '2025-10', shows: 1, mine: 0 }])
+  const off = DATED.map((row) => ({ ...row, lifecycle_status: 'cancelled' }))
+  assert.deepEqual(await months({}, fake(off)), [{ month: '2025-10', shows: 0, mine: 0, cancelled: 1 }, { month: '2025-11', shows: 0, mine: 0, cancelled: 1 }, { month: '2026-04', shows: 0, mine: 0, cancelled: 2 }], 'listed and counted apart (FT-0293), never "you went"')
+  for (const rsvp of ['going', 'none']) assert.deepEqual(await months({ rsvp }, fake(off)), [], rsvp)
   const found = { ...fake(DATED), rpc: (_name, args) => Promise.resolve({ data: [{ id: 's2', total: 2 }, { id: 's3', total: 2 }].slice(args.p_offset, args.p_offset + 1), error: null }) }
   assert.deepEqual(await months({ search: 'harbor' }, found), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 0 }], 'every page of matches')
   const absent = { ...fake(DATED), rpc: () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'not found' } }) }

@@ -3,6 +3,7 @@
 // (MIG-052) do the searching, filtering, sorting and paging; nothing here reads or writes data.
 import { z } from 'zod'
 import { isPlaceholderVenueText } from '@/lib/entities'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 
 export const DIRECTORY_PAGE_SIZE = 25
 
@@ -27,8 +28,15 @@ export const SHOW_SORT_LABELS: Record<ShowSort, string> = {
  * complete; optional fields (group, ticket link, notes, photos) are never offered as gaps.
  * 'no_headliner' is a filter only: a show without a headliner is valid, so no row is marked for it (FT-0357).
  */
+/** FT-0239: what the ticket link itself shows (lib/ticket-link-review.ts). Shown as their own filter; the server works them out, not the directory function. */
+export const TICKET_LINK_FLAGS = ['ticket_broken', 'ticket_check', 'ticket_old', 'ticket_missing'] as const
+export type TicketLinkFlag = (typeof TICKET_LINK_FLAGS)[number]
+export const isTicketLinkFlag = (flag: string | null | undefined): flag is TicketLinkFlag => TICKET_LINK_FLAGS.includes(flag as TicketLinkFlag)
+/** What a row says about its link: the reasons, the site, and the link itself when it can be opened. */
+export interface TicketLinkNote { reasons: string[]; site: string | null; href: string | null }
+
 // FT-0239: 'mirror', 'placeholder', 'venue_known' and 'venue_differs' are queues Data Management links to that are not gaps shown on a row.
-export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'no_rsvp', 'no_rsvp_year', 'mirror', 'placeholder', 'clock', 'venue_known', 'venue_differs'] as const
+export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'no_rsvp', 'no_rsvp_year', 'mirror', 'placeholder', 'clock', 'venue_known', 'venue_differs', ...TICKET_LINK_FLAGS] as const
 export type ShowFlag = (typeof SHOW_FLAGS)[number]
 export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   no_poster: 'No artwork',
@@ -44,10 +52,19 @@ export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   clock: 'Two start times',
   venue_known: 'Venue has a record, not linked',
   venue_differs: 'Venue text differs',
+  ticket_broken: 'Link cannot open',
+  ticket_check: 'Link to check',
+  ticket_old: 'Link may be out of date',
+  ticket_missing: 'No link yet',
 }
 
 /** FT-0362: shows nobody answered at all ("Not going" is an answer too). Shown as their own filter: it is no gap in the show's details. */
 export const RSVP_FLAGS: readonly ShowFlag[] = ['no_rsvp', 'no_rsvp_year']
+
+/** The lifecycle an administrator recorded (V2.3.4, FT-0293): a filter of its own, because it is no gap either. */
+export const SHOW_STATUSES = ['postponed', 'cancelled', 'rescheduled'] as const
+export type ShowStatusFilter = (typeof SHOW_STATUSES)[number]
+export const SHOW_STATUS_LABELS: Record<ShowStatusFilter, string> = { postponed: 'Postponed', cancelled: 'Cancelled', rescheduled: 'New date' }
 
 const uuid = z.string().uuid()
 const intParam = (min: number, max: number) => z.coerce.number().int().min(min).max(max)
@@ -60,6 +77,7 @@ export const showDirectoryQuery = z.strictObject({
   artist_id: uuid.optional(),
   group_id: uuid.optional(),
   flag: z.enum(SHOW_FLAGS).optional(),
+  status: z.enum(SHOW_STATUSES).optional(),
   sort: z.enum(SHOW_SORTS).optional(),
   offset: intParam(0, 100000).optional(),
   limit: intParam(1, 100).optional(),
@@ -79,6 +97,9 @@ export interface DirectoryShow {
   poster_url: string | null
   created_at: string | null
   upcoming: boolean
+  /** Absent from a database without MIG-152. */
+  lifecycle_status?: LifecycleStatus | null
+  rescheduled_from?: string | null
   venue_identity: { id: string; slug: string | null; name: string; city: string } | null
   group: { id: string; slug: string | null; name: string; type: string | null } | null
   /** The first 12 entries in billing order; `lineup_count` is the full number. */
@@ -89,6 +110,8 @@ export interface DirectoryShow {
   time_irregular: boolean
   /** The written time is not the stored start on the venue's clock (MIG-142); absent before that migration. */
   clock_differs?: boolean
+  /** Only in a list filtered by ticket link: why the show is in it. */
+  ticket_link?: TicketLinkNote
 }
 export interface ShowDirectoryPage { total: number; offset: number; limit: number; shows: DirectoryShow[]; years: number[] }
 

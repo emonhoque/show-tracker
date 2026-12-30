@@ -27,6 +27,7 @@ import {
   validateTime
 } from '@/lib/validation'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 
 const expectedDetails = z.strictObject({
   ticket_url: z.string().max(2048).nullable().optional(),
@@ -220,8 +221,8 @@ export async function PUT(
     }
 
     // Read the typed date and clock in the zone of the show's venue (the one named by this request, else the one it already has) (FT-0321)
-    const { data: current, error: currentError } = await supabase.from('shows').select('date_time, time_local, venue_id, id, title, series_id, group:show_series(id, name, type), place:venues(time_zone)').eq('id', id)
-      .maybeSingle().overrideTypes<GroupedShow & { time_local: string; venue_id: string | null; place: { time_zone: string | null } | null }, { merge: false }>()
+    const { data: current, error: currentError } = await supabase.from('shows').select('date_time, lifecycle_status, time_local, venue_id, id, title, series_id, group:show_series(id, name, type), place:venues(time_zone)').eq('id', id)
+      .maybeSingle().overrideTypes<GroupedShow & { lifecycle_status: LifecycleStatus | null; time_local: string; venue_id: string | null; place: { time_zone: string | null } | null }, { merge: false }>()
     if (currentError) {
       console.error('Database error:', currentError.code ?? 'unexpected')
       return NextResponse.json({ error: 'Could not update show' }, { status: 500 })
@@ -249,6 +250,10 @@ export async function PUT(
     const typed = { date: dateValidation.sanitizedValue!, time: timeValidation.sanitizedValue!, zone }
     // `correct_start`: the member said that the clock is right where an older import stored another start (DR-519), so it is computed anew.
     const utcDateTime = body.correct_start === true ? showLocalToUTC(typed.date, typed.time, zone) : savedStart({ ...current, zone: storedZone }, typed)
+    // The date of a postponed or cancelled show is the old one; its new date is a decision of its own (public.set_show_lifecycle, FT-0293).
+    if (current.lifecycle_status && utcDateTime.getTime() !== Date.parse(current.date_time)) {
+      return NextResponse.json({ error: `This show was ${current.lifecycle_status}. An administrator gives it a new date with “Change status” in its menu; everything else can be edited here.` }, { status: 409 })
+    }
 
     const fields: ShowFields = {
       title: titleValidation.sanitizedValue ?? null,

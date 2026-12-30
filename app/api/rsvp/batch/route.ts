@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getActiveMember } from '@/lib/active-member.server'
-import { isShowPast } from '@/lib/time'
+import { tookPlace } from '@/lib/attendance'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { showYear } from '@/lib/show-calendar'
 import { afterAnswer } from '@/lib/after-answer'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
@@ -35,10 +36,10 @@ export async function POST(request: NextRequest) {
 
     type Result = { show_id: string; ok: boolean; error?: 'not_found' | 'not_past' | 'failed'; year?: number }
     const mark = async (showId: string): Promise<Result> => {
-      const { data: show, error: showError } = await supabase.from('shows').select('date_time, place:venues(time_zone)').eq('id', showId).maybeSingle<{ date_time: string; place: { time_zone: string | null } | null }>()
+      const { data: show, error: showError } = await supabase.from('shows').select('date_time, lifecycle_status, place:venues(time_zone)').eq('id', showId).maybeSingle<{ date_time: string; lifecycle_status: LifecycleStatus | null; place: { time_zone: string | null } | null }>()
       if (showError) return { show_id: showId, ok: false, error: 'failed' }
       if (!show) return { show_id: showId, ok: false, error: 'not_found' }
-      if (!isShowPast(show.date_time)) return { show_id: showId, ok: false, error: 'not_past' }
+      if (!tookPlace(show)) return { show_id: showId, ok: false, error: 'not_past' }
       const { data: saved, error } = await supabase.rpc('set_my_rsvp', { p_show_id: showId, p_status: 'going' })
       if (error?.code === 'P0002') return { show_id: showId, ok: false, error: 'not_found' }
       if (error?.code === '55000') return { show_id: showId, ok: false, error: 'not_past' }

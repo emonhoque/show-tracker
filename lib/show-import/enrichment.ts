@@ -1,4 +1,4 @@
-import { hasShowStarted } from '@/lib/attendance'
+import { hasShowStarted, tookPlace } from '@/lib/attendance'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { appDay } from '@/lib/show-calendar'
 import { BILLING_POSITION } from '@/lib/show-import/contract'
@@ -55,7 +55,7 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     proposals.push({ key: `poster:${show.poster}`, kind: 'poster', value: show.poster, previous: target.poster_url, review: Boolean(target.poster_url) })
   }
 
-  const past = hasShowStarted(saved.date_time, ctx.now)
+  const past = tookPlace(saved, ctx.now)
   if (past) {
     const photos = validateUrl(show.photos_url.trim())
     if (photos.isValid && photos.sanitizedValue && saved.google_photos_url !== undefined && photos.sanitizedValue !== saved.google_photos_url) {
@@ -126,7 +126,7 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
 
 /** The presales of the package this show does not have yet and that can still be added. */
 export function openPresales(show: ShowDraft, target: ExistingShow | null, zone: string | null, now?: Date): PresaleChoice[] {
-  if (target && (!target.enrichment || hasShowStarted(target.enrichment.date_time, now))) return []
+  if (target && (!target.enrichment || target.enrichment.lifecycle_status === 'cancelled' || hasShowStarted(target.enrichment.date_time, now))) return []
   const saved = target?.enrichment?.presales ?? []
   return show.presales.filter((presale) => !presaleProblem(presale, zone, now)
     && !saved.some((other) => nameKey(other.provider) === nameKey(presale.provider) && localText(other.starts_at, presale.time_zone ?? zone) === presale.starts))

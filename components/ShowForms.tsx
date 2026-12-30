@@ -9,6 +9,8 @@ import dynamic from 'next/dynamic'
 
 export const AddShowDialog = dynamic(() => import('@/components/show-editor/AddShowDialog').then((module) => module.AddShowDialog), { ssr: false })
 export const EditShowDialog = dynamic(() => import('@/components/show-editor/EditShowDialog').then((module) => module.EditShowDialog), { ssr: false })
+/** Administrators only, and rarely opened: its code comes when it is. */
+export const ShowStatusDialog = dynamic(() => import('@/components/show-editor/ShowStatusDialog').then((module) => module.ShowStatusDialog), { ssr: false })
 
 /** Long enough for the page's own content, pictures and list to have arrived on a slow phone. */
 const SETTLED_MS = 2500

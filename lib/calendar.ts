@@ -2,7 +2,8 @@ import type { Show } from './types'
 import { showPlace } from './place-label'
 import { isCalendarTimeZone, localCalendarStamp, vtimezoneLines } from './calendar-time-zone'
 import { downloadFile } from './download'
-import { showEnd, type TimedEntry } from './show-lifecycle'
+import { showEnd, type LifecycleStatus, type TimedEntry } from './show-lifecycle'
+import { STATUS_LABELS } from './show-lifecycle-text'
 
 export interface CalendarEvent {
   uid: string
@@ -14,6 +15,8 @@ export interface CalendarEvent {
   url?: string
   /** The venue's IANA time zone when it is known (FT-0321). Without a valid one the event is written in UTC, as before. */
   timeZone?: string | null
+  /** Postponed or cancelled (FT-0293): the same entry, which then says so and leaves the time free. */
+  status?: LifecycleStatus | null
 }
 
 /** The identifier of a show in every calendar file, so an event is replaced, not duplicated, when it is imported or refreshed again. */
@@ -21,6 +24,9 @@ export const showEventUid = (showId: string) => 'show-' + showId
 
 /** How long a calendar entry lasts when the show has no timetable (DEC-908). */
 export const CALENDAR_DEFAULT_HOURS = 4
+
+/** What the entry is called: a program that does not show a status still says it in the name. */
+export const eventTitle = (title: string, status?: LifecycleStatus | null) => (status ? `${STATUS_LABELS[status]}: ${title}` : title)
 
 /** The end of a show's calendar entry, single or subscribed: the end its timetable gives, else four hours after the start (DEC-908). */
 export const calendarEnd = (start: string, timetable: readonly TimedEntry[] = []): Date => new Date(showEnd(start, timetable, CALENDAR_DEFAULT_HOURS))
@@ -41,7 +47,8 @@ export function showToCalendarEvent(show: Show, end = calendarEnd(show.date_time
 
   return {
     uid: showEventUid(show.id),
-    title: show.title,
+    title: eventTitle(show.title, show.lifecycle_status),
+    status: show.lifecycle_status ?? null,
     start,
     end,
     location: [show.venue, showPlace(show)].filter(Boolean).join(', '),
@@ -138,6 +145,9 @@ export function serializeCalendar(events: CalendarEvent[], now = new Date(), fee
       'DTSTAMP:' + utcDate(now),
       stamp(event.start, event.timeZone, 'DTSTART'),
       ...(event.end ? [stamp(event.end, event.timeZone, 'DTEND')] : []),
+      // The entry keeps its identifier, so a calendar that already holds it marks it instead of adding one. CANCELLED is the standard's word for
+      // both: a postponed show does not take place at the time the entry has, and gets its new one under the same identifier.
+      ...(event.status ? ['STATUS:CANCELLED', 'TRANSP:TRANSPARENT'] : []),
       'SUMMARY:' + escapeText(event.title),
       'LOCATION:' + escapeText(event.location),
       ...(event.description ? ['DESCRIPTION:' + escapeText(event.description)] : []),

@@ -134,6 +134,23 @@ test('a good token that could not be checked is no sign-out either; one Auth ref
 // --- The rule by itself -------------------------------------------------------------------------------
 
 const RENEW = 'http://localhost:54321/auth/v1/token?grant_type=refresh_token'
+test('a sign-in service that never answers holds no page: the check ends, nobody is let in and nobody is signed out', async (t) => {
+  const real = AbortSignal.timeout.bind(AbortSignal), limits = []
+  t.mock.method(AbortSignal, 'timeout', (ms) => { limits.push(ms); return real(20) })
+  t.mock.method(console, 'error', () => {})
+  const alive = setInterval(() => {}, 1000)
+  t.after(() => clearInterval(alive))
+  const seen = auth(t, { user: () => new Promise(() => {}) })
+  for (const path of ['/shows', '/api/shows/past']) {
+    const answer = await ask(path, { seconds: 3000 })
+    assert.equal(answer.status, 503, path)
+    assert.equal(answer.location, null)
+    assert.equal(answer.deleted, false, 'the cookies stay')
+  }
+  assert.equal(seen.renewals, 0)
+  assert.ok(seen.users >= 2 && limits.length && limits.every((ms) => ms === 10_000), JSON.stringify(limits))
+})
+
 test('server errors and lost connections are repeated within the time given, then reported once as not decided', async () => {
   for (const failure of [async () => json(503, {}), async () => { throw new TypeError('fetch failed') }, BUSY, (_url, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))]) {
     let calls = 0

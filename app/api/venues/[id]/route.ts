@@ -69,7 +69,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest, { 
     const now = new Date()
     const stats = entityShowStats(showRows.map((show) => ({ ...show, rsvps: byShow.get(show.id) ?? [] })), user.id, now, true)
     const going = showRows.filter((show) => (byShow.get(show.id) ?? []).some((rsvp) => rsvp.user_id === user.id && rsvp.status === 'going'))
-    const attended = going.filter((show) => isAttended(show.date_time, 'going', now))
+    const attended = going.filter((show) => isAttended(show, 'going', now))
     // The viewer's own extras run beside the rest and are read only when they were, or plan to be, here. The page works without
     // them: a failed one is logged and left out (`seenHere: null` says so on the page).
     const readSeenHere = async () => {

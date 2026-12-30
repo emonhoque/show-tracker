@@ -2,6 +2,15 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { mapSpotifyReleaseToRelease } from '@/lib/spotify'
 import type { SpotifyRelease } from '@/lib/types'
 
+/** Spotify dates a release by its day, its month or only its year; the catalog stores a day, the first one of what is known. */
+const DATE = /^\d{4}(-\d{2}){0,2}$/
+const wholeDate = (date: string) => `${date}-01-01`.slice(0, 10)
+
+/** Whether an entry has what the catalog cannot do without. One incomplete entry must not keep the others of its artist from being stored. */
+const isStorable = (release: SpotifyRelease) => typeof release.name === 'string' && release.name.trim() !== ''
+  && typeof release.release_date === 'string' && DATE.test(release.release_date) && Number.isFinite(Date.parse(wholeDate(release.release_date)))
+  && typeof release.external_urls?.spotify === 'string'
+
 /**
  * Stores an artist's Spotify releases: one canonical row per Spotify release (releases_spotify_id_key).
  *
@@ -17,8 +26,10 @@ export async function storeArtistReleases(
   artistId: string,
   releases: readonly SpotifyRelease[],
 ): Promise<{ inserted: number; error: { message: string } | null }> {
-  if (releases.length === 0) return { inserted: 0, error: null }
-  const rows = releases.map((release) => mapSpotifyReleaseToRelease(release, artistId))
+  const usable = releases.filter(isStorable)
+  if (usable.length < releases.length) console.warn(`${releases.length - usable.length} releases of one artist came without a name, date or address and were left out`)
+  if (usable.length === 0) return { inserted: 0, error: null }
+  const rows = usable.map((release) => mapSpotifyReleaseToRelease({ ...release, release_date: wholeDate(release.release_date) }, artistId))
   // Insert what is new; an existing row (concurrent refresh included) is left untouched by this statement.
   const { data: inserted, error: insertError } = await db
     .from('releases')
@@ -33,10 +44,14 @@ export async function storeArtistReleases(
       delete metadata.artist_id
       return metadata
     })
-  if (existing.length > 0) {
+  // An answer without a picture says nothing about the stored one, so it stays. One statement writes the same columns for all of its rows.
+  const bare = existing.filter((row) => !row.image_url)
+  for (const row of bare) delete row.image_url
+  for (const group of [existing.filter((row) => row.image_url), bare]) {
+    if (group.length === 0) continue
     const { error: updateError } = await db
       .from('releases')
-      .upsert(existing, { onConflict: 'spotify_id', ignoreDuplicates: false })
+      .upsert(group, { onConflict: 'spotify_id', ignoreDuplicates: false })
       .select('spotify_id')
     if (updateError) return { inserted: insertedIds.size, error: updateError }
   }

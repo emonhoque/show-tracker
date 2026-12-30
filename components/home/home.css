@@ -26,6 +26,12 @@
 .home-more-link { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 44px; color: var(--muted-foreground); font-size: 0.875rem; font-weight: 600; }
 @media (hover: hover) { .home-more-link:hover { color: var(--foreground); } }
 .home-more-link svg { width: 1rem; height: 1rem; }
+/* The member's shows that were postponed or cancelled (FT-0293): quiet lines under the plans. */
+.home-pending ul { display: grid; gap: 10px; }
+.home-pending li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; font-size: 0.875rem; }
+.home-pending p { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.home-pending a { font-weight: 650; }
+.home-pending p span { color: var(--muted-foreground); font-size: 0.8125rem; }
 .home-quiet { color: var(--muted-foreground); font-size: 0.875rem; }
 .home-nowrap { white-space: nowrap; }
 .home-timing { font-size: clamp(1.75rem, 8.2vw, 2.125rem); font-weight: 850; letter-spacing: -0.03em; line-height: 1; overflow-wrap: anywhere; }

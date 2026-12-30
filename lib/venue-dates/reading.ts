@@ -2,11 +2,12 @@
 // group. The dry run of the venue-date rule, the preview of a venue's correction and the preview of an import all count twice with the same
 // rules, once per reading, and compare. Nothing is written here.
 
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { selectionAfter } from '@/lib/artist-attendance'
 import { joinedSelection, type JoinedPicks } from '@/lib/statistics-read'
 
 export interface ReadPlace { id: string; name?: string; city: string | null; region?: string | null; country?: string | null; time_zone?: string | null }
-export interface ReadGroup { id: string; type: string | null; days: Array<{ id: string; date_time: string; venue_id: string | null; place: { time_zone: string | null } | null }> }
+export interface ReadGroup { id: string; type: string | null; days: Array<{ id: string; date_time: string; lifecycle_status?: LifecycleStatus | null; venue_id: string | null; place: { time_zone: string | null } | null }> }
 
 export interface DateReading {
   /** Every date in New York, whatever the venue: the rule before 2.2.6. */
@@ -15,6 +16,8 @@ export interface DateReading {
   zones?: ReadonlyMap<string, string | null>
   /** Another start, and the written time that goes with it, by show id. */
   starts?: ReadonlyMap<string, { start: string; time: string }>
+  /** Another lifecycle status, by show id: null says that the show takes place (V2.3.4). */
+  statuses?: ReadonlyMap<string, LifecycleStatus | null>
   /** Another venue, or other text for it, by show id. */
   sites?: ReadonlyMap<string, { venue_id: string | null; venue: string; city: string; place: ReadPlace | null }>
   /** Another city, region or country of a venue, by venue id. */
@@ -29,7 +32,7 @@ export interface DateReading {
   groups?: ReadonlyMap<string, ReadGroup>
 }
 
-type StoredShow = { id: string; date_time: string; venue_id: string | null; time_local?: string | null; place: { time_zone?: string | null } | null
+type StoredShow = { id: string; date_time: string; lifecycle_status?: LifecycleStatus | null; venue_id: string | null; time_local?: string | null; place: { time_zone?: string | null } | null
   venue?: string | null; city?: string | null; lineup?: unknown; series_id?: string | null; series?: unknown; group?: unknown; picks?: JoinedPicks }
 
 /** One stored show of a member under a reading. Without one it is the row itself. */
@@ -51,6 +54,7 @@ export function readShow<T extends StoredShow>(row: T, reading?: DateReading, me
   const group = seriesId ? reading.groups?.get(seriesId) : undefined
   return {
     ...row,
+    ...(reading.statuses?.has(row.id) ? { lifecycle_status: reading.statuses.get(row.id)! } : {}),
     ...(site ? { venue_id: site.venue_id, ...(row.venue !== undefined ? { venue: site.venue, city: site.city } : {}) } : {}),
     ...(lineup ? { lineup } : {}),
     ...(picks ? { picks } : {}),

@@ -74,7 +74,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 
 | Producer | Key |
 | --- | --- |
-| Show change | `show-changed:<show>:<hash of the resulting start, venue and city>` |
+| Show change | `show-changed:<show>:<hash of the resulting start, venue and city>`, and the event's id when the show was in another state since |
 | Show reminder | `show-reminder:<show>:<start instant in ms>` (not the timing: a member who changes the timing is reminded once) |
 | Achievement | `achievement:<award id>` |
 | New shows | `new-shows:<member>:<when they were announced>` (one per announcement, however many shows) |
@@ -83,14 +83,23 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 ## Consumers in this repository
 
 * **Show changes** (`consumers/show-changes.ts`). A trigger (`private.record_show_change`) writes an outbox event in the edit's
-  own transaction when the start, venue or city of a show that has not started changes. The job waits 10 minutes (so quick
+  own transaction when the start, venue or city of a show that has not started changes, or when a show is postponed, cancelled or
+  put back (FT-0293, `shows.lifecycle_status`). The job waits 10 minutes (so quick
   successive edits become one notice), compares the earliest previous values with the show as it is now (an edit that was undone
-  says nothing), and tells members who answered Going or Maybe, except the editors. A show starting within 6 hours is `urgent`.
-  It withdraws the scheduled reminders for that show; the reminder step recreates them from the new start. An event older than
+  says nothing), and tells members who answered Going or Maybe, except the editors. A show starting within 6 hours is `urgent`, and so is the
+  cancellation of a show still to come; nothing is urgent once the planned date has passed. Another day keeps the answers and asks to confirm
+  them on the show's page, once per change. The key names the status and when it changed, for shows whose status ever did. A status recorded for
+  a show in the past is a correction and says nothing. One exception: a show that was postponed before its date and is cancelled after it, for
+  which members still wait, is told as an ordinary notice.
+  It withdraws the scheduled reminders for that show; the reminder step of the same run creates them from the new start, or lets them
+  stand again when the start is the same, also after a show was cancelled or postponed and takes place after all. Each show is closed on its
+  own, so one that fails does not hold back the others. An event older than
   three days is handled without a notice, so a scheduler that was off for a while announces nothing stale on its first run.
 * **Show reminders** (`consumers/show-reminders.ts`). For members who are Going to a show within 72 hours, creates the reminder
   once the due time (morning of 9 AM / two hours before, the default; or evening before 6 PM; in the member's zone, or none) is within
   36 hours; it is invisible until due. A member who said Going after the due time is not reminded of what they just decided.
+  Every run compares the reminders not delivered yet with the shows, the answers and the settings as they are now: one that is no longer
+  true is withdrawn, one that is true again stands again with the show's present text. A delivered reminder never changes.
 * **New shows** (`consumers/new-shows.ts`, FT-0403). `public.notification_new_shows` decides what is due and for whom: an upcoming show, added
   after the feature, is due when it is 2 minutes old. A show added up to 30 minutes after an announcement follows it: those are due together
   when nobody added another one for 15 minutes, or after two hours. Everything due together is one notification, so an import is one. Left out: who added it, who answered it, and who was just told by their bucket list. The database returns an
@@ -124,7 +133,7 @@ the registry entry flipped to `active`.
 | --- | --- | --- | --- |
 | ~~Post-show attendance review (FT-0074)~~ | `attendance_review` | **Built (V2.1 Task 6)**, see the section below | — |
 | ~~Festival stage-change reminders (FT-0174)~~ | `festival_schedule` | **Built (V2.2 WS-F, MIG-091)**, see the section below | — |
-| Show changes and cancellations (FT-0293) | `show_changes` | The lifecycle status (cancelled / postponed) | Extend `private.record_show_change` to fire on the status column and `processShowChanges` to word it ("… was cancelled"). A cancellation is always `urgent`. The existing dedup key already names the resulting state, so no change to producers is needed |
+| ~~Show changes and cancellations (FT-0293)~~ | `show_changes` | **Built (V2.3.4, MIG-152)**: part of `consumers/show-changes.ts` | — |
 | ~~Artist bucket-list alerts (FT-0140)~~ | `bucket_list` | **Built (V2.2 WS-G)**: `consumers/bucket-list.ts` reads the upcoming shows of listed artists in the scheduled job, with no outbox trigger | — |
 | Presale alerts | not in-app | — | The Discord presale bot owns presale reminders. An in-app presale notification would duplicate it; if wanted later it is one more consumer reading the same presale table |
 

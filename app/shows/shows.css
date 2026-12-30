@@ -54,6 +54,8 @@
   color: var(--muted-foreground);
 }
 .show-list > .show-month:first-child { margin-top: 0; }
+/* "Postponed and cancelled" under the months is a list of its own; it keeps the distance of a month: the list's gap and the heading's margin. */
+.show-list:not(:empty) + .show-list { margin-top: 18px; }
 
 .show-row {
   --show-poster-width: 180px;
@@ -235,6 +237,7 @@
 
 .show-rsvp, .show-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .show-rsvp-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.show-rsvp-closed { flex: 1; margin: 0; color: var(--muted-foreground); font-size: 0.8125rem; }
 
 .show-rsvp-options {
   display: grid;
@@ -586,7 +589,8 @@
   text-wrap: balance;
 }
 .show-hero-fact { font-size: 0.9375rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
-.show-hero-fact[data-place] { font-weight: 500; }
+.show-hero-status { grid-column: 1 / -1; }
+.show-hero-fact:is([data-place], [data-moved]) { font-weight: 500; }
 .show-hero-fact [data-slot="badge"] { margin-inline-start: 2px; vertical-align: 0.06em; }
 /* The forecast: the last of the facts, on a phone across the whole width under the poster so that it stays one line. It comes after the
    page, so its room is kept meanwhile and nothing moves when it arrives; where there is none, there is no row. */
@@ -612,6 +616,8 @@
 .show-plan .show-rsvp-main { flex: 1 0 100%; }
 .show-plan .show-rsvp-options { flex: 1; }
 .show-hero-you .show-rsvp { gap: 4px; }
+/* The question after a move stands under the answers it is about, never beside them. */
+.show-hero-you [data-slot="reconfirm"] { flex: 0 0 100%; }
 .show-hero-you .show-rsvp-main { gap: 8px; }
 /* After the show: Went, then Artists Seen with its count in the rest of the line. */
 .show-hero-you .show-rsvp-main > .show-rsvp-button { flex: 0 0 auto; min-width: 104px; font-size: 0.875rem; }
@@ -754,10 +760,10 @@ button.night-one { cursor: pointer; }
   .show-hero-strip > .show-hero-series { min-width: 9rem; }
   .show-hero-main { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 14px 28px; padding: 22px; }
   .show-hero-poster { --show-poster-width: 180px; --show-poster-height: 270px; grid-row: 1 / 5; }
-  .show-hero-main > :is(.show-hero-info, .show-hero-weather, .show-hero-side, .show-actions, .show-hero-bill) { grid-column: 2; }
-  /* One row more, as close to the facts above it as they are to each other. */
-  .show-hero-main:has(> .show-hero-weather) { grid-template-rows: auto auto auto auto 1fr; }
-  .show-hero-main:has(> .show-hero-weather) > .show-hero-poster { grid-row: 1 / 6; }
+  .show-hero-main > :is(.show-hero-info, .show-hero-weather, .show-hero-status, .show-hero-side, .show-actions, .show-hero-bill) { grid-column: 2; }
+  /* One row more: the weather, as close to the facts above it as they are to each other, or the notice of a show that is off. */
+  .show-hero-main:has(> :is(.show-hero-weather, .show-hero-status)) { grid-template-rows: auto auto auto auto 1fr; }
+  .show-hero-main:has(> :is(.show-hero-weather, .show-hero-status)) > .show-hero-poster { grid-row: 1 / 6; }
   .show-hero-weather { margin-block-start: -7px; }
   .show-hero-info { gap: 7px; }
   .show-hero-title { font-size: clamp(1.75rem, 4.6vw, 2.5rem); }
@@ -777,8 +783,8 @@ button.night-one { cursor: pointer; }
   .show-hero-poster { --show-poster-width: 208px; --show-poster-height: 312px; grid-row: 1 / 4; }
   .show-hero-you { max-width: none; }
   .show-hero-main > .show-hero-side { grid-column: 3; grid-row: 1 / 4; align-self: stretch; min-width: 0; padding-inline-start: 28px; border-inline-start: 1px solid var(--show-line); }
-  .show-hero-main:has(> .show-hero-weather) { grid-template-rows: auto auto auto 1fr; }
-  .show-hero-main:has(> .show-hero-weather) > :is(.show-hero-poster, .show-hero-side) { grid-row: 1 / 5; }
+  .show-hero-main:has(> :is(.show-hero-weather, .show-hero-status)) { grid-template-rows: auto auto auto 1fr; }
+  .show-hero-main:has(> :is(.show-hero-weather, .show-hero-status)) > :is(.show-hero-poster, .show-hero-side) { grid-row: 1 / 5; }
   .show-hero-you .show-rsvp { gap: 8px; }
   .show-hero-people { padding: 13px 28px; }
   .show-hero .companion-entry[data-flush] { padding-inline: 28px; }

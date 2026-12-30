@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
     void memberDirectory(supabase)
     type Row = JoinedRecapShow & { rsvps: Array<Omit<StatisticsRsvp, 'show_id'>> | null }
     const reading = readAll<Row>((from, to) => {
-      const query = supabase.from('shows').select(`${RECAP_SHOW_COLUMNS}, rsvps(id, user_id, name, status)`, { count: 'exact' })
+      const query = supabase.from('shows').select(`${RECAP_SHOW_COLUMNS}, rsvps(id, user_id, name, status)`, { count: 'exact' }).is('lifecycle_status', null)
       const bounded = bounds ? query.gte('date_time', bounds.start.toISOString()) : query
       return bounded.lt('date_time', windowEnd.toISOString()).order('date_time').order('id').range(from, to).overrideTypes<Row[], { merge: false }>()
     }, (row) => row.id)

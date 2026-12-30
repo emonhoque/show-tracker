@@ -234,6 +234,8 @@ test('diagnostics: every database check is explained, classified and linked to a
   const current = [...new Set([...quality.slice(quality.indexOf('function public.admin_data_overview()'), quality.indexOf('function public.admin_show_directory')).matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
   assert.deepEqual(ids.filter((id) => !current.includes(id)), [])
   ids.push(...current.filter((id) => !ids.includes(id)))
+  // FT-0239: the ticket link checks are the application's own (tests/administration/ticket-links.test.mjs).
+  ids.push(...directories.TICKET_LINK_FLAGS)
   assert.equal(ids.length, diagnostics.DIAGNOSTIC_IDS.length)
   assert.deepEqual([...ids].sort(), [...diagnostics.DIAGNOSTIC_IDS].sort(), 'the database checks and the explanations are the same set')
   const pages = new Set(sections.administrationSections.map((s) => s.href))

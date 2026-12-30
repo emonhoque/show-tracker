@@ -17,13 +17,14 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return reply({ error: 'Invalid show ID' }, 400)
     const { data, error } = await supabase.from('shows')
-      .select('date_time, time_local, place:venues(city, region, country, time_zone), schedule:show_schedule_items(kind, starts_at, ends_at)')
+      .select('date_time, lifecycle_status, time_local, place:venues(city, region, country, time_zone), schedule:show_schedule_items(kind, starts_at, ends_at)')
       .eq('id', showId.data).maybeSingle()
     if (error) {
       console.error('Show weather: the show could not be read:', error.code)
       return reply({ error: 'Could not load the weather' }, 500)
     }
     if (!data) return reply({ error: 'Show not found' }, 404)
+    if (data.lifecycle_status) return reply({ weather: null })
     return reply({ weather: await readShowWeather(data as unknown as ShowForWeather) })
   } catch (error) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')

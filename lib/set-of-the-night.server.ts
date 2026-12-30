@@ -52,8 +52,10 @@ export async function readSetOfTheNight(supabase: SupabaseClient, userId: string
     mine: own && {
       entryIds: [...own.entry_ids].sort(),
       label: own.label,
+      // The database says that nobody went to a show that is off; the member is told that, not that their answer changed.
       // Split, joined or partly gone is a change; with none of its entries left the set is gone.
-      state: own.state === 'lineup_changed' && !own.entry_ids.some((entry) => listed.has(entry)) ? 'removed' : own.state,
+      state: own.state === 'not_attended' && !sheet.goesAhead ? 'show_off'
+        : own.state === 'lineup_changed' && !own.entry_ids.some((entry) => listed.has(entry)) ? 'removed' : own.state,
       set: byEntries.get(entryKey(own.entry_ids)) ?? null,
     },
     // Lineup order, never by how many chose a set: this is taste, not a ranking.

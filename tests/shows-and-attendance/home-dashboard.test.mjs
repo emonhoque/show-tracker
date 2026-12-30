@@ -137,7 +137,7 @@ test('plans: one read of the member\'s own Going and Maybe shows, reaching back 
   assert.ok(has(call, 'eq', 'rsvps.user_id', USER), 'scoped to the session user')
   assert.ok(has(call, 'in', 'rsvps.status', ['going', 'maybe']))
   for (const relation of ['show_ticket_status', 'show_ticket_private']) assert.ok(has(call, 'eq', `${relation}.user_id`, USER), relation)
-  assert.ok(has(call, 'gte', 'date_time', '2026-11-20T15:00:00.000Z'), 'a started show and a festival\'s first days are read too')
+  assert.ok(has(call, 'or', 'date_time.gte.2026-11-20T15:00:00.000Z,lifecycle_status.eq.postponed'), 'a started show and a festival\'s first days are read too, and every show that waits for a date')
   assert.deepEqual(call.ops.filter((o) => o[0] === 'order').map((o) => o[1]), ['date_time', 'id'], 'ordered by instant, then id')
   assert.deepEqual(plans.map((plan) => plan.id), ['g', 'm1', 'm2', 'm3', 'm4', 'm5'], 'Going leads earlier Maybes; the others follow in time order')
   assert.equal(plans[0].days[0].ticketUrl, null, 'an unusable ticket link is dropped')
@@ -162,7 +162,17 @@ test('plans: a long calendar sends the first nine in full and the rest as dates'
   const { plans, later } = await queries.fetchPlans(mockDb(answer(rows)).db, USER, NOW)
   assert.equal(plans.length, 9)
   assert.deepEqual(later.map((plan) => Object.keys(plan)), Array(5).fill(['startsAt', 'zone']))
-  assert.deepEqual(await queries.fetchPlans(mockDb(answer([])).db, USER, NOW), { plans: [], later: [], artists: [] }, 'nothing planned is a real empty result')
+  assert.deepEqual(await queries.fetchPlans(mockDb(answer([])).db, USER, NOW), { plans: [], later: [], artists: [], pending: [] }, 'nothing planned is a real empty result')
+})
+
+test('plans: a postponed or cancelled show is never one, and is told beside them while it is news (FT-0293)', async () => {
+  const off = (id, dateTime, lifecycle_status) => planRow(id, dateTime, 'going', { lifecycle_status })
+  const rows = [off('waiting', '2026-08-01T00:00:00Z', 'postponed'), off('gone', '2026-12-01T01:00:00Z', 'cancelled'), off('called-off', '2026-12-10T01:00:00Z', 'cancelled'), planRow('next', '2026-12-20T01:00:00Z')]
+  const { plans, pending } = await queries.fetchPlans(mockDb(answer(rows)).db, USER, NOW)
+  assert.deepEqual(plans.map((plan) => plan.id), ['next'], 'the earlier cancelled show does not lead Home')
+  assert.deepEqual(pending.map(({ id, status, href }) => [id, status, href]), [['waiting', 'postponed', '/shows/waiting'], ['called-off', 'cancelled', '/shows/called-off']], 'a cancelled show whose day has passed is history')
+  const only = await queries.fetchPlans(mockDb(answer(rows.slice(0, 1))).db, USER, NOW)
+  assert.deepEqual([only.plans, only.pending.length], [[], 1])
 })
 
 test('the community\'s next shows: three events with the member\'s own answer, bounded, a festival counted once', async () => {

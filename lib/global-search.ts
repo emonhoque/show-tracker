@@ -8,6 +8,8 @@ import { artistPath, isSpotifyImageUrl, isTrustedArtworkUrl, memberPath, venuePa
 import { SEARCH_MAX, SEARCH_MIN } from '@/lib/global-search-limits'
 import { placeLabel, type VenuePlace } from '@/lib/place-label'
 import { zoneOfShow } from '@/lib/show-calendar'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
+import { countWords, STATUS_LABELS } from '@/lib/show-lifecycle-text'
 import { seriesPath, showPath } from '@/lib/show-share'
 
 export { SEARCH_MAX, SEARCH_MIN }
@@ -38,15 +40,18 @@ export interface SearchGroup {
 
 /** `slug`: the readable address (MAINT-15, MIG-043); members have none and use their username. */
 type Row = { id: string; rank: number; image_url?: string | null; slug?: string | null }
+/** The shows of an artist, venue or group that take or took place, and those that do not. */
+type ShowTally = { show_count: number; cancelled_count?: number; postponed_count?: number }
 export interface SearchRows {
-  shows: Array<Row & { title: string; venue: string; city: string; date_time: string; poster_url: string | null }>
-  artists: Array<Row & { name: string; disambiguation: string | null; on_spotify: boolean; show_count: number }>
-  venues: Array<Row & { name: string; city: string; show_count: number }>
-  series: Array<Row & { name: string; show_count: number }>
+  shows: Array<Row & { title: string; venue: string; city: string; date_time: string; lifecycle_status?: LifecycleStatus | null; poster_url: string | null }>
+  artists: Array<Row & { name: string; disambiguation: string | null; on_spotify: boolean } & ShowTally>
+  venues: Array<Row & { name: string; city: string } & ShowTally>
+  series: Array<Row & { name: string } & ShowTally>
   members: Array<Row & { name: string; username: string }>
 }
 
-const shows = (count: number) => (count === 0 ? 'No shows yet' : count === 1 ? '1 show' : `${count} shows`)
+const shows = ({ show_count, cancelled_count, postponed_count }: ShowTally) =>
+  (show_count || cancelled_count || postponed_count ? countWords({ shows: show_count, cancelled: cancelled_count, postponed: postponed_count }) : 'No shows yet')
 const when = (value: string, zone?: string | null) => formatInTimeZone(value, zoneOfShow(zone), 'EEE MMM d, yyyy')
 const line = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join(' · ')
 
@@ -61,7 +66,7 @@ export function searchGroups(rows: SearchRows, places: ReadonlyMap<string, Venue
     shows: () => rows.shows.map((show) => ({
       id: show.id,
       name: show.title,
-      context: line(when(show.date_time, places.get(show.id)?.time_zone), [show.venue, place(show)].filter(Boolean).join(', ')),
+      context: line(show.lifecycle_status ? STATUS_LABELS[show.lifecycle_status] : when(show.date_time, places.get(show.id)?.time_zone), [show.venue, place(show)].filter(Boolean).join(', ')),
       imageUrl: isTrustedArtworkUrl(show.poster_url) && !isSpotifyImageUrl(show.poster_url) ? show.poster_url : null,
       href: showPath(show),
     })),
@@ -71,7 +76,7 @@ export function searchGroups(rows: SearchRows, places: ReadonlyMap<string, Venue
       context: line(
         artist.disambiguation,
         (names.get(artist.name.toLowerCase()) ?? 0) > 1 ? (artist.on_spotify ? 'Spotify' : 'No Spotify profile') : null,
-        shows(artist.show_count),
+        shows(artist),
       ),
       imageUrl: isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null,
       href: artistPath(artist),
@@ -79,14 +84,14 @@ export function searchGroups(rows: SearchRows, places: ReadonlyMap<string, Venue
     venues: () => rows.venues.map((venue) => ({
       id: venue.id,
       name: venue.name,
-      context: line(place(venue), shows(venue.show_count)),
+      context: line(place(venue), shows(venue)),
       imageUrl: isTrustedBlobUrl(venue.image_url) ? venue.image_url! : null,
       href: venuePath(venue),
     })),
     series: () => rows.series.map((series) => ({
       id: series.id,
       name: series.name,
-      context: shows(series.show_count),
+      context: shows(series),
       imageUrl: isTrustedBlobUrl(series.image_url) ? series.image_url! : null,
       href: seriesPath(series),
     })),

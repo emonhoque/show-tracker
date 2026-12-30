@@ -490,6 +490,9 @@ test('E3: secret-key use is confined to the documented files', () => {
     // V2.3.1 (FT-0406, MIG-139): before an import changes shows, what that does to the figures, goals and badges of the members Going there.
     // Created after the administrator check of its one route (app/api/data-transfer/admin/run); it only reads.
     'lib/data-transfer/effects.server.ts',
+    // V2.3.4 (FT-0293, MIG-152): the same question before a show of the past is postponed, cancelled, moved or restored. Created after the
+    // administrator check; it only reads, and the change itself is saved on the administrator's own session.
+    'app/api/shows/[id]/lifecycle/route.ts',
     // V2.3.0 (FT-0079, MIG-135): the same job deletes the files the Journal no longer needs, after the cron secret. The list of them comes from
     // a service-role function that names files only, never a member or a card (lib/journal/server/tidying.server.ts).
     'app/api/cron/notifications/route.ts',

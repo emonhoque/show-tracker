@@ -21,6 +21,8 @@ interface ShowRsvpProps {
   expand?: { collapsed: boolean; label: string; onToggle: () => void }
   /** The show's direct actions, on the same line as the answer when they fit (the card's action bar, FT-0376). */
   actions?: React.ReactNode
+  /** The show was cancelled: the answer is told, and there is nothing to choose (FT-0293). */
+  closed?: boolean
   /** Ticket question and personal ticket status (Phase 4A), shown beneath the buttons. */
   children?: React.ReactNode
 }
@@ -30,15 +32,17 @@ interface ShowRsvpProps {
  * buttons (or the single "I went" toggle for past shows) and the optional
  * compact-row expander. Selecting the pressed button clears the response.
  */
-export function ShowRsvp({ isPast, status, loading = false, title, onChange, actions, expand, children }: ShowRsvpProps) {
+export function ShowRsvp({ isPast, status, loading = false, title, onChange, actions, expand, closed = false, children }: ShowRsvpProps) {
   const hintId = useId()
   // While an answer is saved the buttons ignore a press but are not disabled, so the pressed one keeps the keyboard focus.
   const choose = (next: RsvpStatus | null) => { if (!loading) onChange(next) }
   return (
     <div className="show-rsvp">
       <div className="show-rsvp-main">
-        <span id={hintId} className="sr-only">Select the active response again to clear it.</span>
-        {isPast ? (
+        {!closed && <span id={hintId} className="sr-only">Select the active response again to clear it.</span>}
+        {closed ? (
+          <p className="show-rsvp-closed">{status ? `Your answer was ${rsvpStatusOptions.find(({ value }) => value === status)!.label}` : 'No answer from you'}</p>
+        ) : isPast ? (
           <ActionButton type="button" className="show-rsvp-button" data-status="going"
             aria-label="I went" aria-pressed={status === 'going'} aria-describedby={hintId} aria-disabled={loading || undefined}
             onClick={() => choose(status === 'going' ? null : 'going')}>

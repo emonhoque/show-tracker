@@ -103,11 +103,11 @@ export async function calendarFeedChecks(db, ok) {
     const titles = events.map((e) => e.title)
     return (JSON.stringify(titles) === JSON.stringify(['Last Year', 'Soon', 'Later, with; punctuation'])) || JSON.stringify(titles)
   })
-  await step('every event has exactly the id, title, venue, city, start, local time, zone and timetable times: no notes, ticket link, member or RSVP data', async () => {
+  await step('every event has exactly the id, title, venue, city, start, local time, zone, timetable times and status: no notes, ticket link, member or RSVP data', async () => {
     const events = await feed(H_A1)
     const keys = events.map((e) => Object.keys(e).sort().join(','))
     const text = JSON.stringify(events)
-    return (keys.every((k) => k === 'city,country,date_time,id,region,schedule,time_local,time_zone,title,venue') && !/private note|tickets\.example|Legacy Name|Ben Feed|Cal Feed/.test(text)) || JSON.stringify(keys)
+    return (keys.every((k) => k === 'city,country,date_time,id,lifecycle_status,region,schedule,time_local,time_zone,title,venue') && !/private note|tickets\.example|Legacy Name|Ben Feed|Cal Feed/.test(text)) || JSON.stringify(keys)
   })
   await step('the timetable of a show is its kinds, starts and ends in time order, without labels or stages; a show without one has an empty list', async () => {
     await db.query(`insert into public.show_schedule_items (show_id, kind, label, stage, starts_at, ends_at)

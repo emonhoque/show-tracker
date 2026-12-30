@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { rsvpDisplayName } from '@/lib/rsvp-display'
 import { hasShowStarted } from '@/lib/attendance'
+import { isPending } from '@/lib/show-lifecycle'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { withCurrentLineupArtists } from '@/lib/show-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
@@ -95,6 +96,8 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
         id: show.id,
         title: show.title,
         date_time: show.date_time,
+        lifecycle_status: show.lifecycle_status,
+        rescheduled_from: show.rescheduled_from,
         venue_time_zone: show.venue_time_zone,
         time_local: show.time_local,
         venue: show.venue,
@@ -109,8 +112,10 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
       }
     })
 
-    const upcoming = allShows.filter(s => !hasShowStarted(s.date_time, now))
-    const past = allShows.filter(s => hasShowStarted(s.date_time, now)).reverse()
+    // A postponed show is still to come whatever its old date; a cancelled one stays where its date puts it. Both keep their expenses.
+    const isStillAhead = (show: ShowWithCosts) => !hasShowStarted(show.date_time, now) || isPending(show, now)
+    const upcoming = allShows.filter(isStillAhead)
+    const past = allShows.filter(show => !isStillAhead(show)).reverse()
 
     const response = NextResponse.json({ upcoming, past, festivals, ...(summary ? { summary } : {}) })
     response.headers.set('Cache-Control', 'private, no-store')

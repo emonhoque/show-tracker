@@ -13,8 +13,8 @@
 
 /** Why a member's own pick is not shown to others, as the database answers it. 'current' is shown. */
 export type SetOfTheNightState = 'current' | 'lineup_changed' | 'not_seen' | 'not_attended'
-/** The same for the page, which also tells a set that is still there in another form from one that is gone. */
-export type SetOfTheNightPickState = SetOfTheNightState | 'removed'
+/** The same for the page, which also tells a set that is still there in another form from one that is gone, and a show that was postponed or cancelled (FT-0293). */
+export type SetOfTheNightPickState = SetOfTheNightState | 'removed' | 'show_off'
 
 /** One set as the page names it: billed names in lineup order, and its label when it has one. */
 export interface SetOfTheNightSet {
@@ -82,6 +82,7 @@ export function dormantNote(state: SetOfTheNightPickState): string | null {
     lineup_changed: 'This set has changed on the lineup.',
     not_seen: 'This set is no longer ticked in your Artists Seen.',
     not_attended: 'This show is no longer marked as one you went to.',
+    show_off: 'This show was postponed or cancelled.',
   }[state]
   return why && `${why} Your pick is saved but hidden from other members.`
 }

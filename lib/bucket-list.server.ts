@@ -13,8 +13,8 @@ type OfArtist = { artists: ListedArtist | null }
 const ENTRY_COLUMNS = 'id, show_id, slot, billing, artist_id, billed_name, set_tag, b2b_group'
 export interface OwnBucketList { entries: Array<BucketStatus & Named>; earlier: Array<BucketEarlier & Named> }
 
-/** A listed artist with every show they are billed on: the show, the member's own answer and artist selection, and the back-to-back sets there. */
-const LISTED_ARTIST = `artists(artist_name, image_url, billed:show_lineup(${ENTRY_COLUMNS}, show:shows!inner(id, slug, title, date_time, venue, city, poster_url, venue_zone:venues(time_zone), mine:rsvps(status), grouped:show_lineup(${ENTRY_COLUMNS}), ${OWN_PICKS})))`
+/** A listed artist with every show they are billed on that takes or took place: the show, the member's own answer and artist selection, and the back-to-back sets there. */
+const LISTED_ARTIST = `artists(artist_name, image_url, billed:show_lineup(${ENTRY_COLUMNS}, show:shows!inner(id, slug, title, date_time, lifecycle_status, venue, city, poster_url, venue_zone:venues(time_zone), mine:rsvps(status), grouped:show_lineup(${ENTRY_COLUMNS}), ${OWN_PICKS})))`
 
 /**
  * The member's own bucket list with its derived status (WS-G). Everything is read through the member's session, so RLS makes the
@@ -26,7 +26,7 @@ export async function readBucketList(supabase: SupabaseClient, userId: string, o
   const now = new Date()
   const own = (table: 'artist_bucket_list' | 'artist_bucket_history', columns: string, count?: 'exact') => {
     const rows = supabase.from(table).select(`${columns}, ${LISTED_ARTIST}`, { count }).eq('user_id', userId)
-      .is('artists.billed.show.recycled_at', null).eq('artists.billed.show.mine.user_id', userId).eq('artists.billed.show.picks.user_id', userId)
+      .is('artists.billed.show.recycled_at', null).is('artists.billed.show.lifecycle_status', null).eq('artists.billed.show.mine.user_id', userId).eq('artists.billed.show.picks.user_id', userId)
       .not('artists.billed.show.grouped.b2b_group', 'is', null)
     return only ? rows.eq('artist_id', only) : rows
   }
@@ -51,7 +51,7 @@ export async function readBucketList(supabase: SupabaseClient, userId: string, o
   // As everywhere, a selection says something about a past show the member is Going to; elsewhere it is not read.
   const mine = new Map(joined.flatMap((show) => {
     const selected = joinedSelection(show.picks)
-    return selected && isAttended(show.date_time, show.mine?.[0]?.status, now) ? [[show.id, selected] as const] : []
+    return selected && isAttended(show, show.mine?.[0]?.status, now) ? [[show.id, selected] as const] : []
   }))
 
   const list = deriveBucketList({ entries, history, lineup, grouped, shows, myStatus, selections: mine, now })

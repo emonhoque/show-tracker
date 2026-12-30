@@ -1,4 +1,5 @@
-import { hasShowStarted, isAttended } from '@/lib/attendance'
+import { isAhead, isAttended } from '@/lib/attendance'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { sawArtistAtShow, type PerformanceEntry } from '@/lib/performances'
 
 /*
@@ -19,7 +20,7 @@ export const BUCKET_UPCOMING_SHOWN = 3
 export interface BucketEntry { artist_id: string; created_at: string; alerts: boolean }
 /** A closed listing: listed, seen, then listed again at `ended_at`. */
 export interface BucketCycle { id: string; artist_id: string; listed_at: string; ended_at: string }
-export interface BucketShow { id: string; title: string; date_time: string; venue: string; city: string; venue_time_zone?: string | null; slug?: string | null; poster_url?: string | null }
+export interface BucketShow { id: string; title: string; date_time: string; lifecycle_status?: LifecycleStatus | null; venue: string; city: string; venue_time_zone?: string | null; slug?: string | null; poster_url?: string | null }
 export interface BucketNight extends BucketShow { venue_time_zone: string | null; slug: string | null; poster_url: string | null }
 export interface BucketLineupRow extends PerformanceEntry { id: string; show_id: string; artist_id: string | null }
 
@@ -92,9 +93,9 @@ export function deriveBucketList({ entries, history = [], lineup, grouped, shows
       const show = showById.get(showId)
       if (!show) continue
       const status = myStatus.get(showId) ?? null
-      if (isAttended(show.date_time, status, now)) {
+      if (isAttended(show, status, now)) {
         if (sawArtistAtShow(rows, groupedByShow.get(showId) ?? [], selections.get(showId))) seenShows.push(show)
-      } else if (!hasShowStarted(show.date_time, now)) {
+      } else if (isAhead(show, now)) {
         upcoming.push({ ...night(show), going: status === 'going', maybe: status === 'maybe' })
       }
     }

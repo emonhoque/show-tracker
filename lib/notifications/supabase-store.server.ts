@@ -1,8 +1,9 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { effectiveChoices, effectiveSettings } from '@/lib/notifications/preferences'
+import { FESTIVAL_CANDIDATE_LIMIT, REMINDER_CANDIDATE_LIMIT } from '@/lib/notifications/store'
 import type {
-  BucketListCandidate, ClaimedDelivery, DeliveryOutcome, DueEvent, FestivalCandidate, MemberChoices, NewDelivery, NewNotification, NewShow, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, StoredNotification,
+  BucketListCandidate, ClaimedDelivery, DeliveryOutcome, DueEvent, FestivalCandidate, MemberChoices, NewDelivery, NewNotification, NewShow, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, ScheduledReminder, StoredNotification,
 } from '@/lib/notifications/store'
 import type { ShowSnapshot } from '@/lib/notifications/templates'
 import type { VenuePlace } from '@/lib/place-label'
@@ -14,6 +15,8 @@ import type { VenuePlace } from '@/lib/place-label'
  */
 
 const IN_LIST = 100
+/** One answer of the database API holds at most this many rows, however many a query or a function finds. */
+const PAGE = 1000
 
 class StoreError extends Error {
   constructor(operation: string, code: string | undefined) {
@@ -27,6 +30,17 @@ const chunks = <T>(items: readonly T[], size: number) => Array.from({ length: Ma
 function check<T>(operation: string, result: { data: T; error: { code?: string } | null }): T {
   if (result.error) throw new StoreError(operation, result.error.code)
   return result.data
+}
+
+/** Reads page after page until one comes back short, or `most` rows were read. */
+async function pages<T>(most: number, read: (from: number, to: number) => Promise<T[]>): Promise<T[]> {
+  const rows: T[] = []
+  while (rows.length < most) {
+    const page = await read(rows.length, rows.length + PAGE - 1)
+    rows.push(...page)
+    if (page.length < PAGE) break
+  }
+  return rows
 }
 
 export function createSupabaseNotificationStore(db: SupabaseClient): NotificationStore {
@@ -90,6 +104,35 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
       return data?.length ?? 0
     },
 
+    async scheduledReminders(kind, since) {
+      return pages(FESTIVAL_CANDIDATE_LIMIT * 2, async (from, to) => (check('scheduled reminders', await db.from('notifications')
+        .select('id, user_id, dedup_key, title, body, visible_at, planned_at, cancelled_at')
+        .eq('kind', kind).or(`and(planned_at.is.null,cancelled_at.is.null),created_at.gte.${since.toISOString()}`)
+        .order('id').range(from, to)) ?? []) as ScheduledReminder[])
+    },
+
+    async withdrawReminders(ids, now) {
+      let count = 0
+      for (const part of chunks(ids, IN_LIST)) {
+        const data = check('withdraw reminders', await db.from('notifications')
+          .update({ cancelled_at: now.toISOString() }).in('id', [...part]).is('planned_at', null).is('cancelled_at', null).select('id'))
+        count += data?.length ?? 0
+      }
+      return count
+    },
+
+    async rescheduleReminder(id, { visible_at, title, body }) {
+      const data = check('reschedule reminder', await db.from('notifications')
+        .update({ visible_at, title, body, cancelled_at: null }).eq('id', id).is('planned_at', null).select('id'))
+      return (data?.length ?? 0) > 0
+    },
+
+    async latestKey(topic, kind) {
+      const data = check('latest notification', await db.from('notifications')
+        .select('dedup_key').eq('topic', topic).eq('kind', kind).order('created_at', { ascending: false }).limit(1))
+      return data?.[0]?.dedup_key ?? null
+    },
+
     async unplanned(now, limit) {
       const data = check('unplanned notifications', await db.from('notifications')
         .select('id, user_id, category, kind, title, body, url, reason, topic, dedup_key, in_app, urgent, visible_at, read_at, dismissed_at')
@@ -146,8 +189,8 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
     async shows(ids) {
       const result = new Map<string, ShowSnapshot>()
       for (const part of chunks([...new Set(ids)], IN_LIST)) {
-        const data = check('shows', await db.from('shows').select('id, title, date_time, venue, city').in('id', part).is('recycled_at', null)) ?? []
-        for (const row of data) result.set(row.id, { title: row.title, date_time: row.date_time, venue: row.venue, city: row.city })
+        const data = check('shows', await db.from('shows').select('id, title, date_time, venue, city, lifecycle_status, lifecycle_changed_at').in('id', part).is('recycled_at', null)) ?? []
+        for (const row of data) result.set(row.id, { title: row.title, date_time: row.date_time, venue: row.venue, city: row.city, lifecycle_status: row.lifecycle_status, lifecycle_changed_at: row.lifecycle_changed_at })
       }
       for (const [id, venue] of await venuesOf(Array.from(result.keys()))) Object.assign(result.get(id)!, ofVenue(venue))
       return result
@@ -158,9 +201,11 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
     },
 
     async reminderCandidates(from, to) {
-      const rows = (check('reminder candidates', await db.rpc('notification_reminder_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as Array<{
+      const rows = await pages(REMINDER_CANDIDATE_LIMIT, async (first, last) => (check('reminder candidates',
+        await db.rpc('notification_reminder_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })
+          .order('date_time').order('show_id').order('user_id').range(first, last)) ?? []) as Array<{
         show_id: string; title: string; date_time: string; venue: string; city: string; user_id: string; rsvp_updated_at: string | null
-      }>
+      }>)
       const venues = await venuesOf(rows.map((row) => row.show_id))
       return rows.map((row): ReminderCandidate => ({
         show: { id: row.show_id, title: row.title, date_time: row.date_time, venue: row.venue, city: row.city, ...ofVenue(venues.get(row.show_id)) },
@@ -169,7 +214,9 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
     },
 
     async festivalCandidates(from, to) {
-      return withVenues((check('festival candidates', await db.rpc('notification_festival_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as FestivalCandidate[])
+      return withVenues(await pages(FESTIVAL_CANDIDATE_LIMIT, async (first, last) => (check('festival candidates',
+        await db.rpc('notification_festival_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })
+          .order('starts_at').order('user_id').order('item_id').range(first, last)) ?? []) as FestivalCandidate[]))
     },
     async bucketListCandidates(now) {
       return withVenues((check('bucket list candidates', await db.rpc('notification_bucket_list_candidates', { p_now: now.toISOString() })) ?? []) as BucketListCandidate[])

@@ -1,5 +1,5 @@
 import type { MyTicket } from '@/lib/tickets'
-import type { CompanionWindow, LaunchWindow } from '@/lib/show-lifecycle'
+import type { CompanionWindow, LaunchWindow, LifecycleStatus } from '@/lib/show-lifecycle'
 import type { Release, SeriesRef, ShowArtist } from '@/lib/types'
 import type { SecretArtwork } from '@/lib/achievements/image'
 
@@ -69,11 +69,23 @@ export interface LaterPlan { startsAt: string; zone: string | null }
 /** An artist on one of the member's plans, with the first date they play. */
 export interface PlannedArtist { artistId: string; href: string; startsAt: string; zone: string | null }
 
+/** One of the member's shows that was postponed, or cancelled before its day: told beside the plans, never one of them (FT-0293). */
+export interface PendingShow {
+  id: string
+  href: string
+  title: string
+  startsAt: string
+  zone: string | null
+  status: LifecycleStatus
+}
+
 export interface DashboardPlans {
   /** The lead first, then the next ones; enough for the page to move on by itself when a show ends. */
   plans: Plan[]
   later: LaterPlan[]
   artists: PlannedArtist[]
+  /** Soonest original date first. */
+  pending: PendingShow[]
 }
 
 /** Who else is going, by show id. */

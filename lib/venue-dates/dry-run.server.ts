@@ -1,5 +1,6 @@
 import 'server-only'
-import { hasShowStarted } from '@/lib/attendance'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
+import { tookPlace } from '@/lib/attendance'
 import { showDay } from '@/lib/show-calendar'
 import { readAll, readChunks } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -26,13 +27,13 @@ export interface DryRun {
   goalsCounted: boolean
 }
 
-type Row = VenueShow & { series_id: string | null; venue: string | null; place: { time_zone: string | null; region: string | null; country: string | null } | null }
+type Row = VenueShow & { lifecycle_status: LifecycleStatus | null; series_id: string | null; venue: string | null; place: { time_zone: string | null; region: string | null; country: string | null } | null }
 
 export async function venueDateDryRun(now: Date): Promise<DryRun> {
   const db = createSupabaseAdminClient()
-  const rows = await readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, time_local, series_id, venue, place:venues(time_zone, region, country)', { count: 'exact' })
+  const rows = await readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, lifecycle_status, time_local, series_id, venue, place:venues(time_zone, region, country)', { count: 'exact' })
     .is('recycled_at', null).order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id)
-  const past = (row: Row) => hasShowStarted(row.date_time, now)
+  const past = (row: Row) => tookPlace(row, now)
   // The name written on the show: before MIG-127 the service role may not read the venue's own.
   const name = (row: Row) => row.venue ?? 'No venue'
   const inOrder = [...rows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))

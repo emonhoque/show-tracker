@@ -1,7 +1,7 @@
-import { calendarEnd, showEventUid, type CalendarEvent } from '@/lib/calendar'
+import { calendarEnd, eventTitle, showEventUid, type CalendarEvent } from '@/lib/calendar'
 import { calendarFeedName } from '@/lib/calendar-subscription'
 import { placeLabel } from '@/lib/place-label'
-import type { TimedEntry } from '@/lib/show-lifecycle'
+import type { LifecycleStatus, TimedEntry } from '@/lib/show-lifecycle'
 import { showUrl } from '@/lib/show-share'
 
 // The personal calendar subscription feed (FT-0053, B-85): configuration of its public address and the mapping of the
@@ -22,6 +22,8 @@ export interface FeedShow {
   /** The venue's region and country, which write the place as the pages do (FT-0368); absent from a database without MIG-133. */
   region?: string | null
   country?: string | null
+  /** Postponed or cancelled (FT-0293); absent from a database without MIG-152. */
+  lifecycle_status?: LifecycleStatus | null
 }
 
 /** Applications decide their own refresh interval; this is the advisory hint in the feed (hours). */
@@ -35,7 +37,8 @@ export function feedShowToEvent(show: FeedShow, origin: string): (CalendarEvent 
   if (Number.isNaN(start.getTime())) return null
   return {
     uid: showEventUid(show.id),
-    title: show.title,
+    title: eventTitle(show.title, show.lifecycle_status),
+    status: show.lifecycle_status ?? null,
     start,
     end: calendarEnd(show.date_time, show.schedule),
     location: [show.venue, placeLabel(show)].filter(Boolean).join(', '),

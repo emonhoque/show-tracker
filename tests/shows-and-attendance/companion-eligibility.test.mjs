@@ -28,10 +28,16 @@ function client(tables) {
       const filters = []
       let joined = null
       let grouped = false
+      let offDays = false
       let ordered = null
       const builder = {
         select(columns) { if (/rsvps!inner/.test(columns)) joined = 'rsvps'; grouped = /group:show_series\(.*days:shows\(/.test(columns); return builder },
         eq(column, value) { filters.push([column, (v) => v === value]); return builder },
+        is(column, value) {
+          if (column === 'group.days.lifecycle_status') offDays = true
+          else filters.push([column, (v) => (v ?? null) === value])
+          return builder
+        },
         in(column, values) { filters.push([column, (v) => values.includes(v)]); return builder },
         gte(column, value) { filters.push([column, (v) => Date.parse(v) >= Date.parse(value)]); return builder },
         lte(column, value) { filters.push([column, (v) => Date.parse(v) <= Date.parse(value)]); return builder },
@@ -51,7 +57,7 @@ function client(tables) {
             const withInformation = (row) => ({ ...row, schedule: (tables.show_schedule_items ?? []).filter((item) => item.show_id === row.id), companion: (tables.show_companion ?? []).find((own) => own.show_id === row.id) ?? null })
             if (grouped) rows = rows.map((row) => {
               const group = (tables.show_series ?? []).find((series) => series.id === row.series_id)
-              return { ...withInformation(row), group: group ? { ...group, days: tables.shows.filter((day) => day.series_id === group.id).map(withInformation) } : null }
+              return { ...withInformation(row), group: group ? { ...group, days: tables.shows.filter((day) => day.series_id === group.id && !(offDays && day.lifecycle_status)).map(withInformation) } : null }
             })
             if (ordered) rows.sort((a, b) => String(a[ordered]).localeCompare(String(b[ordered])))
             resolve({ data: rows, error: null })
@@ -85,6 +91,19 @@ test('a concert qualifies only when the member is marked Going', async () => {
   for (const status of ['maybe', 'not_going', null]) {
     const events = await readCompanionNav(client(concertTables(status)), ME, NOW)
     assert.deepEqual(events, [], `status ${status ?? 'none'} must not qualify (another member's Going never counts)`)
+  }
+})
+
+test('a postponed or cancelled show opens nothing, and a festival opens on the days that take place (FT-0293)', async () => {
+  for (const lifecycle_status of ['postponed', 'cancelled']) {
+    const tables = concertTables('going')
+    tables.shows = [{ ...CONCERT, lifecycle_status }]
+    assert.deepEqual(await readCompanionNav(client(tables), ME, NOW), [], lifecycle_status)
+    const festival = festivalTables(DAYS.map((d) => [d, 'going']))
+    festival.shows = festival.shows.map((show) => (show.id === DAYS[0].id ? { ...show, lifecycle_status } : show))
+    const [event] = await readCompanionNav(client(festival), ME, new Date('2027-06-12T18:00:00.000Z'))
+    assert.equal(event.id, FESTIVAL.id)
+    assert.ok(Date.parse(event.opensAt) > Date.parse(FRIDAY), 'Friday is off, so the festival opens on Saturday')
   }
 })
 

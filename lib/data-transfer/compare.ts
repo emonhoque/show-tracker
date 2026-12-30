@@ -192,6 +192,7 @@ function compareStart(index: RecordIndex, record: TransferRecord, row: FileRow, 
   const label = 'Date and start time'
   const parts = compareParts(index, record, row, ['date', 'time'], label, leave, newer)
   if (!parts) return
+  if (record.status) return void leave(label, `This show was ${record.status}. Give it its new date with “Change status” in its menu.`)
   const [date, time] = parts.to
   const counted = asText(record.values.time), shown = record.written_time?.slice(0, 5) ?? counted
   const ahead = !hasShowStarted(showLocalToUTC(date, time, zone), now)
