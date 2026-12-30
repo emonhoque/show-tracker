@@ -23,6 +23,7 @@ What you save is safer: no change overwrites somebody else's, nothing is added t
 - **Connecting Google or Discord, not turned on yet** — With a code sent to your email, and only after you confirm whose account it is.
 - **Audit log** — It also records suspensions, scheduled deletions, appeals and sent password emails.
 - **Unused merchandise pictures** — They are listed for a later clean-up. No picture is deleted.
+- **Suspensions and deletions survive a restored backup** — What was decided is also kept outside the database, in two separate private places, without names or email addresses. After a restored backup it is applied again, and no account is deleted while either place cannot be reached.
 
 ---
 

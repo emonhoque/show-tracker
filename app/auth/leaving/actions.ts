@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { accountHolder } from '@/lib/accounts/holder.server'
 import { accountCodeField, codeHash, newAccountCode } from '@/lib/accounts/codes.server'
 import { answerOf, memberChangingAccount } from '@/lib/accounts/member.server'
+import { copyAccountRecordsSoon } from '@/lib/accounts/records.server'
 import { sendAccountEmail } from '@/lib/accounts/send.server'
 import { APPEAL_MAX, FEEDBACK_MAX } from '@/lib/accounts/status'
 import { accountErrors, accountRefusal, type AccountOutcome } from '@/lib/accounts/words'
@@ -33,6 +34,7 @@ export async function scheduleDeletion(input: { code: string; feedback: string }
   const answer = answerOf(await createSupabaseAdminClient({ auditActorId: member.user.id }).rpc('plan_own_deletion',
     { p_user: member.user.id, p_session: member.session, p_code_sha256: codeHash(member.user.id, 'delete', parsed.data.code), p_feedback: parsed.data.feedback || null }))
   if (answer.status !== 'planned') return { ok: false, error: accountRefusal(answer.status) }
+  copyAccountRecordsSoon()
   // The token says from now on what the account is. Without a new one the next request finds out by itself.
   await member.supabase.auth.refreshSession().catch(() => undefined)
   if (answer.new) await sendAccountEmail({ email: String(answer.email), name: answer.name as string | null }, { kind: 'planned', due: String(answer.due_at), byMember: true })
@@ -49,6 +51,7 @@ export async function keepMyAccount(member: string): Promise<AccountOutcome> {
   if (answer.status === 'administrator') return { ok: false, error: 'An administrator decided this. Only an administrator can stop it.' }
   if (answer.status === 'gone') return { ok: false, error: accountErrors.gone }
   if (answer.status !== 'kept') return { ok: false, error: accountErrors.later }
+  copyAccountRecordsSoon()
   await holder.supabase.auth.refreshSession().catch(() => undefined)
   if (holder.leaving && holder.user.email) await sendAccountEmail({ email: holder.user.email, name: null }, { kind: 'kept' })
   return { ok: true }

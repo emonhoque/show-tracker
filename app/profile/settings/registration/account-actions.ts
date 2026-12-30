@@ -2,6 +2,7 @@
 
 import { z } from 'zod'
 import { appealListSchema, type AppealList } from '@/lib/accounts/appeals'
+import { copyAccountRecordsSoon } from '@/lib/accounts/records.server'
 import { sendAccountEmail } from '@/lib/accounts/send.server'
 import { APPEAL_MAX } from '@/lib/accounts/status'
 import { accountErrors } from '@/lib/accounts/words'
@@ -59,6 +60,7 @@ export async function suspendMember(input: { userId: string; reason: string }): 
   const { data, error } = await caller.supabase.rpc('admin_suspend_account', { p_user: parsed.data.userId, p_reason: parsed.data.reason })
   if (error) return failure(error)
   if (data?.status !== 'suspended') return refused(CHANGED, true)
+  copyAccountRecordsSoon()
   return { ok: true, emailed: await tell(parsed.data.userId, { kind: 'suspended' }) }
 }
 
@@ -69,6 +71,7 @@ export async function liftSuspension(userId: string): Promise<AdminAccountOutcom
   const { data, error } = await caller.supabase.rpc('admin_lift_suspension', { p_user: id.data })
   if (error) return failure(error)
   if (data?.status !== 'lifted') return refused(CHANGED, true)
+  copyAccountRecordsSoon()
   return { ok: true, emailed: await tell(id.data, { kind: 'lifted' }) }
 }
 
@@ -81,6 +84,7 @@ export async function scheduleMemberDeletion(input: { userId: string; confirm: s
   if (error) return failure(error)
   if (data?.status === 'off') return refused(accountErrors.off)
   if (data?.status !== 'planned') return refused(CHANGED, true)
+  copyAccountRecordsSoon()
   return { ok: true, emailed: await tell(parsed.data.userId, { kind: 'planned', due: String(data.due_at), byMember: false }) }
 }
 
@@ -92,6 +96,7 @@ export async function stopMemberDeletion(userId: string): Promise<AdminAccountOu
   if (error) return failure(error)
   if (data?.status === 'by_member') return refused('This member asked for it themselves. Only they can stop it.', true)
   if (data?.status !== 'stopped') return refused(CHANGED, true)
+  copyAccountRecordsSoon()
   return { ok: true, emailed: await tell(id.data, { kind: 'stopped' }) }
 }
 
@@ -129,6 +134,7 @@ export async function answerAppeal(input: { id: string; state: 'resolved' | 'dec
   if (error) return failure(error)
   if (data?.status === 'answered') return refused('Another administrator has already answered this appeal.', true)
   if (data?.status !== 'answered_now') return refused(CHANGED, true)
+  copyAccountRecordsSoon()
   return { ok: true, emailed: await tell(String(data.user_id), { kind: 'answered', state, answer, about: data.about, due: data.due_at ?? null }) }
 }
 

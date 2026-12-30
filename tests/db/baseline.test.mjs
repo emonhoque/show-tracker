@@ -57,6 +57,7 @@ import { showPackageChecks } from './features/show-package-database.mjs'
 import { accountStatesChecks } from './features/account-states-database.mjs'
 import { signInMethodChecks } from './features/sign-in-methods-database.mjs'
 import { accountDeletionChecks } from './features/account-deletion-database.mjs'
+import { accountRecordsChecks } from './features/account-records-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
@@ -3182,6 +3183,13 @@ await accountDeletion.exec(STUBS)
 for (const file of files) await accountDeletion.exec(readFileSync(join(dir, file), 'utf8'))
 await accountDeletionChecks(accountDeletion, ok)
 await accountDeletion.close()
+
+console.log('Records of suspensions and deletions in two stores, and a restored backup brought up to date (MIG-178)')
+const accountRecords = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await accountRecords.exec(STUBS)
+for (const file of files) await accountRecords.exec(readFileSync(join(dir, file), 'utf8'))
+await accountRecordsChecks(accountRecords, ok)
+await accountRecords.close()
 
 console.log('Connecting and removing a way to sign in (MIG-175)')
 const signInMethods = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

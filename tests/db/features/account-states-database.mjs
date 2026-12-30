@@ -25,11 +25,13 @@ export function accountSessions(db) {
   const run = async (name, args) => (await s.one(`select public.${name}(${args.map((_, i) => `$${i + 1}`).join()}) r`, args)).r
   const call = (who, name, ...args) => as(who, () => run(name, args))
   const server = (name, ...args) => s.server(() => run(name, args))
-  return { ...s, signIn, as, call, server }
+  /** The comparison with the two stores outside the database (MIG-178) that has to come before each deletion. account-records-database.mjs looks at it itself. */
+  const storesAgree = () => s.q('update private.account_record_check set agreed = true, compared_at = now()')
+  return { ...s, signIn, as, call, server, storesAgree }
 }
 
 export async function accountStatesChecks(db, ok) {
-  const { q, one, signIn, as, call, server, failure } = accountSessions(db)
+  const { q, one, signIn, as, call, server, failure, storesAgree } = accountSessions(db)
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : JSON.stringify(r) ?? String(r)) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
   const every = (facts) => facts.every(Boolean) || { failed: facts.map((fact, i) => (fact ? null : i)).filter((i) => i !== null) }
   const refused = async (fn) => (await failure(fn))?.code ?? 'allowed'
@@ -184,6 +186,7 @@ export async function accountStatesChecks(db, ok) {
     (await server('request_deletion_code', BEN, home.session, sha('1'))).status === 'off', (await server('plan_own_deletion', BEN, home.session, sha('1'), null)).status === 'off',
     (await call(ada, 'admin_plan_deletion', BEN, 'Ben', 'x')).status === 'off', (await server('delete_due_account')).status === 'off']))
   await q(`update private.account_functions set is_on = true where name = 'deletion'`)
+  await storesAgree()
   await step('the code belongs to the member, the action and the session that asked; a full administrator cannot leave', async () => {
     const sent = await server('request_deletion_code', BEN, home.session, sha('444444'))
     return every([sent.status === 'sent', (await server('plan_own_deletion', BEN, phone.session, sha('444444'), null)).status === 'expired', (await server('plan_own_deletion', CAL, cal.session, sha('444444'), null)).status === 'expired',

@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
+import { copyAccountRecordsSoon } from '@/lib/accounts/records.server'
 import { registrationModeSchema, registrationSettingsSchema } from '@/lib/auth/registration'
 import { getMemberPage, type MemberPage } from '@/app/profile/settings/registration/members.server'
 import { deleteOwnedBlob } from '@/lib/profile-photo.server'
@@ -103,6 +104,7 @@ export async function removeMember(input: unknown): Promise<RemoveMemberOutcome>
     if (error.code === '23503' && error.hint === 'appeal_open') return { error: 'This member’s appeal is still open. Answer it first, in Appeals.' }
     return { error: 'The database refused the removal and nothing was changed. Try again.' }
   }
+  copyAccountRecordsSoon()
   const result = removalResultSchema.safeParse(data)
   // An answer that cannot be read is not a refusal: the removal may have completed.
   if (!result.success) return { error: UNKNOWN_REMOVAL_MESSAGE, unknown: true }

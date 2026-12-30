@@ -14,7 +14,7 @@ const WITHOUT_KEY = {
 const SHARED = /^(public\.music_references|private\.unused_pictures): /
 
 export async function accountDeletionChecks(db, ok) {
-  const { q, one, signIn, call, server, failure } = accountSessions(db)
+  const { q, one, signIn, call, server, failure, storesAgree } = accountSessions(db)
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : JSON.stringify(r) ?? String(r)) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
   const every = (facts) => facts.every(Boolean) || { failed: facts.map((fact, i) => (fact ? null : i)).filter((i) => i !== null) }
   const { ADA, BEN, CAL, NIGHT, DAY } = await seedFullMembers(db)
@@ -24,6 +24,7 @@ export async function accountDeletionChecks(db, ok) {
   await q(`update public.profiles set avatar_url = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/' || $2 || '/me.webp' where id = $1`, [BEN, sha(BEN)])
   await call(ben, 'set_my_username', 'benmark_one'); await call(ben, 'set_my_username', 'benmark_two')
   await q(`update private.account_functions set is_on = true where name = 'deletion'`)
+  await storesAgree()
 
   /** Every column that refers to an account: by a foreign key, or by its name. */
   const columns = await q(`select distinct n.nspname || '.' || c.relname as t, a.attname as c from pg_attribute a join pg_class c on c.oid = a.attrelid and c.relkind = 'r' join pg_namespace n on n.oid = c.relnamespace
@@ -42,12 +43,12 @@ export async function accountDeletionChecks(db, ok) {
     const early = await server('delete_due_account')
     await q(`update private.account_deletions set planned_at = now() - interval '14 days', due_at = now() - interval '1 second'`)
     const uncopied = await server('delete_due_account')
-    const [record] = await server('deletion_records_to_write', 10).then((r) => [r]).catch(() => [null])
-    const rows = await q('select user_sha256, noted_at::text as at, state from private.deletion_records where written_at is null')
-    await server('deletion_record_written', rows[0].user_sha256, '2020-01-01T00:00:00Z')
+    const [record] = await q('select * from public.account_records_to_write(10)')
+    const rows = await q('select user_sha256, state from private.deletion_records where written_at is null')
+    await server('account_record_written', record.name.replace(/\d{12}\.json$/, '000000000000.json'))
     const stale = await server('delete_due_account')
-    await server('deletion_record_written', rows[0].user_sha256, rows[0].at)
-    return every([early.status === 'none', uncopied.status === 'none', record !== undefined, rows.length === 1 && rows[0].user_sha256 === sha(BEN) && rows[0].state === 'planned', stale.status === 'none', (await q('select 1 from private.deletion_records where written_at is null')).length === 0])
+    await server('account_record_written', record.name)
+    return every([early.status === 'none', uncopied.status === 'none', record.record.state === 'planned', rows.length === 1 && rows[0].user_sha256 === sha(BEN) && rows[0].state === 'planned', stale.status === 'none', (await q('select 1 from private.deletion_records where written_at is null')).length === 0])
   })
   await q(`insert into private.account_suspensions (user_id, suspended_by, reason) values ($1, $2, 'BENMARK reason')`, [BEN, ADA])
   const appeal = (await one(`insert into private.account_appeals (user_id, about, decision_id, message) values ($1, 'suspension', gen_random_uuid(), 'BENMARK appeal') returning id`, [BEN])).id
@@ -165,25 +166,25 @@ export async function accountDeletionChecks(db, ok) {
 
   // ---- A backup from before the deletion is restored
   const { PGlite } = await import('@electric-sql/pglite'); const { pgcrypto } = await import('@electric-sql/pglite/contrib/pgcrypto'); const { uuid_ossp } = await import('@electric-sql/pglite/contrib/uuid_ossp'); const { unaccent } = await import('@electric-sql/pglite/contrib/unaccent')
-  const records = await q('select user_sha256, state, by_member, due_at from private.deletion_records')
+  const records = (await q('select kind, user_sha256, state, by_member, due_at, noted_at from private.account_records()'))
   const old = new PGlite({ loadDataDir: dump, extensions: { pgcrypto, uuid_ossp, unaccent } })
   await step('a restored backup holds the account again, until the copied records are applied; then it is gone, and who waited waits', async () => {
     const back = (await old.query('select 1 from auth.users where id = $1', [BEN])).rows.length
-    const withCal = [...records, { user_sha256: sha(CAL), state: 'planned', by_member: false, due_at: new Date(Date.now() + 3 * 864e5), noted_at: new Date() }, { user_sha256: sha('nobody'), state: 'done', by_member: true, due_at: null }]
-    const result = (await old.query('select private.reapply_deletions($1) r', [JSON.stringify(withCal)])).rows[0].r
-    const twice = (await old.query('select private.reapply_deletions($1) r', [JSON.stringify(withCal)])).rows[0].r
+    const withCal = [...records, { kind: 'deletion', user_sha256: sha(CAL), state: 'planned', by_member: false, due_at: new Date(Date.now() + 9 * 864e5), noted_at: new Date() }, { kind: 'deletion', user_sha256: sha('nobody'), state: 'done', by_member: true, due_at: null, noted_at: new Date() }]
+    const result = (await old.query('select private.reapply_account_records($1) r', [JSON.stringify(withCal)])).rows[0].r
+    const twice = (await old.query('select private.reapply_account_records($1) r', [JSON.stringify(withCal)])).rows[0].r
     const mark = (await old.query('select raw_app_meta_data ->> \'account\' m from auth.users where id = $1', [CAL])).rows[0].m
     return (back === 1 && result.deleted === 1 && result.planned_again === 1 && twice.deleted === 0 && twice.planned_again === 0 && mark === 'leaving'
       && (await old.query('select 1 from auth.users where id = $1', [BEN])).rows.length === 0) || { back, result, twice, mark }
   })
   await step('a restored backup: who had kept the account since then keeps it, a plan whose day has passed gets seven days, an older record changes nothing, and every record is copied again', async () => {
     const plan = async (id) => (await old.query('select due_at from private.account_deletions where user_id = $1', [id])).rows[0]?.due_at, soon = new Date(Date.now() + 60_000), before = await plan(CAL)
-    const apply = async (record) => (await old.query('select private.reapply_deletions($1) r', [JSON.stringify([{ user_sha256: sha(CAL), by_member: false, due_at: null, ...record }])])).rows[0].r
+    const apply = async (record) => (await old.query('select private.reapply_account_records($1) r', [JSON.stringify([{ kind: 'deletion', user_sha256: sha(CAL), by_member: false, due_at: null, ...record }])])).rows[0].r
     const older = await apply({ state: 'stopped', noted_at: new Date(Date.now() - 864e5) }), still = await plan(CAL)
     const late = await apply({ state: 'planned', due_at: new Date(Date.now() - 864e5), noted_at: soon }), left = (await plan(CAL) - Date.now()) / 864e5
-    const stayed = await apply({ state: 'stopped', noted_at: soon }), gone = await plan(CAL), mark = (await old.query("select raw_app_meta_data ? 'account' m from auth.users where id = $1", [CAL])).rows[0].m
+    const stayed = await apply({ state: 'stopped', noted_at: new Date(+soon + 1000) }), gone = await plan(CAL), mark = (await old.query("select raw_app_meta_data ? 'account' m from auth.users where id = $1", [CAL])).rows[0].m
     // The store beside the restored database may be new and empty.
-    await old.query('update private.deletion_records set written_at = now()'); await old.query("select private.reapply_deletions('[]')")
+    await old.query('update private.deletion_records set written_at = now()'); await old.query("select private.reapply_account_records('[]')")
     const copied = (await old.query('select count(*)::int n from private.deletion_records where written_at is not null')).rows[0].n
     return (copied === 0 && older.kept === 0 && String(still) === String(before) && late.planned_again === 1 && late.deleted === 0 && left > 6.9 && left < 7.1 && stayed.kept === 1 && gone === undefined && mark === false) || { copied, older, late, left, stayed, gone, mark }
   })

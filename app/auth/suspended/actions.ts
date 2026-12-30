@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { accountCodeField, codeHash, newAccountCode, newKey, sha256 } from '@/lib/accounts/codes.server'
 import { answerOf } from '@/lib/accounts/member.server'
 import { giveAsker, givePass, networkOfRequest, passHash, readAsker, takePassAway } from '@/lib/accounts/pass.server'
+import { copyAccountRecordsSoon } from '@/lib/accounts/records.server'
 import { sendAccountEmail } from '@/lib/accounts/send.server'
 import { APPEAL_MAX } from '@/lib/accounts/status'
 import { accountErrors, type AccountOutcome } from '@/lib/accounts/words'
@@ -66,7 +67,9 @@ export async function keepSuspendedAccount(): Promise<AccountOutcome> {
   const answer = answerOf(await createSupabaseAdminClient().rpc('keep_account_with_pass', { p_pass_sha256: pass }))
   if (answer.status === 'signed_out') return { ok: false, error: PASS_OVER }
   if (answer.status === 'gone') return { ok: false, error: accountErrors.gone }
-  return answer.status === 'kept' ? { ok: true } : { ok: false, error: accountErrors.later }
+  if (answer.status !== 'kept') return { ok: false, error: accountErrors.later }
+  copyAccountRecordsSoon()
+  return { ok: true }
 }
 
 export async function leaveSuspended(): Promise<void> { await takePassAway() }

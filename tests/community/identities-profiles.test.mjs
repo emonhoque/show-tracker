@@ -511,6 +511,9 @@ test('E3: secret-key use is confined to the documented files', () => {
     'app/auth/leaving/actions.ts', 'app/auth/methods.ts', 'lib/accounts/connecting.server.ts', 'lib/accounts/export.server.ts',
     'app/auth/suspended/actions.ts', 'app/auth/suspended/page.tsx',
     'app/profile/settings/registration/account-actions.ts',
+    // V2.3.7 (MIG-178): after a decision about an account its record, a hash, a state and dates, is copied to the two stores. It asks service-role
+    // functions only, and answers nobody.
+    'lib/accounts/records.server.ts',
   ])
   const walk = (dir, prefix) => readdirSync(dir).flatMap((name) => {
     const path = new URL(name, dir)

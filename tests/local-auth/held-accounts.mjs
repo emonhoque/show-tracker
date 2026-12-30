@@ -3,6 +3,7 @@
 // tests/db/features/account-*.mjs and sign-in-methods-database.mjs; this proves what Auth itself does with them. Discord is made up and runs here; the
 // emails the application sends itself are caught instead of sent. Synthetic accounts only.
 import { createServer } from 'node:http'
+import { startRecordStore } from '../helpers/storage/private-record-store.mjs'
 import { Browser, install } from './recovery-lifecycle.mjs'
 
 const origin = 'http://127.0.0.1:3000'
@@ -10,6 +11,8 @@ const origin = 'http://127.0.0.1:3000'
 export async function heldAccounts(ctx) {
   const { rec, psql, one, auth, http, rest, rpc, API, SEC, PORT, rand, password, signIn, invited, admin, pause, mailLink, clearMail } = ctx
   await install(ctx)
+  // The second store of the records of accounts (MIG-178). The first is the bucket of the real Storage server.
+  const records = await startRecordStore(); Object.assign(process.env, records.env)
   const base = new URL('../../', import.meta.url).href
   const load = (path) => import(new URL(path, base).href)
   const { NextRequest } = await import('next/server.js')
@@ -172,16 +175,24 @@ export async function heldAccounts(ctx) {
     // One that cannot be deleted, before Lea in the row: a table a later release forgot. It must not hold her up, nor what the job does after it.
     const stuck = await person('ivo'); await rpc('admin_plan_deletion', { p_user: stuck.id, p_confirm: one(`select username d from public.profiles where id = '${stuck.id}'`).d, p_reason: 'A made-up reason' }, admin)
     psql(`create table private.forgotten (user_id uuid references auth.users (id)); insert into private.forgotten values ('${stuck.id}'); update private.account_deletions set planned_at = planned_at - interval '20 days', due_at = now() - interval '2 minutes' where user_id = '${stuck.id}'`)
+    records.down = true; const without = await job.lookAfterAccounts(service).then(() => 'went on', (e) => e.problem), kept1 = one(`select count(*)::int n from auth.users where id = '${lea.id}'`).n, noted = one('select agreed, problem from private.account_record_check')
+    rec('LR-193e', 'while the second store does not answer nobody is deleted, and the database says why', without === 'copying' && kept1 === 1 && noted.agreed === false && noted.problem === 'copying', `${without} ${kept1} ${JSON.stringify(noted)}`)
+    records.down = false; mail.length = 0
     const done = await job.lookAfterAccounts(service), goodbye = await last(lea.email)
     const stays = one(`select (select count(*) from public.profiles where id = '${stuck.id}') as n, (select failure from private.account_deletions where user_id = '${stuck.id}') as why`)
     psql('drop table private.forgotten'); await rpc('admin_stop_deletion', { p_user: stuck.id }, admin)
     rec('LR-193d', 'one that cannot be deleted stays whole, is counted and noted, and holds nobody up', done.failed === 1 && done.deleted === 1 && Number(stays.n) === 1 && stays.why === '23503 forgotten' && typeof done.unfinished === 'number', `${JSON.stringify(done)} ${JSON.stringify(stays)}`)
     const gone = one(`select (select count(*) from auth.users where id = '${lea.id}') + (select count(*) from public.profiles where id = '${lea.id}') + (select count(*) from public.rsvps where user_id = '${lea.id}') + (select count(*) from auth.identities where user_id = '${lea.id}') as n`).n
-    const { data: files } = await service.storage.from('account-records').list(), { data: record } = await service.storage.from('account-records').download(`${ctx.sha(lea.id)}.json`)
-    const forMembers = await http(API, `/storage/v1/object/account-records/${ctx.sha(lea.id)}.json`, { token: session(fresh).access_token }), forEverybody = await http(API, `/storage/v1/object/public/account-records/${ctx.sha(lea.id)}.json`)
+    const { data: files } = await service.storage.from('account-records').list(), { data: record } = await service.storage.from('account-records').download([...records.files.keys()].sort().findLast((name) => name.startsWith(`deletion-${ctx.sha(lea.id)}`)) ?? 'none')
+    const forMembers = await http(API, `/storage/v1/object/account-records/${files?.[0]?.name}`, { token: session(fresh).access_token }), forEverybody = await http(API, `/storage/v1/object/public/account-records/${files?.[0]?.name}`)
     const kept2 = record ? await record.text() : ''
     rec('LR-193b', 'after a declined appeal at least seven days remain; then the scheduled job deletes the account with the real Auth, says so once by email, and leaves a record outside the database that names nobody and that no member can open',
       daysLeft > 6.9 && done.deleted === 1 && Number(gone) === 0 && /delet/i.test(goodbye?.subject ?? '') && files?.length >= 1 && kept2.includes('"state":"done"') && !kept2.includes(lea.email) && forMembers.status >= 400 && forEverybody.status >= 400, `${Number(daysLeft).toFixed(1)} days, ${JSON.stringify(done)}, left ${gone}, record ${kept2.slice(0, 160)}, member ${forMembers.status}`)
+    // The next day's comparison takes older versions away.
+    psql('update private.account_record_check set compared_at = null'); await job.lookAfterAccounts(service)
+    const { data: filesLater } = await service.storage.from('account-records').list()
+    const copies = [...records.files.keys()], bothSame = JSON.stringify(copies.sort()) === JSON.stringify((filesLater ?? []).map((f) => f.name).sort()), agreed = one('select agreed, problem from private.account_record_check')
+    rec('LR-193f', 'both stores hold the same records, the latest of each account only, also of a suspension, and agree with the database', bothSame && copies.some((name) => name.startsWith(`suspension-${ctx.sha(sam.id)}`)) && new Set(copies.map((name) => name.slice(0, -26))).size === copies.length && agreed.problem === null, `${copies.length} and ${filesLater?.length}, ${JSON.stringify(agreed)}`)
     const goneToken = [await sees(tokenOfLast, lea.id), (await auth('/user', { token: tokenOfLast })).status], newcomer = await invited(lea.email, password())
     rec('LR-193c', 'the token they left with opens nothing, and the same address can join again as a new person with nothing of before', goneToken[0] === 0 && goneToken[1] >= 400 && Boolean(newcomer.id) && newcomer.id !== lea.id && one(`select count(*)::int n from public.rsvps where user_id = '${newcomer.id}'`).n === 0 && (await sees(newcomer.token, newcomer.id)) === 1, `${goneToken}`)
     turn('deletion', false)
@@ -269,6 +280,7 @@ export async function heldAccounts(ctx) {
     rec('LR-192e', 'the way out of the page of a deletion leads Home when there is none', returnRoute.location === '/' && Boolean(session(asBefore)), String(returnRoute.location))
     void server
   } finally {
+    await records.close()
     turn('deletion', false); turn('linking', false)
     globalThis.fetch = reallyFetch
     for (const [name, value] of Object.entries(environment)) if (value === undefined) delete process.env[name]; else process.env[name] = value

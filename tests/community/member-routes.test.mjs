@@ -61,6 +61,7 @@ const stubs = {
   '@/components/TicketEditorDialog': 'export const TicketEditorDialog = () => null',
   '@/components/DuplicateShowDialog': 'export const DuplicateShowDialog = () => null',
   '@vercel/blob': `
+    export const list = async () => ({ blobs: [], hasMore: false });
     export const put = (...args) => globalThis.routeTestBlob.put(...args)
     export const del = (...args) => globalThis.routeTestBlob.del(...args)
   `,
