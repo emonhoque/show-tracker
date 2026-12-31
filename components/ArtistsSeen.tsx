@@ -13,7 +13,7 @@ import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { ActionButton, Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CheckboxField } from '@/components/ui/form'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -327,48 +327,60 @@ export function AttendanceSheetDialog({ showId, request, onClose, onReview = ign
     }
   }
 
+  const footerProblem = problem?.kind === 'lineup' ? (
+    <Alert tone="warning">
+      <p>The lineup was edited while you were choosing, so nothing was saved. Your choices are kept for artists still listed.</p>
+      <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void refresh(true)}>Review updated lineup</Button>
+    </Alert>
+  ) : problem?.kind === 'attendance' ? (
+    <Alert tone="warning">
+      <p>You saved a different selection for this show somewhere else.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => void refresh(true)}>Keep what’s here</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void refresh(false)}>Use the saved one</Button>
+      </div>
+    </Alert>
+  ) : problem?.kind === 'failed' ? (
+    <Alert tone="danger">
+      <p>{problem.message}</p>
+      <Button type="button" variant="outline" size="sm" className="mt-2" disabled={saving || !savable} onClick={() => void save(null)}>Try again</Button>
+    </Alert>
+  ) : undefined
+
   return (
     <>
       <Dialog open onOpenChange={(next) => { if (!next) requestClose() }}>
-        {/* Near full screen with margins on a phone; centred from 640px. Header and footer stay put, the list scrolls. */}
         <DialogContent
+          size="complex"
+          busy={saving}
           className={cn(
-            'top-[calc(env(safe-area-inset-top)+0.75rem)] flex h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-w-[calc(100%-1.5rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0',
-            'sm:top-1/2 sm:h-auto sm:max-h-[min(46rem,calc(100dvh-2rem))] sm:max-w-lg sm:-translate-y-1/2',
-            // A searchable lineup keeps one height, so the dialog does not jump while filtering.
-            searchable && 'sm:h-[min(46rem,calc(100dvh-2rem))]',
-            // A short screen (a phone on its side) gives the list the room: wider, with tighter header and footer.
-            '[@media(max-height:32rem)]:sm:max-h-[calc(100dvh-1rem)] [@media(max-height:32rem)]:sm:max-w-[min(42rem,calc(100%-1.5rem))]',
-            searchable && '[@media(max-height:32rem)]:sm:h-[calc(100dvh-1rem)]',
+            // A searchable lineup keeps one height on desktop so the dialog does not jump while filtering.
+            searchable && 'sm:h-[min(42rem,calc(var(--dialog-vh)-2rem))]',
           )}
         >
-          <div className="shrink-0 space-y-2 border-b border-border p-4 pb-3 [@media(max-height:32rem)]:space-y-1 [@media(max-height:32rem)]:p-2" data-slot="attendance-controls">
-            <DialogHeader className="min-h-9 justify-center pe-10 text-left [@media(max-height:32rem)]:min-h-11">
-              <DialogTitle>{asSets ? 'Which sets did you see?' : 'Which artists did you see?'}</DialogTitle>
-            </DialogHeader>
-            {sheet && draft && (
-              <>
-                <div className="space-y-2 [@media(max-height:32rem)]:flex [@media(max-height:32rem)]:items-center [@media(max-height:32rem)]:gap-3 [@media(max-height:32rem)]:space-y-0">
-                  {searchable && (
-                    <div className="[@media(max-height:32rem)]:min-w-0 [@media(max-height:32rem)]:flex-1">
-                      <SearchField value={query} onValueChange={setQuery} label="Search this lineup" maxLength={100} />
-                    </div>
-                  )}
-                  <div className="flex flex-wrap items-center justify-between gap-2 [@media(max-height:32rem)]:shrink-0">
-                    <p className="text-sm font-medium tabular-nums" role="status">{draft.picked.size} of {rows.length} selected</p>
-                    <div className="flex gap-2">
-                      <Button type="button" variant="outline" size="sm" disabled={!editable}
-                        onClick={() => change({ custom: true, picked: new Set(rows.map((row) => row.key)) })}>
-                        {searchable ? `Select all ${rows.length}` : 'Select all'}
-                      </Button>
-                      <Button type="button" variant="outline" size="sm" disabled={!editable} onClick={() => change({ custom: true, picked: new Set() })}>
-                        Clear all
-                      </Button>
-                    </div>
+          <DialogHeader
+            tools={sheet && draft ? (
+              <div className="grid gap-2">
+                {searchable && (
+                  <SearchField value={query} onValueChange={setQuery} label="Search this lineup" maxLength={100} />
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium tabular-nums" role="status">{draft.picked.size} of {rows.length} selected</p>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" size="sm" disabled={!editable}
+                      onClick={() => change({ custom: true, picked: new Set(rows.map((row) => row.key)) })}>
+                      {searchable ? `Select all ${rows.length}` : 'Select all'}
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" disabled={!editable} onClick={() => change({ custom: true, picked: new Set() })}>
+                      Clear all
+                    </Button>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-control bg-muted px-3 py-1.5 [@media(max-height:32rem)]:py-0.5">
-                  <p className="min-w-0 flex-1 text-sm">
+                <div className={cn(
+                  'flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control bg-muted px-3 py-1.5 [[data-short]_&]:py-1',
+                  !draft.custom && '[[data-short]_&]:hidden',
+                )}>
+                  <p className="min-w-0 flex-1 text-xs leading-relaxed text-foreground sm:text-sm [[data-short]_&]:hidden">
                     <strong className="font-label">{draft.custom ? 'Custom. ' : 'Default. '}</strong>
                     {draft.custom ? `Only the ${asSets ? 'sets' : 'artists'} you select count. One added later is selected and marked New, unless you had left it out.` : `Every ${asSets ? 'set' : 'artist'} counts, including any added later.`}
                   </p>
@@ -379,78 +391,59 @@ export function AttendanceSheetDialog({ showId, request, onClose, onReview = ign
                     </Button>
                   )}
                 </div>
-                {quickChoices && (planned.length > 0 || (headliners.length > 0 && headliners.length < rows.length)) && (
-                  <div className="flex flex-wrap items-center gap-2" data-slot="review-presets">
-                    <span className="text-sm text-muted-foreground">Quick choices</span>
-                    {planned.length > 0 && (
-                      <Button type="button" variant="outline" size="sm" disabled={!editable}
-                        onClick={() => change({ custom: true, picked: new Set(planned.map((row) => row.key)) })}>
-                        My planned sets
-                      </Button>
-                    )}
-                    {headliners.length > 0 && headliners.length < rows.length && (
-                      <Button type="button" variant="outline" size="sm" disabled={!editable}
-                        onClick={() => change({ custom: true, picked: new Set(headliners.map((row) => row.key)) })}>
-                        Headliners only
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {draft.picked.size === 0 && <p className="text-sm text-muted-foreground">The show still counts as attended, with no {asSets ? 'sets' : 'artists'}.</p>}
-              </>
-            )}
-          </div>
+              </div>
+            ) : undefined}
+          >
+            <DialogTitle>{asSets ? 'Which sets did you see?' : 'Which artists did you see?'}</DialogTitle>
+          </DialogHeader>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-slot="attendance-scroll">
-            <div className="space-y-3 p-4 pb-1">
-              <DialogDescription>
-                {`Choose the ${asSets ? 'sets' : 'artists'} you saw. Your selections update artist statistics, badges and cost-per-artist calculations without changing your show attendance.`}
-              </DialogDescription>
-              {sheet && !sheet.eligible && <Alert tone="info">Only a past show you marked Went can be customized.</Alert>}
-              {added.length > 0 && <Alert tone="warning">{addedLines(added, asSets).map((text) => <p key={text}>{text}</p>)}</Alert>}
-            </div>
+          <DialogBody>
+            <DialogDescription>
+              {`Choose the ${asSets ? 'sets' : 'artists'} you saw. Your selections update artist statistics, badges and cost-per-artist calculations without changing your show attendance.`}
+            </DialogDescription>
+            {sheet && !sheet.eligible && <Alert tone="info">Only a past show you marked Went can be customized.</Alert>}
+            {added.length > 0 && <Alert tone="warning">{addedLines(added, asSets).map((text) => <p key={text}>{text}</p>)}</Alert>}
+            {sheet && draft && quickChoices && (planned.length > 0 || (headliners.length > 0 && headliners.length < rows.length)) && (
+              <div className="grid gap-1.5" data-slot="review-presets">
+                <span className="text-xs font-medium text-muted-foreground">Quick choices</span>
+                <div className="flex flex-wrap gap-2">
+                  {planned.length > 0 && (
+                    <Button type="button" variant="outline" size="sm" disabled={!editable}
+                      onClick={() => change({ custom: true, picked: new Set(planned.map((row) => row.key)) })}>
+                      My planned sets
+                    </Button>
+                  )}
+                  {headliners.length > 0 && headliners.length < rows.length && (
+                    <Button type="button" variant="outline" size="sm" disabled={!editable}
+                      onClick={() => change({ custom: true, picked: new Set(headliners.map((row) => row.key)) })}>
+                      Headliners only
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+            {sheet && draft && draft.picked.size === 0 && (
+              <p className="text-sm text-muted-foreground">The show still counts as attended, with no {asSets ? 'sets' : 'artists'}.</p>
+            )}
 
             {loadFailed && !data && (
-              <div className="p-4"><ErrorState title="Could not load your attendance" onRetry={() => { setLoadFailed(false); void load() }} /></div>
+              <ErrorState title="Could not load your attendance" onRetry={() => { setLoadFailed(false); void load() }} />
             )}
             {!data && !loadFailed && (
-              <div className="space-y-3 p-4" role="status" aria-label="Loading your attendance">
+              <div className="space-y-3" role="status" aria-label="Loading your attendance">
                 {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-8 w-full" />)}
               </div>
             )}
 
             {sheet && draft && <SetChecklist rows={rows} picked={draft.picked} query={query} disabled={!editable} onToggle={toggle} />}
-          </div>
+          </DialogBody>
 
-          <div className="shrink-0 space-y-2 border-t border-border p-4 [@media(max-height:32rem)]:p-2" data-slot="attendance-footer">
-            {problem?.kind === 'lineup' && (
-              <Alert tone="warning">
-                <p>The lineup was edited while you were choosing, so nothing was saved. Your choices are kept for artists still listed.</p>
-                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void refresh(true)}>Review updated lineup</Button>
-              </Alert>
-            )}
-            {problem?.kind === 'attendance' && (
-              <Alert tone="warning">
-                <p>You saved a different selection for this show somewhere else.</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => void refresh(true)}>Keep what’s here</Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => void refresh(false)}>Use the saved one</Button>
-                </div>
-              </Alert>
-            )}
-            {problem?.kind === 'failed' && (
-              <Alert tone="danger">
-                <p>{problem.message}</p>
-                <Button type="button" variant="outline" size="sm" className="mt-2" disabled={saving || !savable} onClick={() => void save(null)}>Try again</Button>
-              </Alert>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
-              <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !savable || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
-                {saving ? 'Saving…' : 'Save'}
-              </Button>
-            </div>
-          </div>
+          <DialogFooter error={footerProblem}>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
+            <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !savable || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -532,17 +525,17 @@ export function SetChecklist({ rows, picked, query, disabled, onToggle }: {
     return <p className="p-6 text-center text-sm text-muted-foreground">No set matches “{query}”. Your selection is unchanged.</p>
   }
   return (
-    <div className="pb-2">
+    <div className="grid gap-2 pb-1">
       {GROUPS.map(([billing, label]) => {
         const group = shown.filter((row) => (row.billing ?? null) === billing)
         if (group.length === 0) return null
         return (
           <fieldset key={label} className="min-w-0">
-            <legend className="w-full px-4 pt-3 pb-1 text-[0.6875rem] font-label tracking-label text-muted-foreground uppercase">{label}</legend>
+            <legend className="w-full pt-1 pb-1 text-[0.6875rem] font-label tracking-label text-muted-foreground uppercase">{label}</legend>
             {group.map((row) => (
               <CheckboxField
                 key={row.key}
-                className="mx-2 min-w-0 px-2 hover:bg-accent"
+                className="-mx-2 min-w-0 px-2 hover:bg-accent"
                 checked={picked.has(row.key)}
                 disabled={disabled}
                 onChange={() => onToggle(row.key)}

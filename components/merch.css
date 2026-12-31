@@ -357,23 +357,22 @@
 
 /* ---- Add / Edit dialog form ---- */
 
-.merch-form-flags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.merch-form-body {
+  container-type: inline-size;
 }
 
-/* Flag checkboxes use the shared CheckboxField, boxed like the other form controls. */
-.merch-form-flag {
-  min-height: var(--control-height);
-  padding-inline: 12px;
-  border: 1px solid var(--border);
-  background: var(--card);
+.merch-form-body .fin-mask {
+  flex-shrink: 0;
 }
 
-.merch-form-flag:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--accent);
+/* When stacked inside a review dialog or on narrow screens, keep Quantity compact so Price and Purchase date never clip. */
+@container (max-width: 470px) {
+  .merch-form-body .dialog-grid-3 {
+    grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr);
+  }
+  .merch-form-body .dialog-grid-3 > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
 }
 
 .dialog-grid-3 .fin-field,
