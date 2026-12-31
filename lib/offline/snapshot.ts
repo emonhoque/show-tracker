@@ -31,8 +31,8 @@ export const OFFLINE_REFRESH_QUIET_MS = 60 * 60_000
 const EVENT_NEAR_MS = 36 * 3_600_000
 
 /**
- * How long the application waits before it checks for a newer copy by itself. A check the server answers "unchanged" costs it
- * a full read, so after several in a row, and only while nothing saved starts within a day and a half (or ended less than that
+ * How long the application waits before it checks for a newer copy by itself. Even a check the server answers "unchanged" wakes the
+ * device and the server, so after several in a row, and only while nothing saved starts within a day and a half (or ended less than that
  * ago), the wait grows to 30 and then 60 minutes. Anything that changes the member's plans, coming back online or asking
  * for a refresh checks at once regardless; changes by other members to a show far away wait at most the longer interval.
  */

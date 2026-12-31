@@ -183,6 +183,28 @@ test('what is unsaved in any tab is known to the tab that signs out, until it is
   assert.deepEqual(await other.unsavedWork(), { ...nothing, here: true }, 'without Web Locks this tab still knows its own')
 })
 
+test('an unchanged copy keeps what is stored and takes the tag of the answer, which the next refresh sends', async (t) => {
+  installIndexedDb()
+  define('window', Object.assign(new EventTarget(), { indexedDB: globalThis.indexedDB }))
+  define('document', Object.assign(new EventTarget(), { visibilityState: 'visible', getElementById: () => null, documentElement: { dataset: {} } }))
+  const { offlineEnvironment } = await import('../../lib/offline/environment.ts')
+  const { readOfflineCopy } = await import('../../lib/offline/store.ts')
+  const copy = { schema: 1, environment: offlineEnvironment(), userId: ANN, generatedAt: new Date().toISOString(), windowDays: 30, shows: [], festivals: [], incomplete: [] }
+  t.mock.timers.enable({ apis: ['setTimeout'] }) // nothing here waits; a refresh leaves its time limit running
+  const answers = [[200, '"copy"'], [304, '"copy.version"'], [304, null], [304, '"copy.next"']]
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    sent.push(init.headers['If-None-Match'] ?? null)
+    const [status, tag] = answers.shift()
+    return new Response(status === 200 ? JSON.stringify(copy) : null, { status, headers: tag ? { ETag: tag } : {} })
+  })
+  for (const outcome of ['saved', 'unchanged', 'unchanged', 'unchanged']) assert.equal(await sync.syncOfflineCopy({ force: true }), outcome)
+  assert.deepEqual(sent, [null, '"copy"', '"copy.version"', '"copy.version"'], 'an answer without a tag changes nothing')
+  const stored = await readOfflineCopy()
+  assert.equal(stored.record.etag, '"copy.next"')
+  assert.deepEqual(stored.record.snapshot, copy)
+})
+
 test('an offline refresh whose answer breaks off half-way ends, so the next one can run', async (t) => {
   installIndexedDb()
   define('window', Object.assign(new EventTarget(), { indexedDB: globalThis.indexedDB }))

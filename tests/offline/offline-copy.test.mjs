@@ -11,11 +11,16 @@ import '../helpers/app/load-app-typescript.mjs'
 const USER = '27500000-0000-4000-8000-0000000000a1'
 const OTHER = '27500000-0000-4000-8000-0000000000a2'
 
-globalThis.offlineRoute = { result: { supabase: {}, user: { id: USER }, unavailable: false }, snapshot: null, fail: false }
+globalThis.offlineRoute = { result: { supabase: {}, user: { id: USER }, unavailable: false }, snapshot: null, fail: false, version: null, asked: [] }
 const stubs = {
   'server-only': '',
   '@/lib/supabase/server': `export async function readAuthenticatedUser() { return globalThis.offlineRoute.result }`,
-  '@/lib/offline/snapshot.server': `export async function buildOfflineSnapshot(_supabase, userId) {
+  '@/lib/offline/snapshot.server': `export async function readOfflineVersion() {
+    globalThis.offlineRoute.asked.push('version')
+    return globalThis.offlineRoute.version
+  }
+  export async function buildOfflineSnapshot(_supabase, userId) {
+    globalThis.offlineRoute.asked.push('copy')
     if (globalThis.offlineRoute.fail) throw new Error('database down')
     return { ...globalThis.offlineRoute.snapshot, userId, generatedAt: new Date().toISOString() }
   }`,
@@ -195,4 +200,43 @@ test('the copy route sends the member\'s copy with an ETag, and 304 with no body
   assert.equal((await get({ 'If-None-Match': `W/${etag}` })).status, 304, 'a tag a proxy weakened still matches')
   globalThis.offlineRoute.snapshot = snapshot({ shows: [] })
   assert.equal((await get({ 'If-None-Match': etag })).status, 200, 'a change is sent')
+})
+
+test('a confirmed copy is recognized by its version, without building it; any doubt builds it', async () => {
+  const state = globalThis.offlineRoute
+  const [one, two] = ['1'.repeat(32), '2'.repeat(32)]
+  const ask = async (tag) => { state.asked = []; const answer = await get(tag ? { 'If-None-Match': tag } : {}); return { status: answer.status, tag: answer.headers.get('etag'), asked: state.asked.join(), cache: answer.headers.get('cache-control') } }
+  Object.assign(state, { result: { supabase: {}, user: { id: USER }, unavailable: false }, snapshot: snapshot(), version: one })
+  const first = await ask()
+  assert.deepEqual([first.status, first.asked], [200, 'copy'], 'a first copy has nothing to compare')
+  assert.match(first.tag, /^"[\w-]{32}"$/, 'and is not yet confirmed')
+  const second = await ask(first.tag)
+  assert.deepEqual([second.status, second.asked, second.tag], [304, 'version,copy', `${first.tag.slice(0, -1)}.${one}"`], 'read a second time and found the same')
+  const third = await ask(second.tag)
+  assert.deepEqual([third.status, third.asked, third.tag, third.cache], [304, 'version', second.tag, 'private, no-store'])
+  assert.deepEqual([(await ask(`W/${second.tag}`)).asked, (await ask(`"x", ${second.tag}`)).status], ['version', 304], 'weakened, or one of several')
+
+  state.version = two
+  const moved = await ask(second.tag)
+  assert.deepEqual([moved.status, moved.asked, moved.tag], [304, 'version,copy', `${first.tag.slice(0, -1)}.${two}"`], 'something was touched, the copy is the same: only the version is new')
+  state.snapshot = snapshot({ shows: [] })
+  state.version = one
+  assert.equal((await ask(moved.tag)).status, 200, 'a change is sent')
+
+  // What could not be read is asked for again each time, as before.
+  state.snapshot = snapshot({ incomplete: [{ kind: 'festival', id: 'fest' }] })
+  const partial = await ask()
+  const again = await ask(partial.tag)
+  assert.deepEqual([again.status, again.asked, again.tag], [304, 'version,copy', partial.tag], 'a copy with something missing never gets a version')
+  state.version = null
+  state.snapshot = snapshot()
+  const unasked = await ask(second.tag)
+  assert.deepEqual([unasked.status, unasked.asked, unasked.tag], [304, 'version,copy', first.tag], 'without an answer the copy itself decides')
+  assert.equal((await ask('"null.null"')).asked, 'version,copy', 'no answer is never a match')
+
+  state.result = { supabase: {}, user: null, unavailable: false }
+  state.version = one
+  const signedOut = await ask(second.tag)
+  assert.deepEqual([signedOut.status, signedOut.asked], [401, ''], 'without a session the best tag is worth nothing')
+  state.result = { supabase: {}, user: { id: USER }, unavailable: false }
 })

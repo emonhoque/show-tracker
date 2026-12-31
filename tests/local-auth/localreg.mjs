@@ -355,6 +355,8 @@ const ROUTINES = {
     // FT-0058 (MIG-088): the member who added a show deletes it within 60 minutes. Both are SECURITY DEFINER with the caller taken from auth.uid(); the
     // deletion only moves the show to the recycling bin. The creator table and the other helpers have no grant.
     'public.delete_my_show(uuid)', 'public.my_show_self_delete_windows(uuid[])',
+    // What a member's offline copy is made of, as one digest, with their own rights (DR-474 (5)).
+    'public.offline_copy_version(timestamp with time zone, timestamp with time zone, timestamp with time zone)',
     // FT-0097 (MIG-089): a member's festival-wide expense batch save, an invoker function under the owner-only festival_costs policies.
     // FT-0321 (MIG-090): an administrator sets a venue's time zone (checked inside the function).
     'public.save_festival_costs(uuid, jsonb, jsonb)', 'public.set_venue_time_zone(uuid, text)',
