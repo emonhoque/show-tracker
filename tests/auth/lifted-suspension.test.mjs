@@ -35,7 +35,7 @@ test('an account that stays locked still gets the new day of its deletion, and t
     assert.equal(sent.length, 1)
     assert.equal(sent[0].to.email, 'mia@example.test')
     assert.match(text, DAY)
-    assert.match(text, /still locked/)
+    assert.match(text, by_member ? /Your account is locked.*Ask an administrator to stop the deletion for you/s : /Your account is locked.*message an administrator before then/s)
     assert.doesNotMatch(text, /You can sign in again|\/auth\//, 'nothing sends them to a page that is closed to them')
     assert.equal(/as you asked/.test(text), by_member)
     assert.deepEqual([outcome.ok, outcome.emailed], [true, true])

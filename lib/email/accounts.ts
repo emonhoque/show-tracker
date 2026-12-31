@@ -79,10 +79,10 @@ function compose(email: AccountEmail, site: string): Message {
       parts: [say('An administrator suspended your account, and you were signed out on every device. Nothing was deleted.'), say('If you think this is a mistake, you can appeal the decision.'), ...(email.held ? [say(ON_HOLD)] : []), link('Appeal decision', open('/auth/suspended'))], reason: account }
     case 'lifted': return email.deletion
       ? { subject: 'Your suspension was lifted', preview: 'Your account is still scheduled to be deleted.', eyebrow: 'Account', heading: 'Your suspension was lifted',
-        parts: [say(`${email.locked ? 'Your account is still locked, so you can’t sign in yet. It' : 'You can sign in again. Your account'} is still scheduled to be deleted${email.deletion.byMember ? ', as you asked' : ''}.`),
+        parts: [say(`${email.locked ? '' : 'You can sign in again. '}Your account is still scheduled to be deleted${email.deletion.byMember ? ', as you asked' : ''}.`),
           ...(email.deletion.held ? [say(ON_HOLD)] : [fact('Deleted on', deletionDay(email.deletion.due))]),
           // No page is open to them while they are locked out.
-          email.locked ? say('To get back in before then, message an administrator.') : link('See your options', open('/auth/leaving'))], reason: account }
+          email.locked ? say(heldOptions({ byMember: email.deletion.byMember, suspended: false })) : link('See your options', open('/auth/leaving'))], reason: account }
       : { subject: 'You can use Show Tracker again', preview: 'Your suspension was lifted.', eyebrow: 'Account', heading: 'Your suspension was lifted',
         parts: [say('Sign in to use Show Tracker again. Everything is as you left it.'), link('Sign in', open('/auth/login'))], reason: account }
     case 'answered': return { subject: 'An answer to your appeal', preview: 'An administrator answered your appeal.', eyebrow: 'Account', heading: email.state === 'resolved' ? 'Your appeal was resolved' : 'Your appeal was declined',
