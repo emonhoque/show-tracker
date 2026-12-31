@@ -1,19 +1,9 @@
 import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import {
-  validateMerchName,
-  validateArtistName,
-  validateMerchCategory,
-  validateMerchCondition,
-  validatePurchaseSource,
-  validateMerchVariant,
-  validateMerchNotes,
-  validateQuantity,
-  validateUrl,
-} from '@/lib/validation'
-import { parsePriceToMinor } from '@/lib/merch'
-import { readJsonObject, optionalUuid } from '@/lib/request-input'
+import { validateUrl } from '@/lib/validation'
+import { readMerchFields } from '@/lib/merch-fields'
+import { readJsonObject } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { whileOn } from '@/lib/feature-gate.server'
 
@@ -33,77 +23,10 @@ export const PUT = whileOn('merch', async function (
     const body = await readJsonObject(request)
     if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
 
-    const {
-      artist_name,
-      artist_id,
-      show_id,
-      name,
-      category,
-      variant,
-      quantity,
-      condition,
-      purchase_date,
-      purchase_price,
-      purchase_source,
-      is_signed,
-      is_limited_edition,
-      is_custom,
-      notes,
-      image_urls,
-    } = body
-
-    // Optional identifiers: blank means none; anything else must be a UUID (a bad one is a 400, not a database error).
-    const linkedArtist = optionalUuid(artist_id)
-    if (!linkedArtist.ok) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
-    const linkedShow = optionalUuid(show_id)
-    if (!linkedShow.ok) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
-
-    // Validate required fields
-    const nameValidation = validateMerchName(name)
-    if (!nameValidation.isValid) {
-      return NextResponse.json({ error: nameValidation.error }, { status: 400 })
-    }
-
-    const artistNameValidation = validateArtistName(artist_name)
-    if (!artistNameValidation.isValid) {
-      return NextResponse.json({ error: artistNameValidation.error }, { status: 400 })
-    }
-
-    const categoryValidation = validateMerchCategory(category)
-    if (!categoryValidation.isValid) {
-      return NextResponse.json({ error: categoryValidation.error }, { status: 400 })
-    }
-
-    const conditionValidation = validateMerchCondition(condition || 'new')
-    if (!conditionValidation.isValid) {
-      return NextResponse.json({ error: conditionValidation.error }, { status: 400 })
-    }
-
-    const sourceValidation = validatePurchaseSource(purchase_source || '')
-    if (!sourceValidation.isValid) {
-      return NextResponse.json({ error: sourceValidation.error }, { status: 400 })
-    }
-
-    const variantValidation = validateMerchVariant(variant || '')
-    if (!variantValidation.isValid) {
-      return NextResponse.json({ error: variantValidation.error }, { status: 400 })
-    }
-
-    const notesValidation = validateMerchNotes(notes || '')
-    if (!notesValidation.isValid) {
-      return NextResponse.json({ error: notesValidation.error }, { status: 400 })
-    }
-
-    const qty = quantity ? parseInt(quantity, 10) : 1
-    const qtyValidation = validateQuantity(qty)
-    if (!qtyValidation.isValid) {
-      return NextResponse.json({ error: qtyValidation.error }, { status: 400 })
-    }
-
-    let priceMinor: number | null = null
-    if (purchase_price) {
-      priceMinor = parsePriceToMinor(String(purchase_price))
-    }
+    const read = readMerchFields(body)
+    if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 })
+    const { fields } = read
+    const { image_urls } = body
 
     // Everything about the pictures that can be refused is refused before the first write (DR-520). A picture the item already has
     // was accepted when it was added; only new addresses are checked.
@@ -139,23 +62,7 @@ export const PUT = whileOn('merch', async function (
     // the signed-in member owns.
     const { data, error } = await supabase
       .from('merch_items')
-      .update({
-        artist_name: artistNameValidation.sanitizedValue,
-        artist_id: linkedArtist.value,
-        show_id: linkedShow.value,
-        name: nameValidation.sanitizedValue,
-        category: categoryValidation.sanitizedValue,
-        variant: variantValidation.sanitizedValue || null,
-        quantity: qty,
-        condition: conditionValidation.sanitizedValue,
-        purchase_date: purchase_date || null,
-        purchase_price_minor: priceMinor,
-        purchase_source: sourceValidation.sanitizedValue || null,
-        is_signed: is_signed === true,
-        is_limited_edition: is_limited_edition === true,
-        is_custom: is_custom === true,
-        notes: notesValidation.sanitizedValue || null,
-      })
+      .update(fields)
       .eq('id', id)
       .select()
       .maybeSingle()
