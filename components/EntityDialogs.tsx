@@ -24,10 +24,10 @@ import { fetchNew } from '@/lib/create-once'
 
 // Edit dialogs for the artist and venue pages (Phase 6, DEC-137). Any member may correct an identity; renaming never
 // changes a link (pages are keyed by UUID) or the billed names already saved on shows. Artwork is uploaded to the
-// trusted store through the same route as show posters, and is sent only when the member changed it.
+// trusted store, in the folder of artists or venues, and is sent only when the member changed it.
 
 
-function useArtwork(initial: string | null) {
+function useArtwork(kind: 'artist' | 'venue', initial: string | null) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(initial)
   const [changed, setChanged] = useState(false)
@@ -52,7 +52,7 @@ function useArtwork(initial: string | null) {
   const resolve = async (): Promise<string | null | undefined> => {
     if (!changed) return undefined
     if (!selectedFile) return null
-    return uploadImage('poster', selectedFile)
+    return uploadImage(kind, selectedFile)
   }
   const dropzone = (id: string, label: string, hint: string) => (
     <ImageDropzone
@@ -90,7 +90,7 @@ export function ArtistEditDialog(props: DialogProps<ArtistIdentity> & { mayManag
 function ArtistEditForm({ open, onOpenChange, value, onSaved, mayManage = false }: DialogProps<ArtistIdentity> & { mayManage?: boolean }) {
   const [name, setName] = useState(value.artist_name)
   const [note, setNote] = useState(value.disambiguation ?? '')
-  const artwork = useArtwork(value.image_url)
+  const artwork = useArtwork('artist', value.image_url)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [discardOpen, setDiscardOpen] = useState(false)
@@ -247,7 +247,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
   const [name, setName] = useState(value.name)
   const [city, setCity] = useState(value.city)
   const [address, setAddress] = useState(value.address ?? '')
-  const artwork = useArtwork(value.image_url)
+  const artwork = useArtwork('venue', value.image_url)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [discardOpen, setDiscardOpen] = useState(false)

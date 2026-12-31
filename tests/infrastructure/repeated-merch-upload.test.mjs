@@ -16,6 +16,7 @@ registerHooks({
   resolve(specifier, context, next) {
     return stubResolution({
       '@/lib/feature-gate.server': 'export const whileOn = (_feature, handler) => handler',
+      '@/lib/active-member.server': 'export const getActiveMember = async () => globalThis.repeatedUpload',
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.repeatedUpload',
       '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { throw Error("Unexpected admin client") }',
       'server-only': '',

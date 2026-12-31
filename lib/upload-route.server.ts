@@ -9,27 +9,43 @@ import { matchesImageSignature } from '@/lib/image-file'
 import { allowedUploadTypes, imageExtensionFor } from '@/lib/image-upload'
 import { withoutCameraData } from '@/lib/image-metadata'
 import { MAX_UPLOAD_IMAGE_BYTES, MAX_UPLOAD_REQUEST_BYTES, UPLOAD_SERVER_MESSAGES as messages } from '@/lib/image-limits'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
+import { readAdminAccess } from '@/lib/admin-access.server'
+import { mayWith, type NeededPermission } from '@/lib/permissions'
 import { demoRestriction } from '@/lib/demo/restrictions'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { placeForUpload } from '@/lib/usage-limits.server'
 
-// The poster and merchandise upload routes share this handler (Bundle 7B). The browser prepares the image first
-// (lib/image-upload-client.ts) so the request fits the hosting platform's body limit; nothing here trusts that:
-// signed-in only, fail-closed Blob target, size, declared type and leading bytes are all checked again, and the object
-// is created under a new unique name with allowOverwrite: false. A merchandise picture carries a key of its own
-// (lib/create-once.ts): the same request sent again, or twice at once, gets the same name and so stays one file.
+// Every upload but profile pictures and imported posters goes through this handler (Bundle 7B; a folder for each kind, DR-557).
+// The browser prepares the image first (lib/image-upload-client.ts) so the request fits the hosting platform's body limit; nothing
+// here trusts that: an active member who may edit this kind of record, fail-closed Blob target, size, declared type and leading
+// bytes are all checked again, and the object is created under a new unique name with allowOverwrite: false. A merchandise picture
+// carries a key of its own (lib/create-once.ts): the same request sent again, or twice at once, gets the same name and so stays one file.
 
-const failure: Record<UploadKind, string> = { poster: 'Could not upload poster', merch: 'Could not upload image' }
+/**
+ * Who may upload what: whoever may save the picture afterwards. An active member adds and edits shows, artists, venues, groups and their
+ * own merchandise; a festival's logo and banner are for whoever manages groups (app/api/series/[id]/festival/branding). Saving asks again,
+ * for the record itself.
+ */
+const NEEDS: Partial<Record<UploadKind, NeededPermission>> = { festival: 'groups.manage' }
 
-export async function handleImageUpload(request: NextRequest, kind: UploadKind): Promise<NextResponse> {
+const failure = (kind: UploadKind | null) => (kind === 'poster' ? 'Could not upload poster' : 'Could not upload image')
+
+export async function handleImageUpload(request: NextRequest, kind: UploadKind | null): Promise<NextResponse> {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
+    const { supabase, user } = await getActiveMember()
     if (!user) {
       return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     const restricted = demoRestriction('upload') // Demo Mode (TD-01b): no uploads
     if (restricted) return restricted
+    if (!kind) return NextResponse.json({ error: messages.unknownKind }, { status: 400 })
+    const needed = NEEDS[kind]
+    if (needed) {
+      const access = await readAdminAccess(supabase)
+      if (!access) return NextResponse.json({ error: 'Your permissions could not be checked. Try again.' }, { status: 503 })
+      if (!mayWith(access, needed)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
 
     // Fail closed: the token must belong to the trusted store, so stored URLs always pass the read allow-list.
     let target: ReturnType<typeof getBlobWriteTarget>
@@ -107,12 +123,12 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind):
 
     if (!uploadLandedInTarget(blob.url, target.host)) {
       console.error('Upload returned an unexpected store host')
-      return NextResponse.json({ error: failure[kind] }, { status: 502 })
+      return NextResponse.json({ error: failure(kind) }, { status: 502 })
     }
 
     return NextResponse.json({ url: blob.url, filename })
   } catch (error) {
-    console.error(kind === 'poster' ? 'Error uploading poster:' : 'Error uploading merch image:', error)
-    return NextResponse.json({ error: failure[kind] }, { status: 500 })
+    console.error(`Error uploading a picture (${kind}):`, error)
+    return NextResponse.json({ error: failure(kind) }, { status: 500 })
   }
 }
