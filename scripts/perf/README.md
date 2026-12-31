@@ -73,6 +73,7 @@ have to be passed. They are the noise of this bench, not targets for the applica
 | `tables.mjs <load\|tap> <time\|cost> <title=file> ...` | The results of several states side by side, as tables for a report | no |
 | `audit-log.mjs [events ...]` | How large does the administrative audit log grow, and how fast are its page and each filter at 10,000, 50,000 and 200,000 invented events? `PERF_AUDIT_TRY=<file.sql>` measures a proposal the same way. No browser needed; everything is rolled back | no |
 | `growth.mjs [things] [member]` | Which pages grow, and by how much, when one thing grows: members, answers, coming or past shows (also filtered, and all attended by one member), festival sets, artists, releases, badges, notifications, Journal cards? Needs no browser. The audit log has a measurement of its own | no |
+| `feature-usage/run.mjs` | Which way of counting feature use is right (FT-0412)? Its own README says how | no |
 | `db-scale.mjs`, `demo-requests.mjs` | The earlier pass: the past search at size, and calls for each page in Demo Mode | the second |
 
 `addresses.mjs` is the one list of pages and API addresses: add a new page there and every tool measures it. `probe.mjs` is loaded into the measured

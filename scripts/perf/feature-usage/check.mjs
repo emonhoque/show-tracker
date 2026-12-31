@@ -115,11 +115,16 @@ export const SCENARIOS = [
 export const surprise = ({ name, drifts = [], mayDrift = [] }, wrongs) => Object.entries(wrongs).filter(([option, list]) => (list.length > 0) !== drifts.includes(option) && !mayDrift.includes(option))
   .map(([option, list]) => `${name}: ${option} ${list.length ? `is wrong in ${list.join(', ')}` : 'was expected to drift and did not'}`)
 
+/** Runs one scenario, asks each of `reads` as a full administrator, and counts the same state here. Everything is taken back. */
+export async function answersAfter(db, { sql = '' }, reads) {
+  const rows = await db.json(`begin;\n${sql}\n${PLAIN}\n${signIn(1)}\nset local role authenticated;\n${Object.entries(reads).map(([option, read]) => `select json_build_array('answer', '${option}', ${read});`).join('\n')}\nrollback;`)
+  return { want: expected(rows), answers: Object.fromEntries(rows.filter(([kind]) => kind === 'answer').map(([, option, answer]) => [option, answer])) }
+}
+
 /** Runs one scenario and answers, for each option, which figures are wrong. */
-export async function scenario(db, { sql = '' }) {
-  const rows = await db.json(`begin;\n${sql}\n${PLAIN}\n${signIn(1)}\nset local role authenticated;\n${Object.entries(OPTIONS).map(([option, { read }]) => `select json_build_array('answer', '${option}', ${read});`).join('\n')}\nrollback;`)
-  const want = expected(rows)
-  return { want, wrong: Object.fromEntries(rows.filter(([kind]) => kind === 'answer').map(([, option, answer]) => [option, wrong(option, answer, want)])) }
+export async function scenario(db, each) {
+  const { want, answers } = await answersAfter(db, each, Object.fromEntries(Object.entries(OPTIONS).map(([option, { read }]) => [option, read])))
+  return { want, wrong: Object.fromEntries(Object.entries(answers).map(([option, answer]) => [option, wrong(option, answer, want)])) }
 }
 
 /** Nobody but a full administrator gets an answer, and no answer names anybody. */
