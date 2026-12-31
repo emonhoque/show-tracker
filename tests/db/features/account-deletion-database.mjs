@@ -158,6 +158,30 @@ export async function accountDeletionChecks(db, ok) {
     const record = then !== 'removed' ? null : await one('select state from private.deletion_records where user_sha256 = $1', [sha(CAL)]); await db.exec('rollback')
     return (held === 'appeal_open' && then === 'removed' && record?.state === 'done') || { held, then, record }
   })
+  await step('while deletion is off, a member whose deletion is on hold is not removed before the review, whatever holds it; with no hold a member is removed as before', async () => {
+    const as = (user, session) => db.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)", [user, JSON.stringify({ sub: user, role: 'authenticated', session_id: session })])
+    const remove = async () => { const { r } = await one('select public.admin_member_removal_preview($1) r', [CAL]); return q('select public.admin_remove_member($1, $2, $3)', [CAL, r.confirm_with, r.digest]) }
+    const there = async () => (await q('select 1 from auth.users u join public.profiles p on p.id = u.id where u.id = $1', [CAL])).length === 1
+    const plan = (byMember = true) => q(`insert into private.account_deletions (user_id, by_member, planned_at, due_at, reason) values ($1, $2, now() - interval '2 days', now() + interval '12 days', $3)`, [CAL, byMember, byMember ? null : 'x'])
+    const suspend = () => q('select public.admin_suspend_account($1, $2)', [CAL, 'x'])
+    const outcomes = {}
+    // Each case on its own: what is true of the account, and what the removal answers.
+    for (const [name, prepare] of Object.entries({
+      suspended: async () => { await plan(); await suspend() },
+      restored: async () => { await plan(); await q('update private.account_deletions set restored_at = now() where user_id = $1', [CAL]) },
+      'planned by an administrator, then suspended': async () => { await plan(false); await suspend() },
+      reviewed: async () => { await plan(); await suspend(); await q('select public.admin_release_deletion($1)', [CAL]) },
+      'suspension lifted': async () => { await plan(); await suspend(); await q('select public.admin_lift_suspension($1)', [CAL]) },
+      'planned, no hold': plan, 'suspended, no deletion planned': suspend, 'neither': async () => {},
+    })) {
+      await db.exec('begin'); await q(`update private.account_functions set is_on = false where name = 'deletion'`); await as(ADA, ada.session)
+      await prepare(); await db.exec('savepoint s')
+      const answer = await remove().then(() => 'removed', (e) => `${e.code} ${e.hint}`); if (answer !== 'removed') await db.exec('rollback to savepoint s')
+      outcomes[name] = `${answer}, ${await there() ? 'still here' : 'gone'}`; await db.exec('rollback')
+    }
+    const held = '23503 deletion_held, still here', gone = 'removed, gone'
+    return JSON.stringify(Object.values(outcomes)) === JSON.stringify([held, held, held, gone, gone, gone, gone, gone]) || outcomes
+  })
   await step('removing a member at once leaves no name either: not in what was written about a suspension and an appeal, nor in what administrators were told (A-01)', async () => {
     await db.exec('begin'); await q(`update private.account_functions set is_on = false where name = 'deletion'`)
     const acts = async (user, sql, args) => { await db.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)", [user, JSON.stringify({ sub: user, role: 'authenticated', session_id: ada.session })]); return one(sql, args) }
