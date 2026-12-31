@@ -1,5 +1,6 @@
 import { hasShowStarted, tookPlace } from '@/lib/attendance'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { isSetOf } from '@/lib/companion/timetable-import'
 import { appDay } from '@/lib/show-calendar'
 import { BILLING_POSITION } from '@/lib/show-import/contract'
 import { localInstant, localText, withinShow } from '@/lib/show-import/times'
@@ -61,8 +62,9 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     if (photos.isValid && photos.sanitizedValue && saved.google_photos_url !== undefined && photos.sanitizedValue !== saved.google_photos_url) {
       proposals.push({ key: 'google_photos_url', kind: 'google_photos_url', value: photos.sanitizedValue, previous: saved.google_photos_url, review: Boolean(saved.google_photos_url) })
     }
-    return { proposals, artistNotes, past }
   }
+  // Also when it was cancelled or postponed: the database refuses the whole import for a lineup or timetable whose date has passed.
+  if (hasShowStarted(saved.date_time, ctx.now)) return { proposals, artistNotes, past }
 
   const start = new Date(saved.date_time)
   const zone = saved.zone ?? null
@@ -70,6 +72,9 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
   const fits = (starts: string) => { const at = localInstant(starts, zone); return !Number.isNaN(at.getTime()) && withinShow(at, start) }
   const at = (local: string) => localInstant(local, zone).getTime()
   const seen = new Set<string>()
+  /** The timetable has the artist's set by name only, for example from an imported timetable: with a second one the act would play twice. */
+  const heldByName = (name: string) => timetable.some((row) => row.kind === 'set' && !row.entry_id && isSetOf(row.label, name))
+  const BY_NAME = 'The timetable has this set by its name already, so its time is not added again.'
   for (const entry of show.lineup) {
     const { id, name, resolved } = effectiveArtist(ctx, entry)
     const entity = canonicalEntity(ctx.entities, 'artist', entry.artist)
@@ -91,11 +96,15 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     const place = existing ?? (sameNames.length === 1 && !sameNames[0].artist_id ? sameNames[0] : undefined)
     const once = show.lineup.filter((other) => canonicalEntity(ctx.entities, 'artist', other.artist)?.ref === entity?.ref).length === 1
     if (resolved && message && place?.entry_id && once && own.length < 2 && entry.starts && fits(entry.starts)) {
-      const item = timetable.find((row) => row.entry_id === place.entry_id)
+      // A back-to-back set has one time, which stands on whichever of its artists has it.
+      const shared = [place, ...target.artists.filter((other) => other !== place && place.b2b && other.b2b === place.b2b)]
+      const holder = shared.find((other) => other.entry_id && timetable.some((row) => row.entry_id === other.entry_id))?.entry_id ?? place.entry_id
+      const item = timetable.find((row) => row.entry_id === holder)
       const same = item && Date.parse(item.starts_at) === at(entry.starts) && (!entry.ends || (item.ends_at && Date.parse(item.ends_at) === at(entry.ends))) && (!entry.stage || nameKey(entry.stage) === nameKey(item.stage ?? ''))
-      if (!same) {
+      if (!item && heldByName(name)) message = BY_NAME
+      else if (!same) {
         proposals.push({
-          key: `set:${place.entry_id}:${entry.starts}:${entry.ends}:${entry.stage}`, kind: 'set', name, entryId: place.entry_id, itemId: item?.id ?? null,
+          key: `set:${holder}:${entry.starts}:${entry.ends}:${entry.stage}`, kind: 'set', name, entryId: holder, itemId: item?.id ?? null,
           was: item ? { starts_at: item.starts_at, ends_at: item.ends_at } : null,
           // What the package leaves out stays as it is.
           set: { starts: entry.starts, ends: entry.ends || (item?.ends_at && Date.parse(item.ends_at) > at(entry.starts) ? localText(item.ends_at, zone) : ''), stage: entry.stage || (item?.stage ?? '') },
@@ -110,9 +119,11 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     }
     seen.add(key)
     const distinct = sameNames.length > 0
+    const named = Boolean(entry.starts) && heldByName(name)
+    if (named) artistNotes.push({ name, message: BY_NAME })
     proposals.push({
       key: `artist:${entry.artist}:${key}:${entry.billing}:${name}`, kind: 'artist', name, artist: linked,
-      entry: entry.starts && !fits(entry.starts) ? { ...entry, starts: '', ends: '', stage: '' } : entry,
+      entry: entry.starts && (named || !fits(entry.starts)) ? { ...entry, starts: '', ends: '', stage: '' } : entry,
       distinct, review: distinct || entry.billing === 'headliner' || created,
     })
   }

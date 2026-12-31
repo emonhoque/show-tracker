@@ -10,6 +10,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogSe
 import { CheckboxField, Field } from '@/components/ui/form'
 import { NativeSelect } from '@/components/ui/select'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { STATUS_LABELS } from '@/lib/show-lifecycle-text'
 import { showPath } from '@/lib/show-share'
 import { clockLabel } from '@/lib/show-start-times'
 import type { LoadedPoster } from '@/lib/show-import/client'
@@ -64,6 +65,7 @@ export function UpdateShowDialog({ show, ctx, plan, start, poster, onSave, onEdi
               <p className="transfer-muted">
                 <a className="import-link" href={showPath(target)} target="_blank" rel="noreferrer">{target.title}</a><br />
                 {formatImportDate(target.date)}, {writtenTime(target.time_local)}, {target.venue}, {target.city}
+                {target.enrichment?.lifecycle_status && <><br />{STATUS_LABELS[target.enrichment.lifecycle_status]}</>}
               </p>
             )}
             {show.review_flags.length > 0 && (
@@ -93,7 +95,7 @@ export function UpdateShowDialog({ show, ctx, plan, start, poster, onSave, onEdi
                   )
                 })}
               </ul>
-              {keepsLineup && <p className="transfer-muted">This show is over, so its lineup and set times were not compared. To correct them, open the package under Import.</p>}
+              {keepsLineup && <p className="transfer-muted">The date of this show has passed, so its lineup and set times were not compared. To correct them, open the package under Import.</p>}
               {found.artistNotes.filter(({ message }) => !message.startsWith('Already')).map(({ name, message }) => <p key={name} className="transfer-muted">{name}: {message}</p>)}
             </DialogSection>
           )}
