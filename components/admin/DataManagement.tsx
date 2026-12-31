@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from '@/components/PressLink'
 import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
@@ -9,16 +10,19 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
 import { ErrorState } from '@/components/ui/state-panel'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DUPLICATE_REASON_LABELS, type DuplicateReason, type TicketLinkNote } from '@/lib/admin-directories'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import {
   ATTENTION_CLASSES, DIAGNOSTIC_CLASS_LABELS, DIAGNOSTIC_CLASS_TONES, OVERVIEW_COUNT_LABELS, OVERVIEW_COUNT_LINKS, diagnosticClassCount, diagnosticSummary, findingsByNeed, orderedDiagnostics,
   type DataOverview, type DiagnosticCheck, type DiagnosticDefinition, type DiagnosticId,
 } from '@/lib/data-diagnostics'
+import { DATA_TABS, DATA_TAB_LABELS, dataTabFromSearch, dataTabHref, type DataTab } from '@/lib/data-management-tabs'
 import { artistPath, venuePath } from '@/lib/entities'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatBostonDate, formatShowClock, formatUserTime, showClockOf } from '@/lib/time'
+import { FeatureUsage } from './FeatureUsage'
 import './admin-directories.css'
 
 // MAINT-22 (22D): Data Management. Read-only diagnostics computed when the page is opened or "Check again" is pressed
@@ -29,9 +33,24 @@ type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; overvi
 
 export default function DataManagement() {
   return (
-    <AdminWorkspaceLayout section="data-management" title="Data Management" description="A read-only check of the catalog: totals, possible duplicates and missing information. Nothing is changed here.">
-      <Overview />
+    <AdminWorkspaceLayout section="data-management" title="Data Management" description="A read-only check of the catalog, and how much each feature is used. Nothing is changed here.">
+      <Views />
     </AdminWorkspaceLayout>
+  )
+}
+
+/** Each view asks for its own numbers when it is opened, and only then. The view is part of the address; replaceState keeps Back for leaving the page. */
+function Views() {
+  const tab = dataTabFromSearch(useSearchParams().get('tab'))
+  const open = (next: DataTab) => { if (next !== tab) window.history.replaceState(null, '', dataTabHref(next, new URLSearchParams(window.location.search))) }
+  return (
+    <Tabs value={tab} onValueChange={(value) => open(value as DataTab)} className="gap-5">
+      <TabsList aria-label="Data Management" className="w-full sm:w-fit">
+        {DATA_TABS.map((id) => <TabsTrigger key={id} value={id}>{DATA_TAB_LABELS[id]}</TabsTrigger>)}
+      </TabsList>
+      <TabsContent value="catalog"><Overview /></TabsContent>
+      <TabsContent value="usage"><FeatureUsage /></TabsContent>
+    </Tabs>
   )
 }
 

@@ -44,7 +44,7 @@ export const administrationSections = [
   { id: 'studio', group: 'community', label: 'Studio', summary: 'Photo limits, storage and deleted photos.', href: '/profile/settings/admin/studio' },
   { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Secret artist badges.', href: '/profile/settings/admin/badges', permission: 'badges.manage' },
   { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'Spotify, Apple Music, Discord and background jobs.', href: '/profile/settings/admin/integrations' },
-  { id: 'data-management', group: 'system', label: 'Data Management', summary: 'Check the health of your catalog.', href: '/profile/settings/admin/data' },
+  { id: 'data-management', group: 'system', label: 'Data Management', summary: 'The health of your catalog and feature usage.', href: '/profile/settings/admin/data' },
   { id: 'audit-log', group: 'system', label: 'Audit Log', summary: 'Who changed what, and when.', href: '/profile/settings/admin/audit' },
 ] as const
 

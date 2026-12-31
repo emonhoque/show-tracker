@@ -87,6 +87,8 @@
   .admin-runs-stack td:first-child::before { content: none; }
   .admin-runs-stack td.discord-error { max-width: none; }
 }
+/* Feature usage: the period on one line, the two lists beside it where there is room. */
+.admin-usage-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .admin-stats { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); margin: 0; }
 .admin-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--card); }
 .admin-stat dt { order: 2; font-size: 0.8125rem; color: var(--muted-foreground); }
