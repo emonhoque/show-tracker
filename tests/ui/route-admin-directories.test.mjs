@@ -142,6 +142,26 @@ test('Artist Management: a platform tab opens on the artists without it, switche
   }, {}, 1440)
 })
 
+test('Artist Management: multiple absent platforms on the All tab combine into one badge, while platform tabs keep their own', async (t) => {
+  const directory = { artists: [
+    artist('a1', 'Aurora Vale', { spotify_id: 'sp1', apple_music_absent: true, soundcloud_absent: true }),
+    artist('a2', 'Lowtide Kids', { spotify_absent: true, apple_music_absent: true, soundcloud_absent: true }),
+    artist('a3', 'Single Absent', { spotify_absent: true }),
+  ], counts: true }
+  await mount(t, adminPage(ARTISTS), { ...base, '/api/artists/directory': json(directory) }, async (view) => {
+    const flags = (name) => {
+      const row = [...view.container.querySelectorAll('.admin-directory .identity-row')].find((el) => el.querySelector('.identity-row-title')?.textContent === name)
+      return [...(row?.querySelectorAll('.artist-row-flags [data-slot="badge"]') ?? [])].map((badge) => badge.textContent)
+    }
+    assert.deepEqual(flags('Aurora Vale'), ['Tracking off', 'No artwork', 'Not on Apple Music, SoundCloud'])
+    assert.deepEqual(flags('Lowtide Kids'), ['No artwork', 'Not on Spotify, Apple Music, SoundCloud'])
+    assert.deepEqual(flags('Single Absent'), ['No streaming link', 'No artwork', 'Not on Spotify'])
+    await selectTab(view, 'Apple Music')
+    await press(view, [...view.container.querySelectorAll('[role="radiogroup"] input')].find((input) => input.closest('label').textContent.startsWith('Everyone')))
+    assert.deepEqual(flags('Aurora Vale'), ['Not on Apple Music'])
+  }, {}, 390)
+})
+
 test('Group Management: a created group is read in again without replacing the list with a loader', async (t) => {
   let groups = [group('g1', 'Winter Tour')]
   let gate = null

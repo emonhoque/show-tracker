@@ -356,6 +356,11 @@ function ArtistRow({ artist, platform, others, busy, onLink, onProfiles, onEdit,
   const tracking = artist.is_active === true
   const art = artist.image_url && isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null
   const profile = artistPath({ id: artist.id, slug: artist.slug })
+  const absentPlatforms = (platform ? [platform] : STREAMING_PLATFORMS).filter(({ id }) =>
+    id === 'spotify' ? artist.spotify_absent && !linked
+      : id === 'apple' ? artist.apple_music_absent
+        : artist.soundcloud_absent,
+  )
   return (
     <IdentityRow
       thumb={<IdentityThumb src={art} kind="artist" size={44} />}
@@ -369,9 +374,11 @@ function ArtistRow({ artist, platform, others, busy, onLink, onProfiles, onEdit,
             {!platform && !hasStreamingLink(artist) && !isNowhere(artist) && <Badge variant="outline">No streaming link</Badge>}
             {(!platform || platform.id === 'spotify') && linked && !tracking && <Badge variant="outline">Tracking off</Badge>}
             {!platform && !artist.image_url && <Badge variant="outline">No artwork</Badge>}
-            {(!platform || platform.id === 'spotify') && artist.spotify_absent && !linked && <Badge variant="outline">Not on Spotify</Badge>}
-            {(!platform || platform.id === 'apple') && artist.apple_music_absent && <Badge variant="outline">Not on Apple Music</Badge>}
-            {(!platform || platform.id === 'soundcloud') && artist.soundcloud_absent && <Badge variant="outline">Not on SoundCloud</Badge>}
+            {absentPlatforms.length > 0 && (
+              <Badge variant="outline" className={absentPlatforms.length > 1 ? 'artist-row-absent' : undefined}>
+                Not on {absentPlatforms.map((item) => item.label).join(', ')}
+              </Badge>
+            )}
             {others.length > 0 && <Badge variant="warning">Possible duplicate</Badge>}
           </span>
           {others.length > 0 && (
