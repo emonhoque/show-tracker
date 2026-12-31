@@ -28,6 +28,7 @@ const stubs = {
   '@/components/account/AccountStatus': 'export const AdminStatusProvider = ({ children }) => children',
   '@/components/explore/ExploreAvailability': 'export const ExploreAvailabilityProvider = ({ children }) => children',
   '@/lib/explore/load': 'export const exploreAvailable = () => false',
+  '@/components/ActivityNote': 'export const ActivityNote = () => null',
   '@/components/features/FeatureSync': 'export const FeatureSync = () => null',
   '@/components/features/FeatureVisibility': 'export const FeatureVisibilityProvider = ({ children }) => children',
   '@/components/links/LinkServices': 'export const LinkServicesProvider = ({ children }) => children',
