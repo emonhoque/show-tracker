@@ -18,14 +18,9 @@ registerHooks({
     const stubbed = stubResolution({
       // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
-<<<<<<< HEAD
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user, supabase: { rpc: (...args) => ({ abortSignal: () => globalThis.uploadTest.count(...args) }) } })',
       '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { if (globalThis.uploadTest.noteFails) throw new Error("no key"); return { rpc: () => ({ abortSignal: async () => { globalThis.uploadTest.noted += 1; return { error: null } } }) } }',
-      '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options)',
-=======
-      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user })',
       '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options); export const head = async () => { throw new Error("no such file") }',
->>>>>>> origin/fix/v239-merch-pictures-once
       'server-only': '',
     }, specifier)
     if (stubbed) return stubbed
