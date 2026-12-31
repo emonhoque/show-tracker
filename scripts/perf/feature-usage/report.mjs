@@ -1,0 +1,39 @@
+// results.json of run.mjs as Markdown tables, for the report. It measures nothing.
+//
+//   node scripts/perf/feature-usage/report.mjs <results.json>
+import { readFileSync } from 'node:fs'
+
+const { facts, scales } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+const ms = (value) => value === undefined || value === null ? '' : value >= 100 ? Math.round(value).toLocaleString('en-US') : value >= 10 ? value.toFixed(1) : value.toFixed(2)
+const many = (value) => Math.round(value).toLocaleString('en-US')
+const size = (bytes) => bytes >= 2 ** 20 ? `${(bytes / 2 ** 20).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`
+const percent = ({ percent: value, low, high }) => { const sign = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(0)}`; return `${sign(value)} % (${sign(low)} to ${sign(high)})` }
+const table = (title, head, rows) => console.log(`\n### ${title}\n\n| ${head.join(' | ')} |\n| ${head.map(() => '---').join(' | ')} |\n${rows.map((row) => `| ${row.join(' | ')} |`).join('\n')}`)
+const across = (pick) => scales.map(pick)
+const names = (pick) => Object.keys(pick(scales[0]))
+const heads = scales.map(({ scale }) => `${scale}x`)
+const FORM = { none: 'nothing kept', 'none, again': 'nothing kept, measured again', totals: 'kept totals', split: 'kept totals, split', members: 'numbers for each member' }
+
+console.log(`Measured ${facts.at.slice(0, 16).replace('T', ' ')} UTC on commit ${facts.commit}${facts.changed ? ' with uncommitted changes in the benchmark' : ''}; ${facts.migrations.count} migrations up to ${facts.migrations.last}.${facts.quick ? ' QUICK RUN: too short to believe.' : ''}`)
+console.log(`${facts.postgres.split(' on ')[0]}; ${facts.processor}, ${facts.cores} cores, ${facts.memoryGb} GB, ${facts.system}; Node ${facts.node}; ${Object.entries(facts.settings).map(([name, value]) => `${name} ${value}`).join(', ')}.`)
+const listed = ['public.profiles', 'public.shows', 'public.rsvps', 'public.artists', 'public.show_costs', 'public.user_badges', 'public.show_ticket_private', 'public.show_attendance_selections', 'public.merch_items', 'public.artist_bucket_list', 'public.journal_cards', 'public.studio_creations']
+table('Rows', ['Table', ...heads], [...listed.map((name) => [`\`${name}\``, ...across(({ rows }) => many(rows[name] ?? 0))]), ['all tables', ...across(({ rows }) => many(Object.values(rows).reduce((a, b) => a + b, 0)))], ['database size', ...across(({ bytes }) => size(bytes))]])
+table('Opening the page: median ms (95th percentile)', ['Way', ...heads], names(({ open }) => open).map((name) => [name, ...across(({ open }) => `${ms(open[name].median)} (${ms(open[name].p95)})`)]))
+table('Opening the page: what it reads', ['Way', ...heads.map((head) => `${head}: rows`), ...heads.map((head) => `${head}: 8 KB pages`), ...heads.map((head) => `${head}: answer`)], names(({ open }) => open).map((name) => [name, ...across(({ open }) => many(open[name].rowsRead)), ...across(({ open }) => many(open[name].pages)), ...across(({ open }) => size(open[name].answerBytes))]))
+table('First opening after a restart of the server, ms', ['Way', ...heads], names(({ afterRestart }) => afterRestart).map((name) => [name, ...across(({ afterRestart }) => ms(afterRestart[name].median))]))
+table('Other work, ms', ['Work', ...heads], [['the count with JIT left on', ...across(({ withoutJitOff }) => ms(withoutJitOff))], ['writing all kept totals anew (repair)', ...across(({ repair }) => ms(repair.median))], ['reading split totals with 20,000 changes not added up', ...across(({ unadded }) => ms(unadded.read.median))], ['adding them up', ...across(({ unadded }) => ms(unadded.addUp))]])
+for (const { scale, save } of scales) table(`One save at ${scale}x: ms, and the change against "nothing kept" (95 percent interval)`, ['Form', ...Object.keys(save)], Object.keys(save.answer).map((form) => [FORM[form], ...Object.values(save).map((kind) => `${ms(kind[form].median)}${kind[form].change ? `, ${percent(kind[form].change)}` : ''}`)]))
+table('One expense, waiting for the disk: ms and change', ['Form', ...heads], names(({ saveDurable }) => saveDurable).map((form) => [FORM[form], ...across(({ saveDurable }) => `${ms(saveDurable[form].median)}${saveDurable[form].change ? `, ${percent(saveDurable[form].change)}` : ''}`)]))
+table('What one new expense writes', ['Form', ...heads.map((head) => `${head}: rows`), ...heads.map((head) => `${head}: log bytes`)], names(({ written }) => written).map((form) => [FORM[form], ...across(({ written }) => many(written[form].rows)), ...across(({ written }) => many(written[form].walBytes))]))
+for (const { scale, bulk } of scales) table(`Much at once at ${scale}x: ms and change`, ['Work', ...Object.keys(FORM).filter((form) => form !== 'none, again').map((form) => FORM[form])], Object.entries(bulk).map(([name, forms]) => [name, ...Object.values(forms).map((form) => `${ms(form.median)}${form.change ? `, ${percent(form.change)}` : ''}`)]))
+table('Storage', ['Table', ...heads], [['totals', 'kept totals'], ['changes', 'split totals, added up'], ['member_counts', 'numbers for each member'], ['snapshot', 'the kept answer'], ['usage_daily', 'hybrid: a year of 8 finished actions a day and 58 figures a week']].map(([name, label]) => [label, ...across(({ storage }) => `${size(storage[name].bytes)}, ${many(storage[name].rows)} rows`)]))
+table('Many saves at once: saves a second, 95th percentile ms, deadlocks', ['Form', ...scales.flatMap(({ scale, together }) => Object.keys(together.none).map((clients) => `${scale}x, ${clients} at once`))], names(({ together }) => together).map((form) => [FORM[form], ...scales.flatMap(({ together }) => Object.keys(together.none).map((clients) => { const got = together[form][clients]; return `${many(got.savesPerSecond)}, ${ms(got.p95)}, ${got.deadlocks}` }))]))
+table('One request that saves in two features, sixteen at once, in either order: requests a second, median ms, deadlocks', ['Form', ...heads], names(({ twoFeatures }) => twoFeatures).map((form) => [FORM[form], ...across(({ twoFeatures }) => `${many(twoFeatures[form].perSecond)}, ${ms(twoFeatures[form].median)}, ${twoFeatures[form].deadlocks}`)]))
+table('First and last records of the same three members, sixteen at once', ['Form', ...heads], names(({ race }) => race).map((form) => [FORM[form], ...across(({ race }) => `${many(race[form].pairs)} pairs, ${race[form].wrongAfter.length ? `WRONG: ${race[form].wrongAfter.join(', ')}` : 'right'}, ${race[form].deadlocks} deadlocks`)]))
+table('Sixteen administrators at the same moment, answer kept', ['Case', ...heads], names(({ crowd }) => crowd).map((name) => [name, ...across(({ crowd }) => `counted ${crowd[name].counted} times, slowest quarter from ${ms(crowd[name].p75)} ms`)]))
+table('A finished action of list B', ['At once', ...heads], ['1', '16'].map((clients) => [clients, ...across(({ actions }) => `${ms(actions[clients].median)} ms, ${many(actions[clients].perSecond)} a second, ${actions[clients].sent === actions[clients].counted ? 'all counted once' : `sent ${actions[clients].sent}, counted ${actions[clients].counted}`}`)]))
+const ways = Object.keys(scales[0].correct[0].wrong)
+const verdict = (list) => list.length ? `${list.length} wrong` : 'right'
+table(`Right or wrong, against the independent count (${heads.join(', ')})`, ['After', ...ways], scales[0].correct.map(({ name }, index) => [name, ...ways.map((way) => { const all = across(({ correct }) => verdict(correct[index].wrong[way])); return new Set(all).size === 1 ? all[0] : all.join(', ') })]))
+table('Who can read it', ['Who', ...heads], names(({ access }) => access.got).map((who) => [who, ...across(({ access }) => access.got[who] || 'refused by every way')]))
+console.log(`\nAn answer holds a name, an address or an identifier: ${scales.some(({ access }) => access.names) ? 'YES' : 'no, at no scale'}.`)
