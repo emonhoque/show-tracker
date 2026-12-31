@@ -1,5 +1,6 @@
 {
   "git": { "deploymentEnabled": { "**": false, "main": true, "demo-release": true, "preview/**": true } },
+  "ignoreCommand": "node scripts/vercel-ignore.mjs",
   "installCommand": "env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm ci --strict-peer-deps --strict-allow-scripts --loglevel=error",
   "buildCommand": "env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm run build"
 }
