@@ -97,6 +97,8 @@ export const DEMO_FORBIDDEN_VARIABLES = [
   'OPENROUTESERVICE_API_KEY',
   // FT-0227: the demo sends no push notifications, so it holds no push keys.
   'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT',
+  // Nobody is alerted from the demo and it has no scheduled jobs, so it holds no key of a monitoring service.
+  'PUSHOVER_APP_TOKEN', 'PUSHOVER_USER_KEY', 'HEALTHCHECKS_PING_KEY',
 ] as const
 const DEMO_SECRET_MIN_LENGTH = 32
 

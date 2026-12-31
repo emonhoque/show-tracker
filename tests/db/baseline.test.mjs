@@ -58,6 +58,7 @@ import { accountStatesChecks } from './features/account-states-database.mjs'
 import { signInMethodChecks } from './features/sign-in-methods-database.mjs'
 import { accountDeletionChecks } from './features/account-deletion-database.mjs'
 import { accountRecordsChecks } from './features/account-records-database.mjs'
+import { adminAlertChecks } from './features/admin-alerts-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
@@ -3197,6 +3198,13 @@ await signInMethods.exec(STUBS)
 for (const file of files) await signInMethods.exec(readFileSync(join(dir, file), 'utf8'))
 await signInMethodChecks(signInMethods, ok)
 await signInMethods.close()
+
+console.log('Operational alerts to the administrator (MIG-180)')
+const adminAlerts = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await adminAlerts.exec(STUBS)
+for (const file of files) await adminAlerts.exec(readFileSync(join(dir, file), 'utf8'))
+await adminAlertChecks(adminAlerts, ok)
+await adminAlerts.close()
 
 console.log('New shows announced once, and Apple Music links added to release messages (V2.2.7)')
 const newShows = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

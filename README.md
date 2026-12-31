@@ -332,6 +332,9 @@ Now sign in and choose your name and username. Settings → Administration → R
 | `INVITATION_EMAIL_DAILY_LIMIT` | Optional | Invitation emails per rolling 24 hours, 40 by default, at most 100 |
 | `NOTIFICATIONS_SCHEDULER_ACTIVE` | Optional | Set to `1` only once a scheduler is calling `/api/cron/notifications`; until then the app says that scheduled notifications aren't switched on ([Notifications](#notifications-and-push)) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | For push | Web Push keys from `npx web-push generate-vapid-keys --json`, and a `mailto:` or https contact; push stays unavailable without them |
+| `PUSHOVER_APP_TOKEN`, `PUSHOVER_USER_KEY` | Optional | Server-only [Pushover](https://pushover.net/api) application token and the one recipient's key, for operational alerts to the administrator ([lib/admin-alerts](lib/admin-alerts/README.md)) |
+| `HEALTHCHECKS_PING_KEY` | Optional | Server-only ping key of a [Healthchecks.io](https://healthchecks.io) project that hears each scheduled run ([lib/monitoring](lib/monitoring/README.md)) |
+| `HEALTH_CHECKS_ENABLED` | Optional | Set to `1` to let an availability monitor ask `/api/health` and `/api/health/database`; otherwise they answer 404 |
 | `CALENDAR_FEED_BASE_URL` | For calendar subscriptions | The https address of your calendar gateway ([gateway/calendar-feed](gateway/calendar-feed/README.md)); unset, Settings → Calendar issues no link |
 | `SONGSTATS_API_KEY` | Optional | Server-only key for the artist popularity import; without it the import is disabled and nothing else changes |
 | `PIRATE_WEATHER_API_KEY` | Optional | Server-only key for the forecast on the page of a show outside the United States; without it those shows have no forecast and nothing else changes |

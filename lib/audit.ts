@@ -168,7 +168,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
-  feature_setting: { audience: 'Availability', enabled: 'Available to members', check: 'Check', passed: 'Passed', note: 'Note', preview: 'Preview' },
+  feature_setting: { audience: 'Availability', enabled: 'Available to members', check: 'Check', passed: 'Passed', note: 'Note', preview: 'Preview', alerts: 'Alerts to administrators', alert_test: 'Test message' },
   feature_access: { feature: 'Feature' },
   member_permissions: { permissions: 'Permissions' },
   administrator: {},
@@ -385,6 +385,9 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     return { title: `${change.operation === 'created' ? 'Set' : 'Changed'} the ${change.entity_label}`, detail: fieldSummary(change), kind: change.operation }
   }
   if (change.entity_type === 'feature_setting') {
+    // MIG-180: the switches of the alerts to administrators, and a test of them.
+    if (change.changes.alert_test) return { title: `Sent a test of ${change.entity_label}`, detail: '', kind: 'updated' }
+    if (change.changes.alerts) return { title: `Turned ${(change.changes.alerts as { to?: boolean }).to === true ? 'on' : 'off'} ${change.entity_label}`, detail: '', kind: 'updated' }
     if ('check' in change.changes) {
       const passed = (change.changes.passed as { to?: boolean } | undefined)?.to === true
       const code = String((change.changes.check as { to?: string }).to ?? '')

@@ -290,6 +290,8 @@ const ROUTINES = {
     'private.apply_directory_change(text, uuid, jsonb, jsonb)', 'private.keep_data_transfer(uuid, text, text, text, text, integer, text, jsonb)',
     // V2.2.5 (FT-0250): a member's own export, only the signed-in member; it notes a time and answers how long to wait.
     'public.begin_personal_export()',
+    // MIG-180: the switches, the newest attempts and the test of the administrator alerts; each requires a full administrator inside.
+    'public.admin_alert_status()', 'public.set_admin_alert_switch(text, boolean)', 'public.claim_admin_alert_test()',
     // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
     'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
     'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
@@ -423,6 +425,8 @@ const ROUTINES = {
     'public.badge_holds_of(uuid)', 'public.goal_terms_of(uuid)',
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
+    // MIG-180: an operational report, the next alert that is due and how an attempt ended. Words of a fixed list and numbers only; none names a member.
+    'public.report_admin_alert(text, text, text, text, jsonb, jsonb, boolean)', 'public.claim_admin_alert(text[], text[])', 'public.finish_admin_alert(bigint, text, text, text)',
     // FT-0396 (MIG-119): the daily artist picture job: which artists are due, and what Spotify answered for one of them.
     // V2.3.3 (MIG-165): keeps what Spotify said about a pasted link when a member saves it in Top Picks.
     'public.keep_music_references(jsonb)',
@@ -612,7 +616,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_appeals', 'private.account_codes', 'private.account_consolidations', 'private.account_deletions', 'private.account_functions', 'private.account_record_check', 'private.account_suspensions', 'private.admin_permissions', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.correction_requests', 'private.data_transfers', 'private.database_seal', 'private.deletion_feedback', 'private.deletion_records', 'private.departed_sets', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_access', 'private.feature_previews', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.session_cutoffs', 'private.show_creators', 'private.show_imports', 'private.sign_in_permits', 'private.suspension_records', 'private.unused_pictures']))
+    JSON.stringify(['private.account_appeals', 'private.account_codes', 'private.account_consolidations', 'private.account_deletions', 'private.account_functions', 'private.account_record_check', 'private.account_suspensions', 'private.admin_alert_deliveries', 'private.admin_alert_deliveries_id_seq', 'private.admin_alert_states', 'private.admin_alert_switches', 'private.admin_permissions', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.correction_requests', 'private.data_transfers', 'private.database_seal', 'private.deletion_feedback', 'private.deletion_records', 'private.departed_sets', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_access', 'private.feature_previews', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.session_cutoffs', 'private.show_creators', 'private.show_imports', 'private.sign_in_permits', 'private.suspension_records', 'private.unused_pictures']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -2443,6 +2447,29 @@ rec('LR-138', 'calendar feed: revoking ends the feed at once; a frozen account g
   cfRemoved.json === null && rows(`select 1 from private.calendar_feed_credentials where user_id = '${cfBen.id}'`).length === 0,
   `revoked ${cfAfterRevoke.json}, frozen ${cfFrozen.json}, thawed ${cfThawed.json?.length}, removed ${cfRemoved.json}`)
 psql(`delete from public.shows where title like 'CF %'`)
+
+// Operational alerts to the administrator (MIG-180), through the real Data API: a member and a visitor reach nothing, an administrator the switches and the test,
+// the server the reports; the switch of the channel alone sends nothing, and reports that arrive together are one alert. And the question of the health address.
+const alFns = [['admin_alert_status'], ['set_admin_alert_switch', { p_name: 'pushover', p_enabled: true }], ['claim_admin_alert_test'], ['claim_admin_alert', { p_categories: ['scheduled_jobs'], p_on_by_default: ['scheduled_jobs'] }],
+  ['report_admin_alert', { p_category: 'scheduled_jobs', p_subject: 'x', p_kind: 'over', p_event: null, p_facts: {}, p_rule: { reports: 3, cooldown: 60, forget: 60 }, p_default: true }], ['finish_admin_alert', { p_delivery: 1, p_status: 'sent', p_failure: null, p_request: null }]]
+const alMember = await Promise.all(alFns.map(([fn, body]) => rpc(fn, body, cfAda.token)))
+const alVisitor = await Promise.all(alFns.map(([fn, body]) => rpc(fn, body)))
+psql(`insert into public.app_admins (user_id) values ('${cfAda.id}')`)
+const alAdmin = await Promise.all(alFns.map(([fn, body]) => rpc(fn, body, cfAda.token)))
+rec('LR-180', 'administrator alerts: a member and a visitor are refused by all six functions, an administrator by the three of the server',
+  alMember.every((r) => r.status === 403) && alVisitor.every((r) => r.status === 401 || r.status === 403) && alAdmin.map((r) => r.status).join() === '200,200,200,403,403,403',
+  `member ${alMember.map((r) => r.status)} visitor ${alVisitor.map((r) => r.status)} administrator ${alAdmin.map((r) => r.status)}`)
+const alReport = (subject) => serverRpc('report_admin_alert', { p_category: 'scheduled_jobs', p_subject: subject, p_kind: 'failing', p_event: null, p_facts: {}, p_rule: { reports: 3, minutes: 60, cooldown: 60, remind: 1440, forget: 4320, recovery: true }, p_default: false })
+await serverRpc('finish_admin_alert', { p_delivery: alAdmin[2].json?.delivery, p_status: 'sent', p_failure: null, p_request: null })
+const alOff = await alReport('notifications')
+await rpc('set_admin_alert_switch', { p_name: 'scheduled_jobs', p_enabled: true }, cfAda.token)
+const alTogether = await Promise.all(Array.from({ length: 12 }, () => alReport('notifications')))
+rec('LR-181', 'administrator alerts: the channel alone reports no category, and 12 failures reported at the same time are one alert',
+  alOff.json?.status === 'off' && alTogether.every((r) => r.status === 200) && alTogether.filter((r) => r.json?.status === 'send').length === 1,
+  alTogether.map((r) => r.json?.status).join())
+const alHealth = await rpc('get_registration_mode')
+rec('LR-182', 'the health address asks what a visitor may ask: the registration mode, with the public key and no session', alHealth.status === 200 && typeof alHealth.json === 'string', String(alHealth.status))
+psql(`delete from private.admin_alert_states; delete from private.admin_alert_deliveries; delete from private.admin_alert_switches; delete from public.app_admins where user_id = '${cfAda.id}'`)
 
 // A second connection holds the row every claim has to update. Auth's confirmation must not wait for it beyond the bound.
 setModeRow('open')
