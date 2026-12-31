@@ -1,10 +1,9 @@
 import 'server-only'
 import lookUp from '@photostructure/tz-lookup'
-import { zoneOffsetMinutes } from '@/lib/calendar-time-zone'
 import { regionName } from '@/lib/place-identity'
 import { kilometersBetween, type Point } from '@/lib/venue-guide'
 import { countryName } from '@/lib/venue-region'
-import { stateOf, suggestTimeZone, zoneOfState, type VenuePlace } from '@/lib/venue-time-zone'
+import { sameClock, stateOf, suggestTimeZone, zoneOfState, type VenuePlace } from '@/lib/venue-time-zone'
 import { placesNamed, pointsOfCountry, type NamedPlace } from '@/lib/weather/places.server'
 
 /*
@@ -21,9 +20,6 @@ const OPTIONS = 6
 const FAR_KM = 120
 
 const zoneAt = (point: Point): string => lookUp(point.latitude, point.longitude)
-/** Two names for one clock: the same hours in winter and summer, now and when the oldest shows were. */
-const clockOf = (zone: string) => [2010, new Date().getUTCFullYear()].flatMap((year) => [0, 3, 6, 10].map((month) => zoneOffsetMinutes(zone, Date.UTC(year, month, 15)))).join()
-const sameClock = (a: string, b: string) => clockOf(a) === clockOf(b)
 
 const sure = (zone: string, note: string): ZoneSuggestion => ({ zone, options: [], note })
 const none = (note: string): ZoneSuggestion => ({ zone: null, options: [], note })

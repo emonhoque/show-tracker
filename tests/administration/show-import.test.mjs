@@ -380,7 +380,9 @@ function reviewContext() {
     }
   }
   const postersMap = new Map([['posters/fest.png', { key: 'posters/fest.png', name: 'posters/fest.png', problem: null, width: 600, height: 840, bytes: 1000 }]])
-  return { manifest, resolved, entities, posters: postersMap, shows: review.showDraftsFrom(manifest), now: new Date('2027-01-01T12:00:00Z') }
+  return { manifest, resolved, entities, posters: postersMap, shows: review.showDraftsFrom(manifest), now: new Date('2027-01-01T12:00:00Z'),
+    // Several places are called Cambridge, so the clock of the new venue is a question; here it is answered.
+    zones: new Map([['park', 'America/New_York']]) }
 }
 
 test('review: only an exact Spotify ID links automatically; names are suggestions; B-91 asks; package twins point to the first', () => {
@@ -485,7 +487,7 @@ test('review: the summary and the approved batch include only selected ready sho
 
   const hash = 'a'.repeat(64)
   const batch = review.buildBatch(ctx, new Map([['posters/fest.png', hash]]))
-  assert.deepEqual(batch.venues, [{ key: 'park', create: { name: 'Riverside Park', city: 'Cambridge', address: null, region: null, country: null, time_zone: null, other_names: [] } }])
+  assert.deepEqual(batch.venues, [{ key: 'park', zones: { package: null, confirmed: 'America/New_York' }, create: { name: 'Riverside Park', city: 'Cambridge', address: null, region: null, country: null, time_zone: null, other_names: [] } }])
   assert.deepEqual(batch.artists, [{ key: 'fresh', create: { name: 'Brand New Band', disambiguation: null, spotify_id: '0000000000000000000009', apple_music: null, soundcloud: null } }])
   assert.deepEqual(batch.groups, [{ key: 'fest', create: { name: 'Riverside Fest', type: 'festival', description: null } }])
   assert.deepEqual(batch.shows.map((s) => [s.import_id, s.poster, s.group, s.lineup]), [
@@ -544,12 +546,60 @@ test('review: a version 1 time is Eastern and is read on the clock of its venue 
   }
 })
 
+// Bundle 05 (I2, I3): the clock of a venue is confirmed where it is unknown or something speaks against it.
+const { sameClock, zoneDoubt } = await import('../../lib/venue-time-zone.ts')
+test('time zones: a place that keeps another clock, or none that is known, is a doubt; two names of one clock are not', () => {
+  const doubt = (city, region, country, zone) => zoneDoubt({ city, region, country }, zone)
+  assert.deepEqual(doubt('Chicago', null, null, 'America/New_York'), { why: 'differs', zones: ['America/Chicago'] })
+  assert.deepEqual(doubt('Smallville', 'IL', 'US', 'America/New_York'), { why: 'differs', zones: ['America/Chicago'] })
+  assert.deepEqual(doubt('Smallville', 'TX', 'US', 'America/New_York'), { why: 'differs', zones: ['America/Chicago', 'America/Denver'] })
+  assert.deepEqual(doubt('Smallville', 'TX', 'US', null), { why: 'differs', zones: ['America/Chicago', 'America/Denver'] }, 'no zone is Eastern, which Texas is not')
+  assert.deepEqual(doubt('Smallville', null, 'GB', 'America/Chicago'), { why: 'differs', zones: ['Europe/London'] })
+  for (const place of [['Smallville', null, null], ['Smallville', 'FL', 'US'], ['Smallville', null, 'US'], ['Cambridge', null, null]]) assert.deepEqual(doubt(...place, null), { why: 'unknown' }, place.join())
+  for (const [city, region, country, zone] of [['Chicago', null, null, 'America/Chicago'], ['Detroit', 'MI', 'US', 'America/Detroit'], ['Boston', null, null, 'America/New_York'], ['Boston', null, null, null],
+    ['El Paso', 'TX', 'US', 'America/Denver'], ['Pensacola', 'FL', 'US', 'America/Chicago'], ['Smallville', null, null, 'Europe/Oslo'], ['Montreal', 'QC', 'CA', 'America/Montreal']]) assert.equal(doubt(city, region, country, zone), null, `${city} ${zone}`)
+  assert.equal(sameClock('America/Detroit', 'America/New_York'), true)
+  assert.equal(sameClock('America/Phoenix', 'America/Los_Angeles'), false, 'the same in summer only')
+})
+
+test('time zones: a show waits until the clock of its venue is confirmed, and a zone that changes afterwards is asked about again', () => {
+  const ctx = { ...reviewContext(), zones: undefined }
+  const open = (now) => review.assessShow(now, now.shows.find(({ import_id }) => import_id === 'day-1')).issues.some(({ short, level }) => short === 'Time zone to confirm' && level === 'review')
+  const venue = (patch) => ({ ...ctx, manifest: { ...ctx.manifest, venues: ctx.manifest.venues.map((one) => (one.ref === 'park' ? { ...one, ...patch } : one)) } })
+  assert.deepEqual(review.zoneQuestion(ctx, 'park'), { ref: 'park', zone: 'America/New_York', existing: false, why: 'unknown', others: [] })
+  assert.equal(open(ctx), true)
+  assert.equal(open({ ...ctx, zones: new Map([['park', 'America/New_York']]) }), false)
+
+  const odd = venue({ city: 'Chicago', time_zone: 'America/New_York' })
+  assert.deepEqual(review.zoneQuestion(odd, 'park'), { ref: 'park', zone: 'America/New_York', existing: false, why: 'place', others: ['America/Chicago'] })
+  assert.equal(open({ ...odd, zones: new Map([['park', 'America/New_York']]) }), false, 'a person may know better')
+  assert.equal(open({ ...venue({ city: 'Chicago', time_zone: 'America/Los_Angeles' }), zones: new Map([['park', 'America/New_York']]) }), true, 'the answer was about another zone')
+  assert.equal(open(venue({ city: 'Chicago', time_zone: 'America/Chicago' })), false)
+  assert.equal(open(venue({ city: 'Chicago' })), false, 'a known city needs no question')
+  assert.equal(open(venue({ city: 'Chicago', time_zone: 'CST' })), false, 'a name that is no zone is left out, and the city tells')
+
+  // A venue of Show Tracker: a zone somebody set is a decision, but not against what the package says its times are in.
+  const PARK = '0c000000-0000-4000-8000-0000000001ff'
+  const linked = (row, patch = {}) => {
+    const now = venue({ city: 'Chicago', ...patch })
+    now.resolved = { ...now.resolved, venues: { ...now.resolved.venues, park: [{ id: PARK, name: 'Riverside Park', address: null, slug: null, reason: 'exact', ...row }] } }
+    now.entities = new Map(ctx.entities).set(review.entityKey('venue', 'park'), { kind: 'venue', ref: 'park', resolution: { mode: 'existing', id: PARK }, suggestion: null, note: null })
+    return review.zoneQuestion(now, 'park')
+  }
+  assert.equal(linked({ city: 'Chicago', time_zone: 'America/New_York' }), null)
+  assert.equal(linked({ city: 'Boston', time_zone: null }), null)
+  assert.deepEqual(linked({ city: 'Chicago', time_zone: null }), { ref: 'park', zone: 'America/New_York', existing: true, why: 'place', others: ['America/Chicago'] })
+  assert.deepEqual(linked({ city: 'Smallville', time_zone: null }), { ref: 'park', zone: 'America/New_York', existing: true, why: 'unknown', others: [] })
+  assert.deepEqual(linked({ city: 'Chicago', time_zone: 'America/Chicago' }, { time_zone: 'America/New_York' }), { ref: 'park', zone: 'America/Chicago', existing: true, why: 'package', others: ['America/New_York'] })
+  assert.equal(linked({ city: 'Detroit', time_zone: 'America/Detroit' }, { time_zone: 'America/New_York' }), null)
+})
+
 // ---- Server batch preparation ---------------------------------------------------------------------------------------
 
 function approvedBatch() {
   return {
     updates: [],
-    venues: [{ key: 'harbor', id: VENUE }, { key: 'park', create: { name: '  Riverside Park ', city: 'Cambridge', address: null, region: null, country: null, time_zone: null, other_names: [] } }],
+    venues: [{ key: 'harbor', id: VENUE }, { key: 'park', zones: { package: null, confirmed: 'America/New_York' }, create: { name: '  Riverside Park ', city: 'Cambridge', address: null, region: null, country: null, time_zone: null, other_names: [] } }],
     artists: [{ key: 'head', id: ARTIST }, { key: 'fresh', create: { name: 'Brand New Band', disambiguation: null, spotify_id: '0000000000000000000009', apple_music: null, soundcloud: null } }],
     groups: [{ key: 'fest', create: { name: 'Riverside Fest', type: 'festival', description: null } }],
     shows: [
@@ -595,6 +645,31 @@ test('batch: the server validates, normalizes and digests the approved batch; Ea
   await refusedWith((b) => { b.venues[0].id = '0c000000-0000-4000-8000-000000009999' }, /no longer exists/, 409)
   await refusedWith((b) => { b.shows = [] }, /no shows or too many/)
   await refusedWith((b) => { b.shows[0].poster = 'not-a-hash' }, /not valid/)
+})
+
+test('batch: the server asks for the confirmation of a time zone itself, and only for venues whose shows are added', async () => {
+  reset()
+  const supabase = (await (await import('data:text/javascript,' + encodeURIComponent(stubs['@/lib/supabase/server']))).getAuthenticatedUser()).supabase
+  const prepare = async (change) => { const batch = approvedBatch(); change(batch); return batchServer.prepareBatch(supabase, batch) }
+  const park = (create, zones) => (batch) => {
+    batch.venues[1] = { key: 'park', ...(zones ? { zones } : {}), create: { ...batch.venues[1].create, ...create } }
+    batch.shows[1].zone = batch.venues[1].create.time_zone
+  }
+  const refused = async (change) => { const { ok, status, error } = await prepare(change); assert.equal(ok, false); assert.equal(status, 400); assert.match(error, /confirm the time zone of (Riverside Park|Harbor Hall) first\. Nothing was imported\./) }
+  await refused(park({}))
+  await refused(park({}, { package: null, confirmed: null }))
+  await refused(park({ city: 'Chicago', time_zone: 'America/New_York' }, { package: 'America/New_York', confirmed: null }))
+  await refused(park({ city: 'Chicago', time_zone: 'America/New_York' }, { package: 'America/New_York', confirmed: 'America/Chicago' }))
+  assert.equal((await prepare(park({ city: 'Chicago', time_zone: 'America/New_York' }, { package: 'America/New_York', confirmed: 'America/New_York' }))).ok, true)
+  assert.equal((await prepare(park({ city: 'Chicago', time_zone: 'America/Chicago' }))).ok, true, 'nothing speaks against it, so nothing has to be said')
+  assert.equal((await prepare((batch) => { park({})(batch); batch.shows.pop() })).ok, true, 'no show is read in it')
+
+  const harbor = (row, zones, zone = null) => { globalThis.importTest.venues = [{ id: VENUE, name: 'Harbor Hall', region: null, country: null, ...row }]; return (batch) => { batch.venues[0] = { key: 'harbor', id: VENUE, ...(zones ? { zones } : {}) }; batch.shows[0].zone = zone } }
+  await refused(harbor({ city: 'Chicago', time_zone: null }))
+  await refused(harbor({ city: 'Boston', time_zone: null }, { package: 'America/Chicago', confirmed: null }))
+  assert.equal((await prepare(harbor({ city: 'Boston', time_zone: null }, { package: 'America/Chicago', confirmed: 'America/New_York' }))).ok, true)
+  assert.equal((await prepare(harbor({ city: 'Chicago', time_zone: 'America/New_York' }, undefined, 'America/New_York'))).ok, true, 'an administrator gave it this zone')
+  globalThis.importTest.venues = [{ id: VENUE, name: 'Harbor Hall', city: 'Boston' }]
 })
 
 test('batch: new Spotify IDs are verified before the import; an unknown ID refuses it, an outage does not guess', async () => {

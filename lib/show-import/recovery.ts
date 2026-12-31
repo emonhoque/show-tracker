@@ -22,6 +22,8 @@ interface Stored {
   asked: string[]
   matches: Array<[string, EnrichmentChoice | null]>
   details: Array<[string, boolean]>
+  /** Absent in a review saved by an earlier release: then the question is asked. */
+  zones?: Array<[string, string]>
 }
 export interface SavedReview { name: string; at: number; state: ReviewState }
 
@@ -37,7 +39,7 @@ export function saveReview(store: Store | null, name: string, state: ReviewState
     decisions: [...state.entities].flatMap(([key, { resolution }]) => (resolution ? [[key, resolution] as [string, Resolution]] : [])),
     picked: { venues: pickedOf(resolved.venues), groups: pickedOf(resolved.groups),
       artists: Object.fromEntries(Object.entries(pickedOf(Object.fromEntries(Object.entries(resolved.artists).map(([ref, entry]) => [ref, entry.candidates])))).map(([ref, candidates]) => [ref, { candidates, spotify: null }])) },
-    asked: [...state.asked], matches: [...state.matches], details: [...state.details],
+    asked: [...state.asked], matches: [...state.matches], details: [...state.details], zones: [...state.zones],
   }
   // A full or blocked storage only means that this review cannot be continued later.
   try { store?.setItem(REVIEW_KEY, JSON.stringify(stored)) } catch { dropSavedReview(store) }
@@ -57,7 +59,7 @@ export function readSavedReview(store: Store | null, now = Date.now()): SavedRev
       return [key, { kind: key.slice(0, at) as 'venue', ref: key.slice(at + 1), resolution, suggestion: null, note: null }]
     }))
     return { name: String(stored.name), at: stored.at, state: {
-      manifest: stored.manifest, resolved: { ...stored.picked, shows: [] }, entities, asked: new Set(stored.asked), shows: stored.shows, matches: new Map(stored.matches), details: new Map(stored.details),
+      manifest: stored.manifest, resolved: { ...stored.picked, shows: [] }, entities, asked: new Set(stored.asked), shows: stored.shows, matches: new Map(stored.matches), details: new Map(stored.details), zones: new Map(stored.zones ?? []),
     } }
   } catch {
     dropSavedReview(store)
