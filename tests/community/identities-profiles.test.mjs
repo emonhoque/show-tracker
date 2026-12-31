@@ -492,6 +492,9 @@ test('E3: secret-key use is confined to the documented files', () => {
     // FT-0297 (MIG-163): after the session check of an upload that could not be counted, one service-role function notes for the day that this happened;
     // it takes no argument and names no member (public.note_uncounted_upload).
     'lib/usage-limits.server.ts',
+    // MIG-190: operational alerts to the administrator. A report comes from a scheduled job or follows a save that was already checked, and the
+    // three service-role functions take only words of a fixed list and numbers, never a member. Created only when a category is active and Pushover is set up.
+    'lib/admin-alerts/index.server.ts',
     // V2.2.6 (FT-0404, MIG-127): the correction of a venue's zone and start times reads every member Going there, after the administrator
     // check of its route, and saves through one service-role function with the administrator as the audited actor.
     'lib/venue-dates/correction.server.ts',

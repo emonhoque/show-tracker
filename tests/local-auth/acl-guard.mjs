@@ -181,7 +181,9 @@ export const ROUTINES = {
     'private.check_import_epoch(text)', 'private.keep_import_holds(text, uuid[], jsonb, text)', 'private.quiet_show_text(uuid)',
     'private.apply_directory_change(text, uuid, jsonb, jsonb)', 'private.keep_data_transfer(uuid, text, text, text, text, integer, text, jsonb)',
     // V2.2.5 (FT-0250): a member's own export, only the signed-in member; it notes a time and answers how long to wait.
-    'public.begin_personal_export()', 'public.begin_upload(uuid)',
+    'public.begin_personal_export()',
+    // MIG-190: the switches, the newest attempts and the test of the administrator alerts; each requires a full administrator inside.
+    'public.admin_alert_status()', 'public.set_admin_alert_switch(text, boolean)', 'public.claim_admin_alert_test()', 'public.begin_upload(uuid)',
     // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
     'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
     'private.lock_checked_show_write()',
@@ -306,6 +308,8 @@ export const ROUTINES = {
     // FT-0296 (MIG-128): where a venue is and its guide. An invoker function that requires an administrator, over the checked directory change.
     'public.save_venue_guide(uuid, jsonb, jsonb)'],
   service_role: [
+    // MIG-190: an operational report, the next alert that is due and how an attempt ended. Words of a fixed list and numbers only; none names a member.
+    'public.report_admin_alert(text, text, text, text, jsonb, jsonb, boolean)', 'public.claim_admin_alert(text[], text[])', 'public.finish_admin_alert(bigint, text, text, text)',
     // V2.3.7 (MIG-173 to MIG-175, MIG-178): codes, appeals and deletions the server handles for a member it has checked, and the scheduled job's part of them.
     'public.account_functions()', 'public.request_deletion_code(uuid, uuid, text)', 'public.plan_own_deletion(uuid, uuid, text, text)', 'public.open_account_export(uuid, text)',
     'public.request_appeal_code(text, text, uuid, text)', 'public.enter_appeal_code(text, text, text, uuid)', 'public.appeal_status(text)', 'public.appeal_with_pass(text, text)',

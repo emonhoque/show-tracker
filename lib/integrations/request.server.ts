@@ -21,6 +21,8 @@ export interface ProviderRequest<T> {
   init?: RequestInit
   /** Covers the whole request, reading the answer included. */
   timeoutMs: number
+  /** `none`: the status is the whole answer, and what comes with it is not read; `parse` is then given null. */
+  answer?: 'json' | 'none'
   /** Turns the JSON answer into the value. Throwing means the answer is not what the service documents. */
   parse: (body: unknown) => T
   fetch?: typeof fetch
@@ -53,6 +55,10 @@ export async function requestProvider<T>(input: ProviderRequest<T>): Promise<Pro
       // The rest of a refused answer is not read: it can hold anything, and nothing here uses it.
       await response.body?.cancel().catch(() => {})
       return fail(failureOf(response))
+    }
+    if (input.answer === 'none') {
+      await response.body?.cancel().catch(() => {})
+      return { ok: true, value: input.parse(null) }
     }
     try {
       body = await response.json()

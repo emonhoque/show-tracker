@@ -170,7 +170,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
-  feature_setting: { audience: 'Availability', enabled: 'Available to members', check: 'Check', passed: 'Passed', note: 'Note', preview: 'Preview' },
+  feature_setting: { audience: 'Availability', enabled: 'Available to members', check: 'Check', passed: 'Passed', note: 'Note', preview: 'Preview', alerts: 'Alerts to administrators', alert_test: 'Test message' },
   feature_access: { feature: 'Feature' },
   member_permissions: { permissions: 'Permissions' },
   administrator: {},
@@ -392,6 +392,8 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
       const code = String((change.changes.check as { to?: string }).to ?? '')
       return { title: passed ? `Recorded check ${code} of ${change.entity_label} as passed` : `Cleared check ${code} of ${change.entity_label}`, detail: '', kind: 'updated' }
     }
+    if (change.changes.alert_test) return { title: `Sent a test of ${change.entity_label}`, detail: '', kind: 'updated' }
+    if ('alerts' in change.changes) return { title: `Turned ${(change.changes.alerts as { to?: boolean }).to ? 'on' : 'off'} ${change.entity_label}`, detail: '', kind: 'updated' }
     const audience = (change.changes.audience as { to?: string } | undefined)?.to
     if ('preview' in change.changes && !audience) {
       return { title: `${(change.changes.preview as { to?: boolean }).to ? 'Started' : 'Stopped'} previewing ${change.entity_label}`, detail: 'Members are not affected', kind: 'updated' }

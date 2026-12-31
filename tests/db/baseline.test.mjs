@@ -58,6 +58,7 @@ import { accountStatesChecks } from './features/account-states-database.mjs'
 import { signInMethodChecks } from './features/sign-in-methods-database.mjs'
 import { accountDeletionChecks } from './features/account-deletion-database.mjs'
 import { accountRecordsChecks } from './features/account-records-database.mjs'
+import { adminAlertChecks } from './features/admin-alerts-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { memberUsageChecks } from './features/member-usage-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -2212,6 +2213,11 @@ console.log('How much a member adds, observed only (FT-0297)')
 const countedAdditions = await installed()
 await memberUsageChecks(countedAdditions, ok)
 await countedAdditions.close()
+
+console.log('Operational alerts to the administrator (MIG-190)')
+const adminAlerts = await installed()
+await adminAlertChecks(adminAlerts, ok)
+await adminAlerts.close()
 
 console.log('New shows announced once, and Apple Music links added to release messages (V2.2.7)')
 const newShows = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
