@@ -6,7 +6,8 @@
 //
 // `screen` is the time until nine tenths of the text that ends up in the first screen is there: what the member looks at. `content` is the same for
 // the whole of <main>, the part below the screen included. A skeleton or a spinner has no text, so it never counts. For a tap the clock starts at the press. `feedback` is the first change on the screen after the press. Run it against a production build.
-import { APP, GOOD, REAL, REAL_RECENT, RECENT, SLOW, STATE, bench, browser, dump, median, p95, save, signedIn, throttle } from './lib.mjs'
+import { APP, GOOD, REAL, REAL_RECENT, RECENT, SLOW, STATE, bench, browser, dump, median, p95, repeats, save, signedIn, throttle } from './lib.mjs'
+import { pages } from './addresses.mjs'
 
 const [label = 'run', what = 'both', measured = 'ordinary', repsText = '3', filter = '', profileName = 'good', lanesText = '4'] = process.argv.slice(2)
 /** PERF_TOUCH_MS: how long a finger rests on a link before it lifts (a tap is timed from the lift). */
@@ -15,13 +16,8 @@ const touchMs = Number(process.env.PERF_TOUCH_MS ?? 0)
 const fresh = process.env.PERF_FRESH === '1'
 const reps = Number(repsText)
 const profile = { slow: SLOW, recent: RECENT, real: REAL, 'real-recent': REAL_RECENT }[profileName] ?? GOOD
-const { show, past, festival, group, venue, artist } = bench
-const LOADS = {
-  home: '/', shows: '/shows', show: `/shows/${show.slug}`, 'past show': `/shows/${past.slug}`, artist: `/artists/${artist.slug}`, venue: `/venues/${venue.slug}`,
-  group: `/series/${group.slug}`, festival: `/series/${festival.slug}/festival`, music: '/music', profile: '/profile', 'my shows': '/shows/history', badges: '/profile/badges',
-  recap: '/profile/recap', goals: '/profile/goals', merch: '/profile/merch', passport: '/profile/passport', notifications: '/notifications', concert: '/companion',
-  member: bench.memberPage ?? '/member/benchlarge', settings: '/profile/settings',
-}
+const { show } = bench
+const LOADS = pages(bench)
 // From a page, the link to press, and whether the target was opened before in the same visit.
 const TAPS = [
   ['home > shows', '/', 'nav a[href="/shows"]'], ['home > music', '/', 'nav a[href="/music"]'], ['home > profile', '/', 'nav a[href="/profile"]'],
@@ -109,6 +105,8 @@ const summary = (traffic, calls) => {
   const of = (kind) => traffic.rows.filter((r) => r.kind === kind)
   const kb = (kind) => Math.round(of(kind).reduce((sum, r) => sum + r.bytes, 0) / 1024)
   return { requests: traffic.rows.length, api: of('api').length, apiKb: kb('api'), prefetch: of('prefetch').length, prefetchKb: kb('prefetch'), rsc: of('rsc').length, rscKb: kb('rsc') + kb('document'), js: kb('js'), jsFiles: of('js').length, css: kb('css'), images: of('image').length, imageKb: kb('image'),
+    // The same address asked for more than once in one opening.
+    duplicates: repeats(of('api').map((r) => `${r.method} ${r.path}`)), duplicateCalls: repeats(calls.map((r) => `${r.kind}?${r.query}`)),
     supabase: calls.length, db: Math.round(calls.reduce((sum, r) => sum + r.db, 0)), apis: of('api').map((r) => `${r.method === 'GET' ? '' : r.method + ' '}${r.path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id').slice(0, 70)}`) }
 }
 
