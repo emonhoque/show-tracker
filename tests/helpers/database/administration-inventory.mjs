@@ -71,6 +71,8 @@ export const FUNCTIONS = {
   'public.admin_set_discord_destination': 'administrator', 'public.admin_set_discord_server': 'administrator',
   // MIG-184: announcing a show on Discord.
   'public.request_show_announcement': 'administrator', 'public.show_announcement_state': 'administrator',
+  // MIG-190: the alerts to the owner's phone. No delegated permission reaches them.
+  'public.admin_alert_status': 'administrator', 'public.set_admin_alert_switch': 'administrator', 'public.claim_admin_alert_test': 'administrator',
 }
 
 /** What a function asks besides its rule, only to leave something out of its answer (never to let somebody in). */
