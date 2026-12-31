@@ -159,12 +159,13 @@ test('two artists with one name stay two: accepting every suggestion does not jo
 test('what is missing stays missing: no time, no state, no zone is filled in, and a doubt is read before the show is saved', () => {
   const state = accepted(start(reference(GAPS)))
   const plan = Object.fromEntries(plansOf(state).map((one) => [one.show.import_id, one]))
-  assert.deepEqual([plan.pines.ready, words(plan.pines)], [false, ['No start time', 'Note from the package']])
+  assert.deepEqual([plan.pines.ready, words(plan.pines)], [false, ['No start time', 'Time zone to confirm', 'Note from the package']])
   assert.deepEqual([plan.kettle.ready, words(plan.kettle)], [false, ['Note from the package']])
   assert.deepEqual(batchOf(state).shows, [], 'nothing of this package is saved without an answer')
-  const read = flow.changeShow(state, 'pines', { time: '20:00', flags_checked: true })
+  const answered = flow.confirmZone(state, plan.pines.show.venue, 'America/New_York')
+  const read = flow.changeShow(answered, 'pines', { time: '20:00', flags_checked: true })
   const pines = plansOf(read).find(({ show }) => show.import_id === 'pines')
-  assert.deepEqual([pines.ready, words(pines)], [true, ['Eastern Time']], 'a venue without a known zone is said to be read as Eastern')
+  assert.deepEqual([pines.ready, words(pines)], [true, ['Eastern Time']], 'a venue without a known zone is read as Eastern once somebody says so')
   assert.deepEqual(batchOf(read).venues.map(({ create }) => [create.name, create.region, create.country, create.time_zone]), [['Old Mill', null, null, null]])
 })
 
