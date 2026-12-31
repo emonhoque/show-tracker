@@ -86,6 +86,7 @@ alter table private.admin_alert_switches enable row level security;
 alter table private.admin_alert_states enable row level security;
 alter table private.admin_alert_deliveries enable row level security;
 revoke all on table private.admin_alert_switches, private.admin_alert_states, private.admin_alert_deliveries from public, anon, authenticated, service_role;
+revoke all on sequence private.admin_alert_deliveries_id_seq from public, anon, authenticated, service_role;
 
 create function private.admin_alerts_on(p_name text, p_default boolean)
 returns boolean
