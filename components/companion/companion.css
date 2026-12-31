@@ -528,10 +528,23 @@
 .companion-tall-lane-track { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); }
 .companion-tall-cell { position: absolute; padding: 3px; }
 /* A phone's stage column is narrow: a tighter tile, and a squeezed short set shows its name and time only. */
+/* Squeezed short sets on the wide grid: tighter padding and wrapped head/time so name and time never clip. */
+.companion-cell[data-short] .companion-tile { padding: 6px; gap: 2px; }
+.companion-lane[data-stage-colour] .companion-cell[data-short] .companion-tile { padding-left: 8px; }
+.companion-cell[data-short] .companion-tile-head { flex-wrap: wrap; gap: 2px 5px; }
+.companion-cell[data-short] .companion-tile-name { font-size: 0.78rem; line-height: 1.15; }
+.companion-cell[data-short] .companion-tile-time { white-space: normal; font-size: 0.72rem; line-height: 1.2; }
 .companion-tall-cell { padding: 2px; }
 .companion-tall-cell .companion-tile { padding: 6px 7px; gap: 1px; }
 .companion-tall-cell .companion-tile-name { font-size: 0.78rem; line-height: 1.15; }
 .companion-tall-cell .companion-tile-foot { padding-right: 20px; }
+.companion-tall-cell[data-short] .companion-tile { padding: 4px 7px; gap: 1px; }
+.companion-tall-lane-track[data-stage-colour] .companion-tall-cell[data-short] .companion-tile { padding-left: 9px; }
+.companion-tall-cell[data-short] .companion-tile-head { gap: 4px; }
+.companion-tall-cell[data-short] .companion-tile-name { font-size: 0.75rem; line-height: 1.15; }
+.companion-tall-cell[data-short] .companion-tile-time { font-size: 0.72rem; line-height: 1.15; padding-right: 18px; }
+.companion-tall-cell[data-short] .companion-tile-mark { right: 5px; bottom: 4px; width: 16px; height: 16px; }
+.companion-tall-cell[data-short] .companion-tile-mark svg { width: 14px; height: 14px; }
 .companion-tall-cell[data-short] .companion-tile-foot { display: none; }
 /* The phone grid runs edge to edge inside its card and scrolls sideways under a sticky hour column. */
 @media (max-width: 1023px) { .companion-tall-scroll { max-width: none; margin-inline: -20px; border-inline: 0; border-radius: 0; } }

@@ -61,14 +61,27 @@ test('back-to-back sets of any ordinary length stay in one column on both grids,
   }
 })
 
-test('a set shorter than the minimum height grows only into free space, so a short set before another is squeezed, not overlapped', () => {
-  const g = grid.layoutTallGrid([item('a', '20:00', '20:15', 'Main'), item('b', '20:15', '21:30', 'Main'), item('c', '22:00', '22:15', 'Main')], ['Main'])
+test('a short set immediately before another gets enough room on both grids without overlapping, changing tracks, or matching longer sets', () => {
+  const items = [item('a', '20:00', '20:15', 'Main'), item('b', '20:15', '21:30', 'Main'), item('c', '22:00', '22:15', 'Main')]
+  const g = grid.layoutTallGrid(items, ['Main'])
   const [a, b, c] = g.lanes[0].cells
-  assert.equal(a.height, 15 * grid.TALL_PX_PER_MINUTE, 'capped at the next set\'s start')
+  assert.equal(a.height, grid.MIN_SQUEEZED_HEIGHT, 'short set before another gets readable height')
+  assert.ok(a.top + a.height <= b.top + 0.001, 'short set never overlaps the following set')
+  assert.ok(a.height < b.height && a.height < grid.MIN_CELL_HEIGHT, 'stays shorter than normal sets')
   assert.equal(a.short, true)
   assert.equal(b.short, false)
   assert.equal(c.height, grid.MIN_CELL_HEIGHT, 'with free space after it, a short set is drawn at the minimum')
   assert.equal(g.lanes[0].columns, 1)
+
+  const wide = grid.layoutGrid(items, ['Main'])
+  const [wa, wb, wc] = wide.lanes[0].cells
+  assert.equal(wa.width, grid.MIN_SQUEEZED_WIDTH, 'short set before another gets readable width on desktop')
+  assert.ok(wa.left + wa.width <= wb.left + 0.001, 'short set never overlaps the following set on desktop')
+  assert.ok(wa.width < wb.width && wa.width < grid.MIN_CELL_WIDTH, 'stays narrower than longer sets')
+  assert.equal(wa.short, true)
+  assert.equal(wb.short, false)
+  assert.equal(wc.width, grid.MIN_CELL_WIDTH, 'with free space after it, a short set is drawn at the minimum')
+  assert.equal(wide.lanes[0].rows, 1)
 })
 
 test('a set with no end runs to the next set on its stage on both grids; the last one is an hour', () => {

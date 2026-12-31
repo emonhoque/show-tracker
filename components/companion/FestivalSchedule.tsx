@@ -173,8 +173,8 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
                     </div>
                     <ol className="companion-lane-track" style={{ ['--rows' as string]: lane.rows }}>
                       {lane.cells.map((cell) => (
-                        <li key={cell.item.id} style={{ left: cell.left, width: cell.width, top: `calc(${cell.row} * var(--row-height) + 6px)` }} className="companion-cell">
-                          <Tile zone={zone} cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
+                        <li key={cell.item.id} style={{ left: cell.left, width: cell.width, top: `calc(${cell.row} * var(--row-height) + 6px)` }} className="companion-cell" data-short={cell.short ? '' : undefined}>
+                          <Tile zone={zone} cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning} short={cell.short}
                             clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
                         </li>
                       ))}
@@ -207,7 +207,7 @@ export function FestivalSchedule({ items, now, live, showStart, zone, lineup, pl
                   <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height, ...stageStyle(lane.stage) }} data-stage-colour={coloured(lane.stage)}>
                     {lane.cells.map((cell) => (
                       <li key={cell.item.id} style={{ top: cell.top, height: cell.height, left: `${(cell.column / lane.columns) * 100}%`, width: `${100 / lane.columns}%` }} className="companion-tall-cell" data-short={cell.short ? '' : undefined}>
-                        <Tile zone={zone} cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
+                        <Tile zone={zone} cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning} short={cell.short}
                           stage={tall.lanes.length < 2 ? undefined : stageFits(cell.height, nameLines(cell.item.label, tileWidth), !cell.short) ? 'shown' : 'spoken'}
                           clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
                       </li>
@@ -245,7 +245,7 @@ function Break({ gap, zone, style }: { gap: GridGap; zone: string | null | undef
   )
 }
 
-function Tile({ cell, zone, lineup, isNow, isNext, planning, clash, stage }: {
+function Tile({ cell, zone, lineup, isNow, isNext, planning, clash, stage, short = false }: {
   cell: { item: ScheduleItem }
   zone: string | null | undefined
   lineup?: readonly ShowArtist[]
@@ -255,6 +255,8 @@ function Tile({ cell, zone, lineup, isNow, isNext, planning, clash, stage }: {
   clash: string | null
   /** On a phone the stage names scroll away with the page, so with several stages each set names its own; one too short only says it. */
   stage?: 'shown' | 'spoken'
+  /** Squeezed short set: uses compact artwork and layout so name and time fit cleanly. */
+  short?: boolean
 }) {
   const { item } = cell
   const from = clockOf(item.starts_at, zone)
@@ -267,7 +269,7 @@ function Tile({ cell, zone, lineup, isNow, isNext, planning, clash, stage }: {
   const body = (
     <>
       <span className="companion-tile-head">
-        {item.kind === 'set' && <ArtistArt artwork={artworkOf(item, lineup)} size={22} />}
+        {item.kind === 'set' && <ArtistArt artwork={artworkOf(item, lineup)} size={short ? 18 : 22} />}
         <span className="companion-tile-name">{item.label}</span>
       </span>
       <span className="companion-tile-time">{range}</span>
