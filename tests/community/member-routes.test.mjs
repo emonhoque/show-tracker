@@ -2733,6 +2733,7 @@ test('member removal actions require a session, validate input and map every dat
   assert.match((await refuse({ code: '22023' })).error, /does not match/)
   assert.match((await refuse({ code: '23503', hint: 'self' })).error, /your own account/)
   assert.match((await refuse({ code: '23503', hint: 'last_admin' })).error, /last administrator/)
+  assert.match((await refuse({ code: '23503', hint: 'deletion_held' })).error, /on hold/)
   assert.match((await refuse({ code: 'XX000', message: 'secret internal text' })).error, /nothing was changed/)
   assert.doesNotMatch(JSON.stringify(await refuse({ code: 'XX000', message: 'secret internal text' })), /secret internal text/)
   assert.equal((await refuse({ code: 'XX000' })).unknown, undefined, 'a refusal the database reported is a confirmed rejection')
