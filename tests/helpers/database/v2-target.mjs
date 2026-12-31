@@ -1,8 +1,7 @@
 // A fresh V2 database in PGlite for tests that need the real schema: Supabase role and auth stubs (as in
 // tests/db/baseline.test.mjs), then every file of the install source in order (supabase/migrations by default; ST_MIGRATION_SOURCE or the
 // `source` argument select the consolidated baseline or the historical chain, see migration-source.mjs). Synthetic only.
-// PGlite 0.6.x is PostgreSQL 19, not 17 (the importer accepts it as a test engine and says so); real 17.x is covered by
-// the throwaway Supabase stack described in the importer's operator guide.
+// PGlite 0.6.x is PostgreSQL 19, not 17; real 17.x is covered by the throwaway Supabase stack of tests/local-auth.
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
