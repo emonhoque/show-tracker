@@ -26,7 +26,7 @@ registerHooks({
       '@/lib/auth/page-member.server': "export const PAGE_NOT_NAMED = ''; export const pageNames = async () => true",
       '@/lib/accounts/records.server': 'export const copyAccountRecordsSoon = () => {}',
       '@/lib/profile-photo.server': 'export const deleteOwnedBlob = async () => true',
-      '@/app/profile/settings/registration/members.server': 'export const getMemberPage = async () => null',
+      '@/app/profile/settings/registration/members.server': "export const getMemberPage = async () => null; export const memberOrder = { parse: () => 'joined' }",
       '@/lib/feature-admin.server': 'export const readFeatures = async () => null',
       '@/lib/admin-session.server': `import { getAuthenticatedUser } from '@/lib/supabase/server'
         export const adminReply = (body, status = 200) => Response.json(body, { status })

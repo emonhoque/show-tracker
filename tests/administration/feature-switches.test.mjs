@@ -66,7 +66,7 @@ const CORE = [
   ['shows', /^shows(\/(directory|month|past|recycling|similar|upcoming|\[id\](\/(attendance(\/(preview|review))?|announcement|attendee-names|duplicate|guests|lifecycle|presales(\/\[presaleId\])?|schedule|ticket))?))?$/],
   ['answers and what a member sees of their shows', /^(rsvp(\/(batch|remove))?|rsvps\/\[show_id\]|my-shows|members\/\[id\]\/shows)$/],
   ['jobs: each asks for every member it works for (private.member_has_feature)', /^cron\/(apple-music-releases|artist-pictures|notifications)$/],
-  ['the account, its choices and its export', /^profile(\/(account-checklist|attendance-name-sharing|avatar|bio|export|features|introduction|kept|links|preferences|username))?$/],
+  ['the account, its choices and its export', /^profile(\/(account-checklist|activity|attendance-name-sharing|avatar|bio|export|features|introduction|kept|links|preferences|username))?$/],
   ['whether amounts are shown at once: Spending, Merch and Recap share it', /^profile\/expense-visibility$/],
   ['several features in one answer, each left out while it is off', /^(offline\/snapshot|page-answers|profile\/overview)$/],
   ['a correction already sent can be taken back', /^corrections\/\[id\]$/],
