@@ -117,7 +117,8 @@ test('bad input is refused before the database is asked', async () => {
 
 test('the database\'s refusals become the right status without echoing any presale detail', async () => {
   const cases = [
-    [{ message: 'presale_too_soon', code: '22023' }, 422], [{ message: 'presale_locked', code: '55000' }, 409], [{ message: 'duplicate key value violates unique constraint', code: '23505' }, 409],
+    [{ message: 'presale_too_soon', code: '22023' }, 422], [{ message: 'presale_locked', code: '55000' }, 409], [{ message: 'presale_show_cancelled', code: '55000' }, 409],
+    [{ message: 'duplicate key value violates unique constraint', code: '23505' }, 409],
     [{ message: 'Forbidden', code: '42501' }, 403], [{ message: 'Presale not found', code: 'P0002' }, 404], [{ message: 'check', code: '23514' }, 400], [{ message: 'boom', code: 'XX000' }, 500],
   ]
   for (const [error, status] of cases) {

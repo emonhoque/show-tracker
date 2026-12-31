@@ -13,6 +13,9 @@ export function presaleFailure(error: { code?: string; message?: string } | null
   if (message === 'presale_locked') {
     return NextResponse.json({ error: 'This presale can no longer be changed: it has started, was cancelled, or its reminder is already being delivered or was delivered.' }, { status: 409 })
   }
+  if (message === 'presale_show_cancelled') {
+    return NextResponse.json({ error: 'Presales cannot be added to a cancelled show.' }, { status: 409 })
+  }
   if (error?.code === '23505') return NextResponse.json({ error: 'This presale is already listed for the show.' }, { status: 409 })
   if (error?.code === '42501') return NextResponse.json({ error: 'Only the member who added this presale, or an administrator, can change it.' }, { status: 403 })
   if (error?.code === 'P0002') return NextResponse.json({ error: 'Presale not found' }, { status: 404 })
