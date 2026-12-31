@@ -10,7 +10,7 @@ import { healthChecksOn } from '@/lib/monitoring/health.server'
 
 // Monitoring: what is set up, and the alerts through Pushover with their switches and newest attempts. Full administrators only, checked here and
 // again by each database function on their own session; a permission for one area of Administration does not open this. The credentials are the owner's, in the
-// deployment's settings: this route says whether they are there, and can neither show nor change them. No page uses it yet (lib/monitoring/README.md).
+// deployment's settings: this route says whether they are there, and can neither show nor change them. Used by the Alerts tab of Integrations & Jobs.
 export const dynamic = 'force-dynamic'
 
 const failed = (method: string, error: unknown) => {

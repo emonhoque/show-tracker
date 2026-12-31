@@ -8,6 +8,8 @@ import {
 import { INTEGRATION_TAB_LABELS, type IntegrationTab } from '@/lib/admin-integrations-tabs'
 import { adminAgo } from '@/lib/admin-time'
 import { DISCORD_KINDS, attentionCounts, effectiveChannel, presalesHaveNoChannel, type DiscordSettings } from '@/lib/discord-admin'
+import { alertsLine, monitoringNotices } from '@/lib/admin-monitoring'
+import type { MonitoringLoad } from './AlertsAdmin'
 import type { DiscordLoad } from './DiscordAdmin'
 import './admin-directories.css'
 import './discord-admin.css'
@@ -18,7 +20,7 @@ import './discord-admin.css'
 
 type Item = { key: string; text: string; tab: IntegrationTab; tone: StateTone }
 
-export function attentionItems(facts: IntegrationFacts, discord: DiscordLoad): Item[] {
+export function attentionItems(facts: IntegrationFacts, discord: DiscordLoad, monitoring: MonitoringLoad): Item[] {
   const items: Item[] = []
   const add = (tab: IntegrationTab, key: string, tone: StateTone, text: string) => items.push({ key, text, tab, tone })
   if (stateForSpotify(facts.spotify) === 'not_configured') add('music', 'spotify', 'warning', 'Spotify credentials are not set, so artist search and release sync are unavailable.')
@@ -37,19 +39,21 @@ export function attentionItems(facts: IntegrationFacts, discord: DiscordLoad): I
     if (counts.failed > 0) add('discord', 'discord-failed', 'danger', `${counts.failed} Discord ${counts.failed === 1 ? 'delivery has' : 'deliveries have'} failed.`)
     if (counts.uncertain > 0) add('discord', 'discord-uncertain', 'warning', `${counts.uncertain} Discord ${counts.uncertain === 1 ? 'delivery is' : 'deliveries are'} uncertain: a post may have happened, so it is never retried automatically.`)
   }
-  // Failures first; the order within each kind stays Music, System, Discord.
+  if (monitoring.phase === 'error') add('alerts', 'alerts-read', 'warning', 'The alerts could not be read.')
+  if (monitoring.phase === 'ready') monitoringNotices(monitoring.status).forEach(({ tone, text }, index) => add('alerts', `alerts-${index}`, tone, text))
+  // Failures first; the order within each kind stays Music, System, Discord, Alerts.
   return [...items.filter((item) => item.tone === 'danger'), ...items.filter((item) => item.tone === 'warning')]
 }
 
-export function IntegrationsOverview({ facts, discord, onOpen }: { facts: IntegrationFacts; discord: DiscordLoad; onOpen: (tab: IntegrationTab) => void }) {
-  const items = attentionItems(facts, discord)
-  const rows: Array<[IntegrationTab, string]> = [['music', musicLine(facts)], ['discord', discordLine(discord)], ['system', systemLine(facts)]]
+export function IntegrationsOverview({ facts, discord, monitoring, onOpen }: { facts: IntegrationFacts; discord: DiscordLoad; monitoring: MonitoringLoad; onOpen: (tab: IntegrationTab) => void }) {
+  const items = attentionItems(facts, discord, monitoring)
+  const rows: Array<[IntegrationTab, string]> = [['music', musicLine(facts)], ['discord', discordLine(discord)], ['system', systemLine(facts)], ['alerts', monitoringLine(monitoring)]]
   return (
     <div className="grid gap-5">
       <section className="discord-section" aria-labelledby="overview-attention-heading">
         <h2 id="overview-attention-heading" className="discord-section-title">Needs attention</h2>
         {items.length === 0
-          ? <p className="admin-card-lede">{discord.phase === 'loading' ? 'Checking the Discord records…' : 'Nothing in Show Tracker’s records needs attention. That is not a check that every service is working.'}</p>
+          ? <p className="admin-card-lede">{discord.phase === 'loading' || monitoring.phase === 'loading' ? 'Checking the records…' : 'Nothing in Show Tracker’s records needs attention. That is not a check that every service is working.'}</p>
           : (
             <ul className="integrations-rows">
               {items.map((item) => (
@@ -89,6 +93,12 @@ function discordLine(discord: DiscordLoad): string {
   if (discord.phase === 'error') return 'Could not be read'
   const { pending } = attentionCounts(discord.settings)
   return `${discord.settings.server ? 'Server set' : 'No server set'} · ${announced(discord.settings)} of ${DISCORD_KINDS.length} announcement types have a channel${pending ? ` · ${pending} waiting` : ''}`
+}
+
+function monitoringLine(monitoring: MonitoringLoad): string {
+  if (monitoring.phase === 'loading') return 'Loading…'
+  if (monitoring.phase === 'error') return 'Could not be read'
+  return monitoring.phase === 'demo' ? 'Not available in the demo' : alertsLine(monitoring.status, monitoring.at)
 }
 
 function systemLine({ notifications: { scheduler }, generated_at: now }: IntegrationFacts): string {

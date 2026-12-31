@@ -1,4 +1,4 @@
-// Integrations & Jobs by domain, with the Discord administration (FT-0317): the four tabs (keyboard, address), the Overview, the
+// Integrations & Jobs by domain, with the Discord administration (FT-0317): the tabs (keyboard, address), the Overview, the
 // Discord tab (server, destinations, validation, confirmation before a change of where announcements go, bots, delivery history),
 // and every empty, failed and not-configured state. Rendered with the shared jsdom harness (tests/helpers/ui/route-harness.mjs):
 // the real page, a stubbed fetch, no network. The ids are made up.
@@ -46,7 +46,10 @@ const delivery = (n, extra = {}) => ({
 })
 const deliveryPage = (rows, total, pageNumber = 1) => ({ rows, total, page: pageNumber, page_size: 25 })
 
-const base = { '/api/profile': json({ id: 'fixture-member', display_name: 'Fixture Member', avatar_url: null, is_admin: true }) }
+/** The alerts as they are delivered: off (their own suite is route-integrations-alerts.test.mjs). */
+const alerts = { alerts: { setup: 'not_configured', enabled: false, categories: [], last_sent_at: null, last_day: { sent: 0, failed: 0, unknown: 0 }, waiting: 0, paused_until: null, attempts: [] }, heartbeats: false, health_checks: false }
+
+const base = { '/api/admin/monitoring': json(alerts), '/api/profile': json({ id: 'fixture-member', display_name: 'Fixture Member', avatar_url: null, is_admin: true }) }
 const integrationsPage = (search = '') => async () => {
   window.history.replaceState(null, '', `${PATH}${search}`)
   return page('components/admin/IntegrationsJobs.tsx')()
@@ -100,11 +103,11 @@ function routes({ factsBody = json(facts()), discord = json(settings()), history
   }
 }
 
-test('tabs: four tabs, Overview first, the address names the tab, and a bad address falls back to Overview', async (t) => {
+test('tabs: five tabs, Overview first, the address names the tab, and a bad address falls back to Overview', async (t) => {
   const { table } = routes()
   await mount(t, integrationsPage(), table, async (view) => {
     const tabs = [...view.container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim())
-    assert.deepEqual(tabs, ['Overview', 'Music', 'Discord', 'System'])
+    assert.deepEqual(tabs, ['Overview', 'Music', 'Discord', 'System', 'Alerts'])
     assert.equal(view.container.querySelector('[role="tablist"]').getAttribute('aria-label'), 'Integrations & Jobs')
     assert.equal(selectedTab(view), 'Overview')
     for (const tab of view.container.querySelectorAll('[role="tab"]')) assert.ok(tab.getAttribute('aria-controls'), 'each tab controls a panel')
@@ -142,11 +145,11 @@ test('tabs: the arrow keys move between the tabs, Home and End jump, and the tab
     await key('Discord', 'ArrowLeft')
     assert.equal(selectedTab(view), 'Music')
     await key('Music', 'End')
-    assert.equal(selectedTab(view), 'System')
-    await key('System', 'Home')
+    assert.equal(selectedTab(view), 'Alerts')
+    await key('Alerts', 'Home')
     assert.equal(selectedTab(view), 'Overview')
     // Only the selected tab is in the tab order (roving tabindex).
-    assert.deepEqual([...view.container.querySelectorAll('[role="tab"]')].map((candidate) => candidate.getAttribute('tabindex')), ['0', '-1', '-1', '-1'])
+    assert.deepEqual([...view.container.querySelectorAll('[role="tab"]')].map((candidate) => candidate.getAttribute('tabindex')), ['0', '-1', '-1', '-1', '-1'])
   })
 })
 
@@ -154,7 +157,7 @@ test('Overview: one summary per tab, and what needs attention from counts, not f
   const { table } = routes()
   await mount(t, integrationsPage(), table, async (view) => {
     const text = panel(view)
-    for (const heading of ['Needs attention', 'Music', 'Discord', 'System']) assert.match(text, new RegExp(heading))
+    for (const heading of ['Needs attention', 'Music', 'Discord', 'System', 'Alerts']) assert.match(text, new RegExp(heading))
     assert.match(text, /1 Discord delivery has failed/)
     assert.match(text, /2 Discord deliveries are uncertain/)
     assert.match(text, /Server set · 2 of 4 announcement types have a channel · 3 waiting/, 'waiting is routine: it is in the row, not in what needs attention')

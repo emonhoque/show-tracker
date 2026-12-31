@@ -329,7 +329,7 @@ test('in effect: a presale with no channel of its own uses the shows channel; no
 })
 
 test('tabs: the address names the tab; anything else is Overview; other parameters are kept', () => {
-  assert.deepEqual(tabs.INTEGRATION_TABS, ['overview', 'music', 'discord', 'system'])
+  assert.deepEqual(tabs.INTEGRATION_TABS, ['overview', 'music', 'discord', 'system', 'alerts'])
   assert.equal(tabs.integrationTabFromSearch('discord'), 'discord')
   for (const value of [null, undefined, '', 'Discord', 'bogus', 'discord ']) assert.equal(tabs.integrationTabFromSearch(value), 'overview')
   assert.equal(tabs.integrationTabHref('discord', new URLSearchParams('')), '/profile/settings/admin/integrations?tab=discord')

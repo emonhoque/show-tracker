@@ -4,7 +4,7 @@ Operational problems, told to the one person who runs Show Tracker, even while t
 [lib/notifications](../notifications/README.md), and neither knows the other. How this fits with outside monitors is in [lib/monitoring](../monitoring/README.md).
 
 **State: prepared, off.** Without the two keys nothing is recorded or sent, and with them nothing until a full administrator turns the channel on. Only the scheduled jobs are
-reported (`active`); the other categories are `reserved` until the code that reports them exists. No page shows the switches yet.
+reported (`active`); the other categories are `reserved` until the code that reports them exists. The switches are in the Alerts tab of Integrations & Jobs.
 
 ```
 a feature or job ──► index.server.ts ──► alerts.ts ──► the database: is a message due? (MIG-190)
