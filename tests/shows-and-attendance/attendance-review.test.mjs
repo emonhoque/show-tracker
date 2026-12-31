@@ -70,6 +70,7 @@ test('the sets sheet and the post-show review', async (t) => {
   const { ArtistsSeen } = await import('../../components/ArtistsSeen.tsx')
   const { ReviewCard } = await import('../../components/home/ReviewCard.tsx')
   const { ShowReview } = await import('../../components/home/ShowReview.tsx')
+  const { unsavedWork } = await import('../../lib/unsaved-work.ts')
   const { FeatureVisibilityProvider } = await import('../../components/features/FeatureVisibility.tsx')
 
   const document = window.document
@@ -212,10 +213,12 @@ test('the sets sheet and the post-show review', async (t) => {
       assert.match(text(), /or 0 if it was free/)
       assert.deepEqual([writes(sent), events], [[], []])
       await type('45.50')
+      assert.equal((await unsavedWork()).here, true, 'a sign-out asks about it first')
       await click(button('Done'))
       assert.deepEqual(writes(sent), [['PUT', '/api/shows/show-1/costs', { expected: [], inserts: [{ category: 'ticket', amount_minor: 4550, note: null }] }], DONE])
       assert.deepEqual(events, ['done', 'closed'])
       await view.unmount()
+      assert.equal((await unsavedWork()).here, false)
     })
 
     await t.test('a saved price says so in its place and is not asked for again; one that was recorded elsewhere meanwhile counts too', async () => {

@@ -1,4 +1,4 @@
--- Provisional number (V2.3.8): presale reminders in Show Tracker (FT-0314, DEC-1053).
+-- MIG-179 (V2.3.8): presale reminders in Show Tracker (FT-0314, DEC-1053).
 --
 -- One function for the scheduled notification job: which members to remind of a presale that is about to start. The Discord reminder is not touched: its
 -- ledger (public.presale_deliveries) is neither read nor written here, so the two channels never wait for each other.

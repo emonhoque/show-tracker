@@ -244,6 +244,14 @@ export async function showPresaleChecks(db, ok) {
     seen.early = await ids(before(30), before(1))
     seen.started = await ids(before(0), before(-15))
     seen.tooWide = await ids(before(60 * 49), before(0))
+    // A suspended member and one whose deletion is scheduled are not reminded (MIG-173); both are again once that has ended.
+    await db.query(`insert into private.account_suspensions (user_id, reason) values ($1, 'Fixture')`, [going])
+    seen.suspended = await ids(before(15), before(0))
+    await db.query('delete from private.account_suspensions where user_id = $1', [going])
+    await db.query(`insert into private.account_deletions (user_id, by_member, due_at) values ($1, true, now() + interval '14 days')`, [maybe])
+    seen.leaving = await ids(before(15), before(0))
+    await db.query('delete from private.account_deletions where user_id = $1', [maybe])
+    seen.kept = await ids(before(15), before(0))
     // The ticket is secured, and the answer changes: judged when the reminder is due.
     await db.query(`insert into public.show_ticket_status (show_id, user_id, status) values ($1, $2, 'secured')`, [show, maybe])
     seen.ticket = await ids(before(15), before(0))
@@ -263,7 +271,7 @@ export async function showPresaleChecks(db, ok) {
     seen.added = await ids(before(15, other), other)
     await cancel(BEN, called)
     seen.cancelled = await ids(before(15, other), other)
-    return (shape && seen.early === '' && seen.started === '' && seen.tooWide === '' && seen.ticket === going && seen.old === '' && seen.moved === everyone &&
+    return (shape && seen.early === '' && seen.started === '' && seen.tooWide === '' && seen.suspended === maybe && seen.leaving === going && seen.kept === everyone && seen.ticket === going && seen.old === '' && seen.moved === everyone &&
       seen.postponed === everyone && seen.cancelledShow === '' && seen.back === '' && seen.added === everyone && seen.cancelled === '') || JSON.stringify(seen)
   })
 

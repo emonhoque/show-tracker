@@ -69,7 +69,7 @@ function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDi
         <DialogHeader>
           <DialogTitle>{presale ? 'Edit presale' : 'Add a presale'}</DialogTitle>
           <DialogDescription>
-            The group is reminded in Discord {PRESALE_REMINDER_LEAD_MINUTES} minutes before it starts. Changing the time moves that reminder; it is never sent twice.
+            The group is reminded in Discord {PRESALE_REMINDER_LEAD_MINUTES} minutes before it starts. Members who are Going or Maybe and have no ticket are reminded in Show Tracker too. Changing the time moves both.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>

@@ -4,6 +4,18 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.8] - Unreleased
+
+One place to finish a show after it is over, and a reminder in Show Tracker before a presale starts. The update does not remove or change member data.
+
+### Added
+- **Presale reminders** — If you are Going or Maybe and have no ticket yet, Show Tracker reminds you up to 15 minutes before a presale starts. The reminder is in the Notification Center; for a push notification, turn on Presales in Settings, Notifications. The reminder in Discord stays as it is.
+
+### Improved
+- **After a show** — Review on Home opens one sheet with what is still open for that night: the sets you saw, your Set of the Night, what the ticket cost and merch. Everything is optional, and each answer is saved right away. Features you have hidden are not asked about.
+
+---
+
 ## [2.3.7] - 2026-12-30
 
 What you save is safer: no change overwrites somebody else's, nothing is added twice, and a tab never saves for the wrong person. Administrators can suspend an account, and whoever is suspended can appeal. The update does not remove or change member data.

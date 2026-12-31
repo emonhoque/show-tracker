@@ -4,6 +4,7 @@ import { useEffect, useId, type RefObject } from 'react'
 import { ActionButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTicketPrice } from '@/lib/hooks/use-ticket-price'
+import { useUnsavedWork } from '@/lib/hooks/use-unsaved-work'
 import type { ExpenseRequest, TicketPriceQuestion as Question } from '@/lib/ticket-price'
 
 /**
@@ -23,6 +24,7 @@ export function TicketPriceQuestion({ question, onClose, onSaved = onClose, requ
 }) {
   const { amount, setAmount, error, saving, save } = useTicketPrice({ question, onClose: onSaved, request })
   const id = useId()
+  useUnsavedWork(amount.trim() !== '')
   useEffect(() => {
     if (!unsavedRef) return
     unsavedRef.current = amount.trim() ? () => save() : null

@@ -193,7 +193,7 @@ function EditorForm({ draft, onChange, lookups, check, poster, onSubmit, submitL
           <EditorSection title="Presale" open={presaleOpen} onOpenChange={setPresaleOpen} status={presaleDraftEntered(draft.presale) ? 'Will be added' : undefined}>
             <div data-field="presale" className="show-editor-stack">
               <p className="show-editor-hint">
-                Announced in Discord, with a reminder {PRESALE_REMINDER_LEAD_MINUTES} minutes before it starts.{hasPresales ? ' Presales this show already has are changed on its page.' : ''}
+                Announced in Discord, with a reminder {PRESALE_REMINDER_LEAD_MINUTES} minutes before it starts. Members who are Going or Maybe and have no ticket are reminded in Show Tracker too.{hasPresales ? ' Presales this show already has are changed on its page.' : ''}
               </p>
               <PresaleFields draft={draft.presale} onChange={(presale) => set('presale', presale)} />
               {problem('presale') && <p role="alert" className="text-xs font-medium text-danger">{problem('presale')}</p>}
