@@ -42,7 +42,7 @@ type PaletteSource = {
   'selected-foreground'?: string
 }
 export type Palette = Required<PaletteSource>
-type Theme = { label: string; experimental?: true } & Record<Appearance, PaletteSource>
+type Theme = { label: string } & Record<Appearance, PaletteSource>
 
 const statusLight = { success: '#146c3e', warning: '#7a5600', danger: '#9f1239' }
 const statusDark = { success: '#7fd6a8', warning: '#e8c074', danger: '#fda4af' }
@@ -206,7 +206,6 @@ export const themeRegistry = {
   // browser supports backdrop filtering and the member has not asked for reduced transparency.
   prism: {
     label: 'Prism',
-    experimental: true,
     light: {
       background: '#eef1f7',
       surface: '#ffffff',
@@ -312,11 +311,6 @@ export function fieldTones(id: ThemeId, appearance: Appearance) {
 
 export function isThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && Object.hasOwn(themeRegistry, value)
-}
-
-export function isExperimentalTheme(id: ThemeId) {
-  const theme: Theme = themeRegistry[id]
-  return theme.experimental === true
 }
 
 /** A current theme id, or the replacement of a retired one; null for anything else. */

@@ -1,9 +1,8 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { Badge } from '@/components/ui/badge'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { isExperimentalTheme, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
+import { themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 
 const viewports = [
   { value: '390', label: 'Phone 390' },
@@ -40,10 +39,7 @@ export function ThemeWorkshop() {
         const headingId = `${headingPrefix}-${id}`
         return (
           <section key={id} aria-labelledby={headingId} className="space-y-2">
-            <h3 id={headingId} className="flex flex-wrap items-center gap-2 text-base font-bold">
-              {label}
-              {isExperimentalTheme(id) && <Badge variant="outline">Experimental</Badge>}
-            </h3>
+            <h3 id={headingId} className="text-base font-bold">{label}</h3>
             <div className="overflow-x-auto rounded-card border border-border bg-muted/40 p-2">
               <div className="flex w-max gap-3">
                 {modes.map((mode) => (

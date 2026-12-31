@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-/* Theme-scoped material for Prism (experimental); matches nothing in any other theme. */
+/* Theme-scoped material for Prism; matches nothing in any other theme. */
 @import "./themes/prism.css";
 
 /* Dark is the server-rendered <html data-appearance>: "dark", or "system" while the device prefers dark. */

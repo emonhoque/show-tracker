@@ -390,6 +390,7 @@ test('the appearance choices keep keyboard focus while a choice saves', async (t
       : Promise.resolve(json(200, saved))))
     window.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
     await render(createElement(ThemeProvider, { initialPreferences: saved }, createElement(AppearancePicker, { variant: 'compact' })))
+    assert.deepEqual([...doc.querySelectorAll('.theme-option-label')].map((label) => label.textContent), ['MonochromeApp default', 'Blacklight', 'Lemonade', 'Crimson', 'Prism'], 'no theme carries another mark')
     const choice = doc.querySelector('input[type="radio"][value="crimson"]')
     choice.focus()
     await act(async () => choice.click())
