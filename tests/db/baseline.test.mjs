@@ -1207,15 +1207,12 @@ ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-0
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
     JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
-  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug', 'show_series_guard_recycled', 'aa_created_once')`))[0].c === 0 &&
+  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug', 'show_series_guard_recycled', 'aa_created_once', 'show_series_count_new')`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')
     and not (pronamespace = 'private'::regnamespace and proname in ('apply_directory_change', 'correction_record', 'correction_current', 'correction_topics'))
+    and not (pronamespace = 'public'::regnamespace and proname = 'check_usage_counting')
     and not (pronamespace = 'public'::regnamespace and proname = 'delete_group' and prosrc like '%private.require_permission(''groups.delete'')%')`))[0].c === 0)
 
-console.log('How much a member adds, observed only (FT-0297)')
-const memberUsage = await installed()
-await memberUsageChecks(memberUsage, ok)
-await memberUsage.close()
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
   and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') group by privilege_type order by privilege_type`)
@@ -2218,9 +2215,9 @@ await signInMethodChecks(signInMethods, ok)
 await signInMethods.close()
 
 console.log('How much a member adds, observed only (FT-0297)')
-const memberUsage = await installed()
-await memberUsageChecks(memberUsage, ok)
-await memberUsage.close()
+const countedAdditions = await installed()
+await memberUsageChecks(countedAdditions, ok)
+await countedAdditions.close()
 
 console.log('New shows announced once, and Apple Music links added to release messages (V2.2.7)')
 const newShows = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

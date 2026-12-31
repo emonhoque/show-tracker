@@ -166,11 +166,13 @@ export async function accountStatesChecks(db, ok) {
   await as(home, () => q("select public.set_my_hall_of_fame($1::jsonb, '{}'::jsonb)", [JSON.stringify({ concerts: [{ show: PAST }] })]))
   /** Every table, and every function that reads one record, asked as another member for anything of Ben. */
   const traces = async () => {
-    const tables = (await q("select c.relname t from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v') and has_table_privilege('authenticated', c.oid, 'select') order by 1")).map((r) => r.t)
+    const tables = (await q("select c.relname t from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v') and has_any_column_privilege('authenticated', c.oid, 'select') order by 1")).map((r) => r.t)
     const functions = (await q(`select p.proname f from pg_proc p where p.pronamespace = 'public'::regnamespace and p.pronargs - p.pronargdefaults = 1 and p.proargtypes[0] = 'uuid'::regtype and p.provolatile = 's'
       and has_function_privilege('authenticated', p.oid, 'execute') order by 1`)).map((r) => r.f)
+    // Only the columns a member may read: a table granted by column refuses `*` (rsvp_guests).
+    const columns = async (table) => (await one(`select string_agg(quote_ident(attname), ',' order by attnum) c from pg_attribute where attrelid = $1::regclass and attnum > 0 and not attisdropped and has_column_privilege('authenticated', attrelid, attnum, 'select')`, [`public.${table}`])).c
     const found = [], ask = (sql, params) => as(cal, () => q(sql, params)).catch(() => [])
-    for (const table of tables) if (/"Ben"/.test(JSON.stringify(await ask(`select * from public.${table}`)) .replaceAll(BEN, '"Ben"'))) found.push(table)
+    for (const table of tables) if (/"Ben"/.test(JSON.stringify(await ask(`select ${await columns(table)} from public.${table}`)) .replaceAll(BEN, '"Ben"'))) found.push(table)
     for (const f of functions) {
       const [of, nobody] = [await ask(`select to_jsonb(t) r from public.${f}($1) t`, [BEN]), await ask(`select to_jsonb(t) r from public.${f}($1) t`, [id(9, 9)])].map((answer) => JSON.stringify(answer))
       if (of !== nobody) found.push(`${f}, of the member`)

@@ -37,7 +37,7 @@ export async function answerVisibilityChecks(db, ok) {
     for (const [kind, from, to] of schedule) await q('insert into public.show_schedule_items (show_id, kind, label, starts_at, ends_at) values ($1, $2, $2, $3, $4)', [show, kind, at(from), to === null ? null : at(to)])
     await q('insert into public.companion_arrivals (user_id, show_id) values ($1, $2)', [BEN, show])
     const window = showWindow(at(start), schedule.map(([kind, from, to]) => ({ kind, starts_at: at(from), ends_at: to === null ? null : at(to) })))
-    if (lifecycle) await q('update public.shows set lifecycle_status = $2 where id = $1', [show, lifecycle])
+    if (lifecycle) await q('update public.shows set lifecycle_status = $2, lifecycle_changed_at = now() where id = $1', [show, lifecycle])
     shows.push({ show, name, open: !lifecycle && now < Date.parse(window.closesAt) })
   }
   const seen = new Set((await member(ADA, () => q('select show_id from public.companion_arrivals'))).map((row) => row.show_id))
