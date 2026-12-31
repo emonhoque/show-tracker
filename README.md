@@ -331,6 +331,7 @@ Now sign in and choose your name and username. Settings → Administration → R
 | `ACCOUNT_RECORDS_BLOB_TOKEN` | Before account deletion is turned on | Token of a second, **private** Vercel Blob store used for nothing else. It keeps a record of suspensions and deletions, without names, for the time after a restored backup; without it no account is deleted |
 | `INVITATION_EMAIL_DAILY_LIMIT` | Optional | Invitation emails per rolling 24 hours, 40 by default, at most 100 |
 | `NOTIFICATIONS_SCHEDULER_ACTIVE` | Optional | Set to `1` only once a scheduler is calling `/api/cron/notifications`; until then the app says that scheduled notifications aren't switched on ([Notifications](#notifications-and-push)) |
+| `USAGE_LIMITS_ENFORCED` | Optional | Leave unset. What members add is only counted; set to `1` just before the limits are turned on in the database, an upload that cannot be counted is then refused for the moment |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | For push | Web Push keys from `npx web-push generate-vapid-keys --json`, and a `mailto:` or https contact; push stays unavailable without them |
 | `CALENDAR_FEED_BASE_URL` | For calendar subscriptions | The https address of your calendar gateway ([gateway/calendar-feed](gateway/calendar-feed/README.md)); unset, Settings → Calendar issues no link |
 | `SONGSTATS_API_KEY` | Optional | Server-only key for the artist popularity import; without it the import is disabled and nothing else changes |

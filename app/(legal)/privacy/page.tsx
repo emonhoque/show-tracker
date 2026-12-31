@@ -14,7 +14,7 @@ export default function PrivacyPolicy() {
     <article className="legal-document">
       <header>
         <h1>Privacy Policy</h1>
-        <p>Last updated December 30, 2026</p>
+        <p>Last updated December 31, 2026</p>
       </header>
 
       <section>
@@ -64,6 +64,13 @@ export default function PrivacyPolicy() {
           as IP addresses, browser type and request times, to operate and secure the service. We also measure page
           performance (load timings, device type and the page address without its query string), excluding the sign-in
           pages, the Journal and Studio.</p>
+        <p><strong>How much you add.</strong> To notice misuse we count the posters and merchandise photos you upload and the shows,
+          artists, venues and groups you add. What administrators add is not counted. With your account we store the time, how many,
+          whether it was an image, an artist or another shared record, and whether it was over a limit, but not which record or image. For an
+          image we also keep a random number, so that a repeated request is not counted twice. Such an entry counts for 24 hours. It is deleted
+          when the next addition by any member is counted after that, or with your account.</p>
+        <p>When a count reaches half of a limit we have set for an hour or a day, we also note the day, the limit and how high the count was,
+          without your name or account. We keep these notes for at least 60 days.</p>
       </section>
 
       <section>
@@ -86,13 +93,10 @@ export default function PrivacyPolicy() {
           badges you have earned. Your email address, expenses, merchandise collection, ticket notes, goals, bucket list,
           checklists, Journal and Studio are not shown to other members.
           Administrators can see member email addresses and manage invitations, accounts and shared records.</p>
-        <p>An administrator can give a member access to manage part of the shared records, such as venues, artists or shows. That
-          member never sees your email address or your private records, and what they change is recorded with their name.
-          Features an administrator previews for themselves are saved with their account.</p>
-        <p>When you suggest a correction, the administrators of that kind of record see your name, your suggestion, your note
-          and the link you add. Other members do not. You can follow its status, and withdraw it while it is pending.</p>
-        <p>If an account is suspended or scheduled to be deleted by an administrator, full administrators see who decided it, when and why, and
-          the appeal its owner sends. The answer is sent to the owner by email. Other members see none of it.</p>
+        <p>Administrators can be given total figures from the notes on how much is added, such as the highest count of a day and how often
+          a limit was passed. They carry no name, but in a small group a figure may suggest who it was about. The people who run the servers
+          could technically also open the entries stored with an account. Separately, administrators can see in a log of changes who added or
+          changed a shared record.</p>
         <p><strong>Your Journal is yours alone.</strong> No page shows your cards, photos or notes to anyone else, administrators
           included, and nothing tells other members whether you have any. Administrators see only how much space all Journals take
           together. The people who run the servers hold the keys to the database and the photo store and could technically open what

@@ -27,6 +27,7 @@ import type { NotificationStore } from '@/lib/notifications/store'
  *  11. journal           once a day: files of the Journal that belong to no photo any more are deleted (MIG-135). It has nothing to do with
  *                        notifications and stands here, last, so that no second scheduler is needed;
  *  12. accounts          once an hour: deletions whose day has come, reminders of them, open appeals (lib/accounts/job.server.ts). Here for the same reason.
+ *  13. counting          once an hour: every counter of what members add is tried and undone (FT-0297). Here for the same reason.
  *
  * Every step is idempotent (dedup keys, a unique delivery per device, leases), so a run that dies halfway or two overlapping
  * calls cannot send anything twice. The run ledger (public.job_runs) keeps one live run per job; an overlapping call
@@ -41,7 +42,7 @@ export type JobSummary =
   | { status: 'busy' }
   | { status: 'succeeded' | 'failed'; counts: Record<string, number>; failedSteps: string[] }
 
-export async function runNotificationJob(store: NotificationStore, sender: PushSender | null, now: Date = new Date(), tidyJournal?: () => Promise<Record<string, number>>, accounts?: () => Promise<Record<string, number>>): Promise<JobSummary> {
+export async function runNotificationJob(store: NotificationStore, sender: PushSender | null, now: Date = new Date(), tidyJournal?: () => Promise<Record<string, number>>, accounts?: () => Promise<Record<string, number>>, checkCounting?: () => Promise<Record<string, number>>): Promise<JobSummary> {
   const runId = await store.startRun(JOB_NAME, JOB_LEASE_SECONDS)
   if (!runId) return { status: 'busy' }
   const deadline = Date.now() + JOB_BUDGET_MS
@@ -72,6 +73,7 @@ export async function runNotificationJob(store: NotificationStore, sender: PushS
   if (now.getUTCMinutes() < 5 && now.getUTCHours() % 6 === 3) await step('maintenance', () => store.maintenance())
   if (tidyJournal && now.getUTCMinutes() < 5 && now.getUTCHours() === 10) await step('journal', tidyJournal)
   if (accounts && now.getUTCMinutes() < 5) await step('accounts', accounts)
+  if (checkCounting && now.getUTCMinutes() < 5) await step('counting', checkCounting)
 
   const status = failedSteps.length ? 'failed' : 'succeeded'
   await store.finishRun(runId, status, { ...counts, failed_steps: failedSteps.length, ...(failedSteps.length ? { failed_step_names: failedSteps } : {}) }, failedSteps.length ? 'step_failed' : undefined)

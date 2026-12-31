@@ -182,7 +182,7 @@ export const ROUTINES = {
     'private.check_import_epoch(text)', 'private.keep_import_holds(text, uuid[], jsonb, text)', 'private.quiet_show_text(uuid)',
     'private.apply_directory_change(text, uuid, jsonb, jsonb)', 'private.keep_data_transfer(uuid, text, text, text, text, integer, text, jsonb)',
     // V2.2.5 (FT-0250): a member's own export, only the signed-in member; it notes a time and answers how long to wait.
-    'public.begin_personal_export()',
+    'public.begin_personal_export()', 'public.begin_upload(uuid)',
     // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
     'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
     'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
@@ -315,7 +315,7 @@ export const ROUTINES = {
     'private.show_zone(text)', 'public.correct_venue_dates(uuid, text, text, jsonb, jsonb, text)', 'public.record_badge_holds(jsonb, text)',
     'public.badge_holds_of(uuid)', 'public.goal_terms_of(uuid)',
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
-    'public.calendar_feed_events(text)',
+    'public.calendar_feed_events(text)', 'public.check_usage_counting(boolean, boolean)', 'public.note_uncounted_upload()',
     // FT-0396 (MIG-119): the daily artist picture job: which artists are due, and what Spotify answered for one of them.
     // V2.3.3 (MIG-165): keeps what Spotify said about a pasted link when a member saves it in Top Picks.
     'public.keep_music_references(jsonb)',

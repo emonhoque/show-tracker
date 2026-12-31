@@ -60,6 +60,7 @@ import { signInMethodChecks } from './features/sign-in-methods-database.mjs'
 import { accountDeletionChecks } from './features/account-deletion-database.mjs'
 import { accountRecordsChecks } from './features/account-records-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
+import { memberUsageChecks } from './features/member-usage-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
@@ -1201,7 +1202,7 @@ ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
   (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
-ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch, the slug (MIG-043) and repeated requests (MIG-172); the MAINT-22 data overview only counts and lists groups (MIG-052), a directory import changes a group only for an administrator (V2.2.5), and corrections and groups.manage use it behind their own checks (MIG-159, MIG-163)',
+ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch, the slug (MIG-043) repeated requests (MIG-172) and the count of new groups, which the hourly check tries and undoes (FT-0297); the MAINT-22 data overview only counts and lists groups (MIG-052), a directory import changes a group only for an administrator (V2.2.5), and corrections and groups.manage use it behind their own checks (MIG-159, MIG-163)',
   (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
@@ -1210,6 +1211,11 @@ ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-0
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')
     and not (pronamespace = 'private'::regnamespace and proname in ('apply_directory_change', 'correction_record', 'correction_current', 'correction_topics'))
     and not (pronamespace = 'public'::regnamespace and proname = 'delete_group' and prosrc like '%private.require_permission(''groups.delete'')%')`))[0].c === 0)
+
+console.log('How much a member adds, observed only (FT-0297)')
+const memberUsage = await installed()
+await memberUsageChecks(memberUsage, ok)
+await memberUsage.close()
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
   and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') group by privilege_type order by privilege_type`)
@@ -2210,6 +2216,11 @@ console.log('Connecting and removing a way to sign in (MIG-175)')
 const signInMethods = await installed()
 await signInMethodChecks(signInMethods, ok)
 await signInMethods.close()
+
+console.log('How much a member adds, observed only (FT-0297)')
+const memberUsage = await installed()
+await memberUsageChecks(memberUsage, ok)
+await memberUsage.close()
 
 console.log('New shows announced once, and Apple Music links added to release messages (V2.2.7)')
 const newShows = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

@@ -10,6 +10,7 @@ import { MAX_UPLOAD_IMAGE_BYTES, MAX_UPLOAD_REQUEST_BYTES, UPLOAD_SERVER_MESSAGE
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { demoRestriction } from '@/lib/demo/restrictions'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { placeForUpload } from '@/lib/usage-limits.server'
 
 // The poster and merchandise upload routes share this handler (Bundle 7B). The browser prepares the image first
 // (lib/image-upload-client.ts) so the request fits the hosting platform's body limit; nothing here trusts that:
@@ -72,6 +73,14 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind):
     // The stored file is public: it goes without the camera's data (place, time, device), the orientation kept (DR-505).
     const picture = withoutCameraData(new Uint8Array(await file.arrayBuffer()), file.type)
     if (!picture) return NextResponse.json({ error: messages.notAnImage }, { status: 400 })
+
+    // Counted for the member before anything is stored (MIG-182). While the limits only observe, every upload goes on, counted or not.
+    const place = await placeForUpload(supabase)
+    if (!place.go) {
+      return 'wait' in place
+        ? NextResponse.json({ error: messages.tooMany }, { status: 429, headers: { 'Retry-After': String(place.wait) } })
+        : NextResponse.json({ error: messages.notCounted }, { status: 503, headers: { 'Retry-After': '30' } })
+    }
 
     // Unique name under the upload's UTC year and month (lib/blob-paths.ts); extension from the validated type
     const filename = newUploadPath(kind, imageExtensionFor(file.type)!)

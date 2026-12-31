@@ -57,6 +57,10 @@ export const TRIGGER_KEEP = [
   ['merch_item_images', 'merch_item_images_list_unused'],
   // Who added a show (MIG-088): records a creator only for a member's own session; the importer has none, so it records nothing.
   ['shows', 'shows_record_creator'],
+  // Lengths and formats of what a signed-in person writes (MIG-160): the importer has no session, so older values pass as they are.
+  ['shows', 'shows_field_rules'], ['merch_items', 'merch_items_field_rules'], ['merch_item_images', 'merch_item_images_field_rules'], ['show_costs', 'show_costs_field_rules'],
+  // How much a member adds (MIG-163): counts only for a signed-in member who is no administrator; the importer has none, so it counts nothing.
+  ['shows', 'shows_count_new'], ['artists', 'artists_count_new'], ['venues', 'venues_count_new'],
   // Venue time zone (MIG-090): validates a zone name when one is set; the importer never writes one.
   ['venues', 'venues_time_zone_valid'],
   ['venues', 'venues_time_zone_guarded'],

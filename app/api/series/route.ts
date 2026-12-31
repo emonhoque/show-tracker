@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
+import { entityWriteError } from '@/lib/entities'
 import { SERIES_COLUMNS } from '@/lib/series'
 import { seriesCreateSchema } from '@/lib/series-schemas'
 import { goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
@@ -65,6 +66,8 @@ export async function POST(request: NextRequest) {
     const made = madeBefore('show_series', error, create)
     if (made) ({ data: series, error } = await supabase.from('show_series').select(SERIES_COLUMNS).eq('id', made).single())
     if (error || !series) {
+      const mapped = entityWriteError(error)
+      if (mapped.status === 429 || mapped.status === 503) return NextResponse.json({ error: mapped.message }, { status: mapped.status })
       console.error('Database error:', error)
       return NextResponse.json({ error: 'Could not create the group' }, { status: 500 })
     }
