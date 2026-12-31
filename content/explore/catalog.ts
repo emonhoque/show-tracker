@@ -61,7 +61,7 @@ export const exploreCatalog: ExploreCatalog = {
       steps: [
         'Open Settings, Appearance, or choose Appearance in the account menu.',
         'Pick Light, Dark or System. System follows your device.',
-        'Pick a color theme: Monochrome, Blacklight, Lemonade, Crimson or Prism, which is still experimental.',
+        'Pick a color theme: Monochrome, Blacklight, Lemonade, Crimson or Prism.',
         'Choose Use default theme to go back to the app’s own.',
       ],
       example: 'You choose Dark and Blacklight for evenings at the venue, and your phone and your laptop both follow.',
