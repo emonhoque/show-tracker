@@ -150,7 +150,8 @@ alter table public.show_announcement_jobs add column requested_at timestamptz;
 alter table public.show_announcement_jobs add constraint show_announcement_jobs_requested
   check (status not in ('pending', 'claiming') or requested_at is not null);
 drop index public.show_announcement_jobs_live_key;
-create unique index show_announcement_jobs_waiting_key on public.show_announcement_jobs (show_id) where status in ('pending', 'claiming');
+-- One waiting request for each show. The index keeps its name; what it held before (one job for each show and date) is no longer a rule.
+create unique index show_announcement_jobs_live_key on public.show_announcement_jobs (show_id) where status in ('pending', 'claiming');
 comment on table public.show_announcement_jobs is
   'Announcements of shows that an administrator asked for (FT-0306). Created only by public.request_show_announcement. failed means confirmed not posted; uncertain means a post may have happened and is never retried by itself.';
 

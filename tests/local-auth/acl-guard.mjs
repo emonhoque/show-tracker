@@ -296,6 +296,8 @@ export const ROUTINES = {
     // V2.3.7 (MIG-173 to MIG-175): the member's own account state and sign-in methods, and what full administrators decide about an account.
     'public.my_account_status()', 'public.keep_my_account()', 'public.appeal_my_deletion(text)', 'public.account_functions()', 'public.my_sign_in_methods()',
     'public.admin_suspend_account(uuid, text)', 'public.admin_lift_suspension(uuid)', 'public.admin_release_deletion(uuid)', 'public.admin_plan_deletion(uuid, text, text)', 'public.admin_stop_deletion(uuid)',
+    // MIG-184: full administrators ask for a show to be announced on Discord.
+    'public.show_announcement_state(uuid)', 'public.request_show_announcement(uuid, uuid)',
     'public.admin_note_password_reset(uuid)', 'public.admin_appeals(text, integer)', 'public.admin_answer_appeal(uuid, text, text)', 'public.admin_deletion_feedback()',
     // The list the policies ask that hide members who are leaving. The private schema is not exposed.
     'private.leaving_member_ids()',
@@ -323,7 +325,7 @@ export const ROUTINES = {
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
     'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',
     'public.bot_subscribe_presale(text, text, text)', 'public.bot_unsubscribe_presale(text, text, text)', 'public.bot_list_presale_subscribers(text, text)',
-    'public.bot_cancel_presale_reminder(text, integer, text, boolean)', 'public.claim_show_announcement_jobs(integer)', 'public.finish_show_announcement_job(uuid, text, text, text)',
+    'public.bot_cancel_presale_reminder(text, integer, text, boolean)', 'public.claim_requested_show_announcements(integer)', 'public.finish_show_announcement_job(uuid, text, text, text)',
     'public.claim_release_announcements(integer)', 'public.finish_release_announcement(uuid, text, text, text, text)', 'public.bot_get_discord_settings()',
     'public.bot_set_presale_settings(text, text, boolean, text, text, text)',
     // FT-0228 (MIG-132): the Apple Music link of a release message that is already posted.
