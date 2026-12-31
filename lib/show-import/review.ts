@@ -61,7 +61,7 @@ export interface ExistingShow {
   venue: string
   city: string
   venue_id: string | null
-  artists: Array<{ name: string; artist_id: string | null; billing?: string | null; entry_id?: string | null }>
+  artists: Array<{ name: string; artist_id: string | null; billing?: string | null; entry_id?: string | null; b2b?: number | null }>
   /** In the recycling bin: only a hint, because it does not stand in the way of a new show. */
   recycled?: true
   poster_url: string | null
@@ -427,6 +427,8 @@ export interface DuplicateMatch {
   venue: string
   reasons: string[]
   slug?: string | null
+  /** It was postponed, and the package may bring its new date: only a hint, because a show gets its new date in Show Tracker and never from a file. */
+  postponed?: true
 }
 export interface ShowAssessment {
   status: ShowStatus
@@ -644,15 +646,24 @@ export function duplicateKeyOf(show: { date: string; title: string; time: string
   }
 }
 
+const sameVenueOf = (a: DuplicateKey, b: DuplicateKey) => (a.venueId !== null && a.venueId === b.venueId) || (a.venue !== '' && a.venue === b.venue && sameCity(a.city, b.city))
+
 /** The duplicate rule (the same as private.import_duplicate_kind in MIG-045). Same date at the venue first. */
 export function compareShows(a: DuplicateKey, b: DuplicateKey): { kind: 'confirmed' | 'possible'; reasons: string[] } | null {
   if (a.date !== b.date) return null
-  const sameVenue = (a.venueId !== null && a.venueId === b.venueId) || (a.venue !== '' && a.venue === b.venue && sameCity(a.city, b.city))
+  const sameVenue = sameVenueOf(a, b)
   const sameTitle = a.title !== '' && a.title === b.title
   const sharedArtist = [...a.artists].some((key) => b.artists.has(key))
   if (sameVenue && sameTitle && a.time === b.time) return { kind: 'confirmed', reasons: ['same date, venue, title and time'] }
   const reasons = [sameVenue && 'same venue', sameTitle && 'same title', sharedArtist && 'a shared artist'].filter(Boolean) as string[]
   return reasons.length ? { kind: 'possible', reasons: [`same date and ${reasons.join(', ')}`] } : null
+}
+
+/** A postponed show has only an old date, so a later one of the same title, or with one of its artists at its venue, may be its new date. */
+function newDateOf(show: DuplicateKey, postponed: DuplicateKey): string[] | null {
+  if (show.date <= postponed.date) return null
+  const again = (show.title !== '' && show.title === postponed.title) || (sameVenueOf(show, postponed) && [...show.artists].some((key) => postponed.artists.has(key)))
+  return again ? ['it was postponed and has no new date yet'] : null
 }
 
 function draftKey(ctx: ReviewContext, show: ShowDraft): DuplicateKey {
@@ -775,14 +786,20 @@ export function assessShow(ctx: ReviewContext, show: ShowDraft): ShowAssessment 
   return { status, issues, duplicates, unreviewedDuplicates }
 }
 
-/** Duplicates against existing shows on the same date at the venue and against EARLIER shows of this package. */
+/** Duplicates against existing shows on the same date at the venue, against postponed shows, and against EARLIER shows of this package. */
 export function findDuplicates(ctx: ReviewContext, show: ShowDraft): DuplicateMatch[] {
   const key = draftKey(ctx, show)
   const found: DuplicateMatch[] = []
   for (const existing of ctx.resolved.shows) {
-    if (existing.date !== show.date) continue
-    const match = compareShows(key, duplicateKeyOf({ ...existing, time: existing.time_local }))
-    if (match) found.push({ id: existing.id, kind: existing.recycled ? 'possible' : match.kind, reasons: existing.recycled ? [...match.reasons, 'it is in the recycling bin'] : match.reasons, title: existing.title, date: existing.date, time: existing.time_local, venue: `${existing.venue}, ${existing.city}`, slug: existing.slug })
+    const other = duplicateKeyOf({ ...existing, time: existing.time_local })
+    const about = { id: existing.id, title: existing.title, date: existing.date, time: existing.time_local, venue: `${existing.venue}, ${existing.city}`, slug: existing.slug }
+    if (existing.date !== show.date) {
+      const reasons = existing.enrichment?.lifecycle_status === 'postponed' ? newDateOf(key, other) : null
+      if (reasons) found.push({ ...about, kind: 'possible', reasons, postponed: true })
+      continue
+    }
+    const match = compareShows(key, other)
+    if (match) found.push({ ...about, kind: existing.recycled ? 'possible' : match.kind, reasons: existing.recycled ? [...match.reasons, 'it is in the recycling bin'] : match.reasons })
   }
   for (const other of ctx.shows) {
     if (other.import_id === show.import_id) break

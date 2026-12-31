@@ -119,6 +119,9 @@ function place(set: ReadSet, days: readonly ImportDay[], fallback: ImportDay | n
 
 const BACK_TO_BACK = /\s+(?:b2b(?:2b)*|b3b|back[ -]to[ -]back(?:\s+with)?|vs\.?)\s+/i
 const namesOf = (act: string) => act.split(BACK_TO_BACK).map(looseKey).filter(Boolean)
+/** Whether a set the timetable has by name only is this artist's, alone or back to back. Its time under the lineup entry as well would be a second set. */
+export const isSetOf = (label: string, artist: string): boolean =>
+  label.split(BACK_TO_BACK).some((act) => [act, act.replace(/\s*[([][^()[\]]*[)\]]\s*$/, '')].some((name) => looseKey(name) === looseKey(artist)))
 const sameNames = (performance: DisplayPerformance, names: readonly string[]) => {
   const entries = performance.entries.map((entry) => [looseKey(entry.artist), looseKey(entry.artist_name)])
   return entries.length === names.length && names.every((name) => entries.some((keys) => keys.includes(name))) && entries.every((keys) => names.some((name) => keys.includes(name)))

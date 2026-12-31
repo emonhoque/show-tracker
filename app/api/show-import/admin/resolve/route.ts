@@ -90,9 +90,10 @@ async function existingShows(supabase: SupabaseClient, dates: string[], presaleD
   type Row = { id: string; slug: string | null; title: string; date_time: string; lifecycle_status: LifecycleStatus | null; time_local: string; venue: string; city: string; venue_id: string | null
     series_id: string | null; lineup_revision: number; ticket_url: string | null; ticket_provider: string | null; google_photos_url: string | null
     schedule: NonNullable<NonNullable<ExistingShow['enrichment']>['schedule']> | null
-    poster_url: string | null; show_artists: Array<{ artist?: string; artist_id?: string | null; position?: string; entry_id?: string | null }> | null; series: { name: string } | null; place: { time_zone: string | null } | null }
+    poster_url: string | null; show_artists: Array<{ artist?: string; artist_id?: string | null; position?: string; entry_id?: string | null; b2b_group?: number | null }> | null; series: { name: string } | null; place: { time_zone: string | null } | null }
   // Limit reads to the requested days, including schedules spanning many years. A day wider on both sides: a package's Eastern date can be
-  // the day before or after at the venue. The review compares the exact dates.
+  // the day before or after at the venue. The review compares the exact dates. Postponed shows come along whatever their old date: the package
+  // may bring the new one.
   const rows = new Map<string, Row>()
   for (let i = 0; i < sorted.length; i += 15) {
     const ranges = sorted.slice(i, i + 15).map((day) => {
@@ -102,7 +103,7 @@ async function existingShows(supabase: SupabaseClient, dates: string[], presaleD
     })
     const found = await readAll<Row>((from, to) => supabase.from('shows')
       .select('id, slug, title, date_time, lifecycle_status, time_local, venue, city, venue_id, poster_url, show_artists, series_id, lineup_revision, ticket_url, ticket_provider, google_photos_url, series:show_series(name), place:venues(time_zone), schedule:show_schedule_items(id, kind, label, entry_id, stage, starts_at, ends_at)')
-      .or(ranges.join(',')).order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>)
+      .or([...ranges, 'lifecycle_status.eq.postponed'].join(',')).order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>)
     for (const row of found) rows.set(row.id, row)
   }
   const presales = await savedPresales(supabase, [...rows.values()].map((row) => ({ id: row.id, date_time: row.date_time, day: showDay(row.date_time, row.place?.time_zone) })), presaleDates)
@@ -112,7 +113,7 @@ async function existingShows(supabase: SupabaseClient, dates: string[], presaleD
     enrichment: { date_time: row.date_time, lifecycle_status: row.lifecycle_status, series_id: row.series_id, lineup_revision: row.lineup_revision, ticket_url: row.ticket_url, ticket_provider: row.ticket_provider,
       google_photos_url: row.google_photos_url, zone: row.place?.time_zone ?? null, schedule: row.schedule ?? [], presales: presales.get(row.id) ?? [] },
     artists: (Array.isArray(row.show_artists) ? row.show_artists : []).filter((a) => typeof a?.artist === 'string')
-      .map((a) => ({ name: a.artist as string, artist_id: a.artist_id ?? null, billing: a.position ?? null, entry_id: a.entry_id ?? null })),
+      .map((a) => ({ name: a.artist as string, artist_id: a.artist_id ?? null, billing: a.position ?? null, entry_id: a.entry_id ?? null, ...(a.b2b_group ? { b2b: a.b2b_group } : {}) })),
   }))
 }
 

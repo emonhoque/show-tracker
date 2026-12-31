@@ -1061,6 +1061,7 @@ test('routes: resolution returns each existing show with the values an update is
   assert.equal(body.shows[0].date, '2027-05-20')
   assert.equal(globalThis.importTest.filters.length, 1)
   assert.match(globalThis.importTest.filters[0][1], /^and\(date_time\.gte\..+,date_time\.lt\..+\),and\(date_time\.gte\./, 'one bounded Eastern-day range per requested date')
+  assert.match(globalThis.importTest.filters[0][1], /,lifecycle_status\.eq\.postponed$/, 'and the postponed shows, whose new date the package may bring')
   reset()
   const none = await resolveRoute.POST(post('/api/show-import/admin/resolve', { venues: [], artists: [], groups: [], dates: [], presale_dates: [] }))
   assert.deepEqual((await none.json()).shows, [])

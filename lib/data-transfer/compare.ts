@@ -9,6 +9,7 @@ import { CLEAR, fingerprint, lineupPrint, type FileEntry, type FileRow, type Tra
 import { KINDS, asText, fieldOf, isEmpty, sameValue, type LineupRecordEntry, type TransferField, type TransferRecord, type Value, type VenueChoice } from '@/lib/data-transfer/kinds'
 import { holderOf, matchRow, type RecordIndex, type RowChoice, type RowMatch } from '@/lib/data-transfer/match'
 import { hasShowStarted } from '@/lib/attendance'
+import { isSetOf } from '@/lib/companion/timetable-import'
 import { nameKey, sameCity } from '@/lib/entity-names'
 import { looseKey } from '@/lib/loose-key'
 import { clockName, zoneOfShow } from '@/lib/show-calendar'
@@ -222,6 +223,8 @@ function compareLineup(record: TransferRecord, written: readonly FileEntry[], pr
   const now = record.lineup?.entries ?? []
   const changedSince = print !== undefined && print !== lineupPrint(now)
   const note = changedSince ? 'The lineup changed in Show Tracker after the export' : undefined
+  /** The timetable has the artist's set by name only: with a second one the act would play twice. */
+  const heldByName = (artist: string) => (record.lineup?.by_name ?? []).some((label) => isSetOf(label, artist))
   const free = new Set(now)
   const paired = written.map((entry) => {
     const own = entry.entry_id ? now.find(({ entry_id }) => entry_id === entry.entry_id) : undefined
@@ -249,9 +252,10 @@ function compareLineup(record: TransferRecord, written: readonly FileEntry[], pr
     if (sets.some((set) => !CLOCK.test(set.starts) || (set.ends !== null && !CLOCK.test(set.ends)))) return leave(label, 'Write a set time with its date, for example 2027-06-12T21:30.')
     if (!own) {
       if (!entry.artist || entry.artist.length > 200) return leave(label, 'An artist needs a name of 1 to 200 characters.')
-      const set = sets[0] ? { starts: sets[0].starts, ends: sets[0].ends, stage: sets[0].stage } : null
+      const named = sets.length > 0 && heldByName(entry.artist)
+      const set = sets[0] && !named ? { starts: sets[0].starts, ends: sets[0].ends, stage: sets[0].stage } : null
       return add({ key: `${record.id}:lineup:add:${place}`, field: 'lineup', label: 'Lineup', kind: note ? 'conflict' : 'add', from: null,
-        to: [entry.artist, billing ?? 'support', entry.set_label, set && setText(set)].filter(Boolean).join(', '), note: sentence([note, entry.artist_id ? null : profile ? 'Linked to the artist of this name' : known.length ? `${known.length} artists have this name, so it is added without a profile` : 'Without an artist profile']),
+        to: [entry.artist, billing ?? 'support', entry.set_label, set && setText(set)].filter(Boolean).join(', '), note: sentence([note, entry.artist_id ? null : profile ? 'Linked to the artist of this name' : known.length ? `${known.length} artists have this name, so it is added without a profile` : 'Without an artist profile', named && 'The timetable has this set by its name already, so its time is not added again']),
         step: { do: 'add', artist: entry.artist, artist_id: profile, billing: billing ?? 'support', set_label: entry.set_label, set } })
     }
     const at: LineupRecordEntry = own
@@ -267,14 +271,17 @@ function compareLineup(record: TransferRecord, written: readonly FileEntry[], pr
     if (entry.set_label && entry.set_label !== at.set_label) {
       add({ key: `${record.id}:lineup:label:${at.entry_id}`, field: 'lineup', label: `Set label of ${at.artist}`, kind: at.set_label || note ? kind : 'fill', from: at.set_label, to: entry.set_label, note, step: { do: 'label', entry_id: at.entry_id, set_label: entry.set_label } })
     }
+    // A back-to-back set has one time, which stands on whichever of its artists has it.
+    const holder = at.sets.length || !at.b2b ? at : now.find((other) => other.b2b === at.b2b && other.sets.length > 0) ?? at
     for (const set of sets) {
-      const old = set.set_id ? at.sets.find(({ item_id }) => item_id === set.set_id) : at.sets.length === 1 && sets.length === 1 ? at.sets[0] : undefined
+      if (!holder.sets.length && heldByName(at.artist)) { leave(label, 'The timetable has this set by its name already, so its time is not added again.'); continue }
+      const old = set.set_id ? at.sets.find(({ item_id }) => item_id === set.set_id) : holder.sets.length === 1 && sets.length === 1 ? holder.sets[0] : undefined
       if (set.set_id && !old) { leave(label, 'This set is no longer in the timetable.'); continue }
       if (old && old.starts === set.starts && (set.ends === null || old.ends === set.ends) && (set.stage === null || old.stage === set.stage)) continue
-      if (at.sets.length > 1 || sets.length > 1) { leave(label, 'This artist has several sets under one entry. Change them in the timetable of the show.'); continue }
+      if (holder.sets.length > 1 || sets.length > 1) { leave(label, 'This artist has several sets under one entry. Change them in the timetable of the show.'); continue }
       const next = { starts: set.starts, ends: set.ends ?? old?.ends ?? null, stage: set.stage ?? old?.stage ?? null }
-      add({ key: `${record.id}:lineup:set:${at.entry_id}`, field: 'lineup', label: `Set time of ${at.artist}`, kind: note ? 'conflict' : old ? 'replace' : 'fill', from: old ? setText(old) : null, to: setText(next), note,
-        step: { do: 'set', entry_id: at.entry_id, item_id: old?.item_id ?? null, was: old ? { starts: old.starts, ends: old.ends } : null, set: next } })
+      add({ key: `${record.id}:lineup:set:${holder.entry_id}`, field: 'lineup', label: `Set time of ${at.artist}`, kind: note ? 'conflict' : old ? 'replace' : 'fill', from: old ? setText(old) : null, to: setText(next), note,
+        step: { do: 'set', entry_id: holder.entry_id, item_id: old?.item_id ?? null, was: old ? { starts: old.starts, ends: old.ends } : null, set: next } })
     }
   })
 }

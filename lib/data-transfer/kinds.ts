@@ -221,7 +221,8 @@ export interface LineupRecordEntry {
   b2b: number | null
   sets: Array<{ item_id: string; starts: string; ends: string | null; stage: string | null }>
 }
-export interface LineupRecord { revision: number; entries: LineupRecordEntry[] }
+/** `by_name`: sets the timetable has by name only, without a lineup entry. A file does not carry them. */
+export interface LineupRecord { revision: number; entries: LineupRecordEntry[]; by_name?: string[] }
 
 /** What the page works on: every record of one kind, and the groups and venues a show may be put in. */
 export interface TransferRecords { kind: TransferKind; records: TransferRecord[]; groups?: Array<{ id: string; name: string }>; venues?: VenueChoice[]; /** Shows only: every artist, to find the profile of an added name. */ artists?: Array<{ id: string; name: string }> }

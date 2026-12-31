@@ -88,6 +88,8 @@ export function buildPackage(rows: readonly PackageShowRow[]): ImportManifest | 
       flags.push(`The lineup has ${lineup.length} entries; a package holds ${IMPORT_LIMITS.lineup}, so the rest is left out.`)
       lineup.length = IMPORT_LIMITS.lineup
     }
+    const byName = row.items.filter((item) => item.kind === 'set' && !row.lineup.some(({ id }) => id === item.entry_id)).map(({ label }) => label?.trim() || 'a set')
+    if (byName.length) flags.push(text(`${byName.length === 1 ? 'One set stands' : `${byName.length} sets stand`} in the timetable by name only and ${byName.length === 1 ? 'is' : 'are'} not in this package: ${byName.join(', ')}`, 300)!)
     const schedule = row.items.filter((item) => item.kind !== 'set').map((item) => (item.kind === 'doors'
       ? { kind: 'doors' as const, ...filled({ label: text(item.label, 200) }), ...when(item) } : { kind: 'other' as const, label: text(item.label, 200) ?? 'Timetable entry', ...when(item) }))
     return {

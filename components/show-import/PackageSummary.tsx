@@ -43,6 +43,7 @@ export function PackageSummary({ ctx, plans, details, onDetail, onPresale }: {
     ...ctx.manifest.artists.filter(({ ref }) => refs.artists.includes(ref)).flatMap((artist) => artistValues(artist).refused.map((text) => `${artist.name}: ${text}`)),
     ...taking.flatMap(({ show }) => show.presales.flatMap((presale) => { const why = presaleProblem(presale, effectiveVenue(ctx, show.venue).zone, ctx.now); return why ? [`${show.title}: the presale of ${presale.provider} is left out. ${why}`] : [] })),
     ...creates.flatMap(({ show, assessment }) => assessment.issues.filter(({ level }) => level === 'warning').map(({ message }) => `${show.title}: ${message}`)),
+    ...summary.unreferencedPosters.map((name) => `${name}: no show of the package uses this picture, so it is not imported.`),
     ...summary.notGrouped.map((title) => `${title}: stays without its group.`),
   ]
   const figures: Array<[number, string]> = [

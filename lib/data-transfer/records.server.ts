@@ -92,8 +92,8 @@ async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
       'id, slug, title, date_time, lifecycle_status, time_local, venue_id, venue, city, series_id, ticket_url, ticket_provider, google_photos_url, notes, poster_url, lineup_revision, place:venues(time_zone)', ['date_time', 'id']),
     all<{ show_id: string; slot: number; id: string; billed_name: string; billing: string | null; artist_id: string | null; set_tag: string | null; b2b_group: number | null }>(db, 'show_lineup',
       'id, show_id, slot, billed_name, billing, artist_id, set_tag, b2b_group', ['show_id', 'slot']),
-    all<{ id: string; show_id: string; kind: string; entry_id: string | null; stage: string | null; starts_at: string; ends_at: string | null }>(db, 'show_schedule_items',
-      'id, show_id, kind, entry_id, stage, starts_at, ends_at'),
+    all<{ id: string; show_id: string; kind: string; label: string; entry_id: string | null; stage: string | null; starts_at: string; ends_at: string | null }>(db, 'show_schedule_items',
+      'id, show_id, kind, label, entry_id, stage, starts_at, ends_at'),
     all<{ id: string; name: string }>(db, 'show_series', 'id, name'),
     all<{ id: string; name: string; city: string; time_zone: string | null }>(db, 'venues', 'id, name, city, time_zone'),
     all<{ id: string; venue_id: string; alias: string }>(db, 'venue_aliases', 'id, venue_id, alias'),
@@ -106,6 +106,8 @@ async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
     const zone = zones.get(item.show_id)!
     sets.set(item.entry_id, [...(sets.get(item.entry_id) ?? []), { item_id: item.id, starts: localTime(item.starts_at, zone), ends: item.ends_at && localTime(item.ends_at, zone), stage: item.stage }])
   }
+  const byName = new Map<string, string[]>()
+  for (const item of items) if (item.kind === 'set' && !item.entry_id) byName.set(item.show_id, [...(byName.get(item.show_id) ?? []), item.label])
   const entries = new Map<string, LineupRecordEntry[]>()
   for (const entry of lineup) {
     const billing = (entry.billing ?? 'Support').toLowerCase() as LineupRecordEntry['billing']
@@ -121,7 +123,7 @@ async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
         ticket_link: row.ticket_url, ticket_provider: row.ticket_provider, photo_link: row.google_photos_url, notes: row.notes, poster: row.poster_url,
       },
       past: tookPlace(row, now), status: row.lifecycle_status, group_id: row.series_id, start: row.date_time, written_time: row.time_local, venue_id: row.venue_id,
-      lineup: { revision: row.lineup_revision, entries: entries.get(row.id) ?? [] },
+      lineup: { revision: row.lineup_revision, entries: entries.get(row.id) ?? [], ...(byName.has(row.id) ? { by_name: byName.get(row.id) } : {}) },
     }
   })
   return { kind: 'shows', records, groups: series.map(({ id, name }) => ({ id, name })), artists: artists.map(({ id, artist_name }) => ({ id, name: artist_name })),

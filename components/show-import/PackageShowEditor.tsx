@@ -87,10 +87,11 @@ export function PackageShowEditor({ state, ctx, show, queue, posterFor, onAddPos
         const recycled = ctx.resolved.shows.some((item) => item.id === duplicate.id && item.recycled)
         return (
           <Alert key={duplicate.id} tone={separate ? 'info' : 'warning'}>
-            <p className="import-strong">{own ? 'Another entry of this package may be the same show' : recycled ? 'A show like this is in the recycling bin' : duplicate.kind === 'confirmed' ? 'This show is already in Show Tracker' : 'This show may already be in Show Tracker'}</p>
+            <p className="import-strong">{own ? 'Another entry of this package may be the same show' : recycled ? 'A show like this is in the recycling bin' : duplicate.postponed ? 'This may be the new date of a postponed show' : duplicate.kind === 'confirmed' ? 'This show is already in Show Tracker' : 'This show may already be in Show Tracker'}</p>
             <p>{own || recycled ? duplicate.title : <a className="import-link" href={showPath({ id: duplicate.id, slug: duplicate.slug })} target="_blank" rel="noreferrer">{duplicate.title}</a>}<br />{words}</p>
+            {duplicate.postponed && <p>If it is, leave this entry out and give the show its new date with “Change status” in its menu. Members keep their answers and tickets that way.</p>}
             <div className="show-editor-actions">
-              {!own && !recycled && <Button type="button" variant="outline" size="sm" onClick={() => onUpdateInstead(result().state, duplicate.id)}>Add to that show</Button>}
+              {!own && !recycled && !duplicate.postponed && <Button type="button" variant="outline" size="sm" onClick={() => onUpdateInstead(result().state, duplicate.id)}>Add to that show</Button>}
               {duplicate.kind === 'possible' && (
                 <CheckboxField label="A separate show" checked={separate}
                   onChange={(event) => setExtras({ ...extras, separate: event.target.checked ? [...extras.separate, duplicate.id] : extras.separate.filter((id) => id !== duplicate.id) })} />
