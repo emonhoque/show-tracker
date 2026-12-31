@@ -9,6 +9,7 @@
 // Budget and byte definitions: lib/image-limits.ts. The server checks everything again; this is for the member's benefit.
 import { canvasFile } from '@/lib/artwork/canvas'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { CREATE_KEY_HEADER } from '@/lib/create-once'
 import {
   MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, MAX_ORIGINAL_IMAGE_BYTES, MAX_UPLOAD_IMAGE_BYTES,
   ORIGINAL_LIMIT_LABEL, UPLOAD_LIMIT_LABEL, UPLOAD_SERVER_MESSAGES,
@@ -224,6 +225,17 @@ async function inMemoryCopy(file: File): Promise<File> {
 /** Where a picked file was stored. Saving a form again after a failure uses that picture instead of sending and storing it a second time. */
 const stored = new WeakMap<File, { kind: UploadKind; url: string }>()
 
+/** The key each picked merchandise picture carries, the same whenever it is sent, so that the server stores it once (lib/upload-route.server.ts). */
+const keys = new WeakMap<File, string>()
+
+function uploadHeaders(kind: UploadKind, file: File): Record<string, string> | undefined {
+  if (kind !== 'merch') return undefined
+  const key = keys.get(file) ?? crypto.randomUUID?.()
+  if (!key) return undefined // a browser without randomUUID: as it was before
+  keys.set(file, key)
+  return { [CREATE_KEY_HEADER]: key }
+}
+
 /**
  * Prepares and uploads one image; returns its stored URL. Throws only ImageUploadError (message safe to display).
  * `send` is injectable for tests.
@@ -243,7 +255,7 @@ export async function uploadImage(kind: UploadKind, file: File, send: typeof fet
 
   let response: Response
   try {
-    response = await send(ROUTES[kind], { method: 'POST', body })
+    response = await send(ROUTES[kind], { method: 'POST', body, headers: uploadHeaders(kind, file) })
   } catch {
     throw new ImageUploadError('network')
   }

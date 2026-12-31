@@ -130,6 +130,21 @@ export const GET = whileOn('merch', memberGet(async ({ supabase, user }, request
   }
 }))
 
+/**
+ * The same request twice at once: both can find the new item without pictures and add them. Whichever adds them last sees both here, and
+ * both choose the same ones to keep.
+ */
+async function keepOneOfEachPicture(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['supabase'], itemId: string) {
+  const { data, error } = await supabase.from('merch_item_images').select('id, image_url, display_order').eq('merch_item_id', itemId).order('id')
+  const seen = new Set<string>()
+  const extra = (data ?? []).filter(({ image_url, display_order }) => {
+    const picture = `${display_order} ${image_url}`
+    return seen.has(picture) || !seen.add(picture)
+  })
+  const removed = extra.length > 0 ? await supabase.from('merch_item_images').delete().in('id', extra.map(({ id }) => id)) : null
+  if (error || removed?.error) console.error('Repeated pictures not checked:', error ?? removed?.error)
+}
+
 // POST /api/merch — Create a new merch item owned by the signed-in member
 export const POST = whileOn('merch', async function (request: NextRequest) {
   try {
@@ -199,6 +214,7 @@ export const POST = whileOn('merch', async function (request: NextRequest) {
         console.error('Image insert error:', imgError)
         return NextResponse.json({ error: 'The item was added, but its pictures were not. Try again to add them.' }, { status: 500 })
       }
+      if (create) await keepOneOfEachPicture(supabase, data.id)
     }
 
     return NextResponse.json(data)

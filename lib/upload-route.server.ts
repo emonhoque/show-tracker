@@ -1,8 +1,10 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { put } from '@vercel/blob'
+import { head, put } from '@vercel/blob'
 import { BlobTargetError, getBlobWriteTarget, uploadLandedInTarget, withinStoreLimit } from '@/lib/blob-store.server'
-import { newUploadPath, type UploadKind } from '@/lib/blob-paths'
+import { newUploadPath, repeatedUploadPath, type UploadKind } from '@/lib/blob-paths'
+import { createRequest } from '@/lib/create-once.server'
 import { matchesImageSignature } from '@/lib/image-file'
 import { allowedUploadTypes, imageExtensionFor } from '@/lib/image-upload'
 import { withoutCameraData } from '@/lib/image-metadata'
@@ -15,7 +17,8 @@ import { placeForUpload } from '@/lib/usage-limits.server'
 // The poster and merchandise upload routes share this handler (Bundle 7B). The browser prepares the image first
 // (lib/image-upload-client.ts) so the request fits the hosting platform's body limit; nothing here trusts that:
 // signed-in only, fail-closed Blob target, size, declared type and leading bytes are all checked again, and the object
-// is created under a new unique name with allowOverwrite: false.
+// is created under a new unique name with allowOverwrite: false. A merchandise picture carries a key of its own
+// (lib/create-once.ts): the same request sent again, or twice at once, gets the same name and so stays one file.
 
 const failure: Record<UploadKind, string> = { poster: 'Could not upload poster', merch: 'Could not upload image' }
 
@@ -83,14 +86,24 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind):
     }
 
     // Unique name under the upload's UTC year and month (lib/blob-paths.ts); extension from the validated type
-    const filename = newUploadPath(kind, imageExtensionFor(file.type)!)
+    const extension = imageExtensionFor(file.type)!
+    const again = kind === 'merch' ? createRequest(request, user.id) : null
+    // The member, the key and the picture make the name: nobody else can reach it, and what is there already is the same picture.
+    const filename = again
+      ? repeatedUploadPath(kind, extension, createHash('sha256').update(`${again.user}:${again.key}:`).update(picture).digest('hex').slice(0, 40))
+      : newUploadPath(kind, extension)
 
     const blob = await withinStoreLimit((abortSignal) => put(filename, new File([picture], file.name, { type: file.type }), {
       access: 'public',
       allowOverwrite: false, // never replace an existing object
       token: target.token,
       abortSignal,
-    }))
+    })).catch(async (error) => {
+      // The same request may have stored it already: then that file is the answer. Any other failure stays one.
+      const stored = again ? await withinStoreLimit((abortSignal) => head(filename, { token: target.token, abortSignal }), 5_000).catch(() => null) : null
+      if (!stored) throw error
+      return stored
+    })
 
     if (!uploadLandedInTarget(blob.url, target.host)) {
       console.error('Upload returned an unexpected store host')

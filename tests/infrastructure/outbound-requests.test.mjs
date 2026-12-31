@@ -69,7 +69,7 @@ test('each request to the file store carries a time limit', () => {
     'lib/accounts/records.server.ts': ['put', 'list', 'del'],
     'lib/profile-photo.server.ts': ['del', 'put'],
     'lib/show-import/posters.server.ts': ['head', 'put', 'del'],
-    'lib/upload-route.server.ts': ['put'],
+    'lib/upload-route.server.ts': ['put', 'head'],
   })
 })
 
