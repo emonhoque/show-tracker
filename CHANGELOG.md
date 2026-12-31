@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.3.7] - Unreleased
+## [2.3.7] - 2026-12-30
 
 What you save is safer: no change overwrites somebody else's, nothing is added twice, and a tab never saves for the wrong person. Administrators can suspend an account, and whoever is suspended can appeal. The update does not remove or change member data.
 
@@ -23,7 +23,7 @@ What you save is safer: no change overwrites somebody else's, nothing is added t
 - **Connecting Google or Discord, not turned on yet** — With a code sent to your email, and only after you confirm whose account it is.
 - **Audit log** — It also records suspensions, scheduled deletions, appeals and sent password emails.
 - **Unused merchandise pictures** — They are listed for a later clean-up. No picture is deleted.
-- **Suspensions and deletions survive a restored backup** — What was decided is also kept outside the database, in two separate private places, without names or email addresses. After a restored backup it is applied again, and no account is deleted while either place cannot be reached.
+- **Suspensions and deletions survive a restored backup** — What was decided is also kept outside the database, in a private place, without names or email addresses. After a restored backup it is applied again. A second, separate place is set up before account deletion is turned on.
 
 ---
 
