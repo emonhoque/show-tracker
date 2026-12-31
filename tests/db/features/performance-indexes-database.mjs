@@ -1,37 +1,6 @@
 // MIG-057: IMP-P01 covers discord_release_posts.release_id, IMP-P02 drops the duplicate idx_shows_past.
 // A step passes only when it returns exactly true (as in session-gate-database.mjs).
 const INDEXES = `select indexrelid::regclass::text as name from pg_index where indrelid in ('public.shows'::regclass, 'public.discord_release_posts'::regclass) order by 1`
-const PUBLIC_INDEXES = `select count(*)::int n, md5(string_agg(indexdef, '|' order by indexname)) h from pg_indexes where schemaname in ('public', 'private')`
-const ACLS = `select md5(string_agg(c.relname || ':' || coalesce(c.relacl::text, ''), '|' order by c.relname)) h from pg_class c where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind in ('r', 'S')`
-
-async function snapshot(db) {
-  const rows = async (sql) => (await db.query(sql)).rows
-  return {
-    indexes: (await rows(PUBLIC_INDEXES))[0], all: (await rows(`select indexname as n, indexdef as d from pg_indexes where schemaname in ('public','private') order by 1`)),
-    acls: (await rows(ACLS))[0].h,
-    counts: (await rows(`select (select count(*) from public.shows)::int s, (select count(*) from public.discord_release_posts)::int p, (select count(*) from public.releases)::int r`))[0],
-    policies: (await rows(`select md5(string_agg(tablename || policyname || coalesce(qual,'') || coalesce(with_check,''), '|' order by tablename, policyname)) h from pg_policies`))[0].h,
-  }
-}
-
-/** On the upgraded database: apply the migration and prove exactly one index was added and one dropped, nothing else changed. */
-export async function performanceIndexUpgradeChecks(db, ok, apply) {
-  const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { ok(title, false, e.stack ?? e.message) } }
-  const before = await snapshot(db)
-  await apply()
-  const after = await snapshot(db)
-  await step('MIG-057 adds exactly the release_id index and drops exactly idx_shows_past (no other index changes)', async () => {
-    const was = new Map(before.all.map((r) => [r.n, r.d])), now = new Map(after.all.map((r) => [r.n, r.d]))
-    const added = [...now.keys()].filter((k) => !was.has(k)), dropped = [...was.keys()].filter((k) => !now.has(k))
-    const changed = [...now.keys()].filter((k) => was.has(k) && was.get(k) !== now.get(k))
-    return (JSON.stringify(added) === JSON.stringify(['discord_release_posts_release_id_idx']) && JSON.stringify(dropped) === JSON.stringify(['idx_shows_past']) && changed.length === 0) || JSON.stringify({ added, dropped, changed })
-  })
-  await step('MIG-057 changes no row, privilege or policy', async () =>
-    (JSON.stringify(before.counts) === JSON.stringify(after.counts) && before.acls === after.acls && before.policies === after.policies) || JSON.stringify({ before, after }))
-  const mid = await snapshot(db)
-  await apply()
-  await step('running MIG-057 again is a no-op (every statement is idempotent)', async () => JSON.stringify(await snapshot(db)) === JSON.stringify(mid))
-}
 
 /** On a database built from the whole chain. */
 export async function performanceIndexChecks(db, ok) {

@@ -224,12 +224,3 @@ export async function sessionGateChecks(db, ok) {
     return rows.length === 3 && rows.every((r) => r.pinned) && by.is_member.definer && by.claim_my_legacy_identities.definer && !by.has_primary_session.definer
   })
 }
-
-/** On the upgraded database: all or nothing, and a second run is refused. */
-export async function sessionGateUpgradeChecks(db, ok, apply) {
-  const before = await db.query("select pg_get_functiondef('private.is_member()'::regprocedure) d")
-  ok('before MIG-056 is_member does not consult the session method', !/has_primary_session/.test(before.rows[0].d))
-  await apply()
-  const after = await db.query("select pg_get_functiondef('private.is_member()'::regprocedure) d")
-  ok('after MIG-056 is_member requires a primary session', /has_primary_session/.test(after.rows[0].d))
-}

@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { judge, reportOf, groupFiles } from './lib/ci-checks.mjs'
-import { sameExceptWording, selectForEvent, selectSuites, sourceWideTests, suiteFiles, testFiles } from './lib/test-selection.mjs'
+import { drawingVersions, sameExceptWording, selectForEvent, selectSuites, sourceWideTests, suiteFiles, testFiles } from './lib/test-selection.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const [command, ...args] = process.argv.slice(2)
@@ -92,7 +92,13 @@ async function changes(base, head) {
       return sameExceptWording(ts, git('show', `${from}:${path}`), head ? git('show', `${head}:${path}`) : readFileSync(join(root, path), 'utf8'), path)
     } catch { return false } // added, deleted or unreadable
   }
-  return { paths: [...new Set(paths)].sort(), wordingOnly }
+  const drawingChanged = () => {
+    try {
+      const after = head ? git('show', `${head}:package-lock.json`) : readFileSync(join(root, 'package-lock.json'), 'utf8')
+      return drawingVersions(git('show', `${from}:package-lock.json`)) !== drawingVersions(after)
+    } catch { return true }
+  }
+  return { paths: [...new Set(paths)].sort(), wordingOnly, drawingChanged }
 }
 
 /**
@@ -175,7 +181,7 @@ async function verification() {
     }
     const have = V.coverage(records, here.tree, environment, Date.now(), 0, new Set(), !release)
     let selection
-    try { const main = await changes(released); selection = selectSuites(main.paths, { release, wordingOnly: main.wordingOnly }) } catch { selection = selectSuites(null) }
+    try { const main = await changes(released); selection = selectSuites(main.paths, { release, wordingOnly: main.wordingOnly, drawingChanged: main.drawingChanged }) } catch { selection = selectSuites(null) }
     const owed = V.requiredSteps(selection)
     const names = new Set(have.keys())
     const missing = owed.filter((step) => !V.meets(names, step))
@@ -241,7 +247,7 @@ async function verification() {
 
   let main = null
   let cumulative
-  try { main = await changes(released); cumulative = selectSuites(main.paths, { release, wordingOnly: main.wordingOnly }) } catch (error) {
+  try { main = await changes(released); cumulative = selectSuites(main.paths, { release, wordingOnly: main.wordingOnly, drawingChanged: main.drawingChanged }) } catch (error) {
     console.log(`The change against main could not be read, so everything is owed (${String(error.message).split('\n')[0]}).`)
     cumulative = selectSuites(null)
   }
@@ -260,7 +266,7 @@ async function verification() {
       }
       for (const candidate of fallback ? [] : found.slice(0, 8)) {
         const delta = await changes(candidate.commit)
-        tried.set(candidate.commit, { selection: delta.paths.length ? selectSuites(delta.paths, { wordingOnly: delta.wordingOnly }) : null, files: delta.paths.length })
+        tried.set(candidate.commit, { selection: delta.paths.length ? selectSuites(delta.paths, { wordingOnly: delta.wordingOnly, drawingChanged: delta.drawingChanged }) : null, files: delta.paths.length })
       }
       if (!fallback && found.length) choice = V.chooseCheckpoint({ cumulative, found, records, environment, delta: (candidate) => tried.get(candidate.commit) })
       else if (!fallback) fallback = 'no verified checkpoint: nothing in the ledger matches an ancestor of HEAD in this environment'

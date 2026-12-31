@@ -340,6 +340,7 @@ function repository(t, change = () => {}) {
 
 const lightest = { ...FULL, 'tests-1': [...CHECKOUT, 'node scripts/test.mjs ci-group 1/2 fast', REPORT], 'tests-2': [...CHECKOUT, 'node scripts/test.mjs ci-group 2/2 fast', REPORT], art: [...CHECKOUT, REPORT], build: [...CHECKOUT, REPORT], 'real-auth': [...CHECKOUT, notice] }
 const standard = { ...FULL, art: [...CHECKOUT, REPORT], 'real-auth': [...CHECKOUT, notice] }
+const highRisk = { ...FULL, art: [...CHECKOUT, REPORT] } // everything but the artwork, which the change does not touch
 
 for (const [what, expected, change] of [
   ['prose', lightest, ({ write }) => write('README.md', 'two\n')],
@@ -347,13 +348,13 @@ for (const [what, expected, change] of [
   ['component code', standard, ({ write }) => write('components/Card.tsx', 'export const Card = () => <div>Shows</div>\n')],
   ['a renamed component', standard, ({ move }) => move('components/Card.tsx', 'components/ShowCard.tsx')],
   ['a deleted component', standard, ({ remove }) => remove('components/Card.tsx')],
-  ['authentication code', FULL, ({ write }) => write('lib/auth/claims.ts', 'export const a = 2\n')],
-  ['a new migration', FULL, ({ write }) => write('supabase/migrations/2_second.sql', 'select 2;\n')],
-  ['a deleted migration', FULL, ({ remove }) => remove('supabase/migrations/1_first.sql')],
-  ['authentication code renamed out of its folder', FULL, ({ move }) => move('lib/auth/claims.ts', 'components/claims.ts')],
+  ['authentication code', highRisk, ({ write }) => write('lib/auth/claims.ts', 'export const a = 2\n')],
+  ['a new migration', highRisk, ({ write }) => write('supabase/migrations/2_second.sql', 'select 2;\n')],
+  ['a deleted migration', highRisk, ({ remove }) => remove('supabase/migrations/1_first.sql')],
+  ['authentication code renamed out of its folder', highRisk, ({ move }) => move('lib/auth/claims.ts', 'components/claims.ts')],
   ['a dependency change', FULL, ({ write }) => write('package.json', '{ "type": "module", "private": true }\n')],
-  ['the workflow itself', FULL, ({ write }) => write('.github/workflows/ci.yml', 'name: CI\n')],
-  ['a path no rule names', FULL, ({ write }) => write('Dockerfile', 'FROM scratch\n')],
+  ['the workflow itself', highRisk, ({ write }) => write('.github/workflows/ci.yml', 'name: CI\n')],
+  ['a path no rule names', highRisk, ({ write }) => write('Dockerfile', 'FROM scratch\n')],
   ['no change at all', FULL, () => {}],
 ]) {
   test(`a pull request with ${what} runs what it needs`, (t) => {
@@ -365,10 +366,13 @@ for (const [what, expected, change] of [
   })
 }
 
-test('release branches, pushes to main, manual runs and other events are always full, even for prose', (t) => {
+test('release branches, pushes to main, manual runs and other events are always full, even for prose (release branches: the artwork only when it changed)', (t) => {
   const { plan } = repository(t, ({ write }) => write('README.md', 'two\n'))
+  for (const event of [{ branch: 'preview/release-2.1' }, { branch: 'release/2.1' }, { branch: 'preview/Release-candidate' }]) {
+    const answer = plan(event)
+    assert.deepEqual(ran(answer), { ...FULL, art: standard.art }, `${JSON.stringify(event)}: everything but the unchanged artwork\n${answer.log}`)
+  }
   for (const event of [
-    { branch: 'preview/release-2.1' }, { branch: 'release/2.1' }, { branch: 'preview/Release-candidate' },
     { name: 'push', payload: '{ "before": "0000000000000000000000000000000000000000" }' }, { name: 'workflow_dispatch', payload: '{}' },
     { name: 'merge_group', payload: '{}' }, { name: '' },
   ]) {

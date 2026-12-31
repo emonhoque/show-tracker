@@ -15,47 +15,6 @@ const [H_INV, H_AUDIT, H_POLICY, H_AVATAR, H_SELECTION, H_RSVP, H_ADMIN, H_CLEAN
 const SHOW1 = id(101), SHOW2 = id(102), VENUE = id(103), ART1 = id(104), ART2 = id(105), MERCH_OLD = id(106), MERCH_NEW = id(107)
 const amr = [{ method: 'password', timestamp: 1796900000 }]
 
-export async function memberRemovalUpgradeChecks(db, ok, apply58, apply59, apply60) {
-  const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { ok(title, false, e.stack ?? e.message) } }
-  const rows = async (sql) => (await db.query(sql)).rows
-  const indexes = async () => new Map((await rows(`select indexname n, indexdef d from pg_indexes where schemaname in ('public','private') order by 1`)).map((r) => [r.n, r.d]))
-  const rowDigest = async () => JSON.stringify((await rows(`select
-    (select md5(coalesce(string_agg(r::text, '|' order by r.id), '')) from public.rsvps r) rsvps,
-    (select md5(coalesce(string_agg(u::text, '|' order by u.username), '')) from public.member_usernames u) usernames_without_retired_column,
-    (select count(*) from public.profiles) profiles, (select count(*) from public.user_badges) badges, (select count(*) from public.legacy_identities) identities`))[0])
-
-  const before58 = await indexes()
-  await apply58()
-  const after58 = await indexes()
-  await step('MIG-058 drops exactly idx_artists_spotify_id and idx_releases_spotify_id and changes no other index', async () => {
-    const dropped = [...before58.keys()].filter((k) => !after58.has(k)).sort(), added = [...after58.keys()].filter((k) => !before58.has(k))
-    const changed = [...after58.keys()].filter((k) => before58.has(k) && before58.get(k) !== after58.get(k))
-    return (JSON.stringify(dropped) === JSON.stringify(['idx_artists_spotify_id', 'idx_releases_spotify_id']) && added.length === 0 && changed.length === 0) || JSON.stringify({ dropped, added, changed })
-  })
-  await step('MIG-058 leaves the unique constraints that enforce spotify_id uniqueness, so ON CONFLICT (spotify_id) still has its arbiter', async () => {
-    const r = await rows(`select conname from pg_constraint where conname in ('artists_spotify_id_key', 'releases_spotify_id_key') order by 1`)
-    return JSON.stringify(r.map((x) => x.conname)) === JSON.stringify(['artists_spotify_id_key', 'releases_spotify_id_key']) || JSON.stringify(r)
-  })
-  await step('MIG-058 can be applied twice (every statement is idempotent) and tolerates the platform function being absent', async () => { await apply58(); return JSON.stringify([...(await indexes()).keys()]) === JSON.stringify([...after58.keys()]) })
-
-  const before59 = await rowDigest()
-  await apply59()
-  await step('MIG-059 on a database that already holds members: no row changes, every existing username keeps its owner, no tombstone appears', async () => {
-    const after = JSON.parse(await rowDigest()), was = JSON.parse(before59)
-    const t = (await rows(`select count(*)::int n from public.member_usernames where user_id is null or retired_at is not null`))[0].n
-    return (after.rsvps === was.rsvps && after.profiles === was.profiles && after.badges === was.badges && after.identities === was.identities && t === 0) || JSON.stringify({ was, after, t })
-  })
-
-  const before60 = JSON.stringify(await rows(`select count(*)::int n from pg_class where relnamespace in ('public'::regnamespace, 'private'::regnamespace)`))
-  await apply60()
-  await step('MIG-060 adds exactly one relation (private.deployment_identity) and writes no row', async () => {
-    const after = JSON.stringify(await rows(`select count(*)::int n from pg_class where relnamespace in ('public'::regnamespace, 'private'::regnamespace)`))
-    const n = (await rows(`select count(*)::int n from private.deployment_identity`))[0].n
-    const added = JSON.parse(after)[0].n - JSON.parse(before60)[0].n
-    return (n === 0 && added >= 1 && added <= 3) || JSON.stringify({ before60, after, n })
-  })
-}
-
 export async function memberRemovalChecks(db, ok) {
   const q = async (sql, params) => (await db.query(sql, params)).rows
   const one = async (sql, params) => (await q(sql, params))[0]

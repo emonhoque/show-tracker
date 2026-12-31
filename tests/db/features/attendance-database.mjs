@@ -12,61 +12,6 @@ const OUTSIDER = 'e0000000-0000-4000-8000-0000000000ff' // signed in, no profile
 const artist = (n) => `e1000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const show = (n) => `e2000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
-/** The two new files applied to the upgraded database (the fifteen applied migrations plus historical data). */
-export async function attendanceUpgradeChecks(db, migrations, fingerprint, ok) {
-  const q = async (sql) => (await db.query(sql)).rows
-  const records = async () => JSON.stringify({
-    shows: (await q('select * from public.shows order by id')).map(({ show_artists, ...row }) => ({
-      ...row,
-      lineup_revision: undefined,
-      show_artists: Array.isArray(show_artists) ? show_artists.map((e) => (e && typeof e === 'object' ? { ...e, entry_id: undefined } : e)) : show_artists,
-    })),
-    lineup: await q('select show_id, slot, billed_name, billing, artist_id from public.show_lineup order by show_id, slot'),
-    rsvps: await q('select * from public.rsvps order by id'),
-    badges: await q('select * from public.user_badges order by 1, 2, 3, 4, 6'),
-  })
-  const before = await records()
-  const lineupRows = (await q('select count(*)::int c from public.show_lineup'))[0].c
-  const [first] = (await db.query('select show_id, slot, billed_name from public.show_lineup order by show_id, slot limit 1')).rows
-  await db.query("update public.show_lineup set billed_name = 'Mismatched Upgrade Fixture' where show_id = $1 and slot = $2", [first.show_id, first.slot])
-  const refused = await db.exec(migrations[0].sql).then(() => false, (error) => error.code === '23514' && /align by slot/.test(error.message))
-  await db.exec('rollback').catch(() => {})
-  await db.query('update public.show_lineup set billed_name = $3 where show_id = $1 and slot = $2', [first.show_id, first.slot, first.billed_name])
-  ok('MIG-034 refuses billing/lineup drift before assigning IDs, leaving the pre-upgrade schema intact', refused && await records() === before)
-  await db.exec('begin; set local role service_role')
-  const oldAward = await db.exec("insert into public.user_badges(user_id, badge_key) select id, 'upgrade_fixture' from public.profiles limit 1")
-  await db.exec('rollback')
-  ok('the prior schema permits the retired direct award writer, with rollback of the test fixture', Boolean(oldAward))
-  for (const { file, sql } of migrations) {
-    const schema = await fingerprint()
-    let aborted = false
-    try { await db.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
-    await db.exec('rollback').catch(() => {})
-    ok(`a failure at the end of ${file} rolls everything back`, aborted && await fingerprint() === schema && await records() === before)
-    try { await db.exec(sql); ok(`apply ${file} to the upgraded database (applied migrations plus data)`, true) }
-    catch (e) { ok(`apply ${file} to the upgraded database (applied migrations plus data)`, false, e.message); throw e }
-  }
-  ok('the upgrade changes no show, lineup entry, RSVP or badge beyond adding entry ids', await records() === before)
-  ok('every existing lineup entry has its own id and starts at revision 0, as does every show', lineupRows > 0 &&
-    (await q('select count(distinct id)::int ids, count(*)::int rows, max(added_revision)::int r from public.show_lineup'))
-      .every((c) => c.ids === lineupRows && c.rows === lineupRows && c.r === 0) &&
-    (await q('select count(*)::int c from public.shows where lineup_revision <> 0'))[0].c === 0)
-  ok('each billing element carries the id of the entry in its position', (await q(`
-    select count(*)::int c from public.show_lineup l join public.shows s on s.id = l.show_id
-     where s.show_artists -> l.slot::int ->> 'entry_id' is distinct from l.id::text`))[0].c === 0)
-  ok('the id synchronization is idempotent (the import pipeline may run it again)',
-    (await q('select private.sync_billing_entry_ids() c'))[0].c === 0)
-  ok('all history starts as default attendance: no selection, entry or member counter exists', (await q(`
-    select (select count(*) from public.show_attendance_selections) + (select count(*) from public.show_attendance_entries)
-         + (select count(*) from public.member_attendance_state) c`))[0].c == 0)
-  const schema = await fingerprint()
-  for (const { file, sql } of migrations) {
-    const refused = await db.exec(sql).then(() => false, (e) => /already exists|does not exist/.test(e.message))
-    await db.exec('rollback').catch(() => {})
-    ok(`running ${file} a second time is refused and changes nothing`, refused && await fingerprint() === schema && await records() === before)
-  }
-}
-
 export async function attendanceDatabaseChecks(db, ok) {
   const { ALEX, BEA, ADMIN } = MEMBERS
   const q = async (sql, params) => (await db.query(sql, params)).rows

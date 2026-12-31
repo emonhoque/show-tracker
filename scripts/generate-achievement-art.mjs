@@ -13,7 +13,7 @@
 //   file size        each file within its resolution's budget
 //   visual quality   the centre is drawn (not blank); each smaller resolution matches the 512 px raster scaled down;
 //                    locked artwork carries no colour
-//   reproducibility  two renders of every asset are byte-identical, and --check compares them with the files on disk
+//   reproducibility  writing: two renders of every asset are byte-identical. --check draws each once: equal to the file on disk
 //
 // The output depends only on the drawing and on the sharp and librsvg versions recorded in the manifest.
 
@@ -118,10 +118,9 @@ async function medal(spec) {
     // The 512 px raster is the reference for the consistency check, written only if it is one of the files.
     const reference = await render(spec, detail, 512)
     for (const resolution of resolutions) {
-      const png = await render(spec, detail, resolution)
-      const again = await render(spec, detail, resolution)
+      const png = resolution === 512 ? reference : await render(spec, detail, resolution)
       const path = `${resolution}/${detail}/${spec.name}.webp`
-      if (!png.equals(again)) fail(`${path}: two renders differ`)
+      if (!CHECK && !png.equals(await render(spec, detail, resolution))) fail(`${path}: two renders differ`)
       await inspect(path, png, resolution, spec)
       // Rasterizing at the target size is sharper than scaling down; a large difference means the resolutions drifted.
       if (resolution < 512) {

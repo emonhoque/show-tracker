@@ -47,7 +47,7 @@ Carried forward from it (this change owes them no more than it did): art, auth
 
 `-- --plan` prints this without running anything. A suite the checkpoint has no result for is still run, so a small change after a verified
 high-risk one never drops real Auth, the artwork check or the demo check that the whole change owes. `-- --no-checkpoint` and `-- --release`
-measure from `main`; a release candidate is always everything. `main` means `origin/main` when the local branch is older, and an option the
+measure from `main`; a release candidate is everything but unchanged artwork. `main` means `origin/main` when the local branch is older, and an option the
 runner does not know is refused. For a commit that is already on GitHub it names `trust-ci`, which records CI's run instead of repeating it. `-- --base <commit>` must name a verified ancestor, otherwise `main` is used.
 
 | Level | What changed | Runs |
@@ -172,11 +172,13 @@ out only when the plan succeeded and said `false` for it.
 | Event | Runs |
 | --- | --- |
 | Pull request, trivial | types, lint, `test:fast`, migration integrity |
-| Pull request, standard | also the database tests; the build unless only tests changed; artwork when artwork files changed |
-| Pull request, high risk | everything, with the real-Auth suite |
-| Push to `main`, manual run, a branch with `release` in its name | everything |
+| Pull request, standard | also the database tests; the build unless only tests changed; artwork when what it is drawn from changed |
+| Pull request, high risk | everything, with the real-Auth suite; artwork as above |
+| Push to `main`, manual run | everything |
+| A branch with `release` in its name | everything; artwork as above |
 | The plan fails, or the event or comparison commit cannot be read | everything |
 
+"What it is drawn from" is `ART_INPUTS` in `scripts/lib/test-selection.mjs` and the versions of the drawing library.
 The plan step's log and the run summary say what was decided and why. CI does not run `demo:check`.
 The Types step is `npm run typecheck`, the same command as above, with no extra environment.
 ### Test groups

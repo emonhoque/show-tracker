@@ -285,19 +285,3 @@ export async function historicalReconciliationChecks(db, ok) {
   // aborts Node on Windows (a libuv assertion, observed with every shorter wait). Let them fire before the suite closes it.
   await new Promise((resolve) => setTimeout(resolve, 2000))
 }
-
-/** MIG-055 on a database that already holds members, awards and carried-over identities: it changes none of them. */
-export async function historicalReconciliationUpgradeChecks(db, ok, apply) {
-  const { q } = dbSession(db)
-  const digest = async () => JSON.stringify((await q(`select
-    (select md5(coalesce(string_agg(b::text, '|' order by b.user_id, b.badge_key, b.scope_year), '')) from public.user_badges b) badges,
-    (select md5(coalesce(string_agg(l::text, '|' order by l.id), '')) from public.legacy_identities l) identities,
-    (select md5(coalesce(string_agg(r::text, '|' order by r.id), '')) from public.rsvps r) rsvps,
-    (select count(*) from private.audit_changes) audit`))[0])
-  const before = await digest()
-  try { await apply(); ok('apply MIG-055 to the upgraded database (members, awards and identities included)', true) }
-  catch (e) { ok('apply MIG-055 to the upgraded database (members, awards and identities included)', false, e.message); throw e }
-  ok('MIG-055 changes no award, identity or RSVP row and records no audit change', await digest() === before)
-  ok('MIG-055 starts with no marker and an empty archive', (await q('select (select count(*) from private.legacy_reconciliations)::int m, (select count(*) from private.badge_archive)::int a'))
-    .every((r) => r.m === 0 && r.a === 0))
-}

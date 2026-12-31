@@ -42,7 +42,22 @@ export function classifyPath(path) {
   return rule ? { level: rule[0], reason: rule[2] } : { level: 'high', reason: 'no rule names this path' }
 }
 
-const ART = /^(public\/assets\/|lib\/achievements\/|scripts\/generate-achievement-art)/
+// The medal pictures are drawn again only when something they are made from changes (DEC-1112), also for a release: the drawing
+// and its catalogue, the script and its loader, the stored pictures, and the versions of the drawing library. A test follows
+// the script's imports and fails when one of them is not named here.
+export const ART_INPUTS = /^(lib\/achievements\/(medal-svg|medal-assets|artwork|catalogue)\.ts$|scripts\/generate-achievement-art\.mjs$|tests\/helpers\/app\/load-app-typescript\.mjs$|public\/achievements\/medals\/)/
+const DEPENDENCIES = /^(package|package-lock)\.json$/
+
+/** The installed versions of the drawing library and its native parts, from the text of a lock file. */
+export function drawingVersions(lock) {
+  const packages = Object.entries(JSON.parse(lock).packages)
+  const found = packages.filter(([name]) => /(^|\/)node_modules\/(sharp|@img\/[^/]+)$/.test(name)).map(([name, info]) => `${name}@${info.version}`)
+  if (!found.length) throw new Error('the lock file names no drawing library')
+  return found.sort().join('\n')
+}
+
+/** Whether the artwork check is owed. In doubt it is: an unknown change, or a dependency change nobody compared. */
+const artOwed = (paths, drawingChanged) => !paths?.length || paths.some((p) => ART_INPUTS.test(p)) || (paths.some((p) => DEPENDENCIES.test(p)) && drawingChanged())
 const DEMO = /^(demo|lib\/demo|tests\/demo)\//
 
 /** The full selection, with why it was made. */
@@ -54,7 +69,7 @@ export function everything(reason) {
  * What CI runs for one GitHub event. Only a pull request whose comparison can be read is ever narrowed.
  * @param {string | undefined} name the event name (`GITHUB_EVENT_NAME`)
  * @param {any} event the event payload
- * @param {(base: string) => Promise<{ paths: string[], wordingOnly: (path: string) => boolean }>} changes
+ * @param {(base: string) => Promise<{ paths: string[], wordingOnly: (path: string) => boolean, drawingChanged?: () => boolean }>} changes
  */
 export async function selectForEvent(name, event, changes) {
   if (name === 'workflow_dispatch') return everything('a manual run is the full suite')
@@ -63,18 +78,27 @@ export async function selectForEvent(name, event, changes) {
   const base = event?.pull_request?.base?.sha
   const branch = event?.pull_request?.head?.ref
   if (!/^[0-9a-f]{40}$/.test(base) || typeof branch !== 'string' || !branch) return everything('the event names no comparison commit or no branch')
-  if (/release/i.test(branch)) return everything('a release branch always runs everything')
-  const { paths, wordingOnly } = await changes(base)
-  return selectSuites(paths, { wordingOnly })
+  const release = /release/i.test(branch)
+  let found
+  try { found = await changes(base) } catch (error) {
+    if (release) return everything('a release branch always runs everything')
+    throw error
+  }
+  const { paths, wordingOnly, drawingChanged } = found
+  return selectSuites(paths, { release, wordingOnly, drawingChanged })
 }
 
 /**
  * @param {string[] | null} paths changed paths (both sides of a rename), or null when they could not be determined
- * @param {{ release?: boolean, wordingOnly?: (path: string) => boolean }} [options] `release`: a release candidate.
- *   `wordingOnly`: proves that a standard file changed in comments or visible text only.
+ * @param {{ release?: boolean, wordingOnly?: (path: string) => boolean, drawingChanged?: () => boolean }} [options] `release`: a
+ *   release candidate. `wordingOnly`: proves that a standard file changed in comments or visible text only. `drawingChanged`:
+ *   whether the versions of the drawing library differ; without an answer they do.
  */
-export function selectSuites(paths, { release = false, wordingOnly = () => false } = {}) {
-  if (release) return everything('a release candidate always runs everything')
+export function selectSuites(paths, { release = false, wordingOnly = () => false, drawingChanged = () => true } = {}) {
+  if (release) {
+    const all = everything('a release candidate runs everything; the artwork check only when what it is drawn from changed')
+    return { ...all, suites: { ...all.suites, art: artOwed(paths, drawingChanged) } }
+  }
   if (!paths) return everything('the changed files could not be determined')
   if (!paths.length) return everything('no changed file was found')
   let level = 'trivial'
@@ -92,7 +116,7 @@ export function selectSuites(paths, { release = false, wordingOnly = () => false
       fast: true, db: level !== 'trivial',
       // A change to tests alone cannot change what is built.
       build: high || (level === 'standard' && paths.some((p) => !/^tests\/|\.md$/.test(p))),
-      art: high || paths.some((p) => ART.test(p)), auth: high, demo: high || paths.some((p) => DEMO.test(p)),
+      art: artOwed(paths, drawingChanged), auth: high, demo: high || paths.some((p) => DEMO.test(p)),
     },
   }
 }

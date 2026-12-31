@@ -109,6 +109,12 @@ export async function badgeRedesignChecks(db, ok) {
   ok('a key members already hold, directly or as its merch twin, cannot be reused for a new definition',
     reserved.every((e) => e?.code === '23505' && e.message === 'secret_key_reserved'), reserved.map((e) => e?.message).join())
 
+  // A secret_merch_ definition cannot be made any more; databases from before MIG-040 may hold one, so it goes in past the trigger.
+  await owner(() => db.exec("set session_replication_role = replica; insert into secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_merch_old_fx', 'spRedesignAAAAAAAAAAAA', 'Legacy', 'Synthetic.', 'lifetime'); set session_replication_role = default"))
+  const collision = await failure(() => define('secret_old_fx'))
+  ok('a key whose merch twin is an old definition is refused', collision?.code === '23505' && collision.message === 'secret_key_collision', collision?.message)
+  await owner(() => db.exec("set session_replication_role = replica; delete from secret_badge_definitions where key = 'secret_merch_old_fx'; set session_replication_role = default"))
+
   const [fresh] = await define('secret_fresh_fx', 'spFreshAAAAAAAAAAAAAAA', 'year')
   ok('a new definition starts unawarded, whatever the caller sends', fresh.first_awarded_at === null && fresh.archived_at === null)
   await owner(() => q("update secret_badge_definitions set spotify_id = 'spFreshBBBBBBBBBBBBBBB', scope = 'lifetime' where key = 'secret_fresh_fx'"))

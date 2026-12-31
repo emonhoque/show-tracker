@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { classifyPath, sameExceptWording, selectForEvent, selectSuites, sourceWideTests, suiteFiles, testFiles } from '../../scripts/lib/test-selection.mjs'
+import { ART_INPUTS, classifyPath, drawingVersions, sameExceptWording, selectForEvent, selectSuites, sourceWideTests, suiteFiles, testFiles } from '../../scripts/lib/test-selection.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }).split('\0').filter(Boolean)
@@ -21,7 +21,7 @@ test('authentication, authorization, database, API, dependency, configuration an
     'lib/admin-session.server.ts', 'lib/validation.ts', 'lib/request-input.ts', 'lib/api-schemas.ts', 'lib/image-file.ts', 'lib/image-upload.ts', 'lib/blob-paths.ts', 'lib/blob-store.ts', 'public/sw.js',
     'tests/infrastructure/ci-workflow.test.mjs', 'tests/infrastructure/test-selection.test.mjs', 'tests/auth/proxy-gates.test.mjs', 'tests/db/baseline.test.mjs', 'tests/helpers/database/synthetic-members.mjs', 'tests/local-auth/localreg.mjs', 'tests/helpers/env/test-env-guard.mjs', 'scripts/test.mjs', 'scripts/lib/test-selection.mjs']) {
     assert.equal(classifyPath(path).level, 'high', path)
-    assert.deepEqual(on(selectSuites([path], { wordingOnly: () => true })), ALL, `${path}: no proof of wording lowers it`)
+    assert.deepEqual(on(selectSuites([path], { wordingOnly: () => true })), ALL.filter((name) => name !== 'art' || /^package/.test(path)), `${path}: no proof of wording lowers it`)
   }
 })
 
@@ -74,9 +74,42 @@ test('application code adds the database tests and the build; tests alone need n
   assert.deepEqual(on(selectSuites(['demo/seed.mjs'])), ['fast', 'db', 'build', 'demo'])
 })
 
-test('one high-risk file among many makes the change high risk, and a release candidate always runs everything', () => {
+test('one high-risk file among many makes the change high risk, and a release candidate runs everything but unchanged artwork', () => {
   assert.equal(selectSuites(['README.md', 'components/ReleaseCard.tsx', 'proxy.ts']).level, 'high')
-  assert.deepEqual(on(selectSuites(['README.md'], { release: true })), ALL)
+  assert.deepEqual(on(selectSuites(['README.md'], { release: true })), ALL.filter((name) => name !== 'art'))
+  assert.deepEqual(on(selectSuites(['lib/achievements/catalogue.ts'], { release: true })), ALL)
+  for (const unknown of [null, []]) assert.deepEqual(on(selectSuites(unknown, { release: true })), ALL)
+})
+
+test('the artwork check runs when what the pictures are made from changes, and in doubt', () => {
+  const art = (path, drawingChanged) => selectSuites([path], { drawingChanged }).suites.art
+  for (const path of ['lib/achievements/medal-svg.ts', 'lib/achievements/medal-assets.ts', 'lib/achievements/artwork.ts', 'lib/achievements/catalogue.ts',
+    'scripts/generate-achievement-art.mjs', 'tests/helpers/app/load-app-typescript.mjs', 'public/achievements/medals/v2/manifest.json']) assert.equal(art(path, () => false), true, path)
+  for (const path of ['lib/achievements/reconcile.ts', 'supabase/config.toml', 'proxy.ts', 'public/assets/x.woff2']) assert.equal(art(path), false, path)
+  // A dependency change owes it when the drawing library moved, or when nobody compared.
+  assert.equal(art('package-lock.json', () => false), false)
+  assert.equal(art('package-lock.json', () => true), true)
+  assert.equal(art('package-lock.json'), true)
+  const lock = readFileSync(join(root, 'package-lock.json'), 'utf8')
+  assert.match(drawingVersions(lock), /node_modules\/sharp@\d/)
+  assert.notEqual(drawingVersions(lock), drawingVersions(lock.replace(/("node_modules\/sharp": \{\s*"version": ")[^"]+/, '$10.0.0')))
+  assert.throws(() => drawingVersions('{ "packages": {} }'))
+})
+
+test('every file the artwork script reads through its imports is named among the artwork inputs', () => {
+  const seen = new Set(['scripts/generate-achievement-art.mjs'])
+  const packages = new Set()
+  for (const file of seen) {
+    for (const [, specifier] of readFileSync(join(root, file), 'utf8').matchAll(/(?:^import(?: [^'\n]*?from)? |await import\()'([^'\n]+)'/gm)) {
+      if (specifier.startsWith('node:')) continue
+      if (!/^(\.|@\/)/.test(specifier)) { packages.add(specifier); continue }
+      const path = specifier.startsWith('@/') ? specifier.slice(2) : new URL(specifier, `file:///${file}`).pathname.slice(1)
+      seen.add(/\.[a-z]+$/.test(path) ? path : `${path}.ts`)
+    }
+  }
+  assert.ok(seen.size > 4, [...seen].join())
+  for (const file of seen) assert.match(file, ART_INPUTS)
+  assert.deepEqual([...packages], ['sharp'])
 })
 
 test('wording is proven by comparing the parsed programs: comments and visible text may change, nothing else', () => {
@@ -118,11 +151,14 @@ test('CI narrows only a pull request it can compare, and asks for that compariso
   const asked = []
   const changes = async (base) => { asked.push(base); return { paths: ['README.md'], wordingOnly: () => false } }
   for (const [name, event] of [['push', {}], ['workflow_dispatch', {}], ['schedule', pull('preview/x')], [undefined, pull('preview/x')],
-    ['pull_request', null], ['pull_request', {}], ['pull_request', pull('preview/x', 'main')], ['pull_request', pull('')], ['pull_request', pull('preview/release-2.1')]]) {
+    ['pull_request', null], ['pull_request', {}], ['pull_request', pull('preview/x', 'main')], ['pull_request', pull('')]]) {
     assert.deepEqual(on(await selectForEvent(name, event, changes)), ALL, `${name} ${JSON.stringify(event)}`)
   }
   assert.deepEqual(asked, [], 'no comparison was needed')
   assert.deepEqual(on(await selectForEvent('pull_request', pull('preview/x'), changes)), ['fast'])
   assert.deepEqual(asked, [sha])
+  assert.deepEqual(on(await selectForEvent('pull_request', pull('preview/release-2.1'), changes)), ALL.filter((name) => name !== 'art'), 'a release branch is compared only for the artwork')
+  const unreadable = async () => { throw new Error('unknown commit') }
+  assert.deepEqual(on(await selectForEvent('pull_request', pull('preview/release-2.1'), unreadable)), ALL)
   await assert.rejects(selectForEvent('pull_request', pull('preview/x'), async () => { throw new Error('unknown commit') }), 'the caller turns this into everything')
 })
