@@ -99,6 +99,8 @@ export const DEMO_FORBIDDEN_VARIABLES = [
   'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT',
   // Nobody is alerted from the demo and it has no scheduled jobs, so it holds no key of a monitoring service.
   'PUSHOVER_APP_TOKEN', 'PUSHOVER_USER_KEY', 'HEALTHCHECKS_PING_KEY',
+  // FT-0411: the demo has no infrastructure of its own to read.
+  'SUPABASE_USAGE_TOKEN',
 ] as const
 const DEMO_SECRET_MIN_LENGTH = 32
 

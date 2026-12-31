@@ -179,6 +179,7 @@ const expected = {
   'app/profile/settings/admin/studio/page.tsx': 'Studio',
   'app/profile/settings/admin/integrations/page.tsx': 'Integrations & Jobs',
   'app/profile/settings/admin/data/page.tsx': 'Data Management',
+  'app/profile/settings/admin/infrastructure/page.tsx': 'Infrastructure',
   'app/profile/settings/admin/audit/page.tsx': 'Audit Log',
   'app/(legal)/privacy/page.tsx': 'Privacy Policy',
   'app/(legal)/terms/page.tsx': 'Terms of Service',

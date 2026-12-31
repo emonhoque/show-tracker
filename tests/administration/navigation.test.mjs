@@ -20,7 +20,7 @@ test('navigation: a member with permissions is offered only the entries these op
   assert.deepEqual(offered('venues.manage').slice(0, 1), ['corrections'])
   // What is never offered to anybody but a full administrator, whatever permissions they hold.
   const everything = offered(...PERMISSIONS)
-  for (const id of ['bulk-import', 'registration', 'access', 'explore', 'journal', 'integrations', 'data-management', 'audit-log']) assert.ok(!everything.includes(id), id)
+  for (const id of ['bulk-import', 'registration', 'access', 'explore', 'journal', 'integrations', 'data-management', 'infrastructure', 'audit-log']) assert.ok(!everything.includes(id), id)
   assert.equal(sections.firstAdministrationSection({ administrator: true, permissions: [] }), 'corrections')
   assert.equal(sections.firstAdministrationSection({ administrator: false, permissions: ['badges.manage'] }), 'secret-badges')
 })
@@ -32,7 +32,7 @@ test('navigation: three administration groups in order, short labels, unchanged 
   assert.deepEqual(sections.administrationByGroup({ administrator: true, permissions: [] }).map(({ id, sections: list }) => [id, list.map((s) => s.label)]), [
     ['content', ['Corrections', 'Shows', 'Artists', 'Releases', 'Venues', 'Groups', 'Import & Export']],
     ['community', ['Registration & Members', 'Access Management', 'Explore Show Tracker', 'Studio', 'Secret Badges']],
-    ['system', ['Integrations & Jobs', 'Data Management', 'Audit Log']],
+    ['system', ['Integrations & Jobs', 'Data Management', 'Infrastructure', 'Audit Log']],
   ])
   const href = Object.fromEntries(sections.administrationSections.map((s) => [s.id, s.href]))
   // Existing destinations keep their addresses; the four new ones live beside them.
@@ -43,6 +43,7 @@ test('navigation: three administration groups in order, short labels, unchanged 
     'group-management': '/profile/settings/admin/groups', 'bulk-import': '/profile/settings/admin/bulk-importer',
     registration: '/profile/settings/admin/registration', access: '/profile/settings/admin/access', explore: '/profile/settings/admin/explore', studio: '/profile/settings/admin/studio', 'secret-badges': '/profile/settings/admin/badges',
     integrations: '/profile/settings/admin/integrations', 'data-management': '/profile/settings/admin/data',
+    infrastructure: '/profile/settings/admin/infrastructure',
     'audit-log': '/profile/settings/admin/audit',
   })
   const icons = source('components/settings/admin-icons.ts')
@@ -52,7 +53,7 @@ test('navigation: three administration groups in order, short labels, unchanged 
   assert.match(layout, /settings-admin-group-label/)
   // Category headings are labels, not controls, and nothing in the sidebar collapses.
   assert.doesNotMatch(layout, /<button|<Button|aria-expanded/i)
-  for (const [id, path] of [['show-management', 'shows'], ['venue-management', 'venues'], ['integrations', 'integrations'], ['data-management', 'data']]) {
+  for (const [id, path] of [['show-management', 'shows'], ['venue-management', 'venues'], ['integrations', 'integrations'], ['data-management', 'data'], ['infrastructure', 'infrastructure']]) {
     assert.match(source(`app/profile/settings/admin/${path}/page.tsx`), new RegExp(`requireSettingsAdmin\\('${id}'\\)`), `${path} page checks on the server`)
   }
 })
