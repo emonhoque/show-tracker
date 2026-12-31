@@ -80,6 +80,9 @@ const nextConfig: NextConfig = {
   images: {
     // The demo's images are local synthetic artwork; serving them as-is spends none of the Hobby image allowance.
     unoptimized: demoBuild,
+    // A stored picture is never replaced under the same address, so its optimized copies are kept 31 days, not Next's 4 hours:
+    // Hobby allows 5,000 transformations a month (DR-564). A deleted picture's copy stays in the cache at most that long.
+    minimumCacheTTL: 31 * 24 * 60 * 60,
     remotePatterns: [
       // The trusted shared Blob store, by exact host (lib/blob-store.ts).
       ...blobHosts.map((hostname) => ({
