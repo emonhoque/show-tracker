@@ -142,7 +142,7 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
 
   function decided(title: string, emailed: boolean, note?: string) {
     setAccount(null)
-    showToast({ title, description: emailed ? note : 'The email to them could not be sent.', type: emailed ? 'success' : 'error' })
+    showToast({ title, description: emailed ? note : ['The email to them could not be sent.', note].filter(Boolean).join(' '), type: emailed ? 'success' : 'error' })
     router.refresh()
     if (searchList) runSearchLoad() // what the search found is a copy of its own
   }
