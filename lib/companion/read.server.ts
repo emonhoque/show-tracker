@@ -6,7 +6,7 @@ import { idChunks, memberDirectory, readAttendanceMembers, readChunks } from '@/
 import { readShow, shapeShows, SHOW_WITH_MEMBER_DATA, type ShowWithMemberData } from '@/lib/show-read'
 import type { MemberIdentity, SeriesRef } from '@/lib/types'
 import type { ChecklistRow } from '@/lib/companion/checklist'
-import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, goesAhead, isWindowOpen, launchWindow, showWindow, type CompanionWindow } from '@/lib/show-lifecycle'
+import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, goesAhead, isWindowOpen, launchWindow, showWindow, type CompanionWindow, type TimedEntry } from '@/lib/show-lifecycle'
 import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { readFestivalBranding } from '@/lib/companion/branding.server'
 import { INFO_ITEMS_MAX, isFestivalInfoKind, type FestivalBranding, type FestivalInfoItem } from '@/lib/companion/festival-info'
@@ -26,9 +26,23 @@ import { readGuideAccess, venueAsShown } from '@/lib/venue-guide-access.server'
 
 const ITEM_COLUMNS = 'id, show_id, kind, label, entry_id, stage, starts_at, ends_at'
 
-/** What decides when a show's companion is open, joined to the show: its timetable, and whether an administrator took it out of the tab. */
-const NAV_JOINS = `schedule:show_schedule_items(${ITEM_COLUMNS}), companion:show_companion(hidden)`
-type ShowRow = { id: string; slug: string | null; title: string; date_time: string; venue?: string; place?: { time_zone: string | null } | null; series_id: string | null; schedule: ScheduleItem[] | null; companion: { hidden: boolean } | null }
+/**
+ * What decides when a show's companion is open, joined to the show: whether an administrator took it out of the tab, and of its timetable only the
+ * entries that can bound it (scheduledEnd and launchWindow in lib/show-lifecycle.ts): the latest end, the latest start of an entry without one, and
+ * the first doors. The tab is read for every page, and a festival has hundreds of sets.
+ */
+const NAV_COLUMNS = 'id, slug, title, date_time, series_id, last_end:show_schedule_items(kind, starts_at, ends_at), last_start:show_schedule_items(kind, starts_at, ends_at), first_doors:show_schedule_items(kind, starts_at, ends_at), companion:show_companion(hidden)'
+interface NavRow { id: string; slug: string | null; title: string; date_time: string; series_id: string | null; last_end: TimedEntry[]; last_start: TimedEntry[]; first_doors: TimedEntry[]; companion: { hidden: boolean } | null }
+type GoingRow = NavRow & { venue: string; place: { time_zone: string | null } | null; group: { id: string; slug: string | null; name: string; type: string | null } | null }
+
+function readNavShows(supabase: SupabaseClient, more = '') {
+  // Nothing opens for a show that is postponed or cancelled, and a festival's window runs over the days that take place.
+  return supabase.from('shows').select(NAV_COLUMNS + more)
+    .is('lifecycle_status', null)
+    .neq('last_end.kind', 'doors').lt('last_end.ends_at', 'infinity').order('ends_at', { referencedTable: 'last_end', ascending: false }).limit(1, { referencedTable: 'last_end' })
+    .neq('last_start.kind', 'doors').is('last_start.ends_at', null).lt('last_start.starts_at', 'infinity').order('starts_at', { referencedTable: 'last_start', ascending: false }).limit(1, { referencedTable: 'last_start' })
+    .eq('first_doors.kind', 'doors').gt('first_doors.starts_at', '-infinity').order('starts_at', { referencedTable: 'first_doors' }).limit(1, { referencedTable: 'first_doors' })
+}
 type Planner = MemberIdentity & { userId: string }
 
 /** Who last changed a show's timetable, and when (MIG-082). `by` is null when that member has since been removed. */
@@ -150,32 +164,29 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     const { concert_day: concertDay, festival_mode: festivalMode } = await readMyFeatures(supabase)
     if (concertDay === 'off') return []
     const range = candidateStartRange(now)
-    // One read: the member's own Going shows near now, widened by FESTIVAL_REACH_DAYS so that a festival edition whose only
+    // The member's own Going shows near now, widened by FESTIVAL_REACH_DAYS so that a festival edition whose only
     // Going day is later (or earlier) in the edition still qualifies. Nothing Going means no tab.
     const reach = FESTIVAL_REACH_DAYS * 24 * 3_600_000
-    const { data: going, error } = await supabase.from('shows').select(`id, slug, title, date_time, venue, place:venues(time_zone), series_id, rsvps!inner(status), ${NAV_JOINS}, group:show_series(id, slug, name, type, days:shows(id, slug, title, date_time, series_id, ${NAV_JOINS}))`)
+    const { data, error } = await readNavShows(supabase, ', venue, place:venues(time_zone), rsvps!inner(status), group:show_series(id, slug, name, type)')
       .eq('rsvps.user_id', viewerId).eq('rsvps.status', 'going')
-      // Nothing opens for a show that is postponed or cancelled, and a festival's window runs over the days that take place.
-      .is('lifecycle_status', null).is('group.days.lifecycle_status', null)
       .gte('date_time', new Date(Date.parse(range.from) - reach).toISOString())
       .lte('date_time', new Date(Date.parse(range.to) + reach).toISOString()).order('date_time')
     if (error) throw error
-    type Festival = { id: string; slug: string | null; name: string }
-    const found = (going ?? []) as unknown as Array<ShowRow & { group: (Festival & { type: string | null; days: ShowRow[] | null }) | null }>
-    const goingShows = found.map(({ group: _group, ...show }) => { void _group; return show })
-    if (goingShows.length === 0) return []
-    const planning = new Set(goingShows.map((show) => show.id))
+    const going = (data ?? []) as unknown as GoingRow[]
+    if (going.length === 0) return []
+    const planning = new Set(going.map((show) => show.id))
     const [nearFrom, nearTo] = [Date.parse(range.from), Date.parse(range.to)]
-    const nearShows = goingShows.filter((show) => { const at = Date.parse(show.date_time); return at >= nearFrom && at <= nearTo })
+    const nearShows = going.filter((show) => { const at = Date.parse(show.date_time); return at >= nearFrom && at <= nearTo })
 
-    // Every day of a festival, planned or not, arrives with its group: the festival's window runs from its first day to its last.
-    const groups = new Map(found.flatMap(({ group }) => (group?.type === 'festival' && festivalMode !== 'off' ? [[group.id, group] as const] : [])))
-    const festivals: Festival[] = [...groups.values()]
-    const festivalDays = [...groups.values()].flatMap((group) => group.days ?? []).sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
+    // Only then every day of those festivals, planned or not, once for each festival: its window runs from its first day to its last.
+    const festivals = [...new Map(going.flatMap(({ group }) => (group?.type === 'festival' && festivalMode !== 'off' ? [[group.id, group] as const] : []))).values()]
     const festivalIds = new Set(festivals.map((group) => group.id))
+    const days = festivals.length ? await readNavShows(supabase).in('series_id', [...festivalIds]).order('date_time') : { data: [], error: null }
+    if (days.error) throw days.error
+    const festivalDays = (days.data ?? []) as unknown as NavRow[]
     const concerts = nearShows.filter((show) => !show.series_id || !festivalIds.has(show.series_id))
-    const entriesOf = (show: ShowRow) => sortSchedule(show.schedule ?? [])
-    const windowOf = (show: ShowRow) => showWindow(show.date_time, entriesOf(show))
+    const entriesOf = (show: NavRow) => [...show.last_end, ...show.last_start, ...show.first_doors]
+    const windowOf = (show: NavRow) => showWindow(show.date_time, entriesOf(show))
     const relevant = (window: CompanionWindow | null) => !!window
       && new Date(window.closesAt).getTime() > now.getTime() && new Date(window.opensAt).getTime() <= now.getTime() + 24 * 3_600_000
 
