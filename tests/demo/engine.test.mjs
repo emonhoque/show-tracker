@@ -305,6 +305,53 @@ test('saving a show runs the real RPC for a member and is refused when signed ou
   assert.deepEqual(denied.journal.e.filter((entry) => entry.t === 'public.shows'), [])
 })
 
+// The database completes an audit entry about a lineup or a timetable when the transaction commits; the Demo's never does (DR-538).
+test('the Audit Log tells what a visitor did to a lineup and to set times, in their journal only', async () => {
+  const { auditHeadline } = await import('../../lib/audit.ts')
+  const log = async (engine, journal) => {
+    const { response } = await rest(engine, { method: 'POST', path: 'rpc/admin_audit_log', body: { p_filter: { record: 'show' } }, as: AVERY, journal })
+    assert.equal(response.status, 200, await response.clone().text())
+    return (await response.json()).events
+  }
+  const before = await log(instanceA, emptyJournal())
+  const shows = await (await rest(instanceA, { path: 'shows?select=id,title,lineup_revision,date_time,show_artists&order=date_time.desc', as: AVERY })).response.json()
+  const show = shows.find((one) => one.show_artists?.length > 1)
+  const names = show.show_artists.map((entry) => entry.artist)
+  const save = (journal, lineup, revision) => rest(instanceA, { method: 'POST', path: 'rpc/set_show_lineup', body: { p_show_id: show.id, p_lineup: lineup, p_expected_revision: revision }, as: AVERY, journal })
+  const entries = show.show_artists.map((entry) => ({ entry_id: entry.entry_id, name: entry.artist, position: entry.position }))
+  const latest = async (engine, journal) => {
+    const events = await log(engine, journal)
+    return [events.findIndex((entry) => entry.id === before[0].id), events[0], events[0].changes.find((change) => change.entity_type === 'lineup')]
+  }
+
+  const added = await save(emptyJournal(), [...entries, { name: 'Late Addition', position: 'Local' }], show.lineup_revision)
+  assert.ok(added.response.status < 300, await added.response.clone().text())
+  // The other instance has only the journal, and shows the finished entry.
+  let [more, event, lineup] = await latest(instanceB, added.journal)
+  assert.equal(more, 1)
+  assert.deepEqual([lineup.changes.from.map((entry) => entry.name), lineup.changes.to.map((entry) => entry.name)], [names, [...names, 'Late Addition']])
+  assert.equal(lineup.entity_label, show.title)
+  assert.match(lineup.entity_detail, /^\d{4}-\d{2}-\d{2}$/)
+  assert.equal(auditHeadline(event).title, `Updated lineup of “${show.title}”`)
+
+  // Another change in a later request is an entry of its own, and the first stays as it was.
+  const revisionNow = async (journal) => (await (await rest(instanceB, { path: `shows?select=lineup_revision&id=eq.${show.id}`, as: AVERY, journal })).response.json())[0].lineup_revision
+  const removed = await save(added.journal, entries.slice(1), await revisionNow(added.journal))
+  ;[more, event, lineup] = await latest(instanceB, removed.journal)
+  assert.equal(more, 2)
+  assert.deepEqual(lineup.changes.to.map((entry) => entry.name), names.slice(1))
+
+  const starts = new Date(Date.parse(show.date_time) + 3_600_000).toISOString()
+  const timed = await rest(instanceA, { method: 'POST', path: 'rpc/save_show_schedule', as: AVERY,
+    body: { p_show_id: show.id, p_items: [{ kind: 'other', label: 'Secret set', starts_at: starts, ends_at: null, stage: null }], p_known_ids: [] } })
+  assert.ok(timed.response.status < 300, await timed.response.clone().text())
+  const times = (await log(instanceB, timed.journal))[0].changes.find((change) => change.entity_type === 'timetable')
+  assert.deepEqual([times.entity_label, times.changes.counts.added, times.changes.added[0].label], [show.title, 1, 'Secret set'])
+
+  // Nobody else sees any of it, and neither instance kept it.
+  for (const engine of [instanceA, instanceB]) assert.deepEqual(await log(engine, emptyJournal()), before)
+})
+
 test('a journal changes only what the visitor who carries it sees', async () => {
   // A journal is signed in its cookie (lib/demo/session.ts), so a visitor can only ever replay their own. Even a valid
   // journal never reaches another visitor: their requests start from the baseline.
