@@ -30,7 +30,9 @@ export type AppealList = z.infer<typeof appealListSchema>
 /** What an account is, beside active (private.account_condition). */
 export const conditionSchema = z.object({
   suspended_at: instant.optional(),
-  deletion: z.object({ due_at: instant, by_member: z.boolean(), waits: z.boolean(), held: z.enum(['suspension', 'restored']).nullish(), failed: z.boolean().nullish() }).optional(),
+  deletion: z.object({ due_at: instant, by_member: z.boolean(), waits: z.boolean(), held: z.enum(['suspension', 'restored']).nullish(), failed: z.boolean().nullish(),
+    /** Locked by hand and not suspended: they cannot sign in to keep their account. */
+    locked: z.boolean().nullish() }).optional(),
   appeal: z.uuid().optional(),
   joined: z.literal(true).optional(),
 })

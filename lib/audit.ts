@@ -463,6 +463,7 @@ function accountTitle({ changes, entity_label }: AuditChange): string {
   if (deletion) {
     if (deletion.to === 'planned by the member') return `${who} scheduled the deletion of their account`
     if (deletion.to === 'planned') return `Scheduled the deletion of ${who}`
+    if (deletion.to === 'stopped at their request') return `Stopped the deletion of ${who} at their request`
     return deletion.from === 'planned by the member' ? `${who} kept their account` : `Stopped the deletion of ${who}`
   }
   if (method) return method.to ? `${who} connected ${METHOD_NAMES[method.to] ?? method.to}` : `${who} removed ${METHOD_NAMES[method.from ?? ''] ?? method.from}`

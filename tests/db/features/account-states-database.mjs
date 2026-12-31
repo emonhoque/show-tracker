@@ -291,6 +291,45 @@ export async function accountStatesChecks(db, ok) {
     const left = (new Date((await conditionOf(DEV)).deletion.due_at) - Date.now()) / 864e5, back = await signIn(DEV), kept = await call(back, 'keep_my_account')
     return every([planned.status === 'planned', held.status === 'none', Math.abs(left - 7) < 0.01, kept.status === 'kept'])
   })
+  // ---- The member asks an administrator to stop the deletion they planned themselves
+  const anon = async (fn) => { await db.exec('set role anon'); try { return await fn() } finally { await db.exec('rollback').catch(() => {}); await db.exec('reset role') } }
+  const planOwn = async (user) => { const who = await signIn(user), code = sha(randomUUID()); await server('request_deletion_code', user, who.session, code); return server('plan_own_deletion', user, who.session, code, 'Too many shows') }
+  const lock = (user, until = `now() + interval '30 days'`) => q(`update auth.users set banned_until = ${until} where id = $1`, [user]), forMember = (who, user, reason = 'Called me from their number') => call(who, 'admin_stop_deletion_for_member', user, reason)
+  const planOf = (user) => one('select due_at, by_member from private.account_deletions where user_id = $1', [user]), recordOf = (user) => one('select state, by_member, written_at from private.deletion_records where user_sha256 = $1', [sha(user)])
+  await step('only a full administrator can stop it for them, only while they cannot sign in, and only with a word on how the request was checked', async () => {
+    const planned = await planOwn(DEV), free = await forMember(ada, DEV), usual = await call(ada, 'admin_stop_deletion', DEV); await lock(DEV)
+    const notes = [await hint(() => forMember(ada, DEV, '  ')), await hint(() => forMember(ada, DEV, null)), await hint(() => forMember(ada, DEV, 'x'.repeat(301)))]
+    const others = [await refused(async () => forMember(await signIn(BEN), DEV)), await refused(async () => forMember(await signIn(DEV), DEV)), await refused(() => server('admin_stop_deletion_for_member', DEV, 'x')), await refused(() => anon(() => q(`select public.admin_stop_deletion_for_member('${DEV}', 'x')`)))]
+    const nobody = [await hint(() => forMember(ada, ADA)), await hint(() => forMember(ada, ABE)), await hint(() => forMember(ada, id(9, 9)))], none = await forMember(ada, BEN)
+    return every([planned.status === 'planned', free.status === 'can_sign_in', usual.status === 'by_member', notes.join() === 'reason,reason,reason', others.join() === '42501,42501,42501,42501', nobody.join() === 'self,administrator,not_found', none.status === 'already',
+      (await planOf(DEV)).by_member === true, (await recordOf(DEV)).state === 'planned']) === true || { free, usual, notes, others, nobody, none }
+  })
+  await step('for a locked member: the deletion is gone, the lock stays to the second, the stores hear of it, and the audit log says who asked and how it was checked', async () => {
+    await q('update private.deletion_records set written_at = now()'); const before = await row(DEV), seen = await conditionOf(DEV), r = await forMember(ada, DEV, '  Called me from their number ')
+    const after = await row(DEV), record = await recordOf(DEV), entry = await one(`select c.changes, e.actor_id from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = 'account' and c.entity_id = $1 order by c.id desc limit 1`, [DEV])
+    await storesAgree(); const job = await server('delete_due_account'), again = await forMember(abe, DEV), waiting = (await q('select record from public.account_records_to_write(500)')).filter((x) => x.record.user_sha256 === sha(DEV) && x.record.kind === 'deletion')
+    return every([seen.deletion.locked === true && seen.deletion.by_member === true && !seen.suspended_at, r.status === 'stopped' && r.suspended === false, before.mark === 'leaving' && after.mark === null, +before.banned_until === +after.banned_until && after.banned_until !== null,
+      (await planOf(DEV)) === undefined, (await conditionOf(DEV)) === null, record.state === 'stopped' && record.by_member === true && record.written_at === null, waiting.length === 1 && waiting[0].record.state === 'stopped',
+      entry.actor_id === ADA, entry.changes.deletion.from === 'planned by the member' && entry.changes.deletion.to === 'stopped at their request' && entry.changes.reason.to === 'Called me from their number', !JSON.stringify(entry).includes('Too many shows'),
+      job.status === 'none', again.status === 'already', (await names(await signIn(CAL))).includes('Dev')])
+  })
+  await step('for a suspended member: the hold goes with the plan, the suspension, its lock and an open appeal stay; one that an administrator planned is not theirs to ask for', async () => {
+    await lock(DEV, 'null'); await planOwn(DEV); await call(ada, 'admin_suspend_account', DEV, 'x'); await q(`insert into private.account_appeals (user_id, about, decision_id, message) select $1, 'suspension', s.id, 'Please' from private.account_suspensions s where s.user_id = $1`, [DEV])
+    const before = await row(DEV), seen = await conditionOf(DEV), usual = await call(ada, 'admin_stop_deletion', DEV), r = await forMember(ada, DEV), after = await conditionOf(DEV)
+    const still = await one('select reason from private.account_suspensions where user_id = $1', [DEV]), banned = +(await row(DEV)).banned_until === +before.banned_until, open = (await one(`select state from private.account_appeals where user_id = $1 and message = 'Please'`, [DEV])).state
+    await call(ada, 'admin_plan_deletion', DEV, 'Dev', 'x'); const theirs = await forMember(ada, DEV), stopped = await call(ada, 'admin_stop_deletion', DEV)
+    await call(ada, 'admin_lift_suspension', DEV); const back = await signIn(DEV)
+    return every([seen.deletion.held === 'suspension' && seen.deletion.locked === undefined && Boolean(seen.appeal), usual.status === 'by_member', r.status === 'stopped' && r.suspended === true, Boolean(after.suspended_at) && !after.deletion && Boolean(after.appeal), still.reason === 'x', banned, open === 'open',
+      theirs.status === 'administrator', stopped.status === 'stopped', (await names(back)).includes('Dev')])
+  })
+  await step('the reminder and the review say whether the member is suspended, locked, or neither; a lock that is over counts for nothing', async () => {
+    await planOwn(DEV); const facts = async () => { await q(`update private.account_deletions set due_at = now() + interval '40 hours', reminded_at = null where user_id = $1`, [DEV]); const r = (await server('claim_account_reminders')).find((x) => x.email === 'ac-dev@example.test'); return `${r.suspended},${r.locked}` }
+    const free = await facts(); await lock(DEV); const locked = await facts(); await lock(DEV, `now() - interval '1 minute'`); const over = await facts(), late = await forMember(ada, DEV)
+    await lock(DEV); await q('update private.account_deletions set restored_at = now() where user_id = $1', [DEV]); const review = await call(ada, 'admin_release_deletion', DEV)
+    await call(ada, 'admin_suspend_account', DEV, 'x'); const both = await call(ada, 'admin_release_deletion', DEV), suspended = await facts(); await call(ada, 'admin_lift_suspension', DEV)
+    const again = await forMember(ada, DEV), kept = (await row(DEV)).banned_until; await lock(DEV, 'null')
+    return every([free === 'false,false', locked === 'false,true', over === 'false,false', late.status === 'can_sign_in', review.status === 'released' && review.locked === true && review.suspended === false, both.locked === false && both.suspended === true, suspended === 'true,false', again.status === 'stopped', kept !== null]) === true || { free, locked, over, late, review, both, suspended, again }
+  })
   await step('an account locked by hand is not opened by lifting a suspension it does not have', async () => {
     await q(`update auth.users set banned_until = now() + interval '1 year' where id = $1`, [DEV])
     const answer = await call(ada, 'admin_lift_suspension', DEV), still = (await row(DEV)).banned_until; await q('update auth.users set banned_until = null where id = $1', [DEV])

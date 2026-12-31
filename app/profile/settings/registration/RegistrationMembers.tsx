@@ -148,7 +148,7 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
   }
 
   const decide = (member: Member, step: AccountStep) => setAccount({ step, id: member.id, name: member.display_name, username: member.username,
-    ...(member.condition?.deletion && { deletion: { byMember: member.condition.deletion.by_member, held: member.condition.deletion.held ?? null } }) })
+    ...(member.condition?.deletion && { deletion: { byMember: member.condition.deletion.by_member, held: member.condition.deletion.held ?? null, locked: member.condition.deletion.locked === true } }) })
 
   return (
     <section id="members" aria-labelledby="registration-members" className="member-directory min-w-0">
@@ -237,6 +237,9 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
                             )}
                             {member.condition?.deletion && !member.condition.deletion.by_member && (
                               <DropdownMenuItem onSelect={() => decide(member, 'stop')}><Undo2 aria-hidden="true" />Stop deletion…</DropdownMenuItem>
+                            )}
+                            {member.condition?.deletion?.by_member && (member.condition.suspended_at || member.condition.deletion.locked) && (
+                              <DropdownMenuItem onSelect={() => decide(member, 'stop_for_member')}><Undo2 aria-hidden="true" />Stop deletion at their request…</DropdownMenuItem>
                             )}
                             {plannedDeletion ? !member.is_admin && !member.condition?.joined && !member.condition?.deletion && (
                               <DropdownMenuItem variant="destructive" onSelect={() => decide(member, 'delete')}><Trash2 aria-hidden="true" />Delete account…</DropdownMenuItem>
