@@ -335,12 +335,13 @@ function repository(t, change = () => {}) {
     write('output', '')
     write('summary', '')
     const command = workflow.jobs.static.steps.find((step) => step.id === 'plan').run
-    const result = spawnSync('bash', ['-e', '-c', command], {
+    assert.equal(command, 'node scripts/test.mjs ci-plan')
+    const result = spawnSync(process.execPath, ['scripts/test.mjs', 'ci-plan'], {
       cwd: dir, encoding: 'utf8',
-      env: { ...env, PATH: `${path.dirname(process.execPath)}:${env.PATH}`, GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: at('event.json'), GITHUB_OUTPUT: at('output'), GITHUB_STEP_SUMMARY: at('summary') },
+      env: { ...env, GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: at('event.json'), GITHUB_OUTPUT: at('output'), GITHUB_STEP_SUMMARY: at('summary') },
     })
     const outputs = Object.fromEntries(fs.readFileSync(at('output'), 'utf8').split('\n').filter(Boolean).map((line) => line.split('=')))
-    return { outcome: result.status === 0 ? 'success' : 'failure', outputs, log: result.stdout, summary: fs.readFileSync(at('summary'), 'utf8') }
+    return { outcome: result.status === 0 ? 'success' : 'failure', outputs, log: result.stdout || result.stderr || result.error?.message, summary: fs.readFileSync(at('summary'), 'utf8') }
   }
   return { plan, write }
 }
