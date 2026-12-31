@@ -46,9 +46,7 @@ const SHOW_TABLES = {
 // Definer functions (and the one view) that read shows or their records and mention no recycled_at: each was reviewed for FT-0304.
 const REVIEWED_WITHOUT_FILTER = {
   'public.admin_merge_artists': 'administrator merge: repoints lineup entries of every show, recycled ones included, by design (the show keeps its lineup when restored)',
-  'private.apply_show_destination': 'show editor save path; edits go through RLS-bound updates that refuse a recycled show',
   'private.audit_lineup_snapshot': 'audit writer',
-  'private.make_show_announcement_job': 'runs only inside the show triggers and the service planner; reads the show status, and its callers skip a recycled show',
   'private.sync_show_lifecycle': 'trigger of a status change, which only public.set_show_lifecycle makes: that locks the live show and treats a recycled one as not found',
   'private.audit_name': 'audit writer',
   'private.audit_show_date': 'audit writer',
@@ -126,8 +124,8 @@ export async function showRecyclingChecks(db, ok) {
   await db.query("insert into public.show_ticket_private (show_id, user_id, question_state) values ($1, $2, 'answered')", [S1, BEN])
   await db.query("insert into public.merch_items (user_id, artist_name, show_id, name) values ($1, 'Recycle Fixture Band', $2, 'Fixture shirt')", [BEN, S1])
   const presale = (await member(BEN, () => one("select public.save_show_presale($1, null, 'fan_club', now() + interval '10 days', 'America/New_York', 'Ticketmaster', 'https://example.test/presale', 'FIXTURE1') id", [S1]))).id
-  await db.query(`insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id)
-    values ($1, current_date + 30, now() + interval '1 day', 'ft304-job-1', 'guild-1', 'channel-1')`, [S1])
+  await db.query(`insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, requested_at)
+    values ($1, current_date + 30, now() + interval '1 day', 'ft304-job-1', 'guild-1', 'channel-1', now())`, [S1])
   await member(BEN, () => q("select public.set_my_rsvp($1, 'going')", [S2]))
   await db.query('insert into public.show_attendance_selections (user_id, show_id, reviewed_revision) values ($1, $2, 0)', [BEN, S2])
   await db.query('insert into public.show_attendance_entries (user_id, show_id, entry_id) values ($1, $2, $3)', [BEN, S2, entry])
@@ -238,8 +236,8 @@ export async function showRecyclingChecks(db, ok) {
   })
   await step('no new announcement job is created for a recycled show', async () => {
     const before = await rows('show_announcement_jobs', S1)
-    await db.query(`insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id)
-      values ($1, current_date + 30, now() + interval '2 days', 'ft304-job-2', 'guild-1', 'channel-1')`, [S1])
+    await db.query(`insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, requested_at)
+      values ($1, current_date + 30, now() + interval '2 days', 'ft304-job-2', 'guild-1', 'channel-1', now())`, [S1])
     return (await rows('show_announcement_jobs', S1)) === before || 'a job was created'
   })
   await step('the statistics inputs are unchanged: achievements are insert-only, so recycling neither awards nor revokes one', async () => (await achievements()) === achievementsBefore)
@@ -298,9 +296,10 @@ export async function showRecyclingChecks(db, ok) {
     const again = await restore(ADA, [S1])
     return (status === 'maybe' && again.status === 'stale') || JSON.stringify({ status, again })
   })
-  await step('restore re-creates the announcement job only through the normal rule, and does not revive a cancelled presale', async () => {
+  await step('restore revives neither a cancelled presale nor a withdrawn announcement', async () => {
     const sale = await one('select cancelled_at from public.presales where id = $1', [presale])
-    return (sale.cancelled_at !== null) || 'the presale was revived'
+    const waiting = Number((await one("select count(*) n from public.show_announcement_jobs where show_id = $1 and status in ('pending', 'claiming')", [S1])).n)
+    return (sale.cancelled_at !== null && waiting === 0) || 'the presale was revived or an announcement waits'
   })
   await step('the past show: recycle and restore keep its attendance selection and entry rows identical', async () => {
     await recycle(ADA, [S2])
@@ -344,7 +343,7 @@ export async function showRecyclingChecks(db, ok) {
     await member(BEN, () => q("select public.set_my_rsvp($1, 'going')", [S6]))
     await member(BEN, () => q('select public.set_my_guests($1, 2)', [S6]))
     // The job's date is the show's New York date, as the announcement code computes it: the UTC date differs for five hours every evening.
-    const job = (await one("insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, status, claimed_at) values ($1, private.show_announcement_date(now() + interval '33 days'), now() - interval '1 minute', 'ft304-job-6', 'guild-1', 'channel-1', 'claiming', now()) returning id", [S6])).id
+    const job = (await one("insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, status, claimed_at, requested_at) values ($1, private.show_announcement_date(now() + interval '33 days'), now() - interval '1 minute', 'ft304-job-6', 'guild-1', 'channel-1', 'claiming', now(), now()) returning id", [S6])).id
     const live = (await q('select * from public.show_announcement_payload($1)', [job])).length
     await recycle(ADA, [S6])
     const claimed = await q('select * from public.show_announcement_payload($1)', [job])
@@ -352,7 +351,7 @@ export async function showRecyclingChecks(db, ok) {
     const kept = Number((await one('select count(*) n from public.rsvp_guests where show_id = $1', [S6])).n)
     // The bot reports a retry; the next claim must cancel the job instead of picking it up again.
     await db.query("update public.show_announcement_jobs set status = 'pending', next_attempt_at = null where id = $1", [job])
-    await db.query('select * from public.claim_show_announcement_jobs(5)')
+    await db.query('select * from public.claim_requested_show_announcements(5)')
     const after = await one('select status, last_error from public.show_announcement_jobs where id = $1', [job])
     return (live === 1 && claimed.length === 0 && e?.code === 'P0002' && kept === 1 && after.status === 'cancelled') || JSON.stringify({ live, claimed: claimed.length, guests: code(e), kept, after })
   })

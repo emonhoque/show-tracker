@@ -15,7 +15,7 @@ import type { ShowEditorLookups } from '@/components/show-editor/lookups'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogSection, DialogTitle } from '@/components/ui/dialog'
-import { Field } from '@/components/ui/form'
+import { CheckboxField, Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
@@ -60,6 +60,8 @@ export interface ShowEditorProps {
   hasPresales?: boolean
   /** What went wrong while saving. */
   error?: ReactNode
+  /** Announce the new show on Discord: only where an administrator can ask for it. */
+  announce?: { checked: boolean; onChange: (checked: boolean) => void }
 }
 
 const stopped = (event: DragEvent) => { event.preventDefault(); event.stopPropagation() }
@@ -80,7 +82,7 @@ export function ShowEditor(props: ShowEditorProps) {
   )
 }
 
-function EditorForm({ draft, onChange, lookups, check, poster, onSubmit, submitLabel, busyLabel, onClose, group, groupType, savedTitle, notice, whenNotice, timeNote, lineupNotice, hasPresales, error }: ShowEditorProps & { draft: ShowDraft }) {
+function EditorForm({ draft, onChange, lookups, check, poster, onSubmit, submitLabel, busyLabel, onClose, group, groupType, savedTitle, notice, whenNotice, timeNote, lineupNotice, hasPresales, error, announce }: ShowEditorProps & { draft: ShowDraft }) {
   const formRef = useRef<HTMLFormElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const posterId = useId()
@@ -217,6 +219,12 @@ function EditorForm({ draft, onChange, lookups, check, poster, onSubmit, submitL
             )}
           </div>
         </EditorSection>
+
+        {announce && (
+          <DialogSection aria-label="Discord">
+            <CheckboxField label="Announce this show on Discord" checked={announce.checked} onChange={(event) => announce.onChange(event.target.checked)} disabled={busy} />
+          </DialogSection>
+        )}
       </DialogBody>
 
       <DialogFooter error={error || (problems.length > 0 ? <Alert tone="danger">Check the marked fields.</Alert> : undefined)}>

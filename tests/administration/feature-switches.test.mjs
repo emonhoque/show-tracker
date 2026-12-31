@@ -63,7 +63,7 @@ const CORE = [
   ['administration, with rights of its own', /^(admin|audit|badges\/(admin|backfill)|data-transfer|invitations|legacy-identities|show-import)(\/|$)/],
   ['shared records of shows, artists, venues, releases and groups', /^(artists|releases|venues)(\/|$)/],
   ['groups', /^series(\/(directory|\[id\](\/(candidates|shows|shows\/\[showId\]|festival\/(branding|info|info\/\[itemId\])))?))?$/],
-  ['shows', /^shows(\/(directory|month|past|recycling|similar|upcoming|\[id\](\/(attendance(\/(preview|review))?|attendee-names|duplicate|guests|lifecycle|presales(\/\[presaleId\])?|schedule|ticket))?))?$/],
+  ['shows', /^shows(\/(directory|month|past|recycling|similar|upcoming|\[id\](\/(attendance(\/(preview|review))?|announcement|attendee-names|duplicate|guests|lifecycle|presales(\/\[presaleId\])?|schedule|ticket))?))?$/],
   ['answers and what a member sees of their shows', /^(rsvp(\/(batch|remove))?|rsvps\/\[show_id\]|my-shows|members\/\[id\]\/shows)$/],
   ['jobs: each asks for every member it works for (private.member_has_feature)', /^cron\/(apple-music-releases|artist-pictures|notifications)$/],
   ['the account, its choices and its export', /^profile(\/(account-checklist|attendance-name-sharing|avatar|bio|export|features|introduction|kept|links|preferences|username))?$/],

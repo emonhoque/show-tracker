@@ -125,7 +125,12 @@ export async function POST(request: NextRequest) {
         { status: saved.status }
       )
     }
-    return NextResponse.json(saved.show)
+    // Announcing is asked for after the show is saved (MIG-184): the database refuses anyone but an administrator, and the
+    // show stays saved whatever the answer is.
+    if (body.announce !== true) return NextResponse.json(saved.show)
+    const { data: asked, error: announceError } = await supabase.rpc('request_show_announcement', { p_show_id: (saved.show as { id: string }).id })
+    if (announceError) console.error('Show announcement not requested:', announceError.code)
+    return NextResponse.json({ ...saved.show, announced: !announceError && ['requested', 'waiting'].includes((asked as { result: string }).result) })
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(

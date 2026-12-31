@@ -2015,7 +2015,7 @@ const discordConfiguration = await installed()
 await discordConfigurationAuditChecks(discordConfiguration, ok)
 await discordConfiguration.close()
 
-console.log('Event Bot off: Presales and Releases work while Shows is unset, and Shows queues only future jobs (FT-0317)')
+console.log('Shows unset: Presales and Releases work, and shows are announced on request only (FT-0317, MIG-184)')
 const eventBotOff = await installed()
 await eventBotOffChecks(eventBotOff, ok)
 await eventBotOff.close()

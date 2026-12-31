@@ -61,7 +61,7 @@ export function DiscordTab({ load, onLoaded, onRetry }: {
   const saved = (next: DiscordSettings) => { onLoaded(next); setChanges((n) => n + 1) }
   const counts = attentionCounts(settings)
   const botSummary = [
-    `${DISCORD_BOTS.length} bots`,
+    `${new Set(DISCORD_BOTS.map(({ name }) => name)).size} bots`,
     counts.failed ? `${counts.failed} failed` : null,
     counts.uncertain ? `${counts.uncertain} uncertain` : null,
     counts.pending ? `${counts.pending} waiting` : null,
@@ -162,7 +162,7 @@ function ServerCard({ settings, onSaved }: { settings: DiscordSettings; onSaved:
       <ConfirmDialog open={confirming} onOpenChange={setConfirming} tone={server ? 'destructive' : 'default'}
         title={server ? 'Change the authorized server?' : 'Set the authorized server?'}
         description={server
-          ? `Bots will work only for server ${guildTrim} instead of ${server.guild_id}. Pending show announcements follow the change. It is recorded in the Audit Log.`
+          ? `Bots will work only for server ${guildTrim} instead of ${server.guild_id}. Show announcements that are waiting go along. It is recorded in the Audit Log.`
           : `Bots will work only for server ${guildTrim}. Nothing is announced until a channel is set for a kind of announcement. It is recorded in the Audit Log.`}
         confirmLabel={server ? 'Change server' : 'Set server'} loadingLabel="Saving…" loading={busy} error={error}
         onConfirm={() => void write(true)} />
@@ -172,21 +172,11 @@ function ServerCard({ settings, onSaved }: { settings: DiscordSettings; onSaved:
 
 // -- A destination --------------------------------------------------------------------------------------------------
 
-// DEC-617 / DEC-618: Event Bot is activated by the owner when they choose, not at launch. These words say how, in plain terms.
-const OVERDUE_RULE = 'More than 12 hours late: cancelled when Event Bot first claims, never posted. Less than 12 hours late: will post when Event Bot starts.'
-
-function ShowsGuidance({ set }: { set: boolean }) {
+// Shows are announced on request only (MIG-184). These words say so, in plain terms.
+function ShowsGuidance() {
   return (
     <div className="discord-note" data-guidance="shows">
-      <p>{set
-        ? 'Event Bot is on because this channel is set. Clear the channel and save to turn it off.'
-        : 'Event Bot is off while this channel is empty. That is expected: leave it empty until you want show announcements.'}</p>
-      <details className="discord-more">
-        <summary>How show announcements work</summary>
-        <p>{set ? 'Setting this channel queued' : 'Setting this channel queues'} announcements only for shows whose announcement time (noon, three New York days before the show) is still ahead. Nothing from the past is posted.</p>
-        <p>Clearing the channel stops new announcements but does not cancel ones already queued, and there is no bulk cancel.</p>
-        <p>Overdue announcements: {OVERDUE_RULE} Before turning Event Bot on, check the delivery history for Show announcements still Pending.</p>
-      </details>
+      <p>A show is posted here only when an administrator asks: the box in Add show, or “Announce on Discord” in the menu of an upcoming show. Setting or changing this channel posts nothing by itself.</p>
     </div>
   )
 }
@@ -201,7 +191,7 @@ function destinationSummary(kind: DiscordKind, settings: DiscordSettings): React
 }
 
 const KIND_LEDE: Record<DiscordKind, string> = {
-  shows: 'Event Bot posts each upcoming show here, three days ahead.',
+  shows: 'QueueAnon posts a show here when an administrator asks for it.',
   presales: 'QueueAnon posts presales and reminders here. With no channel of its own it uses the shows channel.',
   releases: 'Beep Boop posts new releases from tracked artists here. Moving the channel re-announces nothing.',
   birthdays: 'Beep Boop posts birthdays here.',
@@ -262,20 +252,20 @@ function DestinationCard({ kind, settings, onSaved }: { kind: DiscordKind; setti
 
   const presalesLoseFallback = kind === 'shows' && !channelTrim && !settings.destinations.presales.channel_id
   const confirmText = kind === 'shows' && !record.channel_id
-    ? `This queues show announcements for Event Bot, for shows whose announcement time is still ahead, and Event Bot posts them once it runs. Nothing from the past is posted. ${OVERDUE_RULE} It is recorded in the Audit Log.`
+    ? `Shows that an administrator announces will be posted in channel ${channelTrim}. Nothing is posted by itself. It is recorded in the Audit Log.`
     : kind === 'shows' && !channelTrim
-      ? `Clearing the Shows channel stops Event Bot being handed show announcements. It does not cancel announcements already queued, and there is no bulk cancel.${presalesLoseFallback ? ' Presales has no channel of its own, so presale announcements will not be posted either.' : ''} It is recorded in the Audit Log.`
+      ? `Without a Shows channel no show can be announced.${presalesLoseFallback ? ' Presales has no channel of its own, so presale announcements will not be posted either.' : ''} It is recorded in the Audit Log.`
       : !record.channel_id
         ? `${label} will be announced in channel ${channelTrim}. It is recorded in the Audit Log.`
         : !channelTrim
           ? `${label} will no longer have a channel of its own${kind === 'presales' ? `: presales will use the shows channel${settings.destinations.shows.channel_id ? '' : ', which is not set, so presale announcements will not be posted'}` : ', so nothing will be announced'}. It is recorded in the Audit Log.`
-          : `${label} will be announced in channel ${channelTrim} instead of ${record.channel_id}. It is recorded in the Audit Log.${kind === 'shows' ? ' Pending show announcements follow the change.' : ''}`
+          : `${label} will be announced in channel ${channelTrim} instead of ${record.channel_id}. It is recorded in the Audit Log.${kind === 'shows' ? ' Show announcements that are waiting go to the new channel.' : ''}`
 
   return (
     <Disclosure title={label} summary={destinationSummary(kind, settings)}
       status={effective.state === 'no_server' ? <Badge variant="warning">Needs a server</Badge> : effective.state === 'not_set' ? <Badge variant="neutral">Not set</Badge> : undefined}>
       <p className="admin-card-lede">{KIND_LEDE[kind]}</p>
-      {kind === 'shows' && <ShowsGuidance set={Boolean(record.channel_id)} />}
+      {kind === 'shows' && <ShowsGuidance />}
       <form className="discord-form" onSubmit={submit} noValidate aria-label={`${label} destination`}>
         <div className="discord-form-fields">
           <Field label="Channel id" description={kind === 'presales' ? 'Blank uses the shows channel.' : 'Blank announces nothing.'} error={shown(channel, record.channel_id, channelError)}>
@@ -298,7 +288,7 @@ function DestinationCard({ kind, settings, onSaved }: { kind: DiscordKind; setti
           )}
         </div>
         {presalesSilent && (
-          <Alert tone="warning">Presale announcements will not be posted: Presales has no channel of its own and Shows is not set, so there is no channel to fall back to. Set a Presales channel so QueueAnon can post while Event Bot is off.</Alert>
+          <Alert tone="warning">Presale announcements will not be posted: Presales has no channel of its own and Shows is not set, so there is no channel to fall back to. Set a Presales channel.</Alert>
         )}
         {error && !confirming && <Alert tone="danger">{error}</Alert>}
         <div className="admin-card-actions">
@@ -343,10 +333,6 @@ function BotCard({ bot, settings, now }: { bot: (typeof DISCORD_BOTS)[number]; s
 type History = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; data: DeliveryPage; at: number }
 /** Only a delivery to look at has a label; the rest are ordinary words. */
 const STATUS_TONES: Partial<Record<DeliveryStatus, 'danger' | 'warning'>> = { failed: 'danger', uncertain: 'warning' }
-
-/** A show announcement still Pending after its scheduled time. The database cancels one more than 12 hours late when Event Bot first claims it. */
-const isOverdue = (row: { kind: string; status: string; scheduled_for: string | null }, now: number) =>
-  row.kind === 'shows' && row.status === 'pending' && row.scheduled_for !== null && Date.parse(row.scheduled_for) < now
 
 function DeliveryHistory({ reloadKey }: { reloadKey: number }) {
   const [kind, setKind] = useState<LedgerKind | ''>('')
@@ -403,7 +389,6 @@ function DeliveryHistory({ reloadKey }: { reloadKey: number }) {
         )
         : (
           <>
-            {history.data.rows.some((row) => isOverdue(row, history.at)) && <p className="discord-note" data-guidance="overdue">Overdue show announcements. {OVERDUE_RULE}</p>}
             <div className="admin-runs-wrap">
               <table className="admin-runs admin-runs-stack discord-deliveries" role="table">
                 <caption className="sr-only">Discord delivery history, page {history.data.page} of {pages}</caption>
@@ -419,7 +404,6 @@ function DeliveryHistory({ reloadKey }: { reloadKey: number }) {
                       <td role="cell" data-label="Status">
                         <span className="discord-count-list">
                           {STATUS_TONES[row.status] ? <Badge variant={STATUS_TONES[row.status]}>{STATUS_LABELS[row.status]}</Badge> : STATUS_LABELS[row.status]}
-                          {isOverdue(row, history.at) && <Badge variant="warning">Overdue</Badge>}
                         </span>
                       </td>
                       <td role="cell" data-label="Scheduled">{formatAdminTimestamp(row.scheduled_for, 'Not scheduled')}</td>

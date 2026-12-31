@@ -1,6 +1,6 @@
 import { dbSession } from '../../helpers/database/db-session.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
-import { discordBot, GUILD as BOT_GUILD, ROLE as BOT_ROLE, SHOWS_CHANNEL } from '../../helpers/database/bot-service.mjs'
+import { discordBot, requestAnnouncement, GUILD as BOT_GUILD, ROLE as BOT_ROLE, SHOWS_CHANNEL } from '../../helpers/database/bot-service.mjs'
 // FT-0317 (20261217170000_discord_configuration_audit.sql): configuration changes of the one Discord server and its destinations
 // are written to the administrative audit log, and the delivery history is paged. Executed against the real migration chain as an
 // administrator, a member, anon and the service role. Synthetic data only; the ids below are made up.
@@ -155,13 +155,14 @@ export async function discordConfigurationAuditChecks(db, ok) {
   })
 }
 
-// DEC-617 / DEC-618: Event Bot (the `shows` destination) stays off until the owner chooses, while QueueAnon (presales) and Beep Boop
-// (releases) work. Nothing here changes the SQL contract of the jobs; it shows what the Discord tab tells an administrator is true.
+// DEC-617 / DEC-618, MIG-184: the `shows` destination may stay unset while presales and releases work, and nothing is announced that
+// an administrator did not ask for. It shows what the Discord tab tells an administrator is true.
 export async function eventBotOffChecks(db, ok) {
   const { q, one, member } = dbSession(db)
   const ADMIN_ID = 'f3170000-0000-4000-8000-0000000000ae'
   await seedMembers(db, [{ id: ADMIN_ID, email: 'ft317-2@example.test', name: 'Ava Admin' }], [ADMIN_ID])
   const bot = discordBot(db)
+  const code = (e) => e?.code ?? e?.message
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
   const admin = (sql, params) => member(ADMIN_ID, () => q(sql, params))
   const today = (await one(`select to_char((now() at time zone 'America/New_York')::date, 'YYYY-MM-DD') d`)).d
@@ -179,7 +180,7 @@ export async function eventBotOffChecks(db, ok) {
   await admin(`select public.admin_set_discord_destination('releases', $1, null)`, [RELEASE_CHANNEL])
   const farBefore = await newShow(30, 'Added While Event Bot Is Off')
 
-  await step('Shows unset: a show that is added gets no announcement job, and Event Bot has nothing to claim', async () => {
+  await step('Shows unset: a show that is added gets no announcement job, and there is nothing to claim', async () => {
     const view = (await admin('select public.admin_discord_settings() v'))[0].v
     return ((await jobs(farBefore)).length === 0 && (await jobCount()) === 0 && (await bot.claimJobs()).length === 0 &&
       view.destinations.shows.channel_id === null && view.destinations.presales.channel_id === PRESALE_CHANNEL && view.destinations.presales.role_id === BOT_ROLE &&
@@ -199,36 +200,31 @@ export async function eventBotOffChecks(db, ok) {
     return (claimed.length === 1 && claimed[0].channel_id === RELEASE_CHANNEL) || JSON.stringify(claimed)
   })
 
-  const near = await newShow(2, 'Inside Three Days')
   const far = await newShow(30, 'Far Night')
-  await step('setting Shows queues only shows whose announcement time is still ahead: none inside three days, none from the past', async () => {
+  await step('setting Shows announces nothing: neither the shows already there nor new ones', async () => {
     await admin(`select public.admin_set_discord_destination('shows', $1, null)`, [SHOWS_CHANNEL])
-    const past = await newShow(-1, 'Yesterday')
-    return ((await jobs(far)).length === 1 && (await jobs(farBefore)).length === 1 && (await jobs(near)).length === 0 && (await jobs(past)).length === 0) ||
-      JSON.stringify({ far: (await jobs(far)).length, farBefore: (await jobs(farBefore)).length, near: (await jobs(near)).length, past: (await jobs(past)).length })
+    await newShow(20, 'Added After')
+    return (await jobCount()) === 0 || String(await jobCount())
   })
   await step('setting Shows leaves Presales on its own channel and role', async () => {
     const [s] = await bot.settings()
     return (s.shows_channel_id === SHOWS_CHANNEL && s.presales_channel_id === PRESALE_CHANNEL && s.presales_role_id === BOT_ROLE) || JSON.stringify(s)
   })
-  await step('overdue show jobs: more than 12 hours late is cancelled when claimed and never posted; less than 12 hours late is posted', async () => {
-    await q(`update public.show_announcement_jobs set scheduled_for = now() - interval '13 hours' where show_id = $1`, [far])
-    await q(`update public.show_announcement_jobs set scheduled_for = now() - interval '1 hour' where show_id = $1`, [farBefore])
+  await step('a requested announcement is handed out at once', async () => {
+    const asked = await requestAnnouncement(db, ADMIN_ID, far)
     const claimed = await bot.claimJobs()
-    const lateFar = (await jobs(far))[0]
-    return (claimed.some((j) => j.show_id === farBefore) && !claimed.some((j) => j.show_id === far) && lateFar.status === 'cancelled') ||
-      JSON.stringify({ claimed: claimed.map((j) => j.show_id), status: lateFar.status })
+    return (asked.result === 'requested' && claimed.length === 1 && claimed[0].show_id === far) || JSON.stringify({ asked, claimed })
   })
-  await step('clearing Shows stops show claims without cancelling queued jobs; Presales and Releases are unaffected', async () => {
-    const queued = await newShow(40, 'Queued Before Clearing')
-    const before = (await jobs(queued))[0]
+  await step('clearing Shows stops show claims without cancelling a waiting request, and no request is taken; Presales and Releases are unaffected', async () => {
+    const queued = await newShow(40, 'Asked Before Clearing')
+    await requestAnnouncement(db, ADMIN_ID, queued)
     await admin(`select public.admin_set_discord_destination('shows', null, null)`)
-    await q(`update public.show_announcement_jobs set scheduled_for = now() - interval '1 minute' where id = $1`, [before.id])
     const claimed = await bot.claimJobs()
     const after = (await jobs(queued))[0]
+    const refused = code(await requestAnnouncement(db, ADMIN_ID, farBefore).catch((e) => e))
     const [s] = await bot.settings()
-    return (before.status === 'pending' && claimed.length === 0 && after.status === 'pending' && s.shows_channel_id === null &&
-      s.presales_channel_id === PRESALE_CHANNEL && s.releases_channel_id === RELEASE_CHANNEL) || JSON.stringify({ claimed, after: after.status, s })
+    return (claimed.length === 0 && after.status === 'pending' && refused === '55000' && s.shows_channel_id === null &&
+      s.presales_channel_id === PRESALE_CHANNEL && s.releases_channel_id === RELEASE_CHANNEL) || JSON.stringify({ claimed, after: after.status, refused, s })
   })
   await step('Presales with no channel of its own and Shows unset resolves to no channel; setting Shows is what it falls back to', async () => {
     await admin(`select public.admin_set_discord_destination('presales', null, null)`)

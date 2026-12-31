@@ -2,9 +2,10 @@
 
 import { Fragment, useState } from 'react'
 import Link from '@/components/PressLink'
-import { ArrowRight, CalendarClock, CalendarPlus, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, MessageCircleWarning, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, CalendarClock, CalendarPlus, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, Megaphone, MessageCircleWarning, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
+import { AnnounceShowDialog } from '@/components/AnnounceShowDialog'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { ArtistsSeen } from '@/components/ArtistsSeen'
 import { CorrectionDialog, REPORT_LABEL } from '@/components/corrections/ReportCorrection'
@@ -14,6 +15,7 @@ import { ShareShowImage } from '@/components/ShareShowImage'
 import { goesAhead } from '@/lib/show-lifecycle'
 import { ticketAction } from '@/lib/tickets'
 import { offersSelfDelete } from '@/lib/show-self-delete'
+import { useAnnouncementsAvailable } from '@/lib/hooks/use-announcements-available'
 import { useIsMobileDevice } from '@/lib/hooks/browser-state'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import type { Show } from '@/lib/types'
@@ -80,8 +82,10 @@ export function ShowActionsMenu({
   const calendarMounted = useOnceOpen(calendar)
   const [correcting, setCorrecting] = useState(false)
   const merch = useFeature('merch'), corrections = useAvailable('corrections')
+  const [announcing, setAnnouncing] = useState(false)
   // The items are made for an open menu only: a list has a menu on every card. Closing keeps them until the exit has played.
   const mounted = useOnceOpen(open)
+  const announce = useAnnouncementsAvailable(mounted && isAdmin && !isPast && goesAhead(show))
   const groups = !mounted ? [] : [
     { name: 'Your evening', items: [
       detailHref && <Item key="open" asChild><Link href={detailHref}><ArrowRight />Open show page</Link></Item>,
@@ -94,6 +98,7 @@ export function ShowActionsMenu({
       <Item key="info" onSelect={onCopyInfo}><Copy />Copy info</Item>,
       <Item key="link" onSelect={onCopyLink}><Link2 />Copy link</Item>,
       onCopyLineup && <Item key="lineup" onSelect={onCopyLineup}><ListMusic />Copy lineup</Item>,
+      announce && <Item key="announce" onSelect={() => setAnnouncing(true)}><Megaphone />Announce on Discord</Item>,
     ] },
     { name: 'Change', items: [
       onEdit && <Item key="edit" onSelect={() => onEdit(show)}><Edit />Edit show</Item>,
@@ -129,6 +134,7 @@ export function ShowActionsMenu({
       </DropdownMenu.DropdownMenuContent>}
     </DropdownMenu.DropdownMenu>
     {calendarMounted && <AddToCalendarDialog show={show} open={calendar} onOpenChange={setCalendar} />}
+    {announcing && <AnnounceShowDialog show={show} onClose={() => setAnnouncing(false)} />}
     {correcting && <CorrectionDialog kind="show" id={show.id} name={show.title} onEdit={onEdit && (() => onEdit(show))} onClose={() => setCorrecting(false)} />}
     </>
   )

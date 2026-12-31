@@ -69,6 +69,8 @@ export const FUNCTIONS = {
   // Integrations and jobs
   'public.admin_notification_summary': 'administrator', 'public.admin_discord_deliveries': 'administrator', 'public.admin_discord_settings': 'administrator',
   'public.admin_set_discord_destination': 'administrator', 'public.admin_set_discord_server': 'administrator',
+  // MIG-184: announcing a show on Discord.
+  'public.request_show_announcement': 'administrator', 'public.show_announcement_state': 'administrator',
 }
 
 /** What a function asks besides its rule, only to leave something out of its answer (never to let somebody in). */

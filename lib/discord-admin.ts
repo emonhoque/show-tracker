@@ -20,10 +20,10 @@ export const KIND_LABELS: Record<DiscordKind, string> = {
 export const STATUS_LABELS: Record<DeliveryStatus, string> = {
   pending: 'Pending', claiming: 'Being delivered', sent: 'Sent', failed: 'Failed', uncertain: 'Uncertain', cancelled: 'Cancelled',
 }
-/** The three bots and the ledger each one drains. Beep Boop also posts birthdays, which keep no queue. */
+/** Each queue and the bot that drains it: QueueAnon has two. Beep Boop also posts birthdays, which keep no queue. */
 export const DISCORD_BOTS: ReadonlyArray<{ kind: LedgerKind; name: string; does: string }> = [
   { kind: 'releases', name: 'Beep Boop', does: 'Announces new releases from tracked artists. Also posts birthdays, which keep no queue.' },
-  { kind: 'shows', name: 'Event Bot', does: 'Announces upcoming shows. It stays off until the Shows channel is set.' },
+  { kind: 'shows', name: 'QueueAnon', does: 'Posts the shows an administrator asks to announce.' },
   { kind: 'presales', name: 'QueueAnon', does: 'Announces presales and sends their reminders.' },
 ]
 

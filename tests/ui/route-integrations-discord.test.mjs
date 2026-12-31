@@ -244,7 +244,7 @@ test('Discord tab: labels only where something needs a look, and the retired web
   })
   await mount(t, integrationsPage('?tab=discord'), routes({ discord: json(settings({ bots: { shows: bot({ pending: 4 }), presales: bot(), releases: bot() } })) }).table, async (view) => {
     assert.deepEqual(labels(view), ['Not set', 'Not set'], 'a waiting delivery is routine')
-    assert.match(panel(view), /3 bots · 4 waiting/)
+    assert.match(panel(view), /2 bots · 4 waiting/)
   })
 })
 
@@ -425,7 +425,7 @@ test('Discord tab: a role-only change is saved without a confirmation; clearing 
     const shows = 'Show announcements destination'
     await fill(view, shows, 'Channel id', '')
     await save(view, shows)
-    assert.match(spaced(dialog(view)), /Clearing the Shows channel stops Event Bot being handed show announcements\. It does not cancel announcements already queued, and there is no bulk cancel\. Presales has no channel of its own, so presale announcements will not be posted either/)
+    assert.match(spaced(dialog(view)), /Without a Shows channel no show can be announced\. Presales has no channel of its own, so presale announcements will not be posted either/)
     await press(view, dialogButton(view, 'Cancel'))
     await fill(view, 'Music releases destination', 'Channel id', OTHER)
     await fill(view, 'Music releases destination', 'Channel id', '')
@@ -483,11 +483,12 @@ test('Discord tab: a refused save keeps the entry and says why, and a failed sav
 test('Discord tab: per bot, when it last asked for work and its pending, failed and uncertain counts, with no health claim', async (t) => {
   await mount(t, integrationsPage('?tab=discord'), routes().table, async (view) => {
     const cards = [...view.container.querySelectorAll('.admin-card')]
-    const card = (name) => { const element = cards.find((candidate) => candidate.querySelector('h3')?.textContent === name); return element ? spaced(element) : '' }
-    assert.match(card('Event Bot'), /Last asked for work Dec 17, 2026.*\((just now|\d+ (minutes?|hours?|days?) ago)\).*Pending 3.*Failed 1.*Uncertain 2/)
-    assert.match(card('QueueAnon'), /Last asked for work .*Pending 0.*Failed 0.*Uncertain 0/)
+    // QueueAnon has two queues, so a card is told apart by what it delivers too.
+    const card = (name, kind = '') => { const element = cards.find((candidate) => candidate.querySelector('h3')?.textContent === name && candidate.textContent.includes(kind)); return element ? spaced(element) : '' }
+    assert.match(card('QueueAnon', 'Show announcements'), /Last asked for work Dec 17, 2026.*\((just now|\d+ (minutes?|hours?|days?) ago)\).*Pending 3.*Failed 1.*Uncertain 2/)
+    assert.match(card('QueueAnon', 'Presale announcements'), /Last asked for work .*Pending 0.*Failed 0.*Uncertain 0/)
     assert.match(card('Beep Boop'), /Music releases .*Last asked for work Not set up yet/)
-    assert.match(card('Event Bot'), /never retried automatically/)
+    assert.match(card('QueueAnon', 'Show announcements'), /never retried automatically/)
     assert.match(panel(view), /shows the bot asked for work, not that Discord received a message/)
     assert.doesNotMatch(panel(view), /healthy|online|connected/i)
   })
@@ -576,37 +577,35 @@ test('no credential, token or secret is ever read into or shown by the Discord t
   })
 })
 
-// DEC-617 / DEC-618: Event Bot stays off until the owner chooses; QueueAnon and Beep Boop work meanwhile.
+// DEC-617 / DEC-618, MIG-184: the Shows channel may stay unset, and a show is announced only when an administrator asks.
 const nameOf = (candidate) => candidate.querySelector('.disclosure-title')?.textContent ?? candidate.querySelector('h3')?.textContent
 const cardsOf = (view) => [...view.container.querySelectorAll('.admin-card, .disclosure')]
-const cardText = (view, name) => { const element = cardsOf(view).find((candidate) => nameOf(candidate) === name); return element ? spaced(element) : '' }
+const cardText = (view, name, kind = '') => { const element = cardsOf(view).find((candidate) => nameOf(candidate) === name && candidate.textContent.includes(kind)); return element ? spaced(element) : '' }
 
-test('Event Bot off: Shows unset is a normal, neutral state, and the other kinds save and show without it', async (t) => {
-  // Presales and releases set and claiming, Shows unset: QueueAnon and Beep Boop read as having asked for work, Event Bot as not set up.
+test('Shows unset: Shows unset is a normal, neutral state, and the other kinds save and show without it', async (t) => {
+  // Presales and releases set and claiming, Shows unset: their bots read as having asked for work, the show queue as not set up.
   const live = settings({
     destinations: { shows: empty(), presales: empty({ channel_id: OTHER, resolved_channel_id: OTHER, role_id: ROLE }), releases: empty({ channel_id: SHOWS, resolved_channel_id: SHOWS, announce_from: '2026-12-20' }), birthdays: empty() },
     bots: { shows: bot(), presales: bot({ last_claim_at: '2026-12-17T11:58:00Z', pending: 1 }), releases: bot({ last_claim_at: '2026-12-17T11:50:00Z' }) },
   })
   const { table, calls } = routes({ discord: json(live), write: () => json(live) })
   await mount(t, integrationsPage('?tab=discord'), table, async (view) => {
-    assert.match(cardText(view, 'QueueAnon'), /Last asked for work Dec 17, 2026.*Pending 1/)
+    assert.match(cardText(view, 'QueueAnon', 'Presale announcements'), /Last asked for work Dec 17, 2026.*Pending 1/)
     assert.match(cardText(view, 'Beep Boop'), /Last asked for work Dec/)
-    assert.match(cardText(view, 'Event Bot'), /Last asked for work Not set up yet Pending 0 Failed 0 Uncertain 0/)
+    assert.match(cardText(view, 'QueueAnon', 'Show announcements'), /Last asked for work Not set up yet Pending 0 Failed 0 Uncertain 0/)
     // Presales is shown and saved on its own: its channel and role stand alone, and there is no warning.
     assert.match(cardText(view, 'Presale announcements'), new RegExp(`Channel ${OTHER}`))
     assert.equal(field(view, 'Presale announcements destination', 'Mention role id').value, ROLE)
     assert.doesNotMatch(panel(view), /Presale announcements will not be posted/)
     assert.match(cardText(view, 'Show announcements'), /No channel set, so nothing is announced/)
     // Nothing on a bot says it is unhealthy, and the unset bot has no warning, danger or error badge.
-    const eventBot = cardsOf(view).find((candidate) => nameOf(candidate) === 'Event Bot')
-    assert.equal(eventBot.querySelectorAll('[class*="warning"], [class*="danger"]').length, 0, 'Event Bot unset is neutral')
+    const showQueue = cardsOf(view).find((candidate) => nameOf(candidate) === 'QueueAnon' && candidate.textContent.includes('Show announcements'))
+    assert.equal(showQueue.querySelectorAll('[class*="warning"], [class*="danger"]').length, 0, 'an unset show queue is neutral')
     assert.doesNotMatch(panel(view), /healthy|unhealthy|online|connected|running/i)
     // Shows guidance, in plain words.
     const guidance = spaced(view.container.querySelector('[data-guidance="shows"]'))
-    assert.match(guidance, /Event Bot is off while this channel is empty\. That is expected: leave it empty until you want show announcements/)
-    assert.match(guidance, /noon, three New York days before the show\) is still ahead\. Nothing from the past is posted/)
-    assert.match(guidance, /More than 12 hours late: cancelled when Event Bot first claims, never posted\. Less than 12 hours late: will post when Event Bot starts\./)
-    assert.match(guidance, /delivery history for Show announcements still Pending/)
+    assert.match(guidance, /A show is posted here only when an administrator asks/)
+    assert.match(guidance, /Setting or changing this channel posts nothing by itself/)
     // Saving Presales (a role change) works with Shows unset and sends only presales.
     await fill(view, 'Presale announcements destination', 'Mention role id', '444444444444444449')
     await save(view, 'Presale announcements destination')
@@ -616,17 +615,16 @@ test('Event Bot off: Shows unset is a normal, neutral state, and the other kinds
   await mount(t, integrationsPage(), routes({ discord: json(live) }).table, async (view) => {
     const text = panel(view)
     assert.match(text, /Nothing in Show Tracker’s records needs attention/)
-    assert.doesNotMatch(text, /Event Bot/)
     assert.doesNotMatch(text, /Presale announcements will not be posted/)
   })
   // A bot with a channel that has never asked for work is Not active, neutrally.
   const never = settings({ bots: { shows: bot(), presales: bot(), releases: bot() } })
   await mount(t, integrationsPage('?tab=discord'), routes({ discord: json(never) }).table, async (view) => {
-    assert.match(cardText(view, 'Event Bot'), /Last asked for work Not active: it has not asked for work yet/)
+    assert.match(cardText(view, 'QueueAnon', 'Show announcements'), /Last asked for work Not active: it has not asked for work yet/)
   })
 })
 
-test('Event Bot off: Presales with no channel and Shows unset warns before saving, and clearing Shows says what it does', async (t) => {
+test('Shows unset: Presales with no channel and Shows unset warns before saving, and clearing Shows says what it does', async (t) => {
   const quiet = unset()
   quiet.server = settings().server
   const { table, calls } = routes({ discord: json(quiet), write: () => json(quiet) })
@@ -635,39 +633,20 @@ test('Event Bot off: Presales with no channel and Shows unset warns before savin
     assert.match(panel(view), /Presale announcements will not be posted: Presales has no channel/, 'the Overview carries it too')
     await fill(view, 'Presale announcements destination', 'Channel id', OTHER)
     assert.doesNotMatch(cardText(view, 'Presale announcements'), /will not be posted/, 'the warning goes once Presales has a channel')
-    // Setting Shows warns that it queues announcements for Event Bot, and asks first.
+    // Setting Shows asks first and says that nothing is posted by itself.
     await fill(view, 'Show announcements destination', 'Channel id', SHOWS)
     await save(view, 'Show announcements destination')
     const text = spaced(dialog(view))
-    assert.match(text, /This queues show announcements for Event Bot, for shows whose announcement time is still ahead/)
-    assert.match(text, /Nothing from the past is posted\. More than 12 hours late: cancelled when Event Bot first claims, never posted\. Less than 12 hours late: will post when Event Bot starts\./)
+    assert.match(text, new RegExp(`Shows that an administrator announces will be posted in channel ${SHOWS}\\. Nothing is posted by itself\\.`))
     assert.deepEqual(calls.put, [])
     await press(view, dialogButton(view, 'Cancel'))
   })
-  const set = routes({ write: () => json(settings()) })
-  await mount(t, integrationsPage('?tab=discord'), set.table, async (view) => {
-    assert.match(spaced(view.container.querySelector('[data-guidance="shows"]')), /Event Bot is on because this channel is set\. Clear the channel and save to turn it off\..*Clearing the channel stops new announcements but does not cancel ones already queued, and there is no bulk cancel/)
-  })
 })
 
-test('delivery history: a Shows announcement still Pending after its time is labelled Overdue, with the rule', async (t) => {
-  const past = '2020-01-01T17:00:00Z'
-  const future = '2099-01-01T17:00:00Z'
-  const rows = [
-    delivery(1, { title: 'Late show', status: 'pending', scheduled_for: past, sent_at: null }),
-    delivery(2, { title: 'Later show', status: 'pending', scheduled_for: future, sent_at: null }),
-    delivery(3, { title: 'Late release', kind: 'releases', status: 'pending', scheduled_for: past, sent_at: null }),
-    delivery(4, { title: 'Sent show', status: 'sent', scheduled_for: past }),
-  ]
-  await mount(t, integrationsPage('?tab=discord'), routes({ history: () => json(deliveryPage(rows, 4)) }).table, async (view) => {
-    const lines = [...view.container.querySelectorAll('table.discord-deliveries tbody tr')].map((row) => spaced(row))
-    assert.match(lines[0], /Late show.*Pending Overdue/)
-    assert.doesNotMatch(lines[1], /Overdue/)
-    assert.doesNotMatch(lines[2], /Overdue/, 'only show announcements are overdue')
-    assert.doesNotMatch(lines[3], /Overdue/)
-    assert.match(spaced(view.container.querySelector('[data-guidance="overdue"]')), /More than 12 hours late: cancelled when Event Bot first claims, never posted\. Less than 12 hours late: will post when Event Bot starts\./)
-  })
-  await mount(t, integrationsPage('?tab=discord'), routes({ history: () => json(deliveryPage([rows[1]], 1)) }).table, async (view) => {
-    assert.equal(view.container.querySelector('[data-guidance="overdue"]'), null, 'no note when nothing is overdue')
+test('delivery history: a waiting show announcement carries no label and no rule about being late', async (t) => {
+  const rows = [delivery(1, { title: 'Late show', status: 'pending', scheduled_for: '2020-01-01T17:00:00Z', sent_at: null })]
+  await mount(t, integrationsPage('?tab=discord'), routes({ history: () => json(deliveryPage(rows, 1)) }).table, async (view) => {
+    assert.match(spaced(view.container.querySelector('table.discord-deliveries tbody tr')), /Late show.*Pending/)
+    assert.doesNotMatch(panel(view), /Overdue|12 hours late/)
   })
 })

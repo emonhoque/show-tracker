@@ -68,7 +68,7 @@ export async function showStatusChecks(db, ok) {
 
   // -- Postponed -----------------------------------------------------------------------------------------------------------------
   await notice('later', 'show.reminder', "now() + interval '2 days'"); await notice('unread', 'show.reminder', 'now()'); await notice('news', 'show.changed', 'now()')
-  await q("insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id) values ($1, current_date + 20, now() + interval '20 days', 'status-job', '1', '2')", [SOON])
+  await q("insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, requested_at) values ($1, current_date + 20, now() + interval '20 days', 'status-job', '1', '2', now())", [SOON])
   await q('delete from private.notification_events')
   const stale = await seen(SOON)
   const before = await row(SOON)

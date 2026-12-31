@@ -18,6 +18,13 @@ export async function configureDiscord(db, admin, { guild = GUILD, shows = SHOWS
   })
 }
 
+/** An administrator asks for a show to be announced, the only way an announcement comes to be. The bot counts as heard just now. */
+export async function requestAnnouncement(db, admin, show, againOf = null) {
+  const { q, one, member } = dbSession(db)
+  await q(`insert into private.discord_activity (kind, last_claim_at) values ('shows', now()) on conflict (kind) do update set last_claim_at = now()`)
+  return member(admin, () => one('select public.request_show_announcement($1, $2) r', [show, againOf])).then((row) => row.r)
+}
+
 /** @param {import('@electric-sql/pglite').PGlite} db */
 export function discordBot(db) {
   const { q, one, as } = dbSession(db)
@@ -40,7 +47,7 @@ export function discordBot(db) {
         [guild, actor, description, startsAt, zone, code]).then((r) => r[0]),
     setCode: (number, actor, canManage, code, guild = GUILD) =>
       value('select public.bot_set_presale_code(p_guild_id => $1, p_display_number => $2, p_actor_user_id => $3, p_actor_can_manage => $4, p_presale_code => $5) r', [guild, number, actor, canManage, code]),
-    claimJobs: (limit = 50) => rows('select * from public.claim_show_announcement_jobs(p_limit => $1)', [limit]),
+    claimJobs: (limit = 50) => rows('select * from public.claim_requested_show_announcements(p_limit => $1)', [limit]),
     finishJob: (id, outcome, message = null, error = null) =>
       value('select public.finish_show_announcement_job(p_id => $1, p_outcome => $2, p_message_id => $3, p_error => $4) r', [id, outcome, message, error]),
     payload: (id) => rows('select * from public.show_announcement_payload(p_job_id => $1)', [id]),

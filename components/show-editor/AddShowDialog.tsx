@@ -8,8 +8,11 @@ import { ShowEditor } from '@/components/show-editor/ShowEditor'
 import { useAppLookups } from '@/components/show-editor/use-app-lookups'
 import { useShowForm } from '@/components/show-editor/use-show-form'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
+import { useToast } from '@/components/ui/toast'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { failureText } from '@/lib/failure-text'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { useAnnouncementsAvailable } from '@/lib/hooks/use-announcements-available'
 import { emptyPresaleDraft, presaleDraftEntered, presaleRequest } from '@/lib/presale-draft'
 import { NO_VENUE, changedSets, toEditorArtist, toShowArtists, type ShowDraft } from '@/lib/show-editor/draft'
 import type { Show } from '@/lib/types'
@@ -43,6 +46,11 @@ export function AddShowDialog({ open, onOpenChange, onShowAdded, startFrom, seri
   const { lookups, dialog } = useAppLookups()
   const [discardOpen, setDiscardOpen] = useState(false)
   const draft = form.draft!
+  const { showToast } = useToast()
+  const { profile } = useAdminStatus({ enabled: open })
+  const [announce, setAnnounce] = useState(false)
+  // A show of a day that is over cannot be announced.
+  const announcing = useAnnouncementsAvailable(open && Boolean(profile?.is_admin)) && !(draft.date && draft.date < new Date().toLocaleDateString('en-CA'))
 
   const save = async () => {
     form.setError('')
@@ -60,10 +68,14 @@ export function AddShowDialog({ open, onOpenChange, onShowAdded, startFrom, seri
           show_artists: toShowArtists(draft.lineup),
           ...(sets.length > 0 ? { set_times: sets } : {}),
           ...(CHECK.presale && presaleDraftEntered(draft.presale) ? { presale: presaleRequest(draft.presale) } : {}),
+          ...(announcing && announce ? { announce: true } : {}),
         }),
       })
-      const created = await response.json().catch(() => null) as (Show & { error?: string }) | null
+      const created = await response.json().catch(() => null) as (Show & { error?: string; announced?: boolean }) | null
       if (!response.ok) throw new Error(created?.error || 'Could not create show')
+      if (created?.announced === true) showToast({ type: 'success', title: 'Show added. It will be posted on Discord in a few minutes.' })
+      if (created?.announced === false) showToast({ type: 'error', title: 'Show added, but not announced.' })
+      setAnnounce(false)
       form.restart(draftFrom(null, seriesId))
       onOpenChange(false)
       onShowAdded(created?.id ? created : null)
@@ -78,6 +90,7 @@ export function AddShowDialog({ open, onOpenChange, onShowAdded, startFrom, seri
   return (
     <>
       <ShowEditor open={open} title="Add show" draft={draft} onChange={form.change} lookups={lookups} check={CHECK} poster={form.poster} onSubmit={() => void save()}
+        announce={announcing ? { checked: announce, onChange: setAnnounce } : undefined}
         submitLabel="Add show" busyLabel={form.busyLabel} error={form.error} onClose={() => { if (asksBeforeClosing && form.changed) setDiscardOpen(true); else onOpenChange(false) }}
         group={<SeriesField value={draft.series_id} onChange={form.setSeries} onCreated={form.setCreatedSeries} disabled={form.work !== null} />}
         groupType={form.groupType()} savedTitle={form.initial?.title}
