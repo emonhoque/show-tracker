@@ -1,7 +1,8 @@
 /* Artist Management (MAINT-18, 18D). Theme tokens only. Layout follows the admin content width, not the window. */
-.artist-row-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
-/* On a phone the logos sit under the name, lined up with the text (the negative margins are the glyph's own inset inside its touch target). */
-.artist-row-platforms { margin: -8px 0 -10px -12px; }
+.artist-row-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+/* On a phone the logos sit under the name, lined up with the text (the negative margins keep the icon flush while leaving room below for wrapped badges). */
+.artist-row-platforms { margin: -6px -4px -4px -12px; }
+.artist-row-absent { white-space: normal; text-align: start; }
 .artist-row-hint { margin-top: 4px; font-size: 0.8125rem; color: var(--muted-foreground); }
 .artist-row-hint a { text-decoration: underline; }
 .artist-row-figures { font-variant-numeric: tabular-nums; }
