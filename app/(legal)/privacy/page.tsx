@@ -97,9 +97,13 @@ export default function PrivacyPolicy() {
           a limit was passed. They carry no name, but in a small group a figure may suggest who it was about. The people who run the servers
           could technically also open the entries stored with an account. Separately, administrators can see in a log of changes who added or
           changed a shared record.</p>
+        <p><strong>How features are used.</strong> Full administrators, and nobody else, can see how many members use a feature and how many
+          entries there are, such as &ldquo;5 members, 20 Journal cards&rdquo;, for Spending, Merch, Goals and Studio too. The figures are
+          counted from what is stored anyway. They carry no name, title, text, picture or amount, but in a small group a figure may suggest who it was
+          about.</p>
         <p><strong>Your Journal is yours alone.</strong> No page shows your cards, photos or notes to anyone else, administrators
-          included, and nothing tells other members whether you have any. Administrators see only how much space all Journals take
-          together. The people who run the servers hold the keys to the database and the photo store and could technically open what
+          included, and nothing tells other members whether you have any. Full administrators see only how many members have cards, how many
+          cards there are, and how much space all Journals take together. The people who run the servers hold the keys to the database and the photo store and could technically open what
           is in them; we do not do that, except when you ask for help with your own Journal or when the law requires it. A photo opens
           through a temporary address that works for at most an hour. Images you save or export from your Journal are yours to look after.</p>
         <p>The same goes for the ticket stubs and festivals in Studio: only you see them. They are kept as your choices and words, and no
