@@ -19,6 +19,8 @@ export interface GridCell {
   row: number
   /** The set has no published end. */
   openEnded: boolean
+  /** Narrower than the standard minimum cell width (a short set squeezed before another): uses a compact tile layout. */
+  short: boolean
 }
 
 export interface GridLane {
@@ -51,6 +53,8 @@ function hoursBetween(from: number, to: number): number[] {
 
 export const PX_PER_MINUTE = 2.4
 export const MIN_CELL_WIDTH = 96
+/** Minimum width for a short set immediately followed by another set on the wide grid so its name and time never clip. */
+export const MIN_SQUEEZED_WIDTH = 94
 
 // ---- Long empty stretches (V2.3.2) ----------------------------------------------------------------------------------------------
 
@@ -84,34 +88,124 @@ export function idleTimes(items: readonly ScheduleItem[], minutes = GAP_MINUTES)
 }
 
 /**
- * The axis of either grid: pixels for an instant. Outside the shortened stretches every minute takes the same room, so sets keep their
- * proportions; inside one the time still runs evenly, so the clock line passes through it. A short set drawn larger than it lasts keeps its
- * room: the band starts after it. A stretch the band would not make shorter stays as it is.
+ * Intervals whose following set on the same stage starts too soon for `minSize` at `pxPerMinute`, so the time axis gives them
+ * enough room to stay readable without overlapping the next set or splitting back-to-back sets across tracks.
  */
-function timeAxis(timed: readonly ScheduleItem[], from: number, to: number, pxPerMinute: number, minSize: number, bandSize: number, idle: readonly IdleTime[]) {
-  const of = (span: number) => (span / MINUTE) * pxPerMinute
-  const short = idle.filter((gap) => gap.from >= from && gap.to <= to).map((gap) => {
-    const overhang = Math.max(0, ...timed.filter((item) => Date.parse(item.starts_at) < gap.from).map((item) => minSize - of(gap.from - Date.parse(item.starts_at))))
-    return { ...gap, overhang, whole: overhang + bandSize }
-  }).filter((gap) => gap.whole < of(gap.to - gap.from))
-  const px = (instant: number) => {
-    let at = 0
-    let since = from
-    for (const gap of short) {
-      if (instant <= gap.from) break
-      at += of(gap.from - since)
-      if (instant < gap.to) return at + ((instant - gap.from) / (gap.to - gap.from)) * gap.whole
-      at += gap.whole
-      since = gap.to
+function squeezedSpans(
+  timed: readonly ScheduleItem[],
+  stages: ReadonlyArray<string | null>,
+  pxPerMinute: number,
+  minSize: number,
+): Array<{ from: number; to: number; minPx: number }> {
+  const spans: Array<{ from: number; to: number; minPx: number }> = []
+  const endOf = (item: ScheduleItem) => performanceEnd(timed, item)
+  for (const stage of stages) {
+    const own = sortSchedule(timed.filter((item) => (item.stage ?? null) === stage))
+    const trackEnds: number[] = []
+    const times = own.map((item) => ({ start: Date.parse(item.starts_at), end: endOf(item) }))
+    const tracks = times.map(({ start, end }) => {
+      let track = trackEnds.findIndex((trackEnd) => trackEnd <= start)
+      if (track === -1) track = trackEnds.length
+      trackEnds[track] = end
+      return track
+    })
+    for (let i = 0; i < times.length; i++) {
+      const next = times.findIndex((_, at) => at > i && tracks[at] === tracks[i])
+      if (next === -1) continue
+      const spanEnd = Math.min(times[i].end, times[next].start)
+      if (spanEnd <= times[i].start) continue
+      if (((times[next].start - times[i].start) / MINUTE) * pxPerMinute < minSize) {
+        spans.push({ from: times[i].start, to: spanEnd, minPx: minSize })
+      }
     }
-    return at + of(instant - since)
+  }
+  return spans
+}
+
+/**
+ * The axis of either grid: pixels for an instant. Outside shortened stretches and squeezed short sets every minute takes the same
+ * room, so sets keep their proportions; inside one the time still runs evenly, so the clock line passes through it. A short set
+ * drawn larger than it lasts keeps its room: the band starts after it. A stretch the band would not make shorter stays as it is.
+ */
+function timeAxis(
+  timed: readonly ScheduleItem[],
+  from: number,
+  to: number,
+  pxPerMinute: number,
+  minSize: number,
+  bandSize: number,
+  idle: readonly IdleTime[],
+  expansions: ReadonlyArray<{ from: number; to: number; minPx: number }> = [],
+) {
+  const of = (span: number) => (span / MINUTE) * pxPerMinute
+  const inBoundsGaps = idle.filter((gap) => gap.from >= from && gap.to <= to)
+  const clippedExpansions = expansions
+    .map((e) => ({ from: Math.max(from, e.from), to: Math.min(to, e.to), minPx: e.minPx }))
+    .filter((e) => e.to > e.from)
+    .sort((a, b) => (a.to - a.from) - (b.to - b.from))
+
+  const points = [...new Set([
+    from,
+    to,
+    ...inBoundsGaps.flatMap((g) => [g.from, g.to]),
+    ...clippedExpansions.flatMap((e) => [e.from, e.to]),
+  ])].sort((a, b) => a - b)
+
+  const segments = points.slice(0, -1).map((a, idx) => {
+    const b = points[idx + 1]
+    const isGap = inBoundsGaps.some((g) => a >= g.from && b <= g.to)
+    return { from: a, to: b, isGap, px: of(b - a) }
+  })
+
+  for (const exp of clippedExpansions) {
+    const covered = segments.filter((seg) => !seg.isGap && seg.from >= exp.from && seg.to <= exp.to)
+    const cur = covered.reduce((sum, seg) => sum + seg.px, 0)
+    if (cur > 0 && cur < exp.minPx) {
+      const factor = exp.minPx / cur
+      for (const seg of covered) seg.px *= factor
+    }
+  }
+
+  const pxAtPoint = (target: number) => {
+    let at = 0
+    for (const seg of segments) {
+      if (target <= seg.from) break
+      if (target < seg.to) return at + ((target - seg.from) / (seg.to - seg.from)) * seg.px
+      at += seg.px
+    }
+    return at
+  }
+
+  const keptGaps: Array<{ from: number; to: number; overhang: number; whole: number }> = []
+  for (const gap of inBoundsGaps) {
+    const gapStartPx = pxAtPoint(gap.from)
+    const overhang = Math.max(0, ...timed.filter((item) => Date.parse(item.starts_at) < gap.from).map((item) => minSize - (gapStartPx - pxAtPoint(Date.parse(item.starts_at)))))
+    const whole = overhang + bandSize
+    if (whole < of(gap.to - gap.from)) {
+      keptGaps.push({ ...gap, overhang, whole })
+      for (const seg of segments) {
+        if (seg.from >= gap.from && seg.to <= gap.to) {
+          seg.px = (whole * (seg.to - seg.from)) / (gap.to - gap.from)
+        }
+      }
+    }
+  }
+
+  const px = (instant: number) => {
+    if (instant <= from) return 0
+    let at = 0
+    for (const seg of segments) {
+      if (instant < seg.to) return at + ((instant - seg.from) / (seg.to - seg.from)) * seg.px
+      at += seg.px
+    }
+    return at
   }
   return {
     px,
-    gaps: short.map((gap): GridGap => ({ from: gap.from, to: gap.to, at: px(gap.from) + gap.overhang, size: bandSize })),
-    gapPixels: short.reduce((sum, gap) => sum + gap.whole, 0),
+    gaps: keptGaps.map((gap): GridGap => ({ from: gap.from, to: gap.to, at: px(gap.from) + gap.overhang, size: bandSize })),
+    gapPixels: keptGaps.reduce((sum, gap) => sum + gap.whole, 0),
     /** The whole hours to name: one inside a shortened stretch would stand where no hour is. */
-    isNamed: (hour: number) => !short.some((gap) => hour > gap.from && hour < gap.to),
+    isNamed: (hour: number) => !keptGaps.some((gap) => hour > gap.from && hour < gap.to),
   }
 }
 
@@ -151,13 +245,21 @@ export function layoutGrid(items: readonly ScheduleItem[], stages: ReadonlyArray
   const ends = timed.map(endOf)
   const from = starts.length ? Math.floor(Math.min(...starts) / HOUR) * HOUR : 0
   const to = ends.length ? Math.ceil(Math.max(...ends) / HOUR) * HOUR : from
-  const { px, gaps, gapPixels, isNamed } = timeAxis(timed, from, to, pxPerMinute, MIN_CELL_WIDTH, GAP_WIDTH, idle)
+  const expansions = squeezedSpans(timed, stages, pxPerMinute, MIN_SQUEEZED_WIDTH)
+  const { px, gaps, gapPixels, isNamed } = timeAxis(timed, from, to, pxPerMinute, MIN_CELL_WIDTH, GAP_WIDTH, idle, expansions)
   const hours = hoursBetween(from, to).filter(isNamed)
 
   const lanes: GridLane[] = stages.map((stage) => {
     const own = sortSchedule(timed.filter((item) => (item.stage ?? null) === stage))
     const placed = pack(own.map((item) => ({ start: px(Date.parse(item.starts_at)), end: px(endOf(item)) })), MIN_CELL_WIDTH)
-    const cells = own.map((item, index): GridCell => ({ item, left: px(Date.parse(item.starts_at)), width: placed[index].size, row: placed[index].track, openEnded: !item.ends_at }))
+    const cells = own.map((item, index): GridCell => ({
+      item,
+      left: px(Date.parse(item.starts_at)),
+      width: placed[index].size,
+      row: placed[index].track,
+      openEnded: !item.ends_at,
+      short: placed[index].size < MIN_CELL_WIDTH,
+    }))
     return { stage, rows: Math.max(1, ...placed.map((cell) => cell.track + 1)), cells }
   })
 
@@ -205,6 +307,8 @@ export interface TallGrid {
 export const TALL_PX_PER_MINUTE = 1.8
 /** Tall enough for a name on two lines, the time and who is going. */
 export const MIN_CELL_HEIGHT = 84
+/** Minimum height for a short set immediately followed by another set on the phone grid so its name and time stay readable without overflowing. */
+export const MIN_SQUEEZED_HEIGHT = 56
 /** A set squeezed below this (a short set with another right after it) shows its name and time only. */
 export const SHORT_CELL_HEIGHT = 76
 /** The stage line of a tile, and what stands around it: the paddings, the time, a line of the name and the row of people and marks. */
@@ -231,7 +335,8 @@ export function layoutTallGrid(items: readonly ScheduleItem[], stages: ReadonlyA
   const ends = timed.map(endOf)
   const from = starts.length ? Math.floor(Math.min(...starts) / HOUR) * HOUR : 0
   const to = ends.length ? Math.ceil(Math.max(...ends) / HOUR) * HOUR : from
-  const { px, gaps, gapPixels, isNamed } = timeAxis(timed, from, to, pxPerMinute, MIN_CELL_HEIGHT, GAP_HEIGHT, idle)
+  const expansions = squeezedSpans(timed, stages, pxPerMinute, MIN_SQUEEZED_HEIGHT)
+  const { px, gaps, gapPixels, isNamed } = timeAxis(timed, from, to, pxPerMinute, MIN_CELL_HEIGHT, GAP_HEIGHT, idle, expansions)
   const hours = hoursBetween(from, to).filter(isNamed)
 
   const lanes: TallLane[] = stages.map((stage) => {
