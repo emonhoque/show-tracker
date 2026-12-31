@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 const { contextLine, messageLine } = await import('../../lib/notifications/row-text.ts')
-const { achievementContent, attendanceReviewContent, showReminderContent, TEST_CONTENT, showChangeContent } = await import('../../lib/notifications/templates.ts')
+const { presaleReminderContent, achievementContent, attendanceReviewContent, showReminderContent, TEST_CONTENT, showChangeContent } = await import('../../lib/notifications/templates.ts')
 
 const show = { title: 'Fixture Fest', date_time: '2027-07-10T23:00:00Z', venue: 'The Venue', city: 'Austin' }
 
@@ -15,9 +15,10 @@ test('a reason that only restates the notification is not shown, in any category
     attendanceReviewContent([show, show], true).reason,
     achievementContent({ name: 'Ten shows', accomplishment: 'Seen ten shows.' }).reason,
     TEST_CONTENT.reason,
+    presaleReminderContent({ title: 'A', presale_type: 'artist', provider: 'P', starts_at: '2027-07-09T14:00:00Z', time_zone: 'America/New_York', answer: 'going' }).reason,
     showChangeContent({ date_time: '2027-07-09T23:00:00Z' }, show, 'going').reason,
   ].filter(Boolean)
-  assert.equal(reasons.length, 6)
+  assert.equal(reasons.length, 7)
   for (const reason of reasons) assert.equal(contextLine({ reason }), null, reason)
 })
 

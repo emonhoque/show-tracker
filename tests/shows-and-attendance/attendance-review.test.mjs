@@ -1,6 +1,6 @@
 // V2.1 Task 6 (FT-0066/0067/0068/0074): the attendance sheet as a list of sets (a back-to-back set is one row, an artist's second
-// set its own, a specialty set carries its label) and the optional post-show review (Home card, "Which sets did you see?",
-// Confirm, Not now, I wasn't there), rendered for real in jsdom against a scripted stand-in for the routes. The routes,
+// set its own, a specialty set carries its label) and the optional post-show review (the Home card and the sheet it opens: sets, Set of
+// the Night, the ticket's price, merch, Done, I wasn't there), rendered for real in jsdom against a scripted stand-in for the routes. The routes,
 // database rules and counting are covered by tests/db and performances.test.mjs. All data is synthetic.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
@@ -10,6 +10,7 @@ import { act, createElement } from 'react'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import { stubResolution, transpileTsx } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
+import { dynamicStub } from '../helpers/ui/dynamic-stub.mjs'
 
 const root = new URL('../../', import.meta.url)
 const toasts = []
@@ -21,6 +22,15 @@ registerHooks({
       '@/components/ui/toast': 'export const useToast = () => ({ showToast: (toast) => globalThis.reviewToasts.push(toast) })',
       '@/components/PressLink': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
+      'next/dynamic': dynamicStub(JSON.stringify(react)),
+      'next/image': `import { createElement } from ${JSON.stringify(react)}
+        export default function Image({ src, alt }) { return createElement('img', { src, alt }) }`,
+      // The merch editor has its own tests: here only what the review hands to it and what it answers.
+      '@/components/AddMerchModal': `import { createElement } from ${JSON.stringify(react)}
+        export function AddMerchModal({ open, onOpenChange, onItemAdded, ...prefill }) {
+          globalThis.reviewMerch = { open, ...prefill }
+          return open ? createElement('button', { onClick: () => { onItemAdded(); onOpenChange(false) } }, 'Stand-in: add the item') : null
+        }`,
       'server-only': '',
     }, specifier)
     if (stubbed) return stubbed
@@ -57,8 +67,11 @@ test('the sets sheet and the post-show review', async (t) => {
   const extra = { CustomEvent: window.CustomEvent, NodeFilter: window.NodeFilter, requestAnimationFrame: window.requestAnimationFrame.bind(window), cancelAnimationFrame: window.cancelAnimationFrame.bind(window), HTMLInputElement: window.HTMLInputElement }
   Object.assign(globalThis, extra)
   const { createRoot } = await import('react-dom/client')
-  const { ArtistsSeen, ShowReviewDialog } = await import('../../components/ArtistsSeen.tsx')
+  const { ArtistsSeen } = await import('../../components/ArtistsSeen.tsx')
   const { ReviewCard } = await import('../../components/home/ReviewCard.tsx')
+  const { ShowReview } = await import('../../components/home/ShowReview.tsx')
+  const { unsavedWork } = await import('../../lib/unsaved-work.ts')
+  const { FeatureVisibilityProvider } = await import('../../components/features/FeatureVisibility.tsx')
 
   const document = window.document
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
@@ -68,14 +81,24 @@ test('the sets sheet and the post-show review', async (t) => {
   const row = (name) => [...document.querySelectorAll('[role="dialog"] label')].find((el) => el.textContent.startsWith(name))
   const rows = () => [...document.querySelectorAll('[role="dialog"] label')]
 
-  /** Answers the routes from `script`, recording every request. */
-  const router = ({ sheet = () => sheetOf(), preview = () => ({ badges: [] }), save = () => ({ stateVersion: 6, review: 'confirmed' }), review = () => ({ dismissed: true }), remove = () => ({ success: true }) } = {}) => {
+  const SHOW = { id: 'show-1', title: 'Club night', date_time: '2026-12-10T02:00:00Z' }
+  const lineup = [['x1', 'Ex Cision', 'Headliner'], ['x2', 'Ex Cision', 'Headliner'], ['p', 'Pair One', 'Support'], ['q', 'Pair Two', 'Support'], ['o', 'Opener', 'Support']]
+    .map(([entry_id, artist, position]) => ({ entry_id, artist, position, spotify_id: `spotify-${entry_id}`, spotify_url: '' }))
+  const boardOf = (over = {}) => ({
+    lineupRevision: 1, eligible: true, mine: null, picks: [],
+    choices: [{ key: 'x1', entryIds: ['x1'], artists: ['Ex Cision'], tag: null, b2b: false }, { key: 'b2b:1', entryIds: ['p', 'q'], artists: ['Pair One', 'Pair Two'], tag: null, b2b: true }], ...over,
+  })
+  const PRICE = { endpoint: '/api/shows/show-1/costs', name: 'Club night', festival: false, costs: [] }
+  /** Answers the routes from `script`, recording every request. What the review asks around the sets answers as for a show with nothing recorded. */
+  const router = ({ shown = () => ({ show_artists: lineup, lineup_revision: 1 }), board = () => boardOf(), price = () => ({ question: PRICE }), costs = () => ({}), merch = () => ({ pagination: { total: 0 } }), sheet = () => sheetOf(), preview = () => ({ badges: [] }), save = () => ({ stateVersion: 6, review: 'confirmed' }), review = () => ({ dismissed: true }), remove = () => ({ success: true }) } = {}) => {
     const sent = []
     const request = async (url, init = {}) => {
       const method = init.method ?? 'GET'
       const body = init.body ? JSON.parse(init.body) : undefined
       sent.push({ url, method, body })
-      const answer = await (url.endsWith('/preview') ? preview(body) : url.endsWith('/review') ? review(body) : url === '/api/rsvp/remove' ? remove(body) : method === 'PUT' ? save(body) : sheet())
+      const answer = await (url.endsWith('/set-of-the-night') ? board(method, body) : url.endsWith('/ticket/price') ? price(url) : url.endsWith('/costs') ? costs(method, body)
+        : url.startsWith('/api/merch') ? merch() : /^\/api\/shows\/[^/]+$/.test(url) ? shown() : url.endsWith('/preview') ? preview(body) : url.endsWith('/review') ? review(body) : url === '/api/rsvp/remove' ? remove(body) : method === 'PUT' ? save(body) : sheet())
+      if (Array.isArray(answer)) return new Response(JSON.stringify(answer))
       const { status = 200, ...json } = answer
       return new Response(JSON.stringify(json), { status })
     }
@@ -84,6 +107,7 @@ test('the sets sheet and the post-show review', async (t) => {
   const mount = async (element) => {
     const reactRoot = createRoot(document.getElementById('root'))
     await act(async () => reactRoot.render(element))
+    await settle()
     return { unmount: async () => { await act(async () => reactRoot.unmount()); await settle() } }
   }
 
@@ -117,115 +141,185 @@ test('the sets sheet and the post-show review', async (t) => {
       await view.unmount()
     })
 
-    await t.test('the review: quick choices, Confirm records the review with the selection, nothing is pre-saved', async () => {
-      const { request, sent } = router()
-      const done = []
-      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => done.push('closed'), onDone: (outcome) => done.push(outcome) }))
-      await settle()
+    const writes = (sent) => sent.filter((s) => s.method !== 'GET').map((s) => [s.method, s.url, s.body])
+    const DONE = ['POST', '/api/shows/show-1/attendance/review', { status: 'confirmed' }]
+    /** Opens the review of one show, with every optional feature shown and on unless said otherwise. */
+    const openReview = async (script, { features = {}, off = [], askTicket = true } = {}) => {
+      const { request, sent } = router(script)
+      const events = []
+      const view = await mount(createElement(FeatureVisibilityProvider, { initial: features, off },
+        createElement(ShowReview, { show: SHOW, askTicket, request, onClose: () => events.push('closed'), onDone: () => events.push('done') })))
+      return { view, sent, events }
+    }
+    const type = async (value) => {
+      const field = document.querySelector('[role="dialog"] input')
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, value)
+        field.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+    }
+
+    await t.test('the review asks for what is still open, and Done ends it without any answer', async () => {
+      const { view, sent, events } = await openReview()
+      for (const part of [/How was Club night\?/, /Everything here is optional/, /Sets you sawAll 4 count\. You planned 2\./, /Which set would you go back for\?/, /What did your ticket cost\?/, /Did you buy any merch\?/]) assert.match(text(), part)
+      assert.equal(button('Skip'), undefined, 'leaving a question empty is the way past it')
+      assert.deepEqual(writes(sent), [], 'nothing is saved by opening it')
+      await click(button('Done'))
+      assert.deepEqual(writes(sent), [DONE])
+      assert.deepEqual(events, ['done', 'closed'])
+      await view.unmount()
+    })
+
+    await t.test('closing the review with nothing saved leaves it for later; after an answer it is over', async () => {
+      const untouched = await openReview()
+      await click(button('Close'))
+      assert.deepEqual([writes(untouched.sent), untouched.events], [[], ['closed']])
+      await untouched.view.unmount()
+
+      const answered = await openReview({ board: (method) => (method === 'PUT' ? boardOf({ mine: { entryIds: ['x1'], label: 'Ex Cision', state: 'current', set: boardOf().choices[0] } }) : boardOf()) })
+      await click(document.querySelector('.night-one'))
+      assert.deepEqual(writes(answered.sent), [['PUT', '/api/shows/show-1/set-of-the-night', { entryIds: ['x1'] }]])
+      assert.equal(document.querySelector('.night-one').getAttribute('aria-pressed'), 'true', 'the pick stays in the sheet, to be changed or taken away')
+      await click(button('Close'))
+      assert.deepEqual(writes(answered.sent).at(-1), DONE)
+      assert.deepEqual(answered.events, ['done', 'closed'])
+      await answered.view.unmount()
+    })
+
+    await t.test('the sets are chosen in the Artists Seen sheet, with quick choices, and the review shows the new count', async () => {
+      let picked = null
+      const { view, sent } = await openReview({
+        sheet: () => (picked ? sheetOf({ custom: true, stateVersion: 6, performances: performances().map((one) => ({ ...one, selected: one.entryIds.every((id) => picked.includes(id)) })) }) : sheetOf()),
+        save: (body) => { picked = body.entryIds; return { stateVersion: 6 } },
+      })
+      await click(button('Change'))
       assert.match(text(), /Which sets did you see\?/)
-      assert.match(text(), /Optional\. Tell us which sets you saw, or skip it\./)
-      assert.equal(button('Confirm').disabled, false, 'confirming the default needs no change')
-      assert.ok(button('My planned sets') && button('Headliners only'))
       await click(button('My planned sets'))
       assert.match(text(), /2 of 4 selected/)
-      assert.deepEqual(rows().filter((el) => el.querySelector('input').checked).map((el) => el.textContent.slice(0, 7)), ['Ex Cisi', 'Pair On'])
-      assert.equal(sent.filter((s) => s.method !== 'GET').length, 0, 'a quick choice is staged, never saved')
+      assert.deepEqual(writes(sent), [], 'a quick choice is staged, never saved')
       await click(button('Headliners only'))
-      assert.deepEqual(rows().filter((el) => el.querySelector('input').checked).map((el) => el.textContent), ['Ex Cision10:00 PM · Main', 'Ex CisionDetoxPlanned'])
-      await click(button('Confirm'))
+      await click(button('Save'))
       const put = sent.find((s) => s.method === 'PUT')
-      assert.equal(put.body.review, 'confirmed')
-      assert.deepEqual([...put.body.entryIds].sort(), ['x1', 'x2'])
-      assert.deepEqual(done, ['confirmed', 'closed'])
-      assert.ok(toasts.at(-1).title.startsWith('Thanks'))
+      assert.deepEqual([[...put.body.entryIds].sort(), 'review' in put.body], [['x1', 'x2'], false], 'the server ends the review with any saved selection')
+      assert.match(text(), /How was Club night\?/, 'the review is still there')
+      assert.match(text(), /Sets you saw2 of 4\./)
       await view.unmount()
     })
 
-    await t.test('Confirm with nothing changed still records the review, over the default selection', async () => {
-      const { request, sent } = router()
-      const done = []
-      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => {}, onDone: (o) => done.push(o) }))
-      await settle()
-      await click(button('Confirm'))
-      const put = sent.find((s) => s.method === 'PUT')
-      assert.deepEqual([put.body.custom, put.body.entryIds, put.body.review], [false, [], 'confirmed'])
-      assert.deepEqual(done, ['confirmed'])
+    await t.test('an amount that was typed is saved by Done as well; one that is no amount keeps the review open', async () => {
+      const { view, sent, events } = await openReview()
+      await type('nothing')
+      await click(button('Done'))
+      assert.match(text(), /or 0 if it was free/)
+      assert.deepEqual([writes(sent), events], [[], []])
+      await type('45.50')
+      assert.equal((await unsavedWork()).here, true, 'a sign-out asks about it first')
+      await click(button('Done'))
+      assert.deepEqual(writes(sent), [['PUT', '/api/shows/show-1/costs', { expected: [], inserts: [{ category: 'ticket', amount_minor: 4550, note: null }] }], DONE])
+      assert.deepEqual(events, ['done', 'closed'])
+      await view.unmount()
+      assert.equal((await unsavedWork()).here, false)
+    })
+
+    await t.test('a saved price says so in its place and is not asked for again; one that was recorded elsewhere meanwhile counts too', async () => {
+      const saved = await openReview()
+      await click(button('It was free'))
+      assert.match(text(), /Your ticket is recorded\./)
+      assert.doesNotMatch(text(), /What did your ticket cost/)
+      await click(button('Done'))
+      assert.equal(writes(saved.sent).filter(([, url]) => url.endsWith('/costs')).length, 1)
+      await saved.view.unmount()
+
+      const late = await openReview({ costs: (method) => (method === 'PUT' ? { status: 409, stale: true } : [{ id: 't', category: 'ticket', updated_at: 'now' }]) })
+      await type('45')
+      await click(button('Save'))
+      assert.match(text(), /Your ticket is recorded\./)
+      assert.match(toasts.at(-1).title, /already recorded/)
+      await late.view.unmount()
+    })
+
+    await t.test('merch is added in its own editor, for this show and its headliner, and the review counts it', async () => {
+      const { view } = await openReview({ merch: () => ({ pagination: { total: 1 } }) })
+      assert.match(text(), /Merch from this show1 item in your collection\./)
+      await click(button('Add more'))
+      assert.deepEqual(globalThis.reviewMerch, { open: true, prefillShowId: 'show-1', prefillShowTitle: 'Club night', prefillArtist: 'Ex Cision', prefillArtistSpotifyId: 'spotify-x1' })
+      await click(button('Stand-in: add the item'))
+      assert.match(text(), /2 items in your collection\./)
       await view.unmount()
     })
 
-    await t.test('Not now only dismisses the prompt: no selection, no RSVP change', async () => {
-      const { request, sent } = router()
-      const done = []
-      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => done.push('closed'), onDone: (o) => done.push(o) }))
-      await settle()
-      await click(button('Not now'))
-      assert.deepEqual(sent.filter((s) => s.method !== 'GET').map((s) => [s.method, s.url, s.body]), [['POST', '/api/shows/show-1/attendance/review', { status: 'dismissed' }]])
-      assert.deepEqual(done, ['dismissed', 'closed'])
+    await t.test('a question whose feature is off or hidden is not asked, and nothing is read for it', async () => {
+      const cases = [
+        [{ features: { spending: false } }, /What did your ticket cost/, /ticket\/price|costs/],
+        [{ features: { merch: false } }, /merch/i, /merch/],
+        [{ off: ['merch'] }, /merch/i, /merch/],
+        [{ off: ['spending'] }, /What did your ticket cost/, /ticket\/price|costs/],
+        [{ off: ['set_of_the_night'] }, /go back for/, /set-of-the-night/],
+      ]
+      for (const [options, words, url] of cases) {
+        const { view, sent } = await openReview({}, options)
+        assert.match(text(), /Sets you saw/)
+        assert.doesNotMatch(text(), words, JSON.stringify(options))
+        assert.equal(sent.some((s) => url.test(s.url)), false, JSON.stringify(options))
+        await view.unmount()
+      }
+      const bare = await openReview({}, { features: { merch: false, spending: false }, off: ['set_of_the_night'] })
+      assert.deepEqual(bare.sent.map((s) => s.url), ['/api/shows/show-1/attendance'])
+      await bare.view.unmount()
+    })
+
+    await t.test('what is already answered, or could not be read, is left out; the sets can be tried again', async () => {
+      let broken = true
+      const { view, events } = await openReview({
+        sheet: () => (broken ? { status: 500 } : sheetOf()), price: () => ({ question: null }), merch: () => ({ status: 500 }),
+        board: () => boardOf({ mine: { entryIds: ['x1'], label: 'Ex Cision', state: 'current', set: boardOf().choices[0] } }),
+      })
+      assert.match(text(), /These could not be loaded\./)
+      for (const words of [/ticket cost/, /merch/i, /Set of the Night/, /go back for/]) assert.doesNotMatch(text(), words)
+      broken = false
+      await click(button('Try again'))
+      assert.match(text(), /All 4 count/)
+      await click(button('Done'))
+      assert.deepEqual(events, ['done', 'closed'])
+      await view.unmount()
+    })
+
+    await t.test('a show without a lineup has no question about its sets', async () => {
+      const { view, sent } = await openReview({ sheet: () => sheetOf({ performances: [], artists: [] }), shown: () => ({ show_artists: [] }) })
+      assert.doesNotMatch(text(), /Sets you saw|No set matches|go back for/)
+      assert.match(text(), /What did your ticket cost/)
+      assert.equal(sent.some((s) => s.url.endsWith('/set-of-the-night')), false)
       await view.unmount()
     })
 
     await t.test('"I wasn\'t there" asks first, then removes the member\'s own Going RSVP', async () => {
-      const { request, sent } = router()
-      const done = []
-      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => done.push('closed'), onDone: (o) => done.push(o) }))
-      await settle()
+      const { view, sent, events } = await openReview()
       await click(button('I wasn’t there'))
       assert.match(text(), /Remove this show from what you attended\?/)
-      assert.equal(sent.filter((s) => s.method !== 'GET').length, 0)
       await click(button('Keep it'))
-      assert.equal(sent.filter((s) => s.method !== 'GET').length, 0)
+      assert.deepEqual(writes(sent), [])
       await click(button('I wasn’t there'))
       await click(button('I wasn’t there')) // the last such button is the confirmation's
-      assert.deepEqual(sent.filter((s) => s.method !== 'GET').map((s) => [s.url, s.body]), [['/api/rsvp/remove', { show_id: 'show-1' }]])
-      assert.deepEqual(done, ['removed', 'closed'])
+      assert.deepEqual(writes(sent), [['POST', '/api/rsvp/remove', { show_id: 'show-1' }]])
+      assert.deepEqual(events, ['done', 'closed'])
       await view.unmount()
+
+      const over = await openReview({ sheet: () => sheetOf({ eligible: false }) })
+      assert.equal(button('I wasn’t there').disabled, true, 'not for a show that does not count as attended any more')
+      assert.doesNotMatch(text(), /Sets you saw/)
+      await over.view.unmount()
     })
 
-    await t.test('a failed dismiss keeps the dialog open with an honest message', async () => {
-      const { request } = router({ review: () => ({ status: 500, error: 'no' }) })
-      const done = []
-      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => done.push('closed'), onDone: (o) => done.push(o) }))
-      await settle()
-      await click(button('Not now'))
-      assert.match(text(), /Couldn’t save that/)
-      assert.deepEqual(done, [])
-      await view.unmount()
-    })
-
-    await t.test('Try again repeats the action that failed, never saves staged choices', async () => {
+    await t.test('a review that could not be saved stays open and says so, and Done tries again', async () => {
       let fail = true
-      const { request, sent } = router({ review: () => (fail ? { status: 500 } : { dismissed: true }) })
-      const done = []
-      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => done.push('closed'), onDone: (o) => done.push(o) }))
-      await settle()
-      await click(button('Headliners only')) // staged, not saved
-      await click(button('Not now'))
-      assert.match(text(), /Couldn’t save that/)
+      const { view, sent, events } = await openReview({ review: () => (fail ? { status: 500 } : { status: 200 }) })
+      await click(button('Done'))
+      assert.match(document.querySelector('[role="dialog"] [role="alert"]').textContent, /could not be saved/)
+      assert.deepEqual(events, [])
       fail = false
-      await click(button('Try again'))
-      assert.equal(sent.filter((s) => s.method === 'PUT').length, 0, 'the staged choice was never saved')
-      assert.equal(sent.filter((s) => s.url.endsWith('/review')).length, 2)
-      assert.deepEqual(done, ['dismissed', 'closed'])
-      await view.unmount()
-    })
-
-    await t.test('a review that could not be recorded keeps the prompt and says so', async () => {
-      const { request } = router({ save: () => ({ stateVersion: 6 }) }) // no `review` in the answer
-      const done = []
-      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => done.push('closed'), onDone: (o) => done.push(o) }))
-      await settle()
-      await click(button('Confirm'))
-      assert.deepEqual(done, ['closed'], 'not reported as reviewed')
-      assert.match(toasts.at(-1).title, /could not be marked done/)
-      await view.unmount()
-    })
-
-    await t.test('a show that is no longer eligible cannot be confirmed', async () => {
-      const { request } = router({ sheet: () => sheetOf({ eligible: false }) })
-      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => {}, onDone: () => {} }))
-      await settle()
-      assert.equal(button('Confirm').disabled, true)
-      assert.equal(button('I wasn’t there').disabled, true)
+      await click(button('Done'))
+      assert.equal(writes(sent).length, 2)
+      assert.deepEqual(events, ['done', 'closed'])
       await view.unmount()
     })
 
@@ -253,116 +347,29 @@ test('the sets sheet and the post-show review', async (t) => {
       assert.match(text(), /How was Club night\?/)
       await click(button('Review'))
       await settle()
-      assert.match(text(), /Which sets did you see\?/)
-      await click(button('Confirm'))
+      await click(button('Done'))
       assert.equal(document.querySelector('[data-testid="review-card"]'), null, 'a finished review removes the card')
       await view.unmount()
     })
 
-    await t.test('after a finished review, one optional question what the ticket cost: asked once, private, and never when a ticket is recorded', async () => {
-      const club = [{ shows: [{ id: 'c', title: 'Club night', date_time: '2026-12-10T02:00:00Z' }], festival: false, dedupeKey: 'k' }]
-      const food = { id: 'f', category: 'food_drink', updated_at: 'then' }
-      /** Reviews the one show left. The server decides whether to ask, by the same rule as when a ticket is secured (its route is tested in
-       *  attendance-finance.test.mjs); here it answers from what the member's expenses are. */
-      const review = async (prompts, costs, { answer = 'Confirm', put = () => ({ status: 200, body: [] }) } = {}) => {
-        const { request: routes } = router()
-        const asked = []
-        const request = async (url, init = {}) => {
-          if (!/\/(costs|ticket\/price)$/.test(url)) return routes(url, init)
-          asked.push([init.method ?? 'GET', url, init.body && JSON.parse(init.body)])
-          if (url.endsWith('/ticket/price')) {
-            const found = costs(url)
-            const at = prompts[0].festival ? { endpoint: '/api/series/edition/costs', name: 'Fest', festival: true } : { endpoint: '/api/shows/c/costs', name: 'Club night', festival: false }
-            const question = found?.some((cost) => cost.category === 'ticket') ? null : { ...at, costs: found }
-            return { ok: found !== null, status: found ? 200 : 500, json: async () => ({ question }) }
-          }
-          const { status = 200, body } = init.method === 'PUT' ? put() : { body: costs(url) }
-          return { ok: status < 400 && body !== null, status, json: async () => body }
-        }
-        const view = await mount(createElement(ReviewCard, { prompts, request }))
-        await click(button('Review'))
-        await settle()
-        await click(button(answer))
-        await settle()
-        return { view, asked, saves: () => asked.filter(([method]) => method === 'PUT') }
-      }
-      const type = async (value) => {
-        const field = document.querySelector('[role="dialog"] input')
-        await act(async () => {
-          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, value)
-          field.dispatchEvent(new window.Event('input', { bubbles: true }))
-        })
-      }
-      const QUESTION = /What did you pay for the ticket\?/
-
-      const first = await review(club, () => [food])
-      assert.match(text(), QUESTION)
-      assert.match(text(), /Club night\. Optional, and only you can see it\./)
-      await type('nothing')
-      await click(button('Save'))
-      assert.match(text(), /or 0 if it was free/)
-      assert.equal(first.saves().length, 0)
-      await type('45.50')
-      await click(button('Save'))
-      await settle()
-      assert.deepEqual(first.saves(), [['PUT', '/api/shows/c/costs', { expected: [{ id: 'f', updated_at: 'then' }], inserts: [{ category: 'ticket', amount_minor: 4550, note: null }] }]])
-      assert.doesNotMatch(text(), QUESTION)
-      assert.match(toasts.at(-1).title, /added to your spending/)
-      await first.view.unmount()
-
-      const skipped = await review(club, () => [])
-      await click(button('Skip'))
-      assert.doesNotMatch(text(), QUESTION)
-      assert.equal(skipped.saves().length, 0, 'skipping records nothing')
-      await skipped.view.unmount()
-
-      for (const [why, costs, answer] of [
-        ['a ticket is recorded', () => [food, { id: 't', category: 'ticket', updated_at: 'then' }], 'Confirm'],
-        ['the expenses could not be read', () => null, 'Confirm'],
-        ['the review was put off', () => [], 'Not now'],
-      ]) {
-        const { view } = await review(club, costs, { answer })
-        assert.doesNotMatch(text(), QUESTION, why)
-        await view.unmount()
-      }
-
-      // A festival: one pass, kept with the festival; asked with the last day that is reviewed.
-      const edition = [{ shows: [{ id: 'd2', title: 'Fest Day 2', date_time: '2026-12-05T19:00:00Z', festivalId: 'edition' }], festival: true, dedupeKey: 'e' }]
-      const pass = await review(edition, () => [])
-      assert.match(text(), /What did you pay for your pass\?/)
+    await t.test('a festival is asked for its pass once, with the last day that is left to review', async () => {
+      const day = (id, iso) => ({ id, title: `Fest Day ${id.at(-1)}`, date_time: iso })
+      const prompts = [{ shows: [day('d1', '2026-12-04T19:00:00Z'), day('d2', '2026-12-05T19:00:00Z')], festival: true, dedupeKey: 'e' }]
+      const { request, sent } = router({ price: () => ({ question: { endpoint: '/api/series/edition/costs', name: 'Fest', festival: true, costs: [] } }) })
+      const view = await mount(createElement(ReviewCard, { prompts, request }))
+      await click(button('Review')) // the last one: Day 2
+      assert.match(text(), /How was Fest Day 2\?/)
+      assert.doesNotMatch(text(), /pass cost/)
+      await click(button('Done'))
+      assert.equal(sent.some((s) => s.url.endsWith('/ticket/price')), false)
+      await click(button('Review'))
+      assert.match(text(), /What did your Fest pass cost\?/)
       await type('300')
       await click(button('Save'))
-      await settle()
-      assert.equal(pass.asked[0][1], '/api/shows/d2/ticket/price', 'one question to the server, not one for every day')
-      assert.equal(pass.saves()[0][1], '/api/series/edition/costs')
-      await pass.view.unmount()
-
-      // Entered on another device while the question was open: that is the answer.
-      let elsewhere = false
-      const late = await review(club, () => (elsewhere ? [{ id: 't', category: 'ticket', updated_at: 'now' }] : []), { put: () => ({ status: 409, body: { stale: true } }) })
-      elsewhere = true
-      await type('45')
-      await click(button('Save'))
-      await settle()
-      assert.doesNotMatch(text(), QUESTION)
-      assert.match(toasts.at(-1).title, /already recorded/)
-      await late.view.unmount()
-    })
-
-    await t.test('a member who hides Spending is not asked, and their expenses are not read', async () => {
-      const { FeatureVisibilityProvider } = await import('../../components/features/FeatureVisibility.tsx')
-      const { request, sent } = router()
-      const seen = []
-      const prompts = [{ shows: [{ id: 'c', title: 'Club night', date_time: '2026-12-10T02:00:00Z' }], festival: false, dedupeKey: 'k' }]
-      const view = await mount(createElement(FeatureVisibilityProvider, { initial: { spending: false } },
-        createElement(ReviewCard, { prompts, request: (url, init) => { seen.push(url); return request(url, init) } })))
-      await click(button('Review'))
-      await settle()
-      await click(button('Confirm'))
-      await settle()
-      assert.ok(sent.length > 0)
-      assert.ok(!seen.some((url) => /\/(costs|ticket\/price)$/.test(url)))
-      assert.doesNotMatch(text(), /What did you pay/)
+      assert.equal(sent.find((s) => s.method === 'PUT').url, '/api/series/edition/costs')
+      assert.equal(sent.filter((s) => s.url.endsWith('/ticket/price')).length, 1)
+      await click(button('Done'))
+      assert.equal(document.querySelector('[data-testid="review-card"]'), null)
       await view.unmount()
     })
 

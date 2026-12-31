@@ -467,6 +467,8 @@ const ROUTINES = {
     // V2.2 WS-F (FT-0174, MIG-091): planned sets on another stage than the previous one, for the stage-change reminder step.
     'public.notification_festival_candidates(timestamp with time zone, timestamp with time zone)',
     'public.notification_bucket_list_candidates(timestamp with time zone)',
+    // FT-0314: active members without a ticket for the presales about to start, for the presale step.
+    'public.notification_presale_candidates(timestamp with time zone, timestamp with time zone)',
     // FT-0403 (MIG-131): the shows to announce as new, with the active members to tell.
     'public.notification_new_shows(timestamp with time zone)',
     // V2.2 WS-K (MIG-097): the Expert award, written by the server for the member who completed the catalogue.

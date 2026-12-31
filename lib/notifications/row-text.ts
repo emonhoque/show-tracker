@@ -16,6 +16,7 @@ const RESTATES = new Set([
   'You were going to this show.',
   'You were going to these festival days.',
   'You earned this achievement.',
+  'You are going and have no ticket yet.',
   'You sent yourself a test.',
   'New shows are announced to every member.',
   'You reported a correction.',

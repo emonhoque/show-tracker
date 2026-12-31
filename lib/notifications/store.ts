@@ -2,6 +2,7 @@ import type { ChannelChoice, NotificationSettings } from '@/lib/notifications/pr
 import type { NotificationCategory } from '@/lib/notifications/categories'
 import type { ShowSnapshot } from '@/lib/notifications/templates'
 import type { VenuePlace } from '@/lib/place-label'
+import type { PresaleType } from '@/lib/presales'
 
 /*
  * What the engine needs from storage, and nothing else. The engine, the consumers and the job are written against this
@@ -129,6 +130,22 @@ export interface FestivalCandidate {
   venue_time_zone?: string | null
 }
 
+/** A member to remind of a presale that is about to start (FT-0314). The shareable code is not part of it: it stays on the show's page. */
+export interface PresaleCandidate {
+  presale_id: string
+  show_id: string
+  title: string
+  presale_type: PresaleType
+  provider: string
+  starts_at: string
+  time_zone: string
+  user_id: string
+  answer: 'going' | 'maybe'
+}
+
+/** The most rows `notification_presale_candidates` answers. */
+export const PRESALE_CANDIDATE_LIMIT = 5000
+
 /** The most rows `notification_festival_candidates` answers: a full answer may be missing some, so its silence proves nothing. */
 export const FESTIVAL_CANDIDATE_LIMIT = 5000
 
@@ -187,6 +204,8 @@ export interface NotificationStore {
   reviewShows(from: Date, to: Date): Promise<ReviewShowRow[]>
   /** Planned sets starting in the window (at most 48 hours) on a different stage than the member's previous planned set. */
   festivalCandidates(from: Date, to: Date): Promise<FestivalCandidate[]>
+  /** Active members who answered Going or Maybe, without a secured ticket, for each live presale starting in the window (at most 48 hours). */
+  presaleCandidates(from: Date, to: Date): Promise<PresaleCandidate[]>
   /** Upcoming shows listing an artist a member put on their bucket list with alerts on (the member's own choice, off by default). */
   bucketListCandidates(now: Date): Promise<BucketListCandidate[]>
   /** The shows to announce as new now, with the members to tell. Marks them announced; a repeat within 15 minutes answers the same. */

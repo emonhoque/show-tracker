@@ -62,7 +62,8 @@ Home leads with your next show: how soon it is, who else is going, your ticket a
 - **Lineups with sets, not only names:** headliners, support, back-to-back sets, and the same artist twice.
 - **Tickets.** See which friends have theirs and go straight to the right ticketing site. Where you keep yours is private.
 - **Guests,** if you are bringing up to five people.
-- **Presales** with times, links and a reminder to the group in Discord.
+- **Presales** with times, links, a reminder to the group in Discord and one in Show Tracker for
+  members without a ticket.
 - **Tours and festivals** as pages of their own, saying who is going to which date.
 - **A show as an image**, or as text. Names appear only when you choose it, and never
   for a member who opted out.

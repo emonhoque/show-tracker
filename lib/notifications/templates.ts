@@ -5,6 +5,7 @@ import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { showZoneLabel } from '@/lib/time'
 import { clip, LIMITS } from '@/lib/notifications/text'
 import type { NotificationCategory } from '@/lib/notifications/categories'
+import { PRESALE_TYPE_LABELS, type PresaleType } from '@/lib/presales'
 
 /*
  * What a notification says. Text is written once, here, when the notification is created, so the Notification Center and
@@ -127,6 +128,22 @@ export function festivalStageChangeContent(set: { label: string; stage: string; 
   }
 }
 
+/**
+ * A presale that is about to start (FT-0314): the show, the sale and its start on the clock the presale was entered in. Never the code or the link, which are
+ * on the show's page.
+ */
+export function presaleReminderContent(presale: { title: string; presale_type: PresaleType; provider: string; starts_at: string; time_zone: string; answer: 'going' | 'maybe' }) {
+  const name = clip(presale.title, 80)
+  const time = formatInTimeZone(presale.starts_at, presale.time_zone, 'h:mm a zzz')
+  const general = presale.presale_type === 'general_sale'
+  const sale = general ? 'General sale' : presale.presale_type === 'other' ? 'Presale' : `${PRESALE_TYPE_LABELS[presale.presale_type]} presale`
+  return {
+    title: clip(general ? `${name} goes on sale at ${time}` : `${name}: presale at ${time}`, LIMITS.title),
+    body: clip(`${sale} at ${presale.provider}.`, LIMITS.body),
+    reason: presale.answer === 'going' ? 'You are going and have no ticket yet.' : 'You answered Maybe for this show.',
+  }
+}
+
 /** The optional bucket list alert (FT-0140): a listed artist is on an upcoming show. Public show facts only; the list itself is never named beyond the member's own reason line. */
 type Dated = Pick<ShowSnapshot, 'title' | 'venue' | 'city' | 'venue_time_zone' | 'venue_place'> & { starts_at: string }
 const dayAndPlace = (show: Dated) => `${written(show.starts_at, show.venue_time_zone, 'EEE, MMM d')} at ${place(show)}.`
@@ -160,6 +177,7 @@ export const TEST_CONTENT = {
 const GENERIC: Partial<Record<NotificationCategory, string>> = {
   show_changes: 'A show you are going to has changed.',
   show_reminders: 'You have a show coming up.',
+  presales: 'A presale is about to start.',
   achievements: 'You unlocked an achievement.',
   attendance_review: 'Tell us which sets you saw.',
   festival_schedule: 'A set you planned is coming up.',

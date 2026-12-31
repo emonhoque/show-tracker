@@ -7,7 +7,7 @@ import type { ExpenseRequest, TicketPriceQuestion } from '@/lib/ticket-price'
 
 const overNetwork: ExpenseRequest = (url, init) => fetch(url, init)
 
-/** One answer to the ticket price question, saved as the expense editor saves one. Shared by the question in the page and the dialog after a review. */
+/** One answer to the ticket price question, saved as the expense editor saves one. Shared by the question in the page and the review after the show. */
 export function useTicketPrice({ question, onClose, request = overNetwork }: { question: TicketPriceQuestion; onClose: () => void; request?: ExpenseRequest }) {
   const { showToast } = useToast()
   const [amount, setAmount] = useState('')
@@ -15,11 +15,13 @@ export function useTicketPrice({ question, onClose, request = overNetwork }: { q
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
-  /** Saves what was typed, or a free ticket. */
-  const save = async (free = false) => {
-    if (saving) return
+  const refuse = (message: string) => { setError(message); return false }
+
+  /** Saves what was typed, or a free ticket. True once the ticket is recorded. */
+  const save = async (free = false): Promise<boolean> => {
+    if (saving) return false
     const cents = free ? 0 : parseAmountToMinorUnits(amount, 0)
-    if (cents === null) return setError('Enter an amount such as 45 or 45.50, or 0 if it was free.')
+    if (cents === null) return refuse('Enter an amount such as 45 or 45.50, or 0 if it was free.')
     setSaving(true)
     setError('')
     try {
@@ -35,16 +37,18 @@ export function useTicketPrice({ question, onClose, request = overNetwork }: { q
         const known = new Set(question.costs.map((cost) => cost.id))
         if (now.some((cost) => cost.category === 'ticket' && !known.has(cost.id))) {
           showToast({ title: 'Your ticket was already recorded', type: 'info', duration: 3000 })
-          return onClose()
+          onClose()
+          return true
         }
         setCosts(now)
-        return setError('Your expenses changed on another device. Save again to add this.')
+        return refuse('Your expenses changed on another device. Save again to add this.')
       }
       if (!response.ok) throw new Error('save failed')
       showToast({ title: cents === 0 ? 'Free ticket added to your spending' : 'Ticket added to your spending', type: 'success', duration: 3000 })
       onClose()
+      return true
     } catch {
-      setError('Couldn’t save that. Try again, or skip it and add it later from the show.')
+      return refuse('Couldn’t save that. Try again, or add it later from the show.')
     } finally {
       setSaving(false)
     }

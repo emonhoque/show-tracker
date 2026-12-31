@@ -4,11 +4,10 @@
 // sees the choice. Everything is staged until Save; the server decides eligibility, conflicts and badge removals.
 //
 // V2.1 Task 6 (FT-0066/0067/0068/0074): the rows are sets, not artists: a back-to-back set is one row, an artist's second set
-// is its own row, and a specialty set carries its label. The same dialog is the optional post-show review (`ShowReviewDialog`):
-// it adds quick choices, "Not now" and "I wasn't there", and Confirm also records that the review was done. Nothing in it is
-// required, and a planned set (Event Companion) is only a hint on a row, never a selection.
+// is its own row, and a specialty set carries its label. The post-show review (components/home/ShowReview.tsx) opens the same
+// dialog with quick choices. A planned set (Event Companion) is only a hint on a row, never a selection.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ListChecks, TriangleAlert } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -127,21 +126,7 @@ const overNetwork: AttendanceRequest = (url, init) => fetch(url, init)
 
 type Problem = { kind: 'lineup' | 'attendance' } | { kind: 'failed'; message: string } | null
 
-export type ReviewOutcome = 'confirmed' | 'dismissed' | 'removed'
-
 const ignoreReviewState = () => {}
-
-/** The post-show review of one show, in the same dialog. `onDone` runs once the review is settled, before the dialog closes. */
-export function ShowReviewDialog({ showId, request = overNetwork, onClose, onDone }: {
-  showId: string
-  request?: AttendanceRequest
-  onClose: () => void
-  onDone: (outcome: ReviewOutcome) => void
-}) {
-  // Stable between renders: the sheet reloads when its callbacks change identity.
-  const reviewMode = useMemo(() => ({ onDone }), [onDone])
-  return <AttendanceSheetDialog showId={showId} request={request} onClose={onClose} onReview={ignoreReviewState} review={reviewMode} />
-}
 
 /**
  * "Artists Seen", in the action row of a past show the member marked Going, with the sheet it opens. The caller decides
@@ -205,18 +190,19 @@ export function ArtistsSeenPrompt({ showId, status, isPast, lineupSize, request 
           <Button type="button" size="sm" variant="ghost" onClick={() => setOffered(false)}>Not now</Button>
         </div>
       </div>
-      {open && <AttendanceSheetDialog showId={showId} request={request} onClose={() => { setOpen(false); setOffered(false) }} onReview={ignoreReviewState} onSaved={onSaved} />}
+      {open && <AttendanceSheetDialog showId={showId} request={request} onClose={() => { setOpen(false); setOffered(false) }} onSaved={onSaved} />}
     </>
   )
 }
 
-function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, review }: {
+export function AttendanceSheetDialog({ showId, request, onClose, onReview = ignoreReviewState, onSaved, quickChoices = false }: {
   showId: string
   request: AttendanceRequest
   onClose: () => void
-  onReview: (state: { revision: number; needed: boolean }) => void
+  onReview?: (state: { revision: number; needed: boolean }) => void
   onSaved?: () => void
-  review?: { onDone: (outcome: ReviewOutcome) => void }
+  /** Offers "My planned sets" and "Headliners only", as the post-show review does. */
+  quickChoices?: boolean
 }) {
   const { showToast } = useToast()
   const [data, setData] = useState<{ sheet: AttendanceSheet; draft: Draft } | null>(null)
@@ -226,9 +212,6 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
   const [problem, setProblem] = useState<Problem>(null)
   const [removals, setRemovals] = useState<BadgeReview | null>(null)
   const [discarding, setDiscarding] = useState(false)
-  const [leaving, setLeaving] = useState(false)
-  /** What "Try again" repeats: the action that just failed, never another one. */
-  const retry = useRef<() => void>(() => {})
   const busy = useRef(false)
   const saveButton = useRef<HTMLButtonElement>(null)
 
@@ -266,7 +249,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
   // An added set counts already, so keeping it is an answer too: saving the same choice confirms it.
   const savable = dirty || Boolean(sheet?.custom && draft?.custom && added.length > 0)
   // "Sets" once a row is not simply one artist: a joint set, a labelled set or an artist's second set.
-  const asSets = Boolean(review) || rows.some((row) => row.b2b || row.tag || rows.some((other) => other !== row && other.artists.some((name) => row.artists.includes(name))))
+  const asSets = quickChoices || rows.some((row) => row.b2b || row.tag || rows.some((other) => other !== row && other.artists.some((name) => row.artists.includes(name))))
   const planned = rows.filter((row) => row.planned)
   const headliners = rows.filter((row) => row.billing === 'Headliner')
 
@@ -310,7 +293,6 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
   /** `acknowledged` null: ask first what would be removed. */
   const save = async (acknowledged: BadgeReview | null) => {
     if (!sheet || !draft || busy.current) return
-    retry.current = () => void save(null)
     busy.current = true
     setSaving(true)
     setProblem(null)
@@ -329,67 +311,16 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
         ...requestBody(sheet, draft),
         acknowledged: accepted.badges.map(({ key, scope_year }) => ({ key, scope_year })),
         confirmation: accepted.confirmation,
-        ...(review ? { review: 'confirmed' } : {}),
       })
-      const saved = await response.json().catch(() => ({})) as Partial<BadgeReview> & { error?: string; reason?: string; review?: string }
+      const saved = await response.json().catch(() => ({})) as Partial<BadgeReview> & { error?: string; reason?: string }
       if (!response.ok) return handleRefusal(response.status, saved)
       setRemovals(null)
       onReview({ revision: sheet.lineupRevision, needed: false })
-      // The sets are saved either way. If the review itself could not be recorded the prompt stays, and the member is told so.
-      const recorded = !review || saved.review === 'confirmed'
-      showToast({
-        title: !review ? 'Attendance saved' : recorded ? 'Thanks, your attendance is saved' : 'Saved, but the review could not be marked done',
-        type: recorded ? 'success' : 'info', duration: 3000,
-      })
+      showToast({ title: 'Attendance saved', type: 'success', duration: 3000 })
       onSaved?.()
-      if (review && recorded) review.onDone('confirmed')
       onClose()
     } catch {
       handleRefusal(0, {})
-    } finally {
-      busy.current = false
-      setSaving(false)
-    }
-  }
-
-  /** "Not now": only stops the prompt. The selection and the RSVP stay as they are. */
-  const dismiss = async () => {
-    if (!review || busy.current) return
-    retry.current = () => void dismiss()
-    busy.current = true
-    setSaving(true)
-    try {
-      const response = await request(`/api/shows/${showId}/attendance/review`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'dismissed' }),
-      })
-      if (!response.ok) return setProblem({ kind: 'failed', message: 'Couldn’t save that. Try again, or close this.' })
-      review.onDone('dismissed')
-      onClose()
-    } catch {
-      setProblem({ kind: 'failed', message: 'Couldn’t save that. Try again, or close this.' })
-    } finally {
-      busy.current = false
-      setSaving(false)
-    }
-  }
-
-  /** "I wasn't there": the member's own Going RSVP is removed, the same as from the show page. */
-  const notThere = async () => {
-    if (!review || busy.current) return
-    retry.current = () => void notThere()
-    busy.current = true
-    setSaving(true)
-    try {
-      const response = await request('/api/rsvp/remove', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ show_id: showId }),
-      })
-      if (!response.ok) throw new Error('remove failed')
-      setLeaving(false)
-      review.onDone('removed')
-      onClose()
-    } catch {
-      setLeaving(false)
-      setProblem({ kind: 'failed', message: 'Couldn’t update your RSVP. Try again.' })
     } finally {
       busy.current = false
       setSaving(false)
@@ -448,7 +379,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
                     </Button>
                   )}
                 </div>
-                {review && (planned.length > 0 || (headliners.length > 0 && headliners.length < rows.length)) && (
+                {quickChoices && (planned.length > 0 || (headliners.length > 0 && headliners.length < rows.length)) && (
                   <div className="flex flex-wrap items-center gap-2" data-slot="review-presets">
                     <span className="text-sm text-muted-foreground">Quick choices</span>
                     {planned.length > 0 && (
@@ -473,9 +404,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-slot="attendance-scroll">
             <div className="space-y-3 p-4 pb-1">
               <DialogDescription>
-                {review
-                  ? 'Optional. Tell us which sets you saw, or skip it. Your show attendance stays as it is unless you say you weren’t there.'
-                  : `Choose the ${asSets ? 'sets' : 'artists'} you saw. Your selections update artist statistics, badges and cost-per-artist calculations without changing your show attendance.`}
+                {`Choose the ${asSets ? 'sets' : 'artists'} you saw. Your selections update artist statistics, badges and cost-per-artist calculations without changing your show attendance.`}
               </DialogDescription>
               {sheet && !sheet.eligible && <Alert tone="info">Only a past show you marked Went can be customized.</Alert>}
               {added.length > 0 && <Alert tone="warning">{addedLines(added, asSets).map((text) => <p key={text}>{text}</p>)}</Alert>}
@@ -512,29 +441,15 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
             {problem?.kind === 'failed' && (
               <Alert tone="danger">
                 <p>{problem.message}</p>
-                <Button type="button" variant="outline" size="sm" className="mt-2" disabled={saving || (!review && !savable)} onClick={() => retry.current()}>Try again</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-2" disabled={saving || !savable} onClick={() => void save(null)}>Try again</Button>
               </Alert>
             )}
-            {review ? (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button type="button" variant="link" size="sm" className="px-0" disabled={saving || !sheet?.eligible} onClick={() => setLeaving(true)}>
-                  I wasn’t there
-                </Button>
-                <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={() => void dismiss()} disabled={saving}>Not now</Button>
-                  <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
-                    {saving ? 'Saving…' : 'Confirm'}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
-                <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !savable || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
-                  {saving ? 'Saving…' : 'Save'}
-                </Button>
-              </div>
-            )}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
+              <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !savable || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
+                {saving ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -568,18 +483,6 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
           event.preventDefault()
           saveButton.current.focus()
         }}
-      />
-
-      <ConfirmDialog
-        open={leaving}
-        onOpenChange={(next) => { if (!next && !busy.current) setLeaving(false) }}
-        title="Remove this show from what you attended?"
-        description="Your Going RSVP is removed, so this show stops counting as attended. Badges you already earned are kept."
-        confirmLabel="I wasn’t there"
-        loadingLabel="Updating…"
-        cancelLabel="Keep it"
-        loading={saving}
-        onConfirm={() => void notThere()}
       />
 
       <ConfirmDialog

@@ -113,11 +113,32 @@ test('the Presales box is closed until opened, and its heading still says how ma
   })
 })
 
+test('the link of a presale reminder opens the Presales box and brings it into view, also on a page that is already open', async () => {
+  await mount([presale()], async ({ document, window, act }) => {
+    const toggle = document.querySelector('#show-presales-title button')
+    const box = document.getElementById('presales')
+    let shown = 0
+    box.scrollIntoView = () => { shown += 1 }
+    globalThis.requestAnimationFrame = (run) => { run(); return 0 }
+    try {
+      window.location.hash = '#lineup'
+      await act(async () => { window.dispatchEvent(new window.Event('hashchange')) })
+      assert.deepEqual([toggle.getAttribute('aria-expanded'), shown], ['false', 0])
+      window.location.hash = '#presales'
+      await act(async () => { window.dispatchEvent(new window.Event('hashchange')) })
+      assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+      assert.ok(shown > 0)
+    } finally {
+      delete globalThis.requestAnimationFrame
+    }
+  })
+})
+
 // V2.1 acceptance C-2: there is no member subscription, so neither the cancel dialog nor the changelog may speak of one.
 test('the cancel dialog and the changelog describe the group reminder in Discord, not a member subscription', async () => {
   const { readFileSync } = await import('node:fs')
   const source = readFileSync(new URL('components/ShowPresales.tsx', root), 'utf8')
-  assert.match(source, /Its Discord reminder is cancelled too, and any announcement already posted is removed, so nothing more is posted for this presale\./)
+  assert.match(source, /Nobody is reminded of it any more, and an announcement already posted in Discord is removed\./)
   assert.doesNotMatch(source, /subscri/i)
   const changelog = readFileSync(new URL('CHANGELOG.md', root), 'utf8')
   const entry = changelog.split('\n').find((line) => line.startsWith('- **Presales on the show page**'))

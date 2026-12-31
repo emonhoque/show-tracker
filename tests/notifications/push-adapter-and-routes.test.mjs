@@ -147,7 +147,7 @@ test('with the secret the route runs the job once and reports counts only; a cra
   const calls = []
   tap.runtime = () => ({
     sender: null,
-    store: { async startRun() { calls.push('start'); return 'run-1' }, async readEvents() { return [] }, async reminderCandidates() { return [] }, async reviewCandidates() { return [] }, async festivalCandidates() { return [] }, async bucketListCandidates() { return [] }, async newShows() { return [] }, async scheduledReminders() { return [] }, async unplanned() { return [] },
+    store: { async startRun() { calls.push('start'); return 'run-1' }, async readEvents() { return [] }, async reminderCandidates() { return [] }, async reviewCandidates() { return [] }, async festivalCandidates() { return [] }, async presaleCandidates() { return [] }, async bucketListCandidates() { return [] }, async newShows() { return [] }, async scheduledReminders() { return [] }, async unplanned() { return [] },
       async finishRun(id, status, summary) { calls.push(['finish', status, Object.values(summary).every((v) => typeof v === 'number')]) }, async maintenance() { return {} } },
   })
   await withEnv({ CRON_SECRET: 'the-secret-for-the-test-1234567890' }, async () => {

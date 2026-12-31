@@ -14,6 +14,7 @@ import { ShowLineup } from '@/components/ShowLineup'
 import { UsernameField } from '@/components/UsernameField'
 import { LineupEditor } from '@/components/show-editor/LineupEditor'
 import { VenuePicker } from '@/components/show-editor/VenuePicker'
+import { ReviewSpecimen } from '@/app/dev/ui-kit/ReviewSpecimen'
 import { useAppLookups } from '@/components/show-editor/use-app-lookups'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { ArtistsSeenHere } from '@/components/detail/ArtistsSeenHere'
@@ -163,6 +164,10 @@ export function IdentitySpecimens() {
 
       <Specimen label="Artists Seen (action row of a past show marked Went; opens the sheet)" className="max-w-md">
         <Card><CardContent><ArtistsSeen showId="kit-show" needsReview request={kitAttendance} /></CardContent></Card>
+      </Specimen>
+
+      <Specimen label="Review after a show (the card on Home and the sheet it opens; one show, and a festival with two days)" className="max-w-xl">
+        <ReviewSpecimen />
       </Specimen>
 
       <Specimen label="Lineup of the show form: billing on the row; name, set, artist profile and order in its options" className="max-w-2xl">
