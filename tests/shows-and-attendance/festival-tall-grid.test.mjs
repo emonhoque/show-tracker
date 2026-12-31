@@ -148,3 +148,15 @@ test('one stage on its own does not turn the time others play into a break', () 
   const items = [item('a', '14:00', '15:00', 'Main'), item('b', '15:00', '18:00', 'Tent'), item('c', '18:00', '19:00', 'Main')]
   assert.deepEqual(grid.layoutGrid(items, ['Main'], undefined, grid.idleTimes(items)).gaps, [])
 })
+
+test('an entry left behind on a far date stretches the axis but not the number of hour marks', () => {
+  const near = item('a', '20:00', '21:00', 'Main')
+  const far = { ...item('b', '20:00', '21:00', 'Main'), starts_at: '2099-01-01T20:00:00.000Z', ends_at: '2099-01-01T21:00:00.000Z' }
+  for (const layout of [grid.layoutGrid, grid.layoutTallGrid]) {
+    const g = layout([near, far], ['Main'])
+    assert.ok(g.hours.length <= 85, `${g.hours.length} hour marks`)
+    assert.deepEqual(g.lanes[0].cells.map((cell) => cell.item.id), ['a', 'b'], 'both entries are still drawn')
+  }
+  const day = grid.layoutGrid([near, item('c', '22:30', '23:30', 'Main')], ['Main'])
+  assert.deepEqual(day.hours, [20, 21, 22, 23].map((hour) => Date.parse(at(`${hour}:00`))), 'an ordinary day keeps every hour')
+})

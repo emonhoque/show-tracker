@@ -35,6 +35,7 @@ import { goalsChecks } from './features/goals-database.mjs'
 import { invitationPreviewChecks } from './features/invitation-preview-database.mjs'
 import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
 import { venueRegionChecks } from './features/venue-regions-database.mjs'
+import { fieldRulesChecks } from './features/field-rules-database.mjs'
 import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stamps-database.mjs'
 import { showDetailsChecks } from './features/show-details-database.mjs'
 import { dataTransferChecks } from './features/data-transfers-database.mjs'
@@ -1862,6 +1863,13 @@ console.log('Venue regions (MIG-094)')
 const venueRegions = await installed()
 await venueRegionChecks(venueRegions, ok)
 await venueRegions.close()
+
+console.log('The rules of a show, of own records and of a timetable (MIG-181)')
+const fieldRules = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await fieldRules.exec(STUBS)
+for (const file of files) await fieldRules.exec(readFileSync(join(dir, file), 'utf8'))
+await fieldRulesChecks(fieldRules, ok)
+await fieldRules.close()
 
 console.log('Batch expense save (MIG-047), global secret badge revocation (MIG-048) and reactivation (MIG-049)')
 const expensesAndBadges = await installed()

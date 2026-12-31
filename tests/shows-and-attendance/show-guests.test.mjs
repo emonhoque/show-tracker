@@ -199,6 +199,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     migrationRel('20270122000000_admin_permissions.sql'), migrationRel('20270122000300_corrections.sql'),
     // V2.3.7 (MIG-173, MIG-174): hides the rows of a member who is leaving, and deletes them with the account.
     migrationRel('20270123000200_account_states.sql'), migrationRel('20270123000300_account_deletion.sql'), 'tests/db/features/account-states-database.mjs', 'tests/db/features/account-deletion-database.mjs',
+    // MIG-180 takes the time of a guest count away from the Data API: it narrows a right on the table and reads nothing.
+    migrationRel('20270125000000_answer_visibility.sql'), 'tests/db/features/answer-visibility-database.mjs',
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])

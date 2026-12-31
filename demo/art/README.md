@@ -18,7 +18,7 @@ visible. A seventh without one, `x38`, is in the Recycle Bin.
 The files here are what the demo serves. `demo/prepare.mjs` copies them to `public/demo-art/` (git-ignored) in demo builds
 only, and removes that copy in any other build, so production deployments never contain them. The application trusts
 `/demo-art/{posters,covers,artists,merch}/*.webp` as artwork in demo builds only (`lib/demo/presentation.ts`), and the demo
-database alone accepts those artist image paths (`demo/database.mjs`, `ARTWORK_SQL`).
+database alone accepts those artist image paths and the show poster paths (`demo/database.mjs`, `ARTWORK_SQL`).
 
 To change the artwork, edit `demo/generate-art.mjs` and run it (Playwright Core and a Chromium build, as for
 `demo/verify.mjs`):

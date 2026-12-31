@@ -26,6 +26,7 @@ import {
   validateCity,
   validateUrl,
   validateNotes,
+  validatePosterUrl,
   validateDate,
   validateTime
 } from '@/lib/validation'
@@ -209,7 +210,7 @@ export async function PUT(
       return NextResponse.json({ error: googlePhotosUrlValidation.error }, { status: 400 })
     }
 
-    const posterUrlValidation = validateUrl(poster_url || '')
+    const posterUrlValidation = validatePosterUrl(poster_url || '')
     if (!posterUrlValidation.isValid) {
       return NextResponse.json({ error: posterUrlValidation.error }, { status: 400 })
     }
