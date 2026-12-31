@@ -20,7 +20,8 @@ One failure should be one message, so each kind has one part that tells it:
 | A job is not called, or hangs | Healthchecks.io | The application does not run then |
 | A job runs and fails | The application's alert, if `scheduled_jobs` is on; the heartbeat then says only that the job ran | |
 | The same, with that alert off, or while its message does not get out (Pushover refuses it, or the most for a day is reached) | Healthchecks.io: the heartbeat says "failed" | |
-| An outside service, a limit, a data check, news | The application's alert | Nobody else is told |
+| One step of a job fails and the others work | The application's alert, for the steps in `scheduled-runs.server.ts` (`operations`) | These steps run once an hour or once a day, so their failures are never the failures in a row that `scheduled_jobs` waits for |
+| An outside service, news | The application's alert | Nobody else is told |
 
 A database that is away for longer than a check's grace time is told twice, by HetrixTools and by Healthchecks.io, because the jobs cannot run either.
 

@@ -77,8 +77,8 @@ export function createAdminAlerts<R extends AlertRegistry>({ registry, channel }
   }
 
   /** What else is owed and due, one after the other. Stops at the first that does not go through. */
-  async function sendWaiting(open: Open, most: number): Promise<{ sent: number; failed: number }> {
-    const until = Date.now() + BEGIN_WITHIN_MS
+  async function sendWaiting(open: Open, most: number, latest = Infinity): Promise<{ sent: number; failed: number }> {
+    const until = Math.min(latest, Date.now() + BEGIN_WITHIN_MS)
     let sent = 0
     for (; sent < most && Date.now() < until; sent++) {
       let claim: Claim
@@ -123,11 +123,11 @@ export function createAdminAlerts<R extends AlertRegistry>({ registry, channel }
     },
     /** It works. Call it for each success; it says something only when a failure was told and the category tells recoveries. */
     over: ({ category, subject }: AlertEnd<R>) => report(category, subject as string, 'over', {}, null),
-    /** One step for the scheduled job that exists: sends what a pause, a limit or an outage held back. */
-    sendHeld: async (): Promise<{ sent: number; failed: number }> => {
+    /** One step for the scheduled job that exists: sends what a pause, a limit or an outage held back. No message is begun after `latest`, in milliseconds. */
+    sendHeld: async (latest?: number): Promise<{ sent: number; failed: number }> => {
       try {
         const open = on.length ? channel() : { off: 'not_configured' as const }
-        return 'off' in open ? { sent: 0, failed: 0 } : await sendWaiting(open, MOST_AT_ONCE)
+        return 'off' in open ? { sent: 0, failed: 0 } : await sendWaiting(open, MOST_AT_ONCE, latest)
       } catch (error) { note('unexpected', error); return { sent: 0, failed: 1 } }
     },
   }

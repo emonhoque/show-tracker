@@ -28,6 +28,7 @@ import type { NotificationStore } from '@/lib/notifications/store'
  *                        notifications and stands here, last, so that no second scheduler is needed;
  *  12. accounts          once an hour: deletions whose day has come, reminders of them, open appeals (lib/accounts/job.server.ts). Here for the same reason.
  *  13. counting          once an hour: every counter of what members add is tried and undone (FT-0297). Here for the same reason.
+ *  14. alerts            messages to the owner that a pause, a limit or an outage held back are tried again (lib/admin-alerts). Nothing at all while alerts are not set up.
  *
  * Every step is idempotent (dedup keys, a unique delivery per device, leases), so a run that dies halfway or two overlapping
  * calls cannot send anything twice. The run ledger (public.job_runs) keeps one live run per job; an overlapping call
@@ -40,16 +41,17 @@ export const JOB_BUDGET_MS = 40_000
 
 export type JobSummary =
   | { status: 'busy' }
-  | { status: 'succeeded' | 'failed'; counts: Record<string, number>; failedSteps: string[] }
+  | { status: 'succeeded' | 'failed'; counts: Record<string, number>; failedSteps: string[]; /** Every step this run came to, the failed ones too. */ ran: string[] }
 
-export async function runNotificationJob(store: NotificationStore, sender: PushSender | null, now: Date = new Date(), tidyJournal?: () => Promise<Record<string, number>>, accounts?: () => Promise<Record<string, number>>, checkCounting?: () => Promise<Record<string, number>>): Promise<JobSummary> {
+export async function runNotificationJob(store: NotificationStore, sender: PushSender | null, now: Date = new Date(), tidyJournal?: () => Promise<Record<string, number>>, accounts?: () => Promise<Record<string, number>>, checkCounting?: () => Promise<Record<string, number>>, sendHeldAlerts?: (latest: number) => Promise<{ sent: number; failed: number }>): Promise<JobSummary> {
   const runId = await store.startRun(JOB_NAME, JOB_LEASE_SECONDS)
   if (!runId) return { status: 'busy' }
   const deadline = Date.now() + JOB_BUDGET_MS
   const counts: Record<string, number> = {}
-  const failedSteps: string[] = []
+  const failedSteps: string[] = [], ran: string[] = []
 
   const step = async (name: string, work: () => Promise<Record<string, number>>) => {
+    ran.push(name)
     try {
       for (const [key, value] of Object.entries(await work())) counts[`${name}_${key}`] = value
     } catch (error) {
@@ -74,8 +76,10 @@ export async function runNotificationJob(store: NotificationStore, sender: PushS
   if (tidyJournal && now.getUTCMinutes() < 5 && now.getUTCHours() === 10) await step('journal', tidyJournal)
   if (accounts && now.getUTCMinutes() < 5) await step('accounts', accounts)
   if (checkCounting && now.getUTCMinutes() < 5) await step('counting', checkCounting)
+  // Without time left it waits for the next run, in five minutes. A message that does not go out is counted; it never makes the run a failed one.
+  if (sendHeldAlerts && Date.now() < deadline) await step('alerts', async () => { const r = await sendHeldAlerts(deadline); return { sent: r.sent, failed: r.failed } })
 
   const status = failedSteps.length ? 'failed' : 'succeeded'
   await store.finishRun(runId, status, { ...counts, failed_steps: failedSteps.length, ...(failedSteps.length ? { failed_step_names: failedSteps } : {}) }, failedSteps.length ? 'step_failed' : undefined)
-  return { status, counts, failedSteps }
+  return { status, counts, failedSteps, ran }
 }

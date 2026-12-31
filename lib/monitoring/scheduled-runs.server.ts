@@ -27,6 +27,20 @@ const monitors: RunMonitors = {
   heartbeat: () => { const key = readPingKey(); return key ? createHeartbeat(key) : null },
 }
 
+/** The steps of the notification job that look after the application itself. They run hourly or less, so the job's own alert, which needs failures in a row, never names them. */
+const MAINTENANCE = { maintenance: 'retention', journal: 'journal_files', counting: 'usage_counting' } as const
+
+export interface MaintenanceMonitors { report: typeof reportAdminAlert; over: typeof adminAlertOver }
+
+/** Called once the scheduler has its answer: each of those steps that this run came to is told, one after the other. */
+export async function maintenanceEnded({ ran, failedSteps }: { ran: string[]; failedSteps: string[] }, { report, over }: MaintenanceMonitors = { report: reportAdminAlert, over: adminAlertOver }): Promise<void> {
+  for (const [step, subject] of Object.entries(MAINTENANCE) as [keyof typeof MAINTENANCE, (typeof MAINTENANCE)[keyof typeof MAINTENANCE]][]) {
+    if (!ran.includes(step)) continue
+    if (failedSteps.includes(step)) await report({ category: 'operations', subject, facts: {} })
+    else await over({ category: 'operations', subject })
+  }
+}
+
 /** Called once the scheduler has its answer. Nothing it does can change or fail the run. */
 export async function runEnded(job: JobName, how: 'worked' | 'failed', { report, over, heartbeat }: RunMonitors = monitors): Promise<void> {
   const told = how === 'failed' ? await report(job) : await over(job)
