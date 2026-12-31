@@ -1,8 +1,8 @@
 // Catalog equivalence (Bundle 4, WP-09): the comparison library, its policies and the inventory query, on synthetic data.
 //
 // The inventory query (supabase/diagnostics/catalog-equivalence.sql) runs against a PGlite build of the repository migrations. The
-// point of these tests is what the importer's own schema fingerprint cannot do: it covers table, column and type names only, so a
-// changed policy, grant, function, trigger, default or index leaves it unchanged, and only the catalog inventory notices.
+// point of these tests is what a list of table, column and type names cannot do: a changed policy, grant, function, trigger, default
+// or index leaves such a list unchanged, and only the catalog inventory notices.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

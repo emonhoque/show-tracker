@@ -98,7 +98,7 @@ test('wording is proven by comparing the parsed programs: comments and visible t
 test('the fast and database suites together are exactly npm test, and no fast test loads PGlite', () => {
   const { fast, db } = suiteFiles(root)
   assert.deepEqual([...fast, ...db].sort(), testFiles(root))
-  assert.ok(db.includes('tests/db/baseline.test.mjs') && db.includes('tests/import/v1-import.test.mjs') && db.includes('tests/demo/engine.test.mjs'))
+  assert.ok(db.includes('tests/db/baseline.test.mjs') && db.includes('tests/achievements/claimed-history.test.mjs') && db.includes('tests/demo/engine.test.mjs'))
   assert.match(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.test, /"tests\/\*\*\/\*\.test\.mjs"$/, 'npm test stays the complete set')
   for (const file of fast) assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /^import .* from '@electric-sql\/pglite/m, file)
 })
