@@ -345,7 +345,7 @@ test('artist page: merging is a deliberate menu action that previews, resolves c
 })
 
 test('administrator functions of this change are registered with the real-Auth allowlist, and no migration grants anything to anon or service_role', () => {
-  const allow = source('tests/local-auth/localreg.mjs')
+  const allow = source('tests/local-auth/acl-guard.mjs')
   for (const fn of ['public.recycle_shows(uuid[], text)', 'public.restore_recycled_shows(uuid[])', 'public.purge_recycled_shows(uuid[])', 'public.admin_recycled_shows(jsonb)',
     'public.admin_show_recycle_preview(uuid[])', 'public.admin_artist_merge_preview(uuid, uuid)', 'public.admin_merge_artists(uuid, uuid, text, jsonb)', 'private.show_is_recycled(uuid)']) {
     assert.ok(allow.includes(`'${fn}'`), fn)

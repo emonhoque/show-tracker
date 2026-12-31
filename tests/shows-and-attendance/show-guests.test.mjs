@@ -160,7 +160,7 @@ const appRoot = new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z
 test('only the attendee lists and the member\'s own control touch the guest table or function; every attendance reader is untouched', () => {
   const allowed = new Set([
     'app/api/shows/[id]/guests/route.ts', 'lib/show-guests.server.ts', 'lib/show-guests.ts', 'lib/show-read.ts', 'tests/shows-and-attendance/show-guests.test.mjs', 'tests/shows-and-attendance/series-calendar.test.mjs',
-    'tests/db/features/show-guests-database.mjs', 'tests/db/baseline.test.mjs', 'tests/local-auth/localreg.mjs', 'demo/seed.mjs',
+    'tests/db/features/show-guests-database.mjs', 'tests/db/baseline.test.mjs', 'tests/local-auth/localreg.mjs', 'tests/local-auth/acl-guard.mjs', 'demo/seed.mjs',
     // Asks every table for the rows of others and names the ones members share.
     'tests/local-auth/authorization-sweep.mjs',
     migrationRel('20261219130000_show_guest_attendance.sql'),
