@@ -1,4 +1,6 @@
--- V2.3.9 (DR-560.2): serialize concurrent goal insertions per member so at most 12 goals are kept under READ COMMITTED.
+-- MIG-191 (V2.3.9).
+--
+-- DR-560, point 2: serialize concurrent goal insertions per member so at most 12 goals are kept under READ COMMITTED.
 -- Runs as the inserting member (SECURITY INVOKER, RLS: own rows only), matching private.limit_companion_checklist().
 -- Compatibility: safe replacement; application behaviour is unchanged except removing the >12 concurrent insert race.
 -- Rollback: restore private.member_goals_guard() without pg_advisory_xact_lock from baseline r2 logic.
