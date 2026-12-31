@@ -70,6 +70,7 @@ const CORE = [
   ['whether amounts are shown at once: Spending, Merch and Recap share it', /^profile\/expense-visibility$/],
   ['several features in one answer, each left out while it is off', /^(offline\/snapshot|page-answers|profile\/overview)$/],
   ['a correction already sent can be taken back', /^corrections\/\[id\]$/],
+  ['whether the application answers, for a monitor outside', /^health(\/database)?$/],
   ['the rest of the frame', /^(calendar\/export\/\[id\]|image-proxy|notifications(\/(preferences|push(\/test)?))?|search|upload-poster)$/],
 ]
 const routes = (dir = 'app/api/') => readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap((entry) =>

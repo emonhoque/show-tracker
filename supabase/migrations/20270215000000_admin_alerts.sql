@@ -31,6 +31,7 @@ create table private.admin_alert_switches (
   changed_at timestamp with time zone not null default now(),
   changed_by uuid,
   constraint admin_alert_switches_pkey primary key (name),
+  constraint admin_alert_switches_changed_by_fkey foreign key (changed_by) references auth.users (id) on delete set null,
   constraint admin_alert_switches_name_check check (name ~ '^[a-z][a-z_]{1,39}$')
 );
 comment on table private.admin_alert_switches is

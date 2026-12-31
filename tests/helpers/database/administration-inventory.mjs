@@ -27,6 +27,8 @@ export const FUNCTIONS = {
   // Which features members have
   'public.set_feature_enabled': 'administrator', 'public.apply_feature_changes': 'administrator', 'public.admin_features': 'administrator',
   'private.feature_open': 'part', 'private.feature_state': 'internal',
+  // Alerts about the operation (FT-0410): full administrators only, and no permission is to be made for them
+  'public.admin_alert_status': 'administrator', 'public.set_admin_alert_switch': 'administrator', 'public.claim_admin_alert_test': 'administrator',
   // Members read them; a full administrator also sees what somebody without the feature chose or earned (tests/db/features/feature-switches-database.mjs)
   'public.member_hall_of_fame': 'part', 'public.show_sets_of_the_night': 'part', 'public.member_badges': 'part',
   'public.admin_explore_counts': 'administrator', 'public.admin_journal_store': 'administrator', 'public.set_journal_limits': 'administrator',
