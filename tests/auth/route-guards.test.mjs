@@ -38,6 +38,8 @@ test('every API handler asks for a session, an administrator or its own secret',
   const open = []
   for (const file of routes) {
     const path = file.replace(/\/route\.ts$/, '')
+    // The two health addresses answer anybody "ok" or "unavailable" and nothing else, and 404 while they are off (lib/monitoring/README.md).
+    if (path === 'health' || path === 'health/database') continue
     const found = handlers(readFileSync(new URL(file, api), 'utf8'))
     assert.ok(found.length, `${file} exports no handler this test can read`)
     for (const { method, text } of found) {
