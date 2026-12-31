@@ -3,8 +3,8 @@ import 'server-only'
 // (PGlite, PostgreSQL 17 in WebAssembly, loaded from the snapshot demo/build-snapshot.mjs produced at build time).
 //
 // Each request is one transaction: replay the visitor's journal (their changes so far, lib/demo/journal.ts), run the
-// translated statement with the role and JWT claims PostgREST would set, read the captured row changes, ROLL BACK. The
-// baseline never changes, so visitors cannot affect each other, and no visitor state lives in this process: a request may
+// translated statement with the role and JWT claims PostgREST would set, run what waits for the commit, read the captured row
+// changes, ROLL BACK. The baseline never changes, so visitors cannot affect each other, and no visitor state lives in this process: a request may
 // reach any function instance. The only per-instance state is the read-only baseline itself.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -210,6 +210,9 @@ export async function executeRest(request: DemoRestRequest): Promise<DemoRestRes
       let rows: Array<Record<string, unknown>>
       try {
         rows = (await db.query<Record<string, unknown>>(statement.sql, statement.params)).rows
+        // What the database leaves for the commit (the closing of an audit entry, a postponed constraint) runs now, with the same role and the
+        // same answer when it refuses: this transaction never commits, and what those triggers write belongs to the visitor's changes.
+        await db.exec('set constraints all immediate')
       } catch (error) {
         const e = error as { code?: string; message?: string; detail?: string; hint?: string }
         const status = statusForPgError(e.code, request.role !== 'anon')
