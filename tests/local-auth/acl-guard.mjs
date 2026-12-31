@@ -186,6 +186,8 @@ export const ROUTINES = {
     'public.admin_alert_status()', 'public.set_admin_alert_switch(text, boolean)', 'public.claim_admin_alert_test()', 'public.begin_upload(uuid)',
     // MIG-192: how much each feature is used, in finished numbers without a member; it requires a full administrator inside.
     'public.admin_feature_usage()',
+    // MIG-193: the caller's own last activity, noted and read; the member list requires a full administrator inside.
+    'public.note_my_activity()', 'public.my_last_active()', 'public.admin_member_directory(integer, text)',
     // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
     'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
     'private.lock_checked_show_write()',

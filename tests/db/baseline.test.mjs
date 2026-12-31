@@ -93,6 +93,7 @@ import { earlierShowChecks, newShowChecks } from './features/new-shows-database.
 import { releaseLinkChecks } from './features/release-links-database.mjs'
 import { artistSoundcloudChecks } from './features/artist-soundcloud-database.mjs'
 import { artistSpotifyAbsentChecks } from './features/artist-spotify-absent-database.mjs'
+import { lastActiveChecks } from './features/last-active-database.mjs'
 import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
 import { showGuestChecks } from './features/show-guests-database.mjs'
@@ -2052,6 +2053,11 @@ console.log('Member directory: profile photos in the administrator list (FT-0031
 const memberDirectory = await installed()
 await memberDirectoryChecks(memberDirectory, ok)
 await memberDirectory.close()
+
+console.log('When a member last used the app: one time, once in 15 minutes, for administrators and the own export (MIG-193)')
+const lastActive = await installed()
+await lastActiveChecks(lastActive, ok)
+await lastActive.close()
 
 console.log('Account checklist dismissal (FT-0018)')
 const accountChecklist = await installed()

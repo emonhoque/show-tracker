@@ -75,6 +75,8 @@ export const FUNCTIONS = {
   'public.admin_alert_status': 'administrator', 'public.set_admin_alert_switch': 'administrator', 'public.claim_admin_alert_test': 'administrator',
   // MIG-192: how much each feature is used. Finished numbers, no member.
   'public.admin_feature_usage': 'administrator',
+  // MIG-193: the member list with the time of the last activity.
+  'public.admin_member_directory': 'administrator',
 }
 
 /** What a function asks besides its rule, only to leave something out of its answer (never to let somebody in). */

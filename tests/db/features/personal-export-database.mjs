@@ -68,6 +68,7 @@ export async function seedFullMembers(db) {
       JSON.stringify({ format: 1, name: `${mark} Fields`, location: `${mark} Quarry`, design: 'tide', color: 1, order: 'billing', days: 1, acts: [{ id: 1, artists: [{ name: 'Low Tide' }], tier: 0, day: 0 }, { id: 2, artists: [{ name: 'Fen' }, { name: 'Low Tide' }], label: 'Vinyl Set', tier: 2, day: 0 }] })])
     await q(`insert into public.user_badges (user_id, badge_key, scope_year) values ($1, 'artist_devotee', $2)`, [user, null])
     await q('update public.profiles set bio = $2, pronouns = $3 where id = $1', [user, `${mark} bio`, `${mark}/they`])
+    await q('insert into private.member_activity (user_id, last_active_at) values ($1, $2)', [user, `2026-08-0${n}T10:20:30Z`])
   }
   await fill(CAL, 'CALMARK', 5, [NIGHT, DAY, ONLY_CAL, BINNED], calSet)
   await fill(BEN, 'BENMARK', 2, [NIGHT, DAY, BINNED], set)
@@ -104,7 +105,7 @@ export async function personalExportChecks(db, ok) {
     const { json } = ben
     const [night, day, ahead] = json.shows
     const facts = [
-      json.show_tracker_personal_export.version === 4, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio',
+      json.show_tracker_personal_export.version === 4, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio', json.profile.last_active?.startsWith('2026-08-02T10:20:30'),
       json.shows.length === 3, night.date === '2026-03-01' && night.time === '22:00' && night.guests === 2 && night.ticket === 'Secured' && night.ticket_access === 'Physical ticket' && night.attended === true,
       night.artists_seen.join() === 'Nova Lane,Low Tide', day.artists_seen.join() === 'Nova Lane' && day.arrived_at.startsWith('2026-07-04T18:02') && Boolean(day.reviewed_at),
       day.set_of_the_night === 'Nova Lane' && night.set_of_the_night === null,
@@ -127,7 +128,7 @@ export async function personalExportChecks(db, ok) {
   })
   await step('nothing of the other member is in any of the three files, nor a show in the recycling bin', async () => {
     // The file holds moments of today: a clock that shows 21:15, or 55.55 seconds, is not the other member's quiet hour or amount.
-    const found = ['CALMARK', 'calmark', CAL, 'pe-cal', 'BINNED', 'Europe/Berlin', '21:15 to', /(?<![\d:])55\.55/, '505.05', 'Guest list', 'pe-ben@'].filter((text) => (text instanceof RegExp ? text.test(ben.all) : ben.all.includes(text))).map(String)
+    const found = ['CALMARK', 'calmark', CAL, 'pe-cal', 'BINNED', 'Europe/Berlin', '21:15 to', /(?<![\d:])55\.55/, '505.05', '2026-08-05T10:20', 'Guest list', 'pe-ben@'].filter((text) => (text instanceof RegExp ? text.test(ben.all) : ben.all.includes(text))).map(String)
     return found.length === 0 || found
   })
   await step('an administrator’s export holds only their own data, and asking with another member’s id does not show that member’s private rows', async () => {
