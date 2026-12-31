@@ -8,7 +8,6 @@ import { useAvailable, useFeature } from '@/components/features/FeatureVisibilit
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { SetOfTheNight } from '@/components/SetOfTheNight'
 import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
-import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -163,7 +162,7 @@ export function ShowReview({ show, askTicket, request, onClose, onDone }: {
   return (
     <>
       <Dialog open onOpenChange={(next) => { if (!next) close() }}>
-        <DialogContent size="form" busy={busy} className="show-review">
+        <DialogContent size="complex" busy={busy} className="show-review">
           <DialogHeader>
             <DialogTitle>How was {name}?</DialogTitle>
             <DialogDescription>{formatFullDate(showDay(show.date_time, show.venue_time_zone))}. Everything here is optional.</DialogDescription>
@@ -196,11 +195,10 @@ export function ShowReview({ show, askTicket, request, onClose, onDone }: {
                 )}
               </div>
             )}
-            {error && <Alert tone="danger">{error}</Alert>}
           </DialogBody>
-          <DialogFooter>
+          <DialogFooter error={error}>
             <div className="show-review-foot">
-              <Button type="button" variant="link" className="px-0" disabled={busy || (read !== null && !read.eligible)} onClick={() => setLeaving(true)}>I wasn’t there</Button>
+              <Button type="button" variant="link" className="px-2 -ms-2" disabled={busy || (read !== null && !read.eligible)} onClick={() => setLeaving(true)}>I wasn’t there</Button>
               <Button type="button" loading={busy && !leaving} disabled={busy} onClick={() => void finish()}>Done</Button>
             </div>
           </DialogFooter>
@@ -212,7 +210,7 @@ export function ShowReview({ show, askTicket, request, onClose, onDone }: {
           onSaved={() => { answered.current = true; setReads((count) => count + 1) }} />
       )}
       {merchOpened && (
-        <FinancialPrivacyProvider>
+        <FinancialPrivacyProvider followPreference>
           <AddMerchModal open={adding} onOpenChange={setAdding} onItemAdded={() => { answered.current = true; setAdded((count) => count + 1) }}
             prefillShowId={id} prefillShowTitle={show.title ?? undefined} prefillArtist={headliner?.artist || undefined} prefillArtistSpotifyId={headliner?.spotify_id || undefined} />
         </FinancialPrivacyProvider>

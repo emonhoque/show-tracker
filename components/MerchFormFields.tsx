@@ -190,8 +190,8 @@ interface MerchFormFieldsProps {
   onImageProblem: (message: string) => void
 }
 
-/** 36px to press, in the corner of the thumbnail, around a small disc. */
-const removeButtonClass = 'focus-inset absolute top-0 right-0 grid size-9 cursor-pointer place-items-center rounded-control text-background [&>svg]:box-content [&>svg]:rounded-full [&>svg]:bg-foreground/70 [&>svg]:p-1 hover:[&>svg]:bg-foreground/90'
+/** 36px to press (44px on coarse pointers), in the corner of the thumbnail, around a small disc. */
+const removeButtonClass = 'focus-inset pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[\'\'] absolute top-0 right-0 grid size-9 cursor-pointer place-items-center rounded-control text-background [&>svg]:box-content [&>svg]:rounded-full [&>svg]:bg-foreground/70 [&>svg]:p-1 hover:[&>svg]:bg-foreground/90'
 const thumbClass = 'relative h-20 w-20 overflow-hidden rounded-control border border-border'
 
 export function MerchFormFields({
@@ -220,7 +220,7 @@ export function MerchFormFields({
   }
 
   return (
-    <DialogBody>
+    <DialogBody className="merch-form-body">
       <DialogSection title="Item">
         <MerchArtistPicker
           inputRef={artistSearchRef}
