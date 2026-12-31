@@ -184,7 +184,12 @@ test('of the steps that look after the application each one that ran is told, wo
   await maintenanceEnded({ ran: ['plan', 'send', 'alerts'], failedSteps: ['plan'] }, monitors)
   assert.deepEqual(said, [])
   await maintenanceEnded({ ran: ['maintenance', 'journal', 'accounts', 'counting'], failedSteps: ['journal', 'accounts'] }, monitors)
-  assert.deepEqual(said, ['operations retention works', 'operations journal_files failing', 'operations usage_counting works'])
+  assert.deepEqual(said, ['operations retention works', 'operations journal_files failing', 'operations usage_counting works', 'operations account_deletion failing'])
+  for (const [counts, state] of [[{ accounts_failed: 0, accounts_deleted: 1 }, 'works'], [{ accounts_failed: 1 }, 'failing'], [{ accounts_records_ahead: 2 }, 'failing'], [{ accounts_records_not_set_up: 1 }, 'works']]) {
+    said.length = 0
+    await maintenanceEnded({ ran: ['accounts'], failedSteps: [], counts }, monitors)
+    assert.deepEqual(said, [`operations account_deletion ${state}`], JSON.stringify(counts))
+  }
   await maintenanceEnded({ ran: ['maintenance'], failedSteps: ['maintenance'] })
   assert.deepEqual(await told(), ['operations retention failing'], 'the same through the application')
 })

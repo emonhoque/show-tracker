@@ -32,7 +32,7 @@ a feature or job ──► index.server.ts ──► alerts.ts ──► the dat
 | --- | --- | --- |
 | `scheduled_jobs` | `cronRoute` | After every run of a scheduled job |
 | `integrations` | The code that talks to the service, with `serviceAnswered` | After every answer, thinned out to one in five minutes while it works and one a minute while it fails |
-| `operations` | The notification job (`maintenanceEnded` in lib/monitoring) | After each of its steps that look after the application: clean-up of old records, files of deleted links, usage counting |
+| `operations` | The notification job (`maintenanceEnded` in lib/monitoring) | After each of its steps that look after the application: clean-up of old records, files of deleted links, usage counting, and the deletion of accounts (also when one account could not be deleted, or the two stores of its records differ) |
 | `administrator_access` | The route that saves permissions, and the removal of a member | When permissions changed, or a full administrator was removed. A change made in the database itself is only in the Audit Log |
 | `correction_requests` | The route that takes one | After it is saved, with its kind and nothing it says |
 

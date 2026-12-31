@@ -102,7 +102,7 @@ export const ADMIN_ALERTS = {
     description: 'Clean-up or a check of the application itself does not work. You are told when it works again.',
     status: 'active', onByDefault: APPROVED, severity: 'critical',
     rule: { kind: 'failure', after: { reports: 2 }, cooldownMinutes: 6 * 60, remindAfterHours: 48, tellRecovery: true, forgetAfterHours: 72 },
-    subjects: { retention: 'Clean-up of old records', journal_files: 'Clean-up of Journal photos', usage_counting: 'Counting of new entries' },
+    subjects: { retention: 'Clean-up of old records', journal_files: 'Clean-up of Journal photos', usage_counting: 'Counting of new entries', account_deletion: 'Deletion of accounts' },
     facts: z.strictObject({}),
     path: jobs,
     words: ({ subject, count, lasting }) => ({ title: `${subject} is failing`, message: `It has failed ${times(count)}, for ${lasting}.` }),

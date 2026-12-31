@@ -28,15 +28,17 @@ const monitors: RunMonitors = {
 }
 
 /** The steps of the notification job that look after the application itself. They run hourly or less, so the job's own alert, which needs failures in a row, never names them. */
-const MAINTENANCE = { maintenance: 'retention', journal: 'journal_files', counting: 'usage_counting' } as const
+const MAINTENANCE = { maintenance: 'retention', journal: 'journal_files', counting: 'usage_counting', accounts: 'account_deletion' } as const
+/** The step for accounts goes on after one that could not be deleted, and deletes nobody while the two stores of its records differ: both are only in its counts. */
+const COUNTED = { accounts: ['accounts_failed', 'accounts_records_ahead'] } as Partial<Record<keyof typeof MAINTENANCE, string[]>>
 
 export interface MaintenanceMonitors { report: typeof reportAdminAlert; over: typeof adminAlertOver }
 
 /** Called once the scheduler has its answer: each of those steps that this run came to is told, one after the other. */
-export async function maintenanceEnded({ ran, failedSteps }: { ran: string[]; failedSteps: string[] }, { report, over }: MaintenanceMonitors = { report: reportAdminAlert, over: adminAlertOver }): Promise<void> {
+export async function maintenanceEnded({ ran, failedSteps, counts = {} }: { ran: string[]; failedSteps: string[]; counts?: Record<string, number> }, { report, over }: MaintenanceMonitors = { report: reportAdminAlert, over: adminAlertOver }): Promise<void> {
   for (const [step, subject] of Object.entries(MAINTENANCE) as [keyof typeof MAINTENANCE, (typeof MAINTENANCE)[keyof typeof MAINTENANCE]][]) {
     if (!ran.includes(step)) continue
-    if (failedSteps.includes(step)) await report({ category: 'operations', subject, facts: {} })
+    if (failedSteps.includes(step) || COUNTED[step]?.some((name) => counts[name] > 0)) await report({ category: 'operations', subject, facts: {} })
     else await over({ category: 'operations', subject })
   }
 }
