@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
 import { useSearchParams } from 'next/navigation'
 import { Award, BellRing, CalendarCheck, FileUp, ListChecks, RefreshCw, Timer } from 'lucide-react'
@@ -20,6 +20,7 @@ import { adminAgo, formatAdminTimestamp } from '@/lib/admin-time'
 import { INTEGRATION_TABS, INTEGRATION_TAB_LABELS, integrationTabFromSearch, integrationTabHref, type IntegrationTab } from '@/lib/admin-integrations-tabs'
 import { JOB_CALLS_PER_DAY, JOB_NAMES, runWords } from '@/lib/job-runs'
 import type { DiscordSettings } from '@/lib/discord-admin'
+import { AlertsTab, readMonitoring, type MonitoringLoad } from './AlertsAdmin'
 import { DiscordTab, type DiscordLoad } from './DiscordAdmin'
 import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
 import { IntegrationsOverview } from './IntegrationsOverview'
@@ -48,11 +49,14 @@ function Dashboard() {
   const tab = integrationTabFromSearch(search.get('tab'))
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [discord, setDiscord] = useState<DiscordLoad>({ phase: 'loading' })
+  const [monitoring, setMonitoring] = useState<MonitoringLoad>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [discordAttempt, setDiscordAttempt] = useState(0)
+  const [monitoringAttempt, setMonitoringAttempt] = useState(0)
+  const monitoringRead = useRef<AbortController | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [stale, setStale] = useState(false)
-  const reload = useCallback(() => { setRefreshing(true); setStale(false); setAttempt((value) => value + 1); setDiscordAttempt((value) => value + 1) }, [])
+  const reload = useCallback(() => { setRefreshing(true); setStale(false); setAttempt((value) => value + 1); setDiscordAttempt((value) => value + 1); setMonitoringAttempt((value) => value + 1) }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -88,6 +92,19 @@ function Dashboard() {
     return () => controller.abort()
   }, [discordAttempt])
 
+  // The alerts too (FT-0410).
+  useEffect(() => {
+    const controller = monitoringRead.current = new AbortController()
+    readMonitoring(controller.signal)
+      .then((next) => { if (!controller.signal.aborted) setMonitoring(next) })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setMonitoring((current) => (current.phase === 'loading' ? { phase: 'error' } : current))
+        if (monitoringAttempt > 0) setStale(true)
+      })
+    return () => controller.abort()
+  }, [monitoringAttempt])
+
   // The tab is part of the address; replaceState keeps Back for leaving the page, and useSearchParams follows it.
   const openTab = (next: IntegrationTab) => {
     if (next !== tab) window.history.replaceState(null, '', integrationTabHref(next, new URLSearchParams(window.location.search)))
@@ -102,7 +119,7 @@ function Dashboard() {
   return (
     <div className="admin-directory-page">
       {/* When nothing could be read, the message below has its own Try again. */}
-      {(load.phase !== 'error' || tab === 'discord') && (
+      {(load.phase !== 'error' || tab === 'discord' || tab === 'alerts') && (
         <div className="admin-directory-bar">
           <p className="admin-directory-count" role="status">{facts ? `Checked ${formatAdminTimestamp(facts.generated_at)} · ${environmentLabel(facts.environment)}` : load.phase === 'loading' ? 'Checking…' : ''}</p>
           <Button variant="outline" onClick={reload} loading={refreshing}><RefreshCw aria-hidden="true" />Check again</Button>
@@ -114,7 +131,7 @@ function Dashboard() {
           {INTEGRATION_TABS.map((id) => <TabsTrigger key={id} value={id} className="px-2 sm:px-3.5">{INTEGRATION_TAB_LABELS[id]}</TabsTrigger>)}
         </TabsList>
         <TabsContent value="overview">
-          {facts ? <IntegrationsOverview facts={facts} discord={discord} onOpen={openTab} /> : factsFallback}
+          {facts ? <IntegrationsOverview facts={facts} discord={discord} monitoring={monitoring} onOpen={openTab} /> : factsFallback}
         </TabsContent>
         <TabsContent value="music">
           {facts ? (
@@ -142,6 +159,13 @@ function Dashboard() {
               <ImportCard runs={facts.bulk_import.recent} now={facts.generated_at} />
             </ul>
           ) : factsFallback}
+        </TabsContent>
+        <TabsContent value="alerts">
+          {/* A read that is still under way may be older than the change it would overwrite. */}
+          <AlertsTab load={monitoring}
+            onLoaded={(next) => { monitoringRead.current?.abort(); setMonitoring(next) }}
+            onReread={() => setMonitoringAttempt((value) => value + 1)}
+            onRetry={() => { setMonitoring({ phase: 'loading' }); setMonitoringAttempt((value) => value + 1) }} />
         </TabsContent>
       </Tabs>
     </div>
