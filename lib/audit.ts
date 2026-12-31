@@ -29,8 +29,8 @@ export const AUDIT_RECORDS = [
   ['account_consolidation', 'Account consolidations'],
   // FT-0317: the one Discord server and where each kind of announcement goes. Ids, a boundary date and a time zone only.
   ['discord_configuration', 'Discord configuration'],
-  // MIG-101, MIG-158: who has a feature, its required checks, and the single members it is given to.
-  ['feature_setting', 'Feature availability'], ['feature_access', 'Features of single members'],
+  // MIG-101, MIG-158, MIG-190: the alerts to the administrator, who has a feature, its required checks, and the single members it is given to.
+  ['feature_setting', 'Features and alerts'], ['feature_access', 'Features of single members'],
   // MIG-156: what a member may administer, and who became or stopped being a full administrator.
   ['member_permissions', 'Permissions'], ['administrator', 'Full administrators'],
   // MIG-159: an answered request of a member, by what it was about. Never the member's words.
