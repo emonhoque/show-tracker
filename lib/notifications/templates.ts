@@ -123,7 +123,7 @@ export function achievementContent(item: { name: string; accomplishment: string 
 export function festivalStageChangeContent(set: { label: string; stage: string; prev_stage: string; starts_at: string; venue_time_zone?: string | null }, leadMinutes: number) {
   return {
     title: clip(`${set.label} is next, on ${set.stage}`, LIMITS.title),
-    body: clip(`Starts ${clock(set.starts_at, set.venue_time_zone)}. You are coming from ${set.prev_stage}; head over in the next ${leadMinutes} minutes.`, LIMITS.body),
+    body: clip(`Starts ${clock(set.starts_at, set.venue_time_zone)}. You are coming from ${set.prev_stage}; head over in the next ${leadMinutes === 1 ? 'minute' : `${leadMinutes} minutes`}.`, LIMITS.body),
     reason: 'You planned this set and it is on a different stage than your previous one.',
   }
 }

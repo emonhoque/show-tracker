@@ -2168,6 +2168,8 @@ rec('LR-142', 'notification choices through the Data API: a member saves and rea
 // The scheduled notification job through the application's own store, engine, consumers and job (tests/local-auth/notification-job.mjs).
 const { notificationJob } = await import('./notification-job.mjs')
 await notificationJob({ rec, psql, rows, API, SEC, rest, member: siA, other: uM, admin: T })
+const { festivalReminders } = await import('./festival-reminders.mjs')
+await festivalReminders({ rec, psql, rows, API, SEC, rest, member: siA, other: uM })
 // The recycling bin, the artist merge and the audit actor filter (V2.1 Task 7), as real accounts through the Data API.
 const RB = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Recycle Fixture', now() + interval '8 days', 'V', '20:00') returning id`).split('\n')[0]
 await setRsvp(siA.token, RB, 'going')

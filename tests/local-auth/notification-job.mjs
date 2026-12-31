@@ -148,11 +148,11 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
   const stored = Number(psql(`select count(*) from public.notifications where user_id = '${member.id}' and dedup_key = '${key}'`))
   const createdTotal = made.reduce((sum, m) => sum + m.created, 0)
 
-  // An idle run makes 16 requests (one announces new shows, one reads the presales about to start, one reads the standing show reminders). Two things depend on the clock and not on the code: from 03:00 to 10:00 UTC the reminder of the fixture moved
+  // An idle run makes 17 requests (one announces new shows, one reads the presales about to start, one reads the standing show reminders, one the standing festival reminders). Two things depend on the clock and not on the code: from 03:00 to 10:00 UTC the reminder of the fixture moved
   // above is inside the look-ahead and is asked for again (4 more, nothing created), and the clean-up runs in the first five minutes of 03, 09, 15
-  // and 21 UTC (1 more). So 21 is the most, at 03:00; with 20 this check would fail at night.
+  // and 21 UTC (1 more). So 22 is the most, at 03:00; with 21 this check would fail at night.
   rec('LR-145', 'the notification job costs a handful of requests and no work when nothing is due, overlapping runs never both work, and the same notification produced by concurrent workers is stored once',
-    idle.status === 'succeeded' && requests >= 4 && requests <= 21 && idleQuiet && idleMs < 5000 &&
+    idle.status === 'succeeded' && requests >= 4 && requests <= 22 && idleQuiet && idleMs < 5000 &&
     statuses === 'busy+succeeded' && stored === 1 && createdTotal === 1,
     `idle ${idle.status} ${requests} requests ${JSON.stringify(paths)} in ${idleMs} ms counts ${JSON.stringify(idle.counts)}, overlapping ${statuses}, stored ${stored}, created ${createdTotal}`)
 
