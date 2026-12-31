@@ -2319,6 +2319,18 @@ await heldAccounts({ rec, psql, one, auth, http, rest, rpc, API, PUB, SEC, PORT:
 const { authorizationSweep } = await import('./authorization-sweep.mjs')
 await authorizationSweep({ rec, rows, rest, rpc, member: uM })
 
+// Concurrent goal insertions never exceed the per-member 12-goal cap (DR-560.2).
+const gMem = await invited(`goals-race-${rand(6)}@example.test`)
+for (let y = 2001; y <= 2011; y++) {
+  await rest('/member_goals', { method: 'POST', token: gMem.token, body: { kind: 'shows', target: 5, period_kind: 'year', period_start: `${y}-01-01`, period_end: `${y}-12-31` } })
+}
+const gRace = await Promise.all(Array.from({ length: 5 }, (_, i) =>
+  rest('/member_goals', { method: 'POST', token: gMem.token, body: { kind: 'shows', target: 5, period_kind: 'year', period_start: `${2012 + i}-01-01`, period_end: `${2012 + i}-12-31` } })))
+const gTotal = Number(psql(`select count(*) from public.member_goals where user_id = '${gMem.id}'`))
+rec('LR-213', 'five simultaneous goal inserts at eleven keep the count at twelve',
+  gTotal === 12 && gRace.filter((r) => r.status < 400).length === 1 && gRace.filter((r) => r.status >= 400).length === 4,
+  `total=${gTotal}, statuses=${gRace.map((r) => r.status).join('/')}`)
+
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)
 
