@@ -151,7 +151,7 @@ export const ROUTINES = {
   authenticated: ['public.get_registration_mode()', 'public.invitation_preview(text)', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)', 'private.open_companion_show_ids()',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.set_my_feature_visibility(text, boolean)', 'public.set_my_link_service(text, text)', 'public.set_my_recap_posters(text, jsonb)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
+    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_feature_visibility(text, boolean)', 'public.set_my_link_service(text, text)', 'public.set_my_recap_posters(text, jsonb)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.confirm_attendance_selection(uuid, integer)', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // V2.2 (MIG-106): the member takes awards they have seen revealed off their own list.
@@ -162,16 +162,15 @@ export const ROUTINES = {
     'public.release_feed(date)', 'public.artist_releases(uuid, date)', 'public.resolve_entity_slug(text, text)',
     // MAINT-16 (MIG-044): the member's own one-time introduction claim.
     'public.claim_introduction()',
-    // MAINT-17 (MIG-045): bulk show import. Each refuses anyone but an administrator; the private ones are reachable only
-    // from run_show_import (the private schema is not exposed), and import_name_key only normalizes its argument.
+    // MAINT-17 (MIG-045): the operation of an import. Each refuses anyone but an administrator; the private ones are reachable only
+    // from run_show_package (the private schema is not exposed), and import_name_key only normalizes its argument.
     'public.begin_show_import(uuid, text, integer, text[])', 'public.record_show_import_poster(uuid, text, text)', 'public.show_import_status(uuid)',
-    'public.release_show_import_posters(uuid)', 'public.run_show_import(uuid, text, jsonb)', 'private.claim_show_import(uuid, text)',
+    'public.release_show_import_posters(uuid)', 'private.claim_show_import(uuid, text)',
     'private.complete_show_import(uuid, jsonb)', 'private.import_duplicate_kind(text, text, uuid, text, text, text[], text, text, uuid, text, text, text[])',
     'private.import_name_key(text)',
-    // MAINT-17B (MIG-046): mixed import and the checked Edit Show save. begin_mixed_show_import and the append writer refuse anyone
-    // but an administrator; save_show_checked is a member-level invoker wrapper around save_show; the lock helper only takes the
-    // existing badge write fence and refuses non-members.
-    'public.begin_mixed_show_import(uuid, jsonb, text[])', 'public.save_show_checked(uuid, jsonb, jsonb, integer, jsonb)',
+    // MAINT-17B (MIG-046): the checked Edit Show save is a member-level invoker wrapper around save_show; the lock helper only takes
+    // the existing badge write fence and refuses non-members.
+    'public.save_show_checked(uuid, jsonb, jsonb, integer, jsonb)',
     // V2.2.5 (DEC-946): the same save with set times and a presale in one transaction, a member-level invoker function.
     'public.save_show_details(uuid, jsonb, jsonb, integer, jsonb, jsonb, jsonb)',
     // V2.2.5 (DEC-951): directory files and the history of imports and exports. Each refuses anyone but an administrator; the private ones are
@@ -185,7 +184,7 @@ export const ROUTINES = {
     'public.begin_personal_export()', 'public.begin_upload(uuid)',
     // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
     'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
-    'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
+    'private.lock_checked_show_write()',
     // MAINT-19A (MIG-047): the member's own batch expense save, an invoker function under the existing show_costs policies.
     'public.save_show_costs(uuid, jsonb, jsonb)',
     // MAINT-20 (MIG-050): administrator-only Apple Music profile writes and the shared request budget; each checks private.is_admin() inside.
@@ -254,7 +253,7 @@ export const ROUTINES = {
     // V2.2: an administrator sets a venue's region and country (MIG-094); the Explore administrator counts (MIG-097); the Past shows search and its text fold (MIG-098);
     // the artist popularity import (MIG-100): seven functions, each requiring an administrator inside; the snapshot table is member-readable (MIG-100).
     'public.set_venue_region(uuid, text, text)', 'public.admin_explore_counts()', 'public.search_past_show_ids(text, text, text, timestamp with time zone, integer, integer)', 'private.past_search_fold(text)',
-    'public.feature_enabled(text)', 'public.set_feature_enabled(text, boolean)', 'public.claim_popularity_request()', 'public.begin_popularity_batch()', 'public.end_popularity_batch()', 'public.next_popularity_artists(integer, integer, boolean)',
+    'public.claim_popularity_request()', 'public.begin_popularity_batch()', 'public.end_popularity_batch()', 'public.next_popularity_artists(integer, integer, boolean)',
     'public.start_popularity_refresh(integer)', 'public.record_artist_popularity(uuid, integer, text, jsonb)', 'public.popularity_status(integer)',
     // V2.3.4 (FT-0293, MIG-152): an administrator postpones, cancels, reschedules or restores a show (checked inside the function).
     'public.set_show_lifecycle(uuid, text, jsonb, timestamp with time zone, text, jsonb, text)',
@@ -265,7 +264,7 @@ export const ROUTINES = {
     // FT-0404 (MIG-127): badges that wait for a decision. Both are SECURITY DEFINER and require an administrator inside.
     'public.admin_badge_holds()', 'public.decide_badge_hold(uuid, boolean)',
     // The venue guides' switch (MIG-130): on, preview or off for the caller; a preview only for an administrator (checked inside the function).
-    'public.venue_guide_access(boolean)',
+    
     // V2.3.6 (MIG-156, MIG-157): what a member may administer. Each public function is SECURITY DEFINER; the two private ones are asked by them and by
     // table rules: private.may() answers only about the caller, private.require_permission() refuses. Who has what is seen and changed by full administrators.
     'private.may(text)', 'private.require_permission(text)', 'public.my_admin_access()', 'public.admin_access_overview()', 'public.set_admin_permissions(uuid, text[], text[])',
@@ -290,10 +289,10 @@ export const ROUTINES = {
     // V2.3.3 (MIG-150, MIG-151): the member's own Hall of Fame and any member's as others may see it; their own Showdown answers (SECURITY INVOKER).
     'public.set_my_hall_of_fame(jsonb, jsonb)', 'public.member_hall_of_fame(uuid)', 'public.set_my_showdown(text, jsonb)',
     'public.save_set_of_the_night(uuid, uuid[])', 'public.clear_set_of_the_night(uuid)', 'public.show_sets_of_the_night(uuid)',
-    'public.journal_access(boolean)', 'public.set_my_journal_view(text)', 'private.journal_open()', 'public.admin_journal_store()', 'public.set_journal_limits(integer, integer)',
+    'public.set_my_journal_view(text)', 'private.journal_open()', 'public.admin_journal_store()', 'public.set_journal_limits(integer, integer)',
     // Studio: the member's own stubs and festivals (SECURITY DEFINER, the member is auth.uid(), each requires a member) and its switch.
     'public.tear_studio_stub(uuid, uuid, uuid, jsonb, jsonb)', 'public.note_studio_stub(uuid, uuid, integer, text)', 'public.save_studio_festival(uuid, uuid, integer, jsonb)',
-    'public.delete_studio_creation(uuid, integer)', 'public.studio_access(boolean)',
+    'public.delete_studio_creation(uuid, integer)', 
     // V2.3.7 (MIG-173 to MIG-175): the member's own account state and sign-in methods, and what full administrators decide about an account.
     'public.my_account_status()', 'public.keep_my_account()', 'public.appeal_my_deletion(text)', 'public.account_functions()', 'public.my_sign_in_methods()',
     'public.admin_suspend_account(uuid, text)', 'public.admin_lift_suspension(uuid)', 'public.admin_release_deletion(uuid)', 'public.admin_plan_deletion(uuid, text, text)', 'public.admin_stop_deletion(uuid)',

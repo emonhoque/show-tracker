@@ -1,6 +1,7 @@
 // The Journal (V2.3.0, MIG-135 to MIG-137): private cards and photos, saves that happen once, limits, tidying, the switch, and accounts
 // that hold cards. The Storage service is a stand-in here (JOURNAL_STORAGE_STUBS): only the columns the Journal reads. The real service
 // is covered by tests/local-auth. Synthetic data only. PGlite is one session, so two saves together are not shown here.
+import { SHOWN_SQL, SWITCH_SQL } from '../../helpers/database/features.mjs'
 import { dbSession } from '../../helpers/database/db-session.mjs'
 import { removeShowsPermanently } from '../../helpers/database/show-removal.mjs'
 
@@ -39,6 +40,16 @@ export async function journalChecks(db, ok) {
   let n = 1000
   const next = () => id(++n)
   const call = (user, fn, params, args) => member(user, async () => (await one(`select public.${fn}(${args ?? params.map((_, i) => `$${i + 1}`).join(', ')}) r`, params)).r)
+  // The Journal is a part of Studio, so an administrator previews both.
+  const previewed = (feature, preview) => (feature === 'journal' ? ['journal', 'studio'] : [feature]).map((f) => ({ feature: f, preview }))
+  const shown = async (who, feature, preview = false) => {
+    if (preview) await call(ADMIN, 'apply_feature_changes', [await revision(), JSON.stringify(previewed(feature, true))], '$1, $2::jsonb')
+    const answer = (await member(who, () => one(SHOWN_SQL, [feature]))).r
+    if (preview) await call(ADMIN, 'apply_feature_changes', [await revision(), JSON.stringify(previewed(feature, false))], '$1, $2::jsonb')
+    return answer
+  }
+  const revision = async () => (await member(ADMIN, () => one("select public.admin_features() ->> 'revision' r"))).r
+  const turn = async (who, feature, on) => (await member(who, () => one(SWITCH_SQL, [feature, on]))).r
   const reserve = (user, photo, card, kind, bytes) => call(user, 'reserve_journal_photo', [photo, card, kind, bytes])
   const put = (file, user, bytes) => db.query(`insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values ('journal', $1, $2, $3, $4)`, [`${file}.jpg`, user, user, JSON.stringify({ size: bytes })])
   const send = async (user, card, kind = 'photo', bytes = 100000) => {
@@ -54,16 +65,16 @@ export async function journalChecks(db, ok) {
   const listed = async (file) => (await one('select count(*)::int n from private.journal_file_removals where file = $1', [file])).n === 1
 
   await step('MIG-137: the Journal starts off: nothing can be reserved or saved by a member, and an administrator can try it', async () => {
-    const access = [await call(MIA, 'journal_access', [true]), await call(ADMIN, 'journal_access', [false]), await call(ADMIN, 'journal_access', [true])].join()
+    const access = [await shown(MIA, 'journal', MIA === ADMIN), await shown(ADMIN, 'journal'), await shown(ADMIN, 'journal', ADMIN === ADMIN)].join()
     const mine = (await reserve(MIA, next(), next(), 'photo', 1000)).status, admins = (await reserve(ADMIN, next(), next(), 'photo', 1000)).status
     return (access === 'off,off,preview' && mine === 'off' && admins === 'ok') || JSON.stringify({ access, mine, admins })
   })
   await step('MIG-137: only an administrator turns it on, once, and the change is in the audit log', async () => {
-    const refused = await failure(() => call(MIA, 'set_feature_enabled', ['journal', true]))
-    await call(ADMIN, 'set_feature_enabled', ['studio', true]) // the Journal is a part of it (MIG-158)
-    const on = await call(ADMIN, 'set_feature_enabled', ['journal', true]), again = await call(ADMIN, 'set_feature_enabled', ['journal', true])
+    const refused = await failure(() => turn(MIA, 'journal', true))
+    await turn(ADMIN, 'studio', true) // the Journal is a part of it (MIG-158)
+    const on = await turn(ADMIN, 'journal', true), again = await turn(ADMIN, 'journal', true)
     const log = (await one(`select count(*)::int n from private.audit_changes where entity_type = 'feature_setting' and entity_label = 'Journal cards' and changes ? 'audience'`)).n
-    return (refused?.code === '42501' && on.status === 'updated' && again.status === 'unchanged' && log === 1 && await call(MIA, 'journal_access', [false]) === 'on') || JSON.stringify({ refused: refused?.message, on, again, log })
+    return (refused?.code === '42501' && on.status === 'updated' && again.status === 'unchanged' && log === 1 && await shown(MIA, 'journal') === 'on') || JSON.stringify({ refused: refused?.message, on, again, log })
   })
 
   const CARD = next(), SAVE = next()
@@ -225,10 +236,10 @@ export async function journalChecks(db, ok) {
   })
   await step('MIG-137: turned off again: cards stay readable and can be deleted, nothing new is saved, and a save whose answer was lost is still answered', async () => {
     const c = await one(`select id, last_save, revision from public.journal_cards where user_id = $1 and show_id is null`, [MIA])
-    await call(ADMIN, 'set_feature_enabled', ['journal', false])
+    await turn(ADMIN, 'journal', false)
     const read = await member(MIA, async () => (await one('select count(*)::int n from public.journal_cards')).n), view = (await one(`select id from public.journal_photos where card_id = $1 and kind = 'preview'`, [c.id])).id
     const lost = await save(MIA, c.id, null, 1, view, [], { save: c.last_save }), fresh = await save(MIA, c.id, null, 2, view, []), wrong = await call(MIA, 'delete_journal_card', [c.id, 1]), gone = await call(MIA, 'delete_journal_card', [c.id, 2])
-    await call(ADMIN, 'set_feature_enabled', ['journal', true])
+    await turn(ADMIN, 'journal', true)
     const files = (await one('select count(*)::int n from public.journal_photos where meant_for = $1', [c.id])).n
     return (read === 2 && lost.status === 'saved' && fresh.status === 'off' && wrong.status === 'revision' && gone.status === 'deleted' && files === 0) || JSON.stringify({ read, lost, fresh, wrong, gone, files })
   })

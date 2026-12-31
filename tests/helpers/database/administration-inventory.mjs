@@ -25,7 +25,7 @@ export const FUNCTIONS = {
   'public.admin_appeals': 'administrator', 'public.admin_answer_appeal': 'administrator', 'public.admin_note_password_reset': 'administrator', 'public.admin_deletion_feedback': 'administrator',
   'private.require_invitation_admin': 'internal', 'public.claim_invitation_email': 'server', 'public.finish_invitation_email': 'server', 'public.invitation_email_state': 'server', 'public.regenerate_invitation_link': 'server',
   // Which features members have
-  'public.set_feature_enabled': 'administrator', 'public.apply_feature_changes': 'administrator', 'public.admin_features': 'administrator',
+  'public.apply_feature_changes': 'administrator', 'public.admin_features': 'administrator',
   'private.feature_open': 'part', 'private.feature_state': 'internal',
   // Members read them; a full administrator also sees what somebody without the feature chose or earned (tests/db/features/feature-switches-database.mjs)
   'public.member_hall_of_fame': 'part', 'public.show_sets_of_the_night': 'part', 'public.member_badges': 'part',
@@ -62,9 +62,9 @@ export const FUNCTIONS = {
   'public.recycle_shows': 'shows.recycle', 'public.restore_recycled_shows': 'shows.recycle', 'public.admin_recycled_shows': 'shows.recycle', 'public.admin_show_recycle_preview': 'shows.recycle', 'public.purge_recycled_shows': 'administrator',
   // Import, export and data checks
   'public.admin_data_overview': 'administrator', 'public.admin_data_transfers': 'administrator', 'public.record_data_export': 'administrator', 'public.run_data_import': 'administrator',
-  'public.begin_mixed_show_import': 'administrator', 'public.begin_show_import': 'administrator', 'public.run_show_import': 'administrator', 'public.run_show_package': 'administrator', 'public.show_import_status': 'administrator',
+  'public.begin_show_import': 'administrator', 'public.run_show_package': 'administrator', 'public.show_import_status': 'administrator',
   'public.record_show_import_poster': 'administrator', 'public.release_show_import_posters': 'administrator',
-  'private.append_show_import_lineup': 'administrator', 'private.apply_directory_change': 'part', 'private.check_import_epoch': 'administrator', 'private.check_schedule_times': 'internal', 'private.claim_show_import': 'administrator',
+  'private.apply_directory_change': 'part', 'private.check_import_epoch': 'administrator', 'private.check_schedule_times': 'internal', 'private.claim_show_import': 'administrator',
   'private.complete_show_import': 'administrator', 'private.keep_data_transfer': 'administrator', 'private.keep_import_holds': 'administrator', 'private.quiet_show_text': 'administrator',
   // Integrations and jobs
   'public.admin_notification_summary': 'administrator', 'public.admin_discord_deliveries': 'administrator', 'public.admin_discord_settings': 'administrator',

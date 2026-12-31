@@ -1,5 +1,5 @@
 // FT-0056: shows already in Show Tracker that look like the one being added by hand. Pure and client-safe. The rule is
-// Bulk Import's duplicate rule (lib/show-import/review.ts `compareShows`, the same as run_show_import in SQL): same
+// Bulk Import's duplicate rule (lib/show-import/review.ts `compareShows`, the same as private.import_duplicate_kind in SQL): same
 // Eastern calendar date, and the same venue, the same title or a shared lineup artist. Here it only informs: nothing
 // that matches ever blocks a save, so a second show on the same day stays possible.
 import { showDay } from '@/lib/show-calendar'

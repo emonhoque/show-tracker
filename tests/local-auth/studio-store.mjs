@@ -1,6 +1,7 @@
 // Studio's ticket stubs and dream festivals through the real API (V2.3.5, FT-0390 and FT-0395). Called by localreg.mjs with its helpers; not run on its
 // own. tests/db/features/studio-database.mjs proves the database rules one session at a time; this proves what only a real server can: saves that
 // arrive at the same moment, the table as the API shows it, and the application's own code on a member's session.
+import { switchOverRest } from '../helpers/database/features.mjs'
 import crypto from 'node:crypto'
 import { registerHooks } from 'node:module'
 import { createClient } from '@supabase/supabase-js'
@@ -31,11 +32,11 @@ export async function studioStore({ rec, psql, rows, rest, rpc, API, PUB, invite
   const said = (answer) => answer.refused?.status ?? `saved ${answer.revision}`
 
   // Off, then on: only an administrator, and the Journal's switch is another one.
-  const off = [await readStudioAccess(db), said(await keep(stub(first)))], refused = (await rpc('set_feature_enabled', { p_feature: 'studio', p_enabled: true }, eva.token)).status
+  const off = [await readStudioAccess(db), said(await keep(stub(first)))], refused = (await switchOverRest(rpc, eva.token, 'studio', true)).status
   const journal = psql(`select enabled from private.feature_settings where feature = 'journal'`)
-  await rpc('set_feature_enabled', { p_feature: 'studio', p_enabled: true }, admin)
+  await switchOverRest(rpc, admin, 'studio', true)
   // A session client belongs to one request, which asks once; the next request is another one.
-  const on = await readStudioAccess(own(eva)), journalAfter = psql(`select enabled from private.feature_settings where feature = 'journal'`), visitor = await rest('/studio_creations?select=id', {}), anonymous = await rpc('studio_access', { p_preview: true })
+  const on = await readStudioAccess(own(eva)), journalAfter = psql(`select enabled from private.feature_settings where feature = 'journal'`), visitor = await rest('/studio_creations?select=id', {}), anonymous = await rpc('my_features', {})
   rec('LR-170', 'Studio starts off and only an administrator turns it on, without touching the Journal; a visitor reads nothing',
     off.join() === 'off,off' && refused >= 400 && on === 'on' && journal === journalAfter && visitor.status >= 400 && anonymous.status >= 400, JSON.stringify({ off, refused, on, journal, journalAfter, visitor: visitor.status, anonymous: anonymous.status }))
 
@@ -83,6 +84,6 @@ export async function studioStore({ rec, psql, rows, rest, rpc, API, PUB, invite
   await rpc('set_my_username', { p_username: name }, eva.token)
   const digest = (await rpc('admin_member_removal_preview', { p_user: eva.id }, admin)).json?.digest, removed = (await rpc('admin_remove_member', { p_user: eva.id, p_confirm: name, p_digest: digest }, admin)).json?.status
   const left = Number(psql(`select count(*) from public.studio_creations where user_id = '${eva.id}'`))
-  await rpc('set_feature_enabled', { p_feature: 'studio', p_enabled: false }, admin)
+  await switchOverRest(rpc, admin, 'studio', false)
   rec('LR-175', 'removing a member removes what they made in Studio', removed === 'removed' && left === 0, JSON.stringify({ removed, left }))
 }

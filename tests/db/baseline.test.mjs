@@ -22,7 +22,6 @@ import { auditLogChecks } from './features/audit-log.mjs'
 import { badgeRedesignChecks } from './features/badge-redesign.mjs'
 import { introductionDatabaseChecks } from './features/introduction-database.mjs'
 import { showImportDatabaseChecks } from './features/show-import-database.mjs'
-import { showImportEnrichmentChecks } from './features/show-import-enrichment-database.mjs'
 import { entitySlugChecks } from './features/entity-slugs-database.mjs'
 import { releaseCreditChecks } from './features/release-credits-database.mjs'
 import { achievedDateChecks } from './features/achieved-dates-database.mjs'
@@ -51,7 +50,7 @@ import { setOfTheNightApplicationChecks } from './features/set-of-the-night-appl
 import { studioChecks } from './features/studio-database.mjs'
 import { featureAvailabilityChecks } from './features/feature-availability-database.mjs'
 import { featureSwitchChecks } from './features/feature-switches-database.mjs'
-import { UPDATE_FROM, featureUpgradeChecks } from './features/feature-upgrade-database.mjs'
+import { UPDATE_FROM, UPDATE_TO, featureUpgradeChecks } from './features/feature-upgrade-database.mjs'
 import { correctionsChecks } from './features/corrections-database.mjs'
 import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks, artistPermissionsChecks, releasePermissionsChecks, venuePermissionsChecks, groupPermissionsChecks, showPermissionsChecks } from './features/admin-permissions-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
@@ -1812,15 +1811,10 @@ const introduction = await installed()
 await introductionDatabaseChecks(introduction, ok)
 await introduction.close()
 
-console.log('Bulk show import (MIG-045)')
+console.log('Bulk show import: operations, posters and duplicates (MIG-045)')
 const showImport = await installed()
 await showImportDatabaseChecks(showImport, ok)
 await showImport.close()
-
-console.log('Mixed import, upcoming lineup additions and checked Edit Show saves (MIG-046)')
-const enrichment = await installed()
-await showImportEnrichmentChecks(enrichment, ok)
-await enrichment.close()
 
 console.log('Spotify link writes on existing columns (no migration)')
 const spotifyLink = await installed()
@@ -2261,7 +2255,7 @@ console.log('The update to 2.3.6 keeps who has which feature (V2.3.6, FT-0407)')
 const featureUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await featureUpgrade.exec(STUBS)
 for (const file of files.filter((name) => name < UPDATE_FROM)) await featureUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
-await featureUpgradeChecks(featureUpgrade, dir, files.filter((name) => name >= UPDATE_FROM), ok)
+await featureUpgradeChecks(featureUpgrade, dir, files.filter((name) => name >= UPDATE_FROM && name < UPDATE_TO), ok)
 await featureUpgrade.close()
 
 console.log('Corrections members ask for, and who answers them (V2.3.6, FT-0408)')

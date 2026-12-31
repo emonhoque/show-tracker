@@ -1,5 +1,6 @@
 // Studio (V2.3.5): ticket stubs and dream festivals. What a member may keep, what a torn stub never loses, the switch beside the Journal's, and
 // accounts that hold creations. Synthetic data only. PGlite is one session, so two saves together are not shown here.
+import { SHOWN_SQL, SWITCH_SQL } from '../../helpers/database/features.mjs'
 import { dbSession } from '../../helpers/database/db-session.mjs'
 import { removeShowsPermanently } from '../../helpers/database/show-removal.mjs'
 
@@ -30,20 +31,30 @@ export async function studioChecks(db, ok) {
   let n = 1000
   const next = () => id(++n)
   const call = (user, fn, params, args) => member(user, async () => (await one(`select public.${fn}(${args ?? params.map((_, i) => `$${i + 1}`).join(', ')}) r`, params)).r)
+  // The Journal is a part of Studio, so an administrator previews both.
+  const previewed = (feature, preview) => (feature === 'journal' ? ['journal', 'studio'] : [feature]).map((f) => ({ feature: f, preview }))
+  const shown = async (who, feature, preview = false) => {
+    if (preview) await call(ADMIN, 'apply_feature_changes', [await revision(), JSON.stringify(previewed(feature, true))], '$1, $2::jsonb')
+    const answer = (await member(who, () => one(SHOWN_SQL, [feature]))).r
+    if (preview) await call(ADMIN, 'apply_feature_changes', [await revision(), JSON.stringify(previewed(feature, false))], '$1, $2::jsonb')
+    return answer
+  }
+  const revision = async () => (await member(ADMIN, () => one("select public.admin_features() ->> 'revision' r"))).r
+  const turn = async (who, feature, on) => (await member(who, () => one(SWITCH_SQL, [feature, on]))).r
   const tear = (user, stub, showId, { save = next(), facts = FACTS, document = STUB } = {}) => call(user, 'tear_studio_stub', [save, stub, showId, JSON.stringify(facts), JSON.stringify(document)], '$1, $2, $3, $4::jsonb, $5::jsonb')
   const write = (user, stub, base, note, save = next()) => call(user, 'note_studio_stub', [save, stub, base, note])
   const plan = (user, festival, base, document = FESTIVAL, save = next()) => call(user, 'save_studio_festival', [save, festival, base, JSON.stringify(document)], '$1, $2, $3, $4::jsonb')
   const row = (creation) => one('select * from public.studio_creations where id = $1', [creation])
 
   await step('Studio starts off, an administrator can try it; the Journal is a part of it, and turning one on does not turn on the other', async () => {
-    const before = [await call(MIA, 'studio_access', [true]), await call(ADMIN, 'studio_access', [false]), await call(ADMIN, 'studio_access', [true])].join()
+    const before = [await shown(MIA, 'studio', MIA === ADMIN), await shown(ADMIN, 'studio'), await shown(ADMIN, 'studio', ADMIN === ADMIN)].join()
     const refused = (await tear(MIA, next(), S1)).status, tried = next(), preview = (await tear(ADMIN, tried, S1)).status
-    const denied = await failure(() => call(MIA, 'set_feature_enabled', ['studio', true]))
-    await call(ADMIN, 'set_feature_enabled', ['journal', true])
-    const journalOnly = `${await call(MIA, 'journal_access', [false])},${await call(MIA, 'studio_access', [false])}`
-    await call(ADMIN, 'set_feature_enabled', ['journal', false])
-    const on = await call(ADMIN, 'set_feature_enabled', ['studio', true]), again = await call(ADMIN, 'set_feature_enabled', ['studio', true])
-    const studioOnly = `${await call(MIA, 'journal_access', [false])},${await call(MIA, 'studio_access', [false])}`
+    const denied = await failure(() => turn(MIA, 'studio', true))
+    await turn(ADMIN, 'journal', true)
+    const journalOnly = `${await shown(MIA, 'journal')},${await shown(MIA, 'studio')}`
+    await turn(ADMIN, 'journal', false)
+    const on = await turn(ADMIN, 'studio', true), again = await turn(ADMIN, 'studio', true)
+    const studioOnly = `${await shown(MIA, 'journal')},${await shown(MIA, 'studio')}`
     const log = (await one(`select count(*)::int n, count(distinct entity_id)::int ids from private.audit_changes where entity_type = 'feature_setting' and entity_label in ('Studio', 'Journal cards') and changes ? 'audience'`))
     return (before === 'off,off,preview' && refused === 'off' && preview === 'saved' && denied?.code === '42501' && journalOnly === 'off,off' && studioOnly === 'off,on'
       && on.status === 'updated' && again.status === 'unchanged' && log.n === 3 && log.ids === 2) || JSON.stringify({ before, refused, preview, denied: denied?.message, journalOnly, studioOnly, on, again, log })
@@ -129,7 +140,7 @@ export async function studioChecks(db, ok) {
     const own = (await member(MIA, () => one('select count(*)::int n from public.studio_creations'))).n, writes = []
     for (const sql of ['update public.studio_creations set revision = 9', 'delete from public.studio_creations', `insert into public.studio_creations (id, user_id, kind, document, last_save) values (gen_random_uuid(), '${MIA}', 'festival', '{}', gen_random_uuid())`]) writes.push((await failure(() => member(MIA, () => db.query(sql))))?.code)
     const anon = []
-    for (const sql of [`select public.studio_access(true)`, `select public.delete_studio_creation('${TORN}', 2)`, `select public.save_studio_festival('${id(5)}', '${id(6)}', 0, '{}')`, `select public.tear_studio_stub('${id(5)}', '${id(6)}', '${S2}', '{}', '{}')`, `select public.note_studio_stub('${id(5)}', '${TORN}', 2, '')`]) anon.push((await failure(() => as('anon', null, () => db.query(sql))))?.code)
+    for (const sql of [`select public.delete_studio_creation('${TORN}', 2)`, `select public.save_studio_festival('${id(5)}', '${id(6)}', 0, '{}')`, `select public.tear_studio_stub('${id(5)}', '${id(6)}', '${S2}', '{}', '{}')`, `select public.note_studio_stub('${id(5)}', '${TORN}', 2, '')`]) anon.push((await failure(() => as('anon', null, () => db.query(sql))))?.code)
     return (seen.join() === '0,0,42501,42501' && own === 2 && writes.every((c) => c === '42501') && anon.every((c) => c === '42501')) || JSON.stringify({ seen, own, writes, anon })
   })
   await step('a stub stays when its show changes, when the member’s answer changes and when the show is deleted for good; only the link goes', async () => {
@@ -142,10 +153,10 @@ export async function studioChecks(db, ok) {
     return (JSON.stringify([after.facts, after.document, after.show_id]) === JSON.stringify([before.facts, before.document, S1]) && kept?.show_id === null && kept.facts.showName === 'One' && noted === 'saved') || JSON.stringify({ kept, after, noted })
   })
   await step('turned off again: nothing new and no change, but everything is still there, read and deleted by its member', async () => {
-    await call(ADMIN, 'set_feature_enabled', ['studio', false])
+    await turn(ADMIN, 'studio', false)
     const refused = [(await plan(MIA, next(), 0)).status, (await plan(MIA, PLAN, 2)).status, (await write(MIA, TORN, 2, 'x')).status].join()
     const read = (await member(MIA, () => one('select count(*)::int n from public.studio_creations'))).n, stale = (await call(MIA, 'delete_studio_creation', [PLAN, 1])).status, gone = (await call(MIA, 'delete_studio_creation', [PLAN, 2])).status, twice = (await call(MIA, 'delete_studio_creation', [PLAN, 2])).status, foreign = (await call(KAY, 'delete_studio_creation', [TORN, 2])).status
-    await call(ADMIN, 'set_feature_enabled', ['studio', true])
+    await turn(ADMIN, 'studio', true)
     return (refused === 'off,off,off' && read === 3 && stale === 'revision' && gone === 'deleted' && twice === 'not_found' && foreign === 'not_found') || JSON.stringify({ refused, read, stale, gone, twice, foreign })
   })
 

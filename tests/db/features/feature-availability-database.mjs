@@ -39,7 +39,7 @@ export async function featureAvailabilityChecks(db, ok) {
   // Off
   check('off: nobody has anything, an administrator only what they asked to preview, and Explore has no preview', await mine(ada, ['journal', 'studio']) === 'off,off,off,off' && await mine(admin) === 'off,off,off,off'
     && await mine(admin, ['studio', 'explore', 'nonsense']) === 'off,off,preview,off' && await mine(suspended, ['studio']) === 'off,off,off,off')
-  const openFor = async (feature) => { const out = []; for (const who of [ada, ben, suspended, manager, admin]) out.push(await member(who, async () => (await one(feature === 'journal' ? 'select private.journal_open() o' : "select public.studio_access(false) = 'on' o")).o)); return out.join() }
+  const openFor = async (feature) => { const out = []; for (const who of [ada, ben, suspended, manager, admin]) out.push(await member(who, async () => (await one(feature === 'journal' ? 'select private.journal_open() o' : "select public.my_features() ->> 'studio' = 'on' o")).o)); return out.join() }
   check('off: only an administrator may write to the Journal, to try it', await openFor('journal') === 'false,false,false,false,true')
 
   // Selected members
@@ -49,7 +49,6 @@ export async function featureAvailabilityChecks(db, ok) {
   await setTo(admin, 'studio', 'selected')
   check('for selected members: who is on the list has it, nobody else, a delegate with every permission neither', await mine(ada) === 'off,off,on,off' && await mine(ben) === 'off,off,off,off' && await mine(manager, ['studio']) === 'off,off,off,off')
   check('and an administrator who is not on it sees it as members do, or as a preview', await mine(admin) === 'off,off,off,off' && await mine(admin, ['studio']) === 'off,off,preview,off')
-  check('the version before gives the same answers', await call(ada, 'studio_access', false) === 'on' && await call(ben, 'studio_access', true) === 'off' && await call(admin, 'studio_access', true) === 'preview' && (await row('studio')).enabled === false)
   // What every function that writes to Studio asks; no member may call it by itself.
   const writes = []
   for (const who of [ada, ben, manager, suspended, admin]) writes.push(await as('postgres', who, async () => (await one("select private.feature_open('ticket_stubs') o")).o))
@@ -66,7 +65,7 @@ export async function featureAvailabilityChecks(db, ok) {
   await setTo(admin, 'venue_guides', 'nobody')
   check('the same state has the same revision', await revision() === seen)
   await setTo(second, 'studio', 'everyone')
-  check('for everyone: every active member', await mine(ada) === 'off,off,on,off' && await mine(ben) === 'off,off,on,off' && await mine(suspended) === 'off,off,off,off' && (await row('studio')).enabled === true && await call(ben, 'feature_enabled', 'studio') === true)
+  check('for everyone: every active member', await mine(ada) === 'off,off,on,off' && await mine(ben) === 'off,off,on,off' && await mine(suspended) === 'off,off,off,off' && (await row('studio')).enabled === true)
   await setTo(admin, 'studio', 'nobody')
   check('for nobody again: gone at once, and the list is kept', await mine(ada) === 'off,off,off,off' && (await one("select count(*)::int n from private.feature_access where feature = 'studio'")).n === 1)
 
@@ -91,7 +90,6 @@ export async function featureAvailabilityChecks(db, ok) {
   check('a part for selected members', await parts(ben) === 'off,on,on' && await parts(ada) === 'on,on,off')
   await setTo(admin, 'studio', 'selected')
   check('both for selected members: only who is on both lists', await parts(ben) === 'off,off,off' && await parts(ada) === 'on,on,off' && await writing() === 'true,false,true,false,false,true')
-  check('for the version before the Journal needs Studio too, and its preview brings it along', await call(ada, 'journal_access', false) === 'on' && await call(ben, 'journal_access', true) === 'off' && await call(admin, 'journal_access', true) === 'preview')
   await setTo(admin, 'dream_festivals', 'everyone')
   await setTo(admin, 'studio', 'nobody')
   check('Studio off takes every part along and leaves their audiences', await parts(ada) === 'off,off,off' && (await row('journal')).audience === 'selected' && (await row('ticket_stubs')).audience === 'everyone' && await writing() === 'false,false,true,false,false,true')
@@ -105,7 +103,7 @@ export async function featureAvailabilityChecks(db, ok) {
 
   // Who may, the overview, the log
   const denied = []
-  for (const who of [ada, manager, suspended]) for (const [fn, ...params] of [['apply_feature_changes', await revision(), [{ feature: 'studio', audience: 'everyone' }]], ['apply_feature_changes', await revision(), [{ feature: 'studio', add: [who] }]], ['admin_features'], ['set_feature_enabled', 'studio', true]]) {
+  for (const who of [ada, manager, suspended]) for (const [fn, ...params] of [['apply_feature_changes', await revision(), [{ feature: 'studio', audience: 'everyone' }]], ['apply_feature_changes', await revision(), [{ feature: 'studio', add: [who] }]], ['admin_features']]) {
     const e = await failure(() => call(who, fn, ...params)); if (e?.code !== '42501') denied.push([who, fn, e?.code])
   }
   check('nobody but a full administrator changes or sees it, a delegate with every permission neither', denied.length === 0 && (await row('studio')).audience === 'nobody', denied)

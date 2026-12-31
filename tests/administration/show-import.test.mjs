@@ -893,7 +893,7 @@ test('source: no route logs request bodies or tokens, and the browser client nev
 })
 
 // ---- MAINT-17B: existing-show enrichment, mixed batches, the venue directory --------------------------------------------------
-// The database side (MIG-046) is in tests/db/features/show-import-enrichment-database.mjs.
+// The database side of an import is in tests/db/features/show-package-database.mjs.
 
 const SHOW_A = '0c000000-0000-4000-8000-0000000003a1'
 const KNOWN = '0c000000-0000-4000-8000-000000000301'

@@ -363,7 +363,7 @@ export async function venuePermissionsChecks(db, ok) {
   for (const column of ['time_zone', 'region', 'entry_note', 'website_url', 'stamp_design']) if ((await code(() => member(stronger, () => q(`update public.venues set ${column} = ${column} where id = $1`, [hall])))) !== '42501') direct.push(column)
   check('the columns themselves stay closed: the only way is through the functions', direct.length === 0, direct)
   check('time zones, held badges and starting an import stay with full administrators', (await code(() => member(stronger, () => q("select public.set_venue_time_zone($1, 'America/Chicago')", [empty])))) === '42501'
-    && (await code(() => member(stronger, () => q('select public.admin_badge_holds()')))) === '42501' && (await code(() => member(stronger, () => q("select public.venue_guide_access()")))) !== '42501')
+    && (await code(() => member(stronger, () => q('select public.admin_badge_holds()')))) === '42501' && (await code(() => member(stronger, () => q("select public.my_features()")))) !== '42501')
 
   // Merging and deleting
   const bin = 'efac0000-0000-4000-8000-00000000b002'

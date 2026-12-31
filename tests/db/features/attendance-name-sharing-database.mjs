@@ -101,21 +101,6 @@ export async function attendanceNameSharingChecks(db, ok) {
     return (JSON.stringify(columns) === '["going_count","shared_names"]' && /permission denied/.test(service?.message ?? '') && definer.d === true && definer.c.includes('search_path=""')) || JSON.stringify([columns, service?.message, definer])
   })
 
-  // -- FT-0388 (V2.2.1): the "Show Tracker" name on exported images, another private preference of the member -------------
-  await step('the export name is on by default, saved on the caller\'s own row only, and leaves the other choices alone', async () => {
-    const before = await one('select export_brand_name b, share_attendance_names s from public.member_preferences where user_id = $1', [AVA])
-    const saved = await member(AVA, () => one('select public.set_my_export_brand_name(false) v'))
-    const after = await one('select export_brand_name b, share_attendance_names s from public.member_preferences where user_id = $1', [AVA])
-    const others = await q('select 1 from public.member_preferences where not export_brand_name and user_id <> $1', [AVA])
-    return (before.b === true && saved.v === false && after.b === false && after.s === before.s && others.length === 0) || JSON.stringify([before, saved, after, others])
-  })
-  await step('the export name has no other writer: no null, no outsider, no anonymous caller', async () => {
-    const nothing = await failure(() => member(ASK, () => q('select public.set_my_export_brand_name(null)')))
-    const outsider = await failure(() => member(OUTSIDER, () => q('select public.set_my_export_brand_name(false)')))
-    const anon = await failure(() => as('anon', null, () => q('select public.set_my_export_brand_name(false)')))
-    return (/Choose whether/.test(nothing?.message ?? '') && /Only members/.test(outsider?.message ?? '') && /permission denied/.test(anon?.message ?? '')) || JSON.stringify([nothing?.message, outsider?.message, anon?.message])
-  })
-
   // -- FT-0381 (V2.2.1): which Passport stamps the member has watched being pressed -----------------------------------------
   const stamped = async (user) => (await one('select passport_stamped k from public.member_preferences where user_id = $1', [user]))?.k
   const press = (keys, user = AVA) => member(user, () => q('select public.add_my_passport_stamps($1)', [keys]))
@@ -124,7 +109,7 @@ export async function attendanceNameSharingChecks(db, ok) {
     await press(['venue:a', 'venue:b', 'venue:a'])
     await press(['venue:b', 'venue:c'])
     const row = await one('select share_attendance_names s, export_brand_name b from public.member_preferences where user_id = $1', [AVA])
-    return (before === null && JSON.stringify([...await stamped(AVA)].sort()) === '["venue:a","venue:b","venue:c"]' && row.s === false && row.b === false) || JSON.stringify([before, await stamped(AVA), row])
+    return (before === null && JSON.stringify([...await stamped(AVA)].sort()) === '["venue:a","venue:b","venue:c"]' && row.s === false && row.b === true) || JSON.stringify([before, await stamped(AVA), row])
   })
   await step('the Passport record refuses empty lists, empty keys, outsiders and anonymous callers, and nobody else reads it', async () => {
     const bad = [await failure(() => press([])), await failure(() => press(['']))]

@@ -46,7 +46,6 @@ const SHOW_TABLES = {
 // Definer functions (and the one view) that read shows or their records and mention no recycled_at: each was reviewed for FT-0304.
 const REVIEWED_WITHOUT_FILTER = {
   'public.admin_merge_artists': 'administrator merge: repoints lineup entries of every show, recycled ones included, by design (the show keeps its lineup when restored)',
-  'private.append_show_import_lineup': 'service import path; writes lineups through the guarded table',
   'private.apply_show_destination': 'show editor save path; edits go through RLS-bound updates that refuse a recycled show',
   'private.audit_lineup_snapshot': 'audit writer',
   'private.make_show_announcement_job': 'runs only inside the show triggers and the service planner; reads the show status, and its callers skip a recycled show',

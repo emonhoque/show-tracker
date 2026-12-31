@@ -1,5 +1,6 @@
 // Where a venue is and its guide (MIG-128): administrators write it, one by one or with a file; members read it; the audit log has it and a
 // merge keeps it. All data is synthetic.
+import { PREVIEW_SQL, SHOWN_SQL, SWITCH_SQL } from '../../helpers/database/features.mjs'
 import { dbSession } from '../../helpers/database/db-session.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
 
@@ -57,14 +58,15 @@ export async function venueGuideChecks(db, ok) {
   same('a merge carries it with the point', await marks(made0), 'venue')
 
   // The switch (MIG-130): off without a row, for members and administrators alike; a preview is an administrator's own.
-  const access = async (who, preview = false) => (await member(who, () => one('select public.venue_guide_access($1) a', [preview]))).a
-  const seen = async () => [await access(BEN), await access(BEN, true), await access(ADA), await access(ADA, true)]
-  const turn = async (enabled, who = ADA) => (await member(who, () => one("select public.set_feature_enabled('venue_guides', $1) r", [enabled]))).r.status
-  same('the guides start off; only an administrator can preview them', await seen(), ['off', 'off', 'off', 'preview'])
-  same('a member cannot turn them on, and nobody signed out is shown them', [await code(() => turn(true, BEN)), (await one('select public.venue_guide_access(true) a')).a], ['42501', 'off'])
-  const explore = async () => (await member(BEN, () => one("select public.feature_enabled('explore') r"))).r
+  const access = async (who) => (await member(who, () => one(SHOWN_SQL, ['venue_guides']))).r
+  const preview = async (on) => member(ADA, () => q(PREVIEW_SQL, ['venue_guides', on]))
+  const seen = async () => { const out = [await access(BEN), await access(ADA)]; await preview(true); out.push(await access(ADA)); await preview(false); return out }
+  const turn = async (enabled, who = ADA) => (await member(who, () => one(SWITCH_SQL, ['venue_guides', enabled]))).r.status
+  same('the guides start off; only an administrator can preview them', await seen(), ['off', 'off', 'preview'])
+  same('a member cannot turn them on, and nobody signed out is shown them', [await code(() => turn(true, BEN)), (await one(SHOWN_SQL, ['venue_guides'])).r], ['42501', 'off'])
+  const explore = async () => (await member(BEN, () => one(SHOWN_SQL, ['explore']))).r
   const before = await explore()
-  same('an administrator turns them on for everyone, once, and Explore stays as it was', [await turn(true), await turn(true), await seen(), await explore() === before], ['updated', 'unchanged', ['on', 'on', 'on', 'on'], true])
-  same('off again hides them and keeps what was written', [await turn(false), await seen(), (await one('select entry_note e from public.venues where id = $1', [pier])).e], ['updated', ['off', 'off', 'off', 'preview'], 'Small bags only.'])
-  same('both changes are in the audit log under their own name', (await q("select entity_label l, changes->'enabled'->>'to' t from private.audit_changes where entity_type = 'feature_setting' and entity_label = 'Venue guides' order by id")).map((row) => [row.l, row.t]), [['Venue guides', 'true'], ['Venue guides', 'false']])
+  same('an administrator turns them on for everyone, once, and Explore stays as it was', [await turn(true), await turn(true), await seen(), await explore() === before], ['updated', 'unchanged', ['on', 'on', 'on'], true])
+  same('off again hides them and keeps what was written', [await turn(false), await seen(), (await one('select entry_note e from public.venues where id = $1', [pier])).e], ['updated', ['off', 'off', 'preview'], 'Small bags only.'])
+  same('both changes are in the audit log under their own name', (await q("select entity_label l, changes->'enabled'->>'to' t from private.audit_changes where entity_type = 'feature_setting' and entity_label = 'Venue guides' and changes ? 'enabled' order by id")).map((row) => [row.l, row.t]), [['Venue guides', 'true'], ['Venue guides', 'false']])
 }

@@ -8,6 +8,8 @@ import { ACCESS, seedAccessRoles } from '../../helpers/database/access-roles.mjs
 
 /** The first migration of 2.3.6. `db` holds every one before it; `later` names the files from it on. */
 export const UPDATE_FROM = '20270122000000'
+/** The migration that takes the questions of 2.3.5 away again (MIG-183). */
+export const UPDATE_TO = '20270125000300'
 const SWITCHES = ['explore', 'venue_guides', 'journal', 'studio']
 
 export async function featureUpgradeChecks(db, dir, later, ok) {

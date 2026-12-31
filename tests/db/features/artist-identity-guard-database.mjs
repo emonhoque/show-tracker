@@ -251,7 +251,7 @@ export async function artistIdentityGuardChecks(db, ok) {
     from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind in ('f', 'p') and p.prorettype <> 'trigger'::regtype
       and p.prosrc ~* '(insert\\s+into|update)\\s+(public\\.)?artists\\y' and p.prosrc ~* 'spotify_id' order by p.proname`)
   ok('exactly the known functions write artists.spotify_id, and each asks for an administrator or an artist permission inside, or is service-role only',
-    JSON.stringify(writers.map((w) => w.proname)) === JSON.stringify(['admin_merge_artists', 'apply_directory_change', 'create_artist_with_decision', 'link_artist_spotify', 'record_artist_picture', 'run_show_import', 'set_artist_platform_absent', 'unlink_artist_spotify']) &&
+    JSON.stringify(writers.map((w) => w.proname)) === JSON.stringify(['admin_merge_artists', 'apply_directory_change', 'create_artist_with_decision', 'link_artist_spotify', 'record_artist_picture', 'set_artist_platform_absent', 'unlink_artist_spotify']) &&
     writers.every((w) => ((w.admin_gated || w.needs) && !w.n) || (w.s && !w.a && !w.n)), JSON.stringify(writers))
   // apply_directory_change (V2.2.5) saves what an administrator approved in a file, compared with the value they saw, never a profile another artist holds.
   // record_artist_picture (FT-0396) writes the picture alone; it reads the profile to write nothing for an artist linked elsewhere since.
@@ -259,7 +259,7 @@ export async function artistIdentityGuardChecks(db, ok) {
   // set_artist_platform_absent (MIG-141) reads spotify_id only, to refuse marking a linked artist as not on Spotify; it never writes it.
   // unlink_artist_spotify (MIG-160) takes a wrong profile off an artist; only link_artist_spotify, for full administrators, puts one on.
   ok('the writers refuse a member inside the function, whatever the table grants say: linking and the imports for administrators, the rest by an artist permission (MIG-160)',
-    writers.filter((w) => w.admin_gated).map((w) => w.proname).join() === 'apply_directory_change,link_artist_spotify,run_show_import' &&
+    writers.filter((w) => w.admin_gated).map((w) => w.proname).join() === 'apply_directory_change,link_artist_spotify' &&
     writers.filter((w) => w.needs && !w.admin_gated).map((w) => `${w.proname} ${w.needs}`).join() === 'admin_merge_artists artists.merge,set_artist_platform_absent artists.manage,unlink_artist_spotify artists.manage', JSON.stringify(writers))
 
   // A candidate that was linked by someone else since the list was built is never overwritten by a link made against "unlinked".
