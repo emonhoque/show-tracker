@@ -38,12 +38,10 @@ export interface ReconcileResult {
 }
 
 const idle: ReconcileResult = { status: 'nothing', identities: 0, coAttendees: 0, failures: 0 }
-const missing = (error: { code?: string } | null) => error?.code === 'PGRST202' || error?.code === '42883'
 
-/** The member's claimed identities no reconciliation has covered. Null before MIG-055 exists. */
+/** The member's claimed identities no reconciliation has covered.  */
 export async function pendingIdentities(userId: string): Promise<string[] | null> {
   const { data, error } = await db().rpc('pending_legacy_reconciliation', { p_user: userId })
-  if (missing(error)) return null
   if (error) throw new Error('Could not read pending reconciliations', { cause: error })
   return Array.isArray(data) ? data.filter((id): id is string => typeof id === 'string') : []
 }

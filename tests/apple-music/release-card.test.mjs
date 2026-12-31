@@ -45,6 +45,4 @@ test('non-blocking: member pages, Spotify sync, notifications and Discord never 
     assert.doesNotMatch(text, /apple-music\.server|release-apple-music\.server|itunes\.apple\.com/, `${path} never asks Apple`)
   }
   assert.doesNotMatch(source('lib/release-refresh.ts'), /apple/i, 'Spotify release storage knows nothing of Apple Music')
-  const home = source('lib/dashboard/queries.ts')
-  assert.match(home, /if \(result\.error\?\.code === '42703'\) result = await read\(releaseColumns\)/, 'Home still shows New Music where the Apple columns do not exist yet')
 })

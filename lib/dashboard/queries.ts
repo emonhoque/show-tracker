@@ -389,10 +389,7 @@ export async function fetchRecentReleases(db: Db, now: Date, artistIds?: readonl
     .order('id', { ascending: true })
     .limit(artistIds ? CONNECTED_RELEASES : NEW_MUSIC_COUNT)
     .overrideTypes<Release[], { merge: false }>()
-  let result = await read(`${releaseColumns}, ${appleReleaseColumns}`)
-  // Apple Music is never blocking (MAINT-21): where the Apple Music columns do not exist yet (code deployed before MIG-051),
-  // New Music is read exactly as before, without Apple Music links.
-  if (result.error?.code === '42703') result = await read(releaseColumns)
+  const result = await read(`${releaseColumns}, ${appleReleaseColumns}`)
   // Each credited artist links on its own (MAINT-15 part D).
   return withReleaseCredits(db, must(result))
 }

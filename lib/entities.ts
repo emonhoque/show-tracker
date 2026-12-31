@@ -103,15 +103,6 @@ const PLACEHOLDER_VENUES = new Set(['tba', 'tbd', 'tbc', 'unknown', 'secret loca
 export const isPlaceholderVenueText = (value: string): boolean =>
   PLACEHOLDER_VENUES.has(value.trim().replace(/\s+/g, ' ').toLowerCase())
 
-/** True only when PostgREST / Postgres reports the table does not exist (for example an unapplied migration). */
-export function isMissingTableError(error: unknown, table?: string): boolean {
-  if (!error || typeof error !== 'object') return false
-  const code = 'code' in error && typeof error.code === 'string' ? error.code : ''
-  if (code === 'PGRST205' || code === '42P01') return true
-  const message = 'message' in error && typeof error.message === 'string' ? error.message : ''
-  return Boolean(table && message.includes(`Could not find the table 'public.${table}'`))
-}
-
 export type { LineupEntry }
 
 /** Converts a stored show_artists element into an editor entry. Unknown legacy positions become Support only when edited. */

@@ -76,14 +76,3 @@ test('an untrusted picture is refused before anything is read or written', async
   assert.deepEqual(client.calls, [])
 })
 
-test('a database without MIG-145 still saves the accent, and says logos and stage colours are not there yet', async () => {
-  const unknownColumn = { code: '42703', message: 'column festival_branding.logo_url does not exist' }
-  const accent = recording(null, { readError: unknownColumn })
-  const saved = await put(accent, { accent: '#2F9E6F' })
-  assert.equal(saved.status, 200)
-  assert.deepEqual(saved.body, { accent: '#2f9e6f' })
-  assert.deepEqual(accent.calls, [['update', { accent: '#2f9e6f' }]])
-  const later = recording(null, { readError: unknownColumn })
-  assert.equal((await put(later, { stage_colors: { Main: '#123456' } })).status, 503)
-  assert.deepEqual(later.calls, [])
-})

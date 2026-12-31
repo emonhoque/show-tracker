@@ -36,12 +36,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (asked.banner_url !== undefined) changes.banner_url = asked.banner_url
     if (asked.stage_colors !== undefined) changes.stage_colors = stageColorsOf(asked.stage_colors)
 
-    // What is there now decides whether anything would be left. A database without MIG-145 knows only the accent.
+    // What is there now decides whether anything would be left.
     const current = await supabase.from('festival_branding').select(BRANDING_COLUMNS).eq('series_id', seriesId.data).maybeSingle()
-    const legacy = current.error?.code === '42703'
-    if (current.error && !legacy) return companionFailure(current.error, 'festival branding')
-    if (legacy && Object.keys(changes).some((key) => key !== 'accent')) return reply({ error: 'Logos, banners and stage colors are not available yet.' }, 503)
-    const before = (legacy ? null : current.data) as Partial<Row> | null
+    if (current.error) return companionFailure(current.error, 'festival branding')
+    const before = current.data as Partial<Row> | null
     const after: Row = {
       accent: changes.accent !== undefined ? changes.accent : before?.accent ?? null,
       logo_url: changes.logo_url !== undefined ? changes.logo_url : before?.logo_url ?? null,
@@ -58,11 +56,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         if (readError) return companionFailure(readError, 'festival branding')
         if (left) return reply({ error: 'You don’t have permission to change this.' }, 403)
       }
-      return reply(legacy ? { accent: null } : after)
+      return reply(after)
     }
     const { error } = await updateOrInsert(supabase, 'festival_branding', { series_id: seriesId.data }, changes)
     if (error) return companionFailure(error, 'festival branding')
-    return reply(legacy ? { accent: after.accent } : after)
+    return reply(after)
   } catch (error) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)

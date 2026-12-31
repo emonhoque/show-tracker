@@ -54,22 +54,17 @@ async function readSeries(supabase: SupabaseClient, ids: readonly string[]): Pro
   }]))
 }
 
-/** The checked choices of a member, or null when the caller may not see them (not a member, or the function is not deployed yet). */
+/** The checked choices of a member, or null when the caller may not see them (not a member). */
 async function readKeptPicks(supabase: SupabaseClient, memberId: string): Promise<HallPicks | null> {
   const { data, error } = await supabase.rpc('member_hall_of_fame', { p_member: memberId })
-  if (error) {
-    // Before the migration the function is not there: no Hall of Fame, rather than a broken profile.
-    if (error.code === 'PGRST202' || error.code === '42883') return null
-    throw new Error('Could not load the Hall of Fame', { cause: error })
-  }
+  if (error) throw new Error('Could not load the Hall of Fame', { cause: error })
   return data ? hallPicks(data) : null
 }
 
 /** The member's own stored value, exactly as kept: a save sends it back, so that it never writes over a newer list. */
 async function readStored(supabase: SupabaseClient, userId: string): Promise<unknown> {
   const { data, error } = await supabase.from('member_preferences').select('hall_of_fame').eq('user_id', userId).maybeSingle()
-  // Before the migration the column is not there.
-  if (error && error.code !== '42703') throw new Error('Could not load your Hall of Fame', { cause: error })
+  if (error) throw new Error('Could not load your Hall of Fame', { cause: error })
   return (data as { hall_of_fame?: unknown } | null)?.hall_of_fame ?? {}
 }
 

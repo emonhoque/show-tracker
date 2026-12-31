@@ -11,7 +11,6 @@ import '../helpers/app/load-app-typescript.mjs'
 registerHooks({ resolve(specifier, context, next) { const stubbed = stubResolution({ 'server-only': '' }, specifier); return stubbed ?? next(specifier, context) } })
 const root = new URL('../../', import.meta.url)
 const { matchesShowSearch } = await import(new URL('lib/show-list-filters.ts', root).href)
-const { matchingPastShowIds } = await import(new URL('lib/past-shows.server.ts', root).href)
 const { normalizeSearchText } = await import(new URL('lib/search.ts', root).href)
 
 const show = (id, title, extra = {}) => ({ id, title, venue: 'Hall', city: 'Boston', show_artists: [], ...extra })
@@ -28,7 +27,6 @@ function fake(shows, mine = []) {
   }
   return { from: (table) => (table === 'shows' ? query(shows) : query(mine)) }
 }
-const ask = (shows, options, mine) => matchingPastShowIds(fake(shows, mine), 'me', { search: '', rsvp: 'all', sort: 'latest', now: 'now', ...options })
 
 test('the rule: accent- and case-insensitive, in the title, venue, city or an artist', () => {
   const q = normalizeSearchText
@@ -40,29 +38,6 @@ test('the rule: accent- and case-insensitive, in the title, venue, city or an ar
   assert.equal(matchesShowSearch(SHOWS[0], ''), true, 'no query matches everything')
 })
 
-test('a search reaches every past show before paging, in the list order', async () => {
-  assert.deepEqual(await ask(SHOWS, {}), ['s1', 's2', 's3'], 'no search: all of them, in the order read')
-  assert.deepEqual(await ask(SHOWS, { search: 'harbo' }), ['s2', 's3'], 'the title of one and an artist of another')
-  assert.deepEqual(await ask(SHOWS, { search: '  nothing here ' }), [])
-  // A long history: more rows than one read returns still all count.
-  const many = Array.from({ length: 1234 }, (_, i) => show(`m${i}`, i === 1200 ? 'Needle Night' : `Show ${i}`))
-  assert.deepEqual(await ask(many, { search: 'needle' }), ['m1200'], 'a match far beyond the first pages is found')
-})
-
-test('the answer filter narrows by the member\'s own RSVP, and "none" is no answer', async () => {
-  const mine = [{ id: 'r1', show_id: 's1', status: 'going' }, { id: 'r2', show_id: 's2', status: 'maybe' }]
-  assert.deepEqual(await ask(SHOWS, { rsvp: 'going' }, mine), ['s1'])
-  assert.deepEqual(await ask(SHOWS, { rsvp: 'none' }, mine), ['s3'])
-  assert.deepEqual(await ask(SHOWS, { rsvp: 'going', search: 'spring' }, mine), ['s1'], 'both together')
-  assert.deepEqual(await ask(SHOWS, { rsvp: 'not_going' }, mine), [])
-  // A cancelled show stays in the list, but nobody went and nobody is asked whether they did (FT-0293).
-  const cancelled = SHOWS.map((show) => ({ ...show, lifecycle_status: 'cancelled' }))
-  assert.deepEqual(await ask(cancelled, {}, mine), ['s1', 's2', 's3'])
-  assert.deepEqual(await ask(cancelled, { rsvp: 'maybe' }, mine), ['s2'])
-  for (const rsvp of ['going', 'none']) assert.deepEqual(await ask(cancelled, { rsvp }, mine), [], rsvp)
-})
-
-// WS-P (MIG-098): one database call answers the page and the total; a database without the function is read the previous way.
 const { pastShowPage } = await import(new URL('lib/past-shows.server.ts', root).href)
 const withFunction = (rows, error = null) => ({ ...fake(SHOWS), calls: [], rpc(name, args) { this.calls.push([name, args]); return Promise.resolve(error ? { data: null, error } : { data: rows(args), error: null }) } })
 const page = (client, over = {}) => pastShowPage(client, 'me', { search: 'harbo', rsvp: 'all', sort: 'latest', now: 'now', offset: 0, limit: 20, ...over })
@@ -80,12 +55,8 @@ test('a page past the end is empty and still reports the total; no match is a to
   assert.deepEqual(await page(withFunction(() => []), { search: 'nothing' }), { ids: [], total: 0 })
 })
 
-test('a database without the function is read the previous way, and any other error is raised', async () => {
-  const absent = { ...fake(SHOWS), rpc: () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'not found' } }) }
-  assert.deepEqual(await page(absent), { ids: ['s2', 's3'], total: 2 }, 'every match read, the page cut here')
-  assert.deepEqual(await page(absent, { offset: 1, limit: 1 }), { ids: ['s3'], total: 2 })
-  const broken = { ...fake(SHOWS), rpc: () => Promise.resolve({ data: null, error: { code: 'XX000', message: 'boom' } }) }
-  await assert.rejects(() => page(broken), /boom|XX000|\[object Object\]/)
+test('a failure of the database function is raised', async () => {
+  for (const code of ['PGRST202', 'XX000']) await assert.rejects(() => page(withFunction(() => [], { code, message: 'boom' })))
 })
 
 // V2.2: what every month of the Past list holds, for the same search and answer filter.
@@ -103,7 +74,7 @@ test('the months of the whole past list, counted once each, with the shows the m
   assert.deepEqual(await months({}, fake(long)), [{ month: '2024-03', shows: 1000, mine: 500 }, { month: '2024-04', shows: 234, mine: 117 }], 'beyond one read')
 })
 
-test('the months follow the answer filter and the search, through the database function or without it', async () => {
+test('the months follow the answer filter and the search, through the database function', async () => {
   assert.deepEqual(await months({ rsvp: 'going' }), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 1 }])
   assert.deepEqual(await months({ rsvp: 'none' }), [{ month: '2025-10', shows: 1, mine: 0 }])
   const off = DATED.map((row) => ({ ...row, lifecycle_status: 'cancelled' }))
@@ -111,6 +82,4 @@ test('the months follow the answer filter and the search, through the database f
   for (const rsvp of ['going', 'none']) assert.deepEqual(await months({ rsvp }, fake(off)), [], rsvp)
   const found = { ...fake(DATED), rpc: (_name, args) => Promise.resolve({ data: [{ id: 's2', total: 2 }, { id: 's3', total: 2 }].slice(args.p_offset, args.p_offset + 1), error: null }) }
   assert.deepEqual(await months({ search: 'harbor' }, found), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 0 }], 'every page of matches')
-  const absent = { ...fake(DATED), rpc: () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'not found' } }) }
-  assert.deepEqual(await months({ search: 'harbor' }, absent), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 0 }])
 })

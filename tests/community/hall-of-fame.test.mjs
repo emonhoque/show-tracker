@@ -229,12 +229,10 @@ test('the reader: only the member themselves learn that a choice is hidden', asy
   assert.equal((await readMemberHallOfFame(none, 'member', now, 'member')).hidden, 2)
 })
 
-test('the reader: no choices read nothing more, and a database without the function shows no Hall of Fame rather than a broken page', async () => {
+test('the reader: no choices read nothing more, and a failed read is an error', async () => {
   const none = fakeClient({ fame: { concerts: [], sets: [], festivals: [] }, rows: [] })
   assert.equal(hallIsEmpty(await readMemberHallOfFame(none, 'member')), true)
   assert.equal(none.asked.length, 1)
-  const before = fakeClient({ fame: null, rows: [], failRpc: { code: 'PGRST202', message: 'missing' } })
-  assert.equal(hallIsEmpty(await readMemberHallOfFame(before, 'member')), true)
   const broken = fakeClient({ fame: null, rows: [], failRpc: { code: 'XX000', message: 'down' } })
   await assert.rejects(readMemberHallOfFame(broken, 'member'))
 })

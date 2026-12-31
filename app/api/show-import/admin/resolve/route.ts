@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { isMissingTableError } from '@/lib/entities'
 import { IMPORT_LIMITS } from '@/lib/show-import/contract'
 import {
   artistCandidates, groupCandidates, venueCandidates,
@@ -136,18 +135,11 @@ async function groupStats(supabase: SupabaseClient, ids: string[]): Promise<Map<
   return stats
 }
 
-/** Every venue with its alternative names (MAINT-22), for name, alias and similarity suggestions. The alternative names
- *  only add suggestions: when they cannot be read (for example before MIG-052 is applied) the review proceeds without
- *  them, as it did before MAINT-22. */
+/** Every venue with its alternative names (MAINT-22), for name, alias and similarity suggestions. */
 async function readVenues(supabase: SupabaseClient): Promise<ExistingVenue[]> {
   const [venues, aliases] = await Promise.all([
     readAll<ExistingVenue>((from, to) => supabase.from('venues').select('id, name, city, address, slug, region, country, time_zone').order('id').range(from, to) as unknown as PromiseLike<{ data: ExistingVenue[] | null; error: unknown }>),
-    readAll<{ id: string; venue_id: string; alias: string }>((from, to) => supabase.from('venue_aliases').select('id, venue_id, alias').order('id').range(from, to) as unknown as PromiseLike<{ data: Array<{ id: string; venue_id: string; alias: string }> | null; error: unknown }>)
-      .catch((error: unknown) => {
-        if (!isMissingTableError(error, 'venue_aliases')) throw error
-        console.error('Venue alternative names unavailable; suggesting by name only:', error)
-        return [] as Array<{ id: string; venue_id: string; alias: string }>
-      }),
+    readAll<{ id: string; venue_id: string; alias: string }>((from, to) => supabase.from('venue_aliases').select('id, venue_id, alias').order('id').range(from, to) as unknown as PromiseLike<{ data: Array<{ id: string; venue_id: string; alias: string }> | null; error: unknown }>),
   ])
   const byVenue = new Map<string, string[]>()
   for (const row of aliases) byVenue.set(row.venue_id, [...(byVenue.get(row.venue_id) ?? []), row.alias])

@@ -158,24 +158,13 @@ test('venue search: another name finds its venue, marked with the name it matche
   assert.deepEqual(byAlias.venues.map((v) => [v.name, v.matched_alias]), [['Lanternworks Hall', 'The Lant']])
 })
 
-test('rollout order: before MIG-052 is applied, venue search and the Bulk Import review work by name as before, without swallowing real DB/auth errors', async () => {
+test('a failed read of the other names is an error, never a search by name alone', async () => {
   reset()
   t().tables.venues = [{ id: V1, name: 'Lanternworks Hall', city: 'Lakeport', address: null, image_url: null, shows: [{ count: 4 }] }]
-  t().tables.venue_aliases = 'missing'
+  t().tables.venue_aliases = 'denied'
   const quiet = console.error
   console.error = () => {}
-  try {
-    const response = await venuesRoute.GET(req('/api/venues?q=lant'))
-    assert.equal(response.status, 200, 'the venue search in the show editor keeps working without the new table')
-    assert.deepEqual((await response.json()).venues.map((v) => [v.name, v.show_count, v.matched_alias ?? null]), [['Lanternworks Hall', 4, null]])
-
-    t().tables.venue_aliases = 'denied'
-    const deniedResponse = await venuesRoute.GET(req('/api/venues?q=lant'))
-    assert.equal(deniedResponse.status, 500, 'an unrelated DB or authorization error is never silently swallowed')
-  } finally { console.error = quiet }
-  const resolve = source('app/api/show-import/admin/resolve/route.ts')
-  const read = resolve.slice(resolve.indexOf('async function readVenues'), resolve.indexOf('async function readVenues') + 1200)
-  assert.match(read, /from\('venue_aliases'\)[\s\S]*?isMissingTableError/, 'the import review falls back only on a missing table, never swallowing other errors')
+  try { assert.equal((await venuesRoute.GET(req('/api/venues?q=lant'))).status, 500) } finally { console.error = quiet }
 })
 
 test('Bulk Import: another name of one venue in the same city is a suggestion to confirm, never automatic', () => {

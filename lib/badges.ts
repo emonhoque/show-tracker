@@ -101,15 +101,7 @@ async function fetchAttendedShowRows(userId: string, until: Date): Promise<ShowR
     .eq('own.user_id', userId).eq('picks.user_id', userId).eq('own.status', 'going').eq('going.status', 'going').is('group.days.recycled_at', null)
     .lt('date_time', until.toISOString()).is('recycled_at', null)
     .order('date_time').order('id').range(from, to).overrideTypes<ShowRow[], { merge: false }>(), (row) => row.id)
-  try {
-    return await read('id, city, region, country, time_zone', ', place:venues(time_zone)')
-  } catch (error) {
-    // The administrator-set region and country are MIG-094's. Badge evaluation is on the critical path of every account, so a
-    // database that has not been migrated yet is read without them (a bare city text then), never failed.
-    const code = (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code
-    if (code !== '42703' && code !== 'PGRST204' && code !== '42501') throw error
-    return read('id, city', '')
-  }
+  return read('id, city, region, country, time_zone', ', place:venues(time_zone)')
 }
 
 type VenuePlace = { id: string; city: string | null; region?: string | null; country?: string | null; time_zone?: string | null }
@@ -340,10 +332,9 @@ export async function enrichEarnedSecretArtwork(supabase: SupabaseClient, rows: 
   }
 }
 
-/** What waits for a decision for this member (MIG-127). Before that migration nothing can be held. */
+/** What waits for a decision for this member (MIG-127). */
 async function fetchBadgeHolds(userId: string): Promise<BadgeHold[]> {
   const { data, error } = await db().rpc('badge_holds_of', { p_user: userId })
-  if (error?.code === 'PGRST202' || error?.code === '42883') return []
   if (error || !Array.isArray(data)) throw new Error('Could not read held badges', { cause: error })
   return data as BadgeHold[]
 }
@@ -409,7 +400,6 @@ async function persist(userId: string, epoch: string, awards: ReadonlyArray<{ ba
 /**
  * Writes a first achieved date to held awards without one (MAINT-15 D4, MIG-042) under the same epoch. Each write moves the epoch,
  * so this returns the epoch to award with next; null when an input changed and nothing was written (evaluate again).
- * Before MIG-042 is applied the function does not exist: dates are then left as they are and awarding goes on.
  */
 async function correctDates(userId: string, epoch: string, corrections: readonly DateCorrection[]): Promise<string | null> {
   let current = epoch
@@ -417,10 +407,6 @@ async function correctDates(userId: string, epoch: string, corrections: readonly
     const { data, error } = await db().rpc('correct_badge_dates', {
       p_user: userId, p_badge_epoch: current, p_corrections: corrections.slice(start, start + CORRECTION_BATCH),
     })
-    if (error?.code === 'PGRST202' || error?.code === '42883') {
-      logStatisticsError('badge date corrections unavailable', error)
-      return current
-    }
     if (error?.code === '40001' || error?.code === '40P01') return null
     if (error) throw new Error('Could not correct badge dates', { cause: error })
     if (typeof data !== 'string') return null
@@ -432,8 +418,7 @@ async function correctDates(userId: string, epoch: string, corrections: readonly
 /**
  * Moves awards earned only through a double count out of the active collection (MIG-055, B-90 requirement 6). Only the
  * archive function may do it, only for counting-dependent keys, only for identities with a verified link, under the same
- * epoch. Returns the epoch to continue with; null when an input changed and nothing was written (evaluate again). Before
- * MIG-055 is applied the function does not exist: nothing is archived and awarding goes on.
+ * epoch. Returns the epoch to continue with; null when an input changed and nothing was written (evaluate again).
  */
 async function archiveDoubleCounted(userId: string, epoch: string, awards: readonly HeldAward[], identityIds: readonly string[]): Promise<string | null> {
   if (awards.length === 0) return epoch
@@ -441,10 +426,6 @@ async function archiveDoubleCounted(userId: string, epoch: string, awards: reado
     p_user: userId, p_badge_epoch: epoch, p_identity_ids: identityIds,
     p_items: awards.map((row) => ({ badge_key: row.badge_key, scope_year: row.scope_year })),
   })
-  if (error?.code === 'PGRST202' || error?.code === '42883') {
-    logStatisticsError('double-count archive unavailable', error)
-    return epoch
-  }
   if (error?.code === '40001' || error?.code === '40P01') return null
   if (error) throw new Error('Could not archive double-counted badges', { cause: error })
   return typeof data === 'string' ? data : null

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { searchQueryParam } from '@/lib/api-schemas'
-import { VENUE_COLUMNS, entityWriteError, isMissingTableError } from '@/lib/entities'
+import { VENUE_COLUMNS, entityWriteError } from '@/lib/entities'
 import { venueCreateSchema } from '@/lib/entity-schemas'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { createRequest, madeBefore, once } from '@/lib/create-once.server'
@@ -30,18 +30,13 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
       console.error('Error searching venues:', byName.error)
       return NextResponse.json({ error: 'Search failed' }, { status: 500 })
     }
-    // Alternative names only add matches: when MIG-052 is not yet applied (missing table), search answers by name
-    // alone, as it did before MAINT-22. Unrelated database or authorization errors are never swallowed.
     if (byAlias.error) {
-      if (!isMissingTableError(byAlias.error, 'venue_aliases')) {
-        console.error('Error searching venue aliases:', byAlias.error)
-        return NextResponse.json({ error: 'Search failed' }, { status: 500 })
-      }
-      console.error('Venue alternative names unavailable; searching by name only:', byAlias.error)
+      console.error('Error searching venue aliases:', byAlias.error)
+      return NextResponse.json({ error: 'Search failed' }, { status: 500 })
     }
     const rows = (byName.data ?? []) as unknown as Array<Record<string, unknown> & { id: string }>
     const aliasOf = new Map<string, string>()
-    for (const row of (byAlias.error ? [] : byAlias.data ?? []) as Array<{ venue_id: string; alias: string }>) {
+    for (const row of (byAlias.data ?? []) as Array<{ venue_id: string; alias: string }>) {
       if (!aliasOf.has(row.venue_id)) aliasOf.set(row.venue_id, row.alias)
     }
     const missing = [...aliasOf.keys()].filter((id) => !rows.some((row) => row.id === id))

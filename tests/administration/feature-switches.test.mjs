@@ -50,7 +50,7 @@ const GATED = {
   'costs/[costId]': { PATCH: 'spending', DELETE: 'spending' }, 'costs/shows': { GET: 'spending' }, 'costs/summary': { GET: 'spending' },
   'shows/[id]/costs': { GET: 'spending', PUT: 'spending' }, 'series/[id]/costs': { GET: 'spending', PUT: 'spending' }, 'shows/[id]/ticket/price': { GET: 'spending' },
   'goals': { GET: 'goals', POST: 'goals' }, 'goals/[id]': { PATCH: 'goals', DELETE: 'goals' }, 'goals/[id]/celebrate': { POST: 'goals' }, 'goals/start': { GET: 'goals' },
-  'merch': { GET: 'merch', POST: 'merch' }, 'merch/[id]': { GET: 'merch', PUT: 'merch', DELETE: 'merch' }, 'merch/stats': { GET: 'merch' }, 'upload-merch-image': { POST: 'merch' },
+  'merch': { GET: 'merch', POST: 'merch' }, 'merch/[id]': { PUT: 'merch', DELETE: 'merch' }, 'merch/stats': { GET: 'merch' }, 'upload-merch-image': { POST: 'merch' },
   'profile/card': { GET: 'profile_card' }, 'profile/hall-of-fame': { GET: 'top_picks', PUT: 'top_picks' }, 'profile/hall-of-fame/music': { GET: 'top_picks', POST: 'top_picks' },
   'profile/showdown': { GET: 'help_me_choose', PUT: 'help_me_choose' }, 'profile/passport-stamps': { GET: 'passport', POST: 'passport' },
   'profile/recap-posters': { GET: 'recap', PUT: 'recap' }, 'recap': { GET: 'recap' },
