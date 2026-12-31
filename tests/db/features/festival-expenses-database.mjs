@@ -110,8 +110,11 @@ export async function festivalExpensesChecks(db, ok) {
   const exposing = await q(`select n.nspname || '.' || p.proname f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.prosrc ilike '%festival_costs%' order by 1`)
   const views = await q(`select viewname from pg_views where schemaname in ('public', 'private') and definition ilike '%festival_costs%'`)
-  ok('festival expenses: no view and no public function reads them across members (only the caller-scoped save, and delete_group, whose answer is the same with and without any: groupPermissionsChecks), so no total or count exists for anyone else',
-    views.length === 0 && exposing.filter((r) => r.f.startsWith('public.')).map((r) => r.f).join() === 'public.delete_group,public.save_festival_costs', JSON.stringify({ views, exposing }))
+  // MIG-192 (DEC-1065): full administrators see how many members enter costs and how many entries there are, for shows and festivals together. It reads no amount.
+  const { prosrc: usage } = await one("select prosrc from pg_proc where proname = 'admin_feature_usage'")
+  ok('festival expenses: the count of feature use reads no amount, currency, category or festival', !/amount|currency|category|series_id/.test(usage))
+  ok('festival expenses: no view and no public function reads them across members (only the caller-scoped save, delete_group, whose answer is the same with and without any: groupPermissionsChecks, and the count of feature use), so no total of money exists for anyone else',
+    views.length === 0 && exposing.filter((r) => r.f.startsWith('public.')).map((r) => r.f).join() === 'public.admin_feature_usage,public.delete_group,public.save_festival_costs', JSON.stringify({ views, exposing }))
   const grants = await q(`select grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name = 'festival_costs' and grantee in ('public', 'anon', 'authenticated', 'service_role') order by 1, 2`)
   ok('festival expenses: only authenticated holds table privileges (select, delete) and the same column grants as show costs',
     grants.every((g) => g.grantee === 'authenticated') && grants.map((g) => g.privilege_type).join() === 'DELETE,SELECT' &&

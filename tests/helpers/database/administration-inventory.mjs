@@ -73,6 +73,8 @@ export const FUNCTIONS = {
   'public.request_show_announcement': 'administrator', 'public.show_announcement_state': 'administrator',
   // MIG-190: the alerts to the owner's phone. No delegated permission reaches them.
   'public.admin_alert_status': 'administrator', 'public.set_admin_alert_switch': 'administrator', 'public.claim_admin_alert_test': 'administrator',
+  // MIG-192: how much each feature is used. Finished numbers, no member.
+  'public.admin_feature_usage': 'administrator',
 }
 
 /** What a function asks besides its rule, only to leave something out of its answer (never to let somebody in). */

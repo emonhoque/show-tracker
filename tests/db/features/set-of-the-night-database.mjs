@@ -292,10 +292,10 @@ export async function setOfTheNightChecks(db, ok) {
     const triggers = (await q("select tgname from pg_trigger where tgrelid = 'public.sets_of_the_night'::regclass and not tgisinternal")).map((row) => row.tgname)
     return (same(before, after) && same(triggers, ['sets_of_the_night_refuse_recycled_show'])) || JSON.stringify({ before, after, triggers })
   })
-  await step('no statistic, badge, goal or Recap function reads the table: only the Set of the Night functions, the rule that follows a set and account consolidation mention it', async () => {
+  await step('no statistic, badge, goal or Recap function reads the table: only the Set of the Night functions, the rule that follows a set, account consolidation and the count of feature use (how many picks, never which) mention it', async () => {
     const readers = (await q(`select n.nspname || '.' || p.proname f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('public', 'private') and p.prosrc ~ 'sets_of_the_night' order by 1`)).map((row) => row.f)
-    return same(readers, ['private.chosen_sets', 'private.consolidate_accounts', 'private.join_favorites', 'private.move_chosen_set', 'private.show_has_other_member_records', 'public.clear_set_of_the_night', 'public.save_set_of_the_night', 'public.show_sets_of_the_night']) || readers
+    return same(readers, ['private.chosen_sets', 'private.consolidate_accounts', 'private.join_favorites', 'private.move_chosen_set', 'private.show_has_other_member_records', 'public.admin_feature_usage', 'public.clear_set_of_the_night', 'public.save_set_of_the_night', 'public.show_sets_of_the_night']) || readers
   })
 
   // -- Account consolidation --------------------------------------------------------------------------------------------------

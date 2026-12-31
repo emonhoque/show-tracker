@@ -184,6 +184,8 @@ export const ROUTINES = {
     'public.begin_personal_export()',
     // MIG-190: the switches, the newest attempts and the test of the administrator alerts; each requires a full administrator inside.
     'public.admin_alert_status()', 'public.set_admin_alert_switch(text, boolean)', 'public.claim_admin_alert_test()', 'public.begin_upload(uuid)',
+    // MIG-192: how much each feature is used, in finished numbers without a member; it requires a full administrator inside.
+    'public.admin_feature_usage()',
     // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
     'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
     'private.lock_checked_show_write()',

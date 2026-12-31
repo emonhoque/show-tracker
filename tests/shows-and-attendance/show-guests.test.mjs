@@ -203,6 +203,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     migrationRel('20270123000200_account_states.sql'), migrationRel('20270123000300_account_deletion.sql'), 'tests/db/features/account-states-database.mjs', 'tests/db/features/account-deletion-database.mjs',
     // MIG-180 takes the time of a guest count away from the Data API: it narrows a right on the table and reads nothing.
     migrationRel('20270125000000_answer_visibility.sql'), 'tests/db/features/answer-visibility-database.mjs',
+    // MIG-192 (FT-0412) counts how many members bring guests, for full administrators: a number of answers, never how many guests, whose, or for which show. The benchmark beside it uses made-up members.
+    migrationRel('20270129000000_feature_usage.sql'), 'scripts/perf/feature-usage/seed.sql', 'scripts/perf/feature-usage/sources.mjs',
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])

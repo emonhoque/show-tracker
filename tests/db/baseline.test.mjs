@@ -59,6 +59,7 @@ import { signInMethodChecks } from './features/sign-in-methods-database.mjs'
 import { accountDeletionChecks } from './features/account-deletion-database.mjs'
 import { accountRecordsChecks } from './features/account-records-database.mjs'
 import { adminAlertChecks } from './features/admin-alerts-database.mjs'
+import { featureUsageChecks } from './features/feature-usage-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { memberUsageChecks } from './features/member-usage-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -1734,9 +1735,9 @@ await as('authenticated', BOB, async () => {
 })
 await as('authenticated', MAL, async () => { await expectError('a profile-less account cannot hide a feature', "select public.set_my_feature_visibility('goals', false)", /Only members/) })
 await as('anon', null, async () => { await expectError('anonymous callers cannot hide a feature', "select public.set_my_feature_visibility('goals', false)", /permission denied/) })
-ok('hiding is never part of access: no policy reads the choices, and of all functions only the setter and the bucket list alerts do',
+ok('hiding is never part of access: no policy reads the choices, and of all functions only the setter, the bucket list alerts and the count of who hides what (MIG-192, full administrators, numbers only) do',
   (await q("select count(*)::int c from pg_policies where coalesce(qual, '') || coalesce(with_check, '') like '%feature_visibility%'"))[0].c === 0 &&
-  JSON.stringify((await q("select proname from pg_proc where prosrc like '%feature_visibility%' order by 1")).map((r) => r.proname)) === '["bucket_list_matches","set_my_feature_visibility"]')
+  JSON.stringify((await q("select proname from pg_proc where prosrc like '%feature_visibility%' order by 1")).map((r) => r.proname)) === '["admin_feature_usage","bucket_list_matches","set_my_feature_visibility"]')
 ok('set_my_feature_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_feature_visibility(text, boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
@@ -2218,6 +2219,11 @@ console.log('Operational alerts to the administrator (MIG-190)')
 const adminAlerts = await installed()
 await adminAlertChecks(adminAlerts, ok)
 await adminAlerts.close()
+
+console.log('How much each feature is used, against a count made apart from it (MIG-192)')
+const featureUsage = await installed()
+await featureUsageChecks(featureUsage, ok)
+await featureUsage.close()
 
 console.log('New shows announced once, and Apple Music links added to release messages (V2.2.7)')
 const newShows = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

@@ -140,6 +140,12 @@ test('festival colour and explored guides save with the member\'s own grants; an
     assert.equal((await updateOrInsert(member, 'explore_progress', { guide_key: 'your-account' }, { revision })).error, null)
     assert.equal(await revisionOf('your-account'), revision)
   }
+
+  // MIG-192: the counts of feature use are those of the made-up members, for the Demo's administrator only.
+  const { data: usage, error } = await admin.rpc('admin_feature_usage')
+  assert.equal(error, null)
+  assert.ok(usage.members > 1 && usage.figures.answers.all[0] > 1 && usage.figures.answers.all[1] > usage.figures.answers.all[0])
+  assert.equal((await member.rpc('admin_feature_usage')).error?.code, '42501')
 })
 
 test('row level security still applies: a member cannot change someone else, and nothing is journalled', async () => {
