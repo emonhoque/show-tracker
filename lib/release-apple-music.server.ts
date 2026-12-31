@@ -8,7 +8,7 @@ import {
   type AppleReleaseCandidate, type AppleReleaseQuery, type MatchableRelease, type MatchDecision,
 } from '@/lib/apple-music-release'
 import {
-  claimForWorker, claimThrough, createAppleMusicClient, lookupAppleRelease, queryAppleReleases,
+  claimForWorker, claimThrough, lookupAppleRelease, queryAppleReleases,
   type AppleFailure, type AppleRequestKind, type AppleResult, type ClaimSlot,
 } from '@/lib/apple-music.server'
 
@@ -377,6 +377,3 @@ async function readReleaseAppleState(supabase: SupabaseClient, releaseId: string
     search_disabled: row.search_disabled === true,
   }
 }
-
-/** A worker client for tests and the routes: the shared Apple client by default. */
-export const releaseAppleClient = (deps: Parameters<typeof createAppleMusicClient>[0] = {}) => createAppleMusicClient(deps)

@@ -34,8 +34,6 @@ export const DELIVERY_PAGE_SIZE = 25
 export const SNOWFLAKE = /^[0-9]{15,25}$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
-export const isSnowflake = (value: string) => SNOWFLAKE.test(value)
-
 /** A message for a value that is not a Discord id, or null. Empty is allowed here: the caller decides whether it is required. */
 export function snowflakeError(value: string, what: string): string | null {
   const text = value.trim()

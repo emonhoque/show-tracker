@@ -1,6 +1,6 @@
 // MIG-056: an email link is not a sign-in. Run on PostgreSQL permissions with
 // synthetic data. The JWT claims are what PostgREST would set for the token; the amr values are those a real local Auth
-// server issued for each kind of session (recorded in .local/phase-9/parallel-auth/probe-*.mjs and re-proved against the real
+// server issued for each kind of session (proved again against the real
 // Auth server by tests/local-auth/localreg.mjs, LR-AUTH-*): password -> [password], recovery / signup confirmation / magic
 // link -> [otp].
 //   Rule under test: membership needs a primary credential (password or oauth) in amr; a link-only, missing or malformed amr

@@ -16,9 +16,6 @@ export const isAppleMusicArtistUrl = (value: unknown): value is string =>
 export const appleMusicUrlMatchesId = (url: unknown, id: unknown): boolean =>
   isAppleMusicArtistUrl(url) && isAppleMusicArtistId(id) && url.endsWith(`/${id}`)
 
-/** The in-app label for the platform, used in names and tooltips. */
-export const APPLE_MUSIC_NAME = 'Apple Music'
-
 // ---- A pasted profile link -------------------------------------------------------------------------------------------------
 
 export type ProfileUrlResult = { ok: true; id: string; storefront: string } | { ok: false; error: string }

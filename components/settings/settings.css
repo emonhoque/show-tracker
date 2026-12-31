@@ -14,10 +14,6 @@
 
 .settings-nav nav { width: 100%; }
 .settings-admin-content { min-width: 0; container: settings-admin / inline-size; }
-.settings-admin-columns { display: grid; align-items: start; gap: 24px; }
-@container settings-admin (min-width: 50rem) {
-  .settings-admin-columns { grid-template-columns: minmax(17rem, 0.42fr) minmax(0, 1fr); }
-}
 
 .settings[data-view='board'] .settings-content,
 .settings[data-view='administration'] .settings-nav {

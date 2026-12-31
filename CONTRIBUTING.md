@@ -55,10 +55,11 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 ### Code Style
 
 - Use TypeScript for all new code
-- Follow the existing code formatting (Prettier is configured)
+- Follow the formatting of the code around yours (there is no automatic formatter; `npm run lint` checks the rest)
 - Use meaningful variable and function names
 - Add JSDoc comments for complex functions
 - Keep components focused and single-purpose
+- Comments may name a decision or a feature by an identifier (`DEC-123`, `FT-0123`) or point to `docs/…`: those records are the maintainer's own and not part of this repository. You never need them: what matters for the code is written in the comment itself, and yours should do the same
 
 ### Component Structure
 
@@ -220,9 +221,8 @@ npm run build
 
 ## Getting Help
 
-- Check existing issues and discussions
+- Check the existing issues
 - Create a new issue for questions
-- Join our community discussions
 - Review the codebase and documentation
 
 ## Code of Conduct

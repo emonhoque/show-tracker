@@ -16,9 +16,6 @@ export const DEMO_ARTWORK_PATH = /^\/demo-art\/(?:posters|covers|artists|merch)\
 export const isDemoArtworkPath = (value: unknown): value is string =>
   DEMO_UI && typeof value === 'string' && DEMO_ARTWORK_PATH.test(value)
 
-/** The message shown where the demo deliberately does not perform an operation. */
-export const DEMO_RESTRICTED = 'Not available in the demo.'
-
 /**
  * What each administration page says about the demo, where it differs from a real deployment. Shown under the page's own
  * description. The server enforces every one of these limits; the notice only explains them.

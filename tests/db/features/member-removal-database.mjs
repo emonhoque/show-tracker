@@ -6,7 +6,7 @@
 //   MIG-060  private.deployment_identity: one write-once row, no privilege for any API role
 //
 // Concurrency (two administrators removing each other, a write racing a removal) cannot be shown in a single-connection PGlite; it is
-// proved on real PostgreSQL 17 with two sessions (tests/local-auth, .local/phase-9/bundle4/work/concurrency-*).
+// proved on real PostgreSQL 17 with two sessions (tests/local-auth).
 
 const id = (n) => `b4000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [ADMIN1, CLAIMED, PLAIN, FAILING, ADMIN2, BARE, LATER] = [1, 2, 3, 4, 5, 6, 7].map(id)

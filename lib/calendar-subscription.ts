@@ -2,8 +2,6 @@
 
 /** The feed route. It reads its credential from the Authorization header alone, never from the URL (see lib/calendar-credential.ts). */
 export const calendarFeedPath = '/api/calendar/feed'
-/** Where a member manages the credential (status, issue or replace, revoke). */
-export const calendarSettingsPath = '/api/calendar/subscription'
 
 /** The calendar's display name in every application that shows one. */
 export const calendarFeedName = 'Show Tracker: Going'

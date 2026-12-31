@@ -1,6 +1,5 @@
 // Synthetic Demo Mode dataset (TD-01b). Everything here is fictional: people, artists, venues, shows, purchases and
-// releases. Adapted and expanded from the README capture kit (D:\Development\Code\show-tracker-readme-kit, not part of the
-// repository) and the first TD-01b implementation. No production data, credentials or real member information.
+// releases. Adapted and expanded from the README capture kit (not part of the repository) and the first TD-01b implementation. No production data, credentials or real member information.
 //
 // Dates are written relative to REFERENCE_DAY. demo/build-snapshot.mjs moves every date in the finished database forward
 // by whole weeks so the snapshot is current on the day it is built, and the running demo keeps moving it weekly

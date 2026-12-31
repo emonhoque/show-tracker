@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { FORMAT, LIMITS, photoIdsOf, type CardFacts, type CardLayout } from './document'
+import { FORMAT, LIMITS, photoIdsOf, type CardLayout } from './document'
 
 // The check of a card's document from outside: the save route and the reading of an export use it. What the document means is in document.ts.
 // A field this version does not know is left out, a value it cannot draw is refused.
@@ -67,13 +67,3 @@ export const cardLayoutSchema: z.ZodType<CardLayout> = z.object({
 })
 
 export const cardNotesSchema = z.string().max(LIMITS.notes)
-
-export const cardFactsSchema: z.ZodType<CardFacts> = z.object({
-  showName: z.string(),
-  day: z.iso.date(),
-  venue: z.string(),
-  city: z.string(),
-  code: z.string(),
-  artists: z.array(z.string()),
-  stamp: z.number().int().nullable(),
-})

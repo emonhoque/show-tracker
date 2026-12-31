@@ -76,10 +76,6 @@ export function AdminWorkspaceLayout({ section, title, description, children }: 
   )
 }
 
-export function AdminColumns({ children }: { children: ReactNode }) {
-  return <div className="settings-admin-columns">{children}</div>
-}
-
 export function AdminRecordsLoading({ label, toolbar = false }: { label: string; /** The page draws its search and count with the list. */ toolbar?: boolean }) {
   return (
     <div role="status" className="grid gap-2">
