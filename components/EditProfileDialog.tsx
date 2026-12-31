@@ -88,7 +88,7 @@ export function EditProfileDialog({ profile, accountId, onSaved, save = saveProf
             onSaved={(updated) => { setDirty(false); forget(); onSaved(updated); setOpen(false) }} />}
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="profile" onDiscard={() => { setDirty(false); forget(); setOpen(false) }} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && dirty} onOpenChange={setDiscardOpen} subject="profile" onDiscard={() => { setDirty(false); forget(); setOpen(false) }} />
       {restored && !open && (
         // The dialog is not reopened by itself: a modal that appears on its own would take focus from a page that has only just loaded.
         <RestoredDraftNotice subject="profile" onDiscard={forget} onContinue={() => { setDirty(true); setOpen(true) }} />

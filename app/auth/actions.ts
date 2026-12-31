@@ -9,8 +9,9 @@ import { isDemoMode } from '@/lib/supabase/project-guard'
 import { createLinkOnlyClient, createRecoveryClient, endRecoverySession, getRecoverySession } from '@/lib/supabase/link-session'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
-import { codeMessages, EMAIL_CODE_LENGTH, type AuthOutcome, type CodeOutcome, type ResendOutcome } from '@/lib/auth/email-request'
+import { codeMessages, EMAIL_CODE_LENGTH, signInFailed, type AuthOutcome, type CodeOutcome, type ResendOutcome } from '@/lib/auth/email-request'
 import { forgetAddress, rememberAddress } from '@/lib/auth/known-address'
+import { HELD_PATHS, isLeaving } from '@/lib/account-state'
 import { MIN_PASSWORD_LENGTH, newPasswordSchema, passwordRefusals } from '@/lib/auth/password-policy'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { safeNextPath } from '@/lib/auth/redirect'
@@ -61,7 +62,10 @@ export async function login(_: AuthOutcome, form: FormData): Promise<AuthOutcome
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.data, password: password.data })
   // Auth says so only after the right password, so this tells nobody else that the account exists.
   if (error?.code === 'email_not_confirmed') return { unconfirmed: email.data }
-  if (error) return 'Sign-in failed. Check your email and password and try again.'
+  // Auth says of a suspended account that it is suspended, also after a wrong password. Everybody gets the same answer, so it tells nobody that.
+  if (error) return signInFailed
+  // Scheduled to be deleted: signed in, but only for that page.
+  if (isLeaving(data.user)) { await forgetAddress(); redirect(HELD_PATHS.leaving, 'replace') }
   return enter(supabase, data.user, nextPath(form))
 }
 

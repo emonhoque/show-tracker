@@ -313,6 +313,10 @@ export async function attendanceDatabaseChecks(db, ok) {
   others = await overrides()
   ok('an explicit empty selection is reported as saw nobody, and stays customized',
     others.length === 1 && others[0].entry_ids.length === 0 && (await stored(ALEX, show(5))).custom)
+  // From the independent audit of V2.3.7 (A-06): whoever is leaving is hidden here too, except from themselves.
+  await q(`insert into private.account_deletions (user_id, by_member, due_at) values ($1, true, now() + interval '14 days')`, [ALEX])
+  const leaving = [await overrides(), await overrides(ALEX)]; await q('delete from private.account_deletions where user_id = $1', [ALEX])
+  ok('the artists a leaving member chose are hidden from others, and seen again when they stay', leaving[0].length === 0 && (await overrides()).length === 1, JSON.stringify(leaving))
   await save(ALEX, show(5), true, [h, s, l, d])
   ok('select all stays customized', (await stored(ALEX, show(5))).custom && (await overrides()).length === 0)
   await save(ALEX, show(5), false, null)

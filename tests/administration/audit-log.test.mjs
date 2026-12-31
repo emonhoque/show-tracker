@@ -81,7 +81,7 @@ test('audit route: filters are validated, and dates become whole Eastern days in
   await route.GET(request(`?search=%20nova%20&record=show&action=deleted&actor=${PERSON}&entity=${SHOW}&from=2027-03-13&to=2027-03-14`))
   assert.deepEqual(calls[0], ['admin_audit_log', {
     p_filter: {
-      kinds: 'all', search: 'nova', record: 'show', action: 'deleted', actor: PERSON, entity: SHOW,
+      kinds: 'all_and_accounts', search: 'nova', record: 'show', action: 'deleted', actor: PERSON, entity: SHOW,
       // 14 March 2027 is the start of daylight saving, so the exclusive end is 04:00 UTC, not 05:00.
       from: '2027-03-13T05:00:00.000Z', to: '2027-03-15T04:00:00.000Z',
     },

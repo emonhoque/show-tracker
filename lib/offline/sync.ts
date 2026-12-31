@@ -2,6 +2,7 @@
 
 import { offlineEnvironment } from '@/lib/offline/environment'
 import { OFFLINE_REFRESH_MS, OFFLINE_REFRESH_QUIET_MS, isOfflineSnapshot, offlineArtwork, offlineRefreshInterval, pruneFinished, type OfflineRecord } from '@/lib/offline/snapshot'
+import { HELD_HEADER } from '@/lib/account-state'
 import { clearOfflineCopy, keepOfflineArtwork, readEpoch, readOfflineCopy, readOfflinePaused, readSyncState, saveOfflineCopy, writeSyncState, type SyncState } from '@/lib/offline/store'
 
 /*
@@ -9,12 +10,14 @@ import { clearOfflineCopy, keepOfflineArtwork, readEpoch, readOfflineCopy, readO
  * no background sync (Safari and Firefox have none, so nothing essential may depend on it). One refresh at a time across
  * every tab (Web Locks), at most one every OFFLINE_REFRESH_MS unless asked for, and each one is a single GET.
  *
- * Outcomes: a new copy replaces the old one whole; an unchanged copy (304) only renews its date; "signed out" (401) deletes
- * the copy; anything else (no connection, a timeout, a server or database failure, a full disk) keeps the copy that is there.
+ * Outcomes: a new copy replaces the old one whole; an unchanged copy (304) only renews its date; "signed out" (401) and
+ * "suspended" or "leaving" delete the copy; anything else (no connection, a timeout, a server or database failure, a full disk) keeps the copy that is there.
  */
 
 const ENDPOINT = '/api/offline/snapshot'
 const TIMEOUT_MS = 15_000
+/** From the server's first word to the end of the copy: long enough for a weak signal, and never without an end. */
+const BODY_TIMEOUT_MS = 60_000
 const LOCK = 'show-tracker-offline-sync'
 const RETRY_AFTER_FAILURE_MS = 30_000
 
@@ -65,9 +68,11 @@ async function attempt(force: boolean): Promise<SyncOutcome> {
   } finally {
     clearTimeout(timer)
   }
+  // An answer that breaks off half-way would otherwise hold this refresh, and the lock every tab waits for, until the page is closed.
+  setTimeout(() => controller.abort(), BODY_TIMEOUT_MS)
 
-  if (response.status === 401) {
-    // The server says there is no member session: the copy must not outlive it.
+  if (response.status === 401 || response.headers.has(HELD_HEADER)) {
+    // The server says there is no member session, or one of a suspended or leaving member: the copy must not outlive it.
     await clearOfflineCopy()
     await writeSyncState({ lastOutcome: 'signed-out' })
     return 'signed-out'

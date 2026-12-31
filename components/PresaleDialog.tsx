@@ -83,7 +83,7 @@ function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDi
         </form>
       </DialogContent>
     </Dialog>
-    <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="presale" onDiscard={() => onOpenChange(false)} />
+    <DiscardConfirmDialog open={discardOpen} unsaved={open && JSON.stringify(draft) !== JSON.stringify(initial)} onOpenChange={setDiscardOpen} subject="presale" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }

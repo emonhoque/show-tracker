@@ -8,6 +8,9 @@ const ALEX = 'a4000000-0000-4000-8000-000000000001'
 const BEA = 'a4000000-0000-4000-8000-000000000002'
 const OUTSIDER = 'a4000000-0000-4000-8000-0000000000ff' // signed in, no profile
 
+/** The rules on the table hold for everybody, its owner too. No API role writes it since MIG-176, so what they refuse is tried as the owner. */
+const owner = (fn) => fn()
+
 export async function badgeRedesignChecks(db, ok) {
   const { q, one, as, member, server, failure } = dbSession(db, { headers: true })
   /** The error a statement raises (rolled back), or null. */
@@ -96,7 +99,7 @@ export async function badgeRedesignChecks(db, ok) {
     JSON.stringify(await q('select * from user_badges where user_id = $1 order by badge_key, scope_year', [BEA])) === before)
 
   // -- Secret lifecycle ----------------------------------------------------------------------------------------------
-  const define = (key, spotify = 'spRedesignAAAAAAAAAAAA', scope = 'lifetime') => server(() => q(
+  const define = (key, spotify = 'spRedesignAAAAAAAAAAAA', scope = 'lifetime') => owner(() => q(
     "insert into secret_badge_definitions (key, spotify_id, name, description, scope, first_awarded_at) values ($1, $2, 'Fixture Secret', 'Synthetic.', $3, now()) returning *",
     [key, spotify, scope]))
   const refusals = await Promise.all(['secret_merch_fixture', 'Secret_Fixture', 'secret_', 'secret_two__words'].map(async (key) => (await failure(() => define(key)))?.code))
@@ -108,7 +111,7 @@ export async function badgeRedesignChecks(db, ok) {
 
   const [fresh] = await define('secret_fresh_fx', 'spFreshAAAAAAAAAAAAAAA', 'year')
   ok('a new definition starts unawarded, whatever the caller sends', fresh.first_awarded_at === null && fresh.archived_at === null)
-  await server(() => q("update secret_badge_definitions set spotify_id = 'spFreshBBBBBBBBBBBBBBB', scope = 'lifetime' where key = 'secret_fresh_fx'"))
+  await owner(() => q("update secret_badge_definitions set spotify_id = 'spFreshBBBBBBBBBBBBBBB', scope = 'lifetime' where key = 'secret_fresh_fx'"))
   ok('before its first award, artist and scope can change', (await one("select spotify_id, scope from secret_badge_definitions where key = 'secret_fresh_fx'")).scope === 'lifetime')
 
   await award(ALEX, [{ badge_key: 'secret_fresh_fx', scope_year: 2026 }]).catch(() => db.exec('rollback').catch(() => {}))
@@ -118,32 +121,32 @@ export async function badgeRedesignChecks(db, ok) {
   ok('the first award stamps the definition with its recorded time', stamped.first_awarded_at?.getTime() === stamped.awarded.getTime())
 
   const locked = [
-    await failure(() => server(() => q("update secret_badge_definitions set spotify_id = 'spFreshCCCCCCCCCCCCCCC' where key = 'secret_fresh_fx'"))),
-    await failure(() => server(() => q("update secret_badge_definitions set scope = 'year' where key = 'secret_fresh_fx'"))),
+    await failure(() => owner(() => q("update secret_badge_definitions set spotify_id = 'spFreshCCCCCCCCCCCCCCC' where key = 'secret_fresh_fx'"))),
+    await failure(() => owner(() => q("update secret_badge_definitions set scope = 'year' where key = 'secret_fresh_fx'"))),
   ]
   ok('once awarded, artist and scope are locked (23514 secret_badge_locked)', locked.every((e) => e?.code === '23514' && e.message === 'secret_badge_locked'))
-  await server(() => q("update secret_badge_definitions set name = 'Renamed Fixture', description = 'Still synthetic.' where key = 'secret_fresh_fx'"))
+  await owner(() => q("update secret_badge_definitions set name = 'Renamed Fixture', description = 'Still synthetic.' where key = 'secret_fresh_fx'"))
   ok('name and description stay editable after the first award', (await one("select name from secret_badge_definitions where key = 'secret_fresh_fx'")).name === 'Renamed Fixture')
-  const keyChange = await failure(() => server(() => q("update secret_badge_definitions set key = 'secret_other_fx' where key = 'secret_fresh_fx'")))
+  const keyChange = await failure(() => owner(() => q("update secret_badge_definitions set key = 'secret_other_fx' where key = 'secret_fresh_fx'")))
   ok('a key never changes', keyChange?.code === '22023')
-  const deleted = await failure(() => server(() => q("delete from secret_badge_definitions where key = 'secret_fresh_fx'")))
+  const deleted = await failure(() => owner(() => q("delete from secret_badge_definitions where key = 'secret_fresh_fx'")))
   ok('an awarded definition cannot be deleted (23514 secret_badge_awarded)', deleted?.code === '23514' && deleted.message === 'secret_badge_awarded')
 
   await db.query("delete from user_badges where badge_key = 'secret_fresh_fx'")
   const afterRevoke = [
-    await failure(() => server(() => q("update secret_badge_definitions set spotify_id = 'spFreshDDDDDDDDDDDDDDD' where key = 'secret_fresh_fx'"))),
-    await failure(() => server(() => q("delete from secret_badge_definitions where key = 'secret_fresh_fx'"))),
-    await failure(() => server(() => q("update secret_badge_definitions set first_awarded_at = null where key = 'secret_fresh_fx'"))),
+    await failure(() => owner(() => q("update secret_badge_definitions set spotify_id = 'spFreshDDDDDDDDDDDDDDD' where key = 'secret_fresh_fx'"))),
+    await failure(() => owner(() => q("delete from secret_badge_definitions where key = 'secret_fresh_fx'"))),
+    await failure(() => owner(() => q("update secret_badge_definitions set first_awarded_at = null where key = 'secret_fresh_fx'"))),
   ]
   ok('every award revoked: the definition stays locked for good and its first award date is permanent',
     afterRevoke[0]?.message === 'secret_badge_locked' && afterRevoke[1]?.message === 'secret_badge_awarded' && afterRevoke[2]?.code === '22023')
 
   // Archive: no new awards for the key or its twin; restore resumes them.
-  await server(() => q("update secret_badge_definitions set archived_at = now() where key = 'secret_fresh_fx'"))
+  await owner(() => q("update secret_badge_definitions set archived_at = now() where key = 'secret_fresh_fx'"))
   await award(ALEX, [{ badge_key: 'secret_fresh_fx', scope_year: null }, { badge_key: 'secret_merch_fresh_fx', scope_year: null }])
   ok('an archived definition is never awarded again, nor its merch twin, until restored',
     !(await held(ALEX)).some((k) => k.startsWith('secret_fresh_fx') || k.startsWith('secret_merch_fresh_fx')))
-  await server(() => q("update secret_badge_definitions set archived_at = null where key = 'secret_fresh_fx'"))
+  await owner(() => q("update secret_badge_definitions set archived_at = null where key = 'secret_fresh_fx'"))
   await award(ALEX, [{ badge_key: 'secret_fresh_fx', scope_year: null, metadata: v1('2026-08-01') }, { badge_key: 'secret_merch_fresh_fx', scope_year: null, metadata: v1('2026-08-02') }])
   const restored = await held(ALEX)
   const twinYear = await failure(() => award(ALEX, [{ badge_key: 'secret_merch_fresh_fx', scope_year: 2026 }]))
@@ -151,13 +154,13 @@ export async function badgeRedesignChecks(db, ok) {
     ['secret_fresh_fx', 'secret_merch_fresh_fx'].every((k) => restored.includes(k)) && twinYear?.code === '22023')
 
   const [unused] = await define('secret_unused_fx')
-  await server(() => q('delete from secret_badge_definitions where id = $1', [unused.id]))
+  await owner(() => q('delete from secret_badge_definitions where id = $1', [unused.id]))
   ok('a definition never awarded can be deleted', !(await one("select count(*)::int c from secret_badge_definitions where key = 'secret_unused_fx'")).c)
 
   const projected = await member(BEA, () => q('select badge_key, secret_kind, secret_name from public.member_badges($1) order by badge_key', [ALEX]))
-  await server(() => q("update secret_badge_definitions set archived_at = now() where key = 'secret_fresh_fx'"))
+  await owner(() => q("update secret_badge_definitions set archived_at = now() where key = 'secret_fresh_fx'"))
   const archivedProjection = await member(BEA, () => q('select badge_key, secret_kind, secret_name from public.member_badges($1) order by badge_key', [ALEX]))
-  await server(() => q("update secret_badge_definitions set archived_at = null where key = 'secret_fresh_fx'"))
+  await owner(() => q("update secret_badge_definitions set archived_at = null where key = 'secret_fresh_fx'"))
   ok('other members see an earned secret and its twin, archived or not, and never a superseded, retired or orphan key',
     JSON.stringify(projected) === JSON.stringify(archivedProjection) &&
     projected.some((r) => r.badge_key === 'secret_fresh_fx' && r.secret_kind === 'artist' && r.secret_name === 'Renamed Fixture') &&
@@ -227,16 +230,16 @@ export async function badgeRedesignChecks(db, ok) {
     /permission denied/.test((await failure(() => member(ALEX, () => q(`select public.record_badge_backfill('{"members": 0, "failures": 0, "awards": 0}')`))))?.message ?? ''))
 
   m = await marked()
-  await server(() => q("insert into secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_audit_fx', 'spAuditAAAAAAAAAAAAAAA', 'Audit Fixture', 'Private words.', 'lifetime')"))
-  await server(() => q("update secret_badge_definitions set description = 'Other private words.', archived_at = '2026-12-01T00:00:00Z' where key = 'secret_audit_fx'"))
+  await owner(() => q("insert into secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_audit_fx', 'spAuditAAAAAAAAAAAAAAA', 'Audit Fixture', 'Private words.', 'lifetime')"))
+  await owner(() => q("update secret_badge_definitions set description = 'Other private words.', archived_at = '2026-12-01T00:00:00Z' where key = 'secret_audit_fx'"))
   await award(ALEX, [{ badge_key: 'secret_fresh_fx', scope_year: null }]) // already held: no definition change
-  await server(() => q("delete from secret_badge_definitions where key = 'secret_audit_fx'"))
+  await owner(() => q("delete from secret_badge_definitions where key = 'secret_audit_fx'"))
   const audited = await q("select entity_type, operation, changes from private.audit_changes where id > $1 order by id", [m])
   ok('secret definitions are audited as secret_badge: description presence only, archive as a value, first award date never',
     audited.map((c) => c.operation).join() === 'created,updated,deleted' && audited.every((c) => c.entity_type === 'secret_badge') &&
     !JSON.stringify(audited).includes('private words') && !JSON.stringify(audited).includes('first_awarded_at') &&
     audited[1].changes.archived_at?.to !== undefined, JSON.stringify(audited))
-  await server(() => q("insert into secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_stamp_fx', 'spStampAAAAAAAAAAAAAAA', 'Stamp Fixture', 'Synthetic.', 'lifetime')"))
+  await owner(() => q("insert into secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_stamp_fx', 'spStampAAAAAAAAAAAAAAA', 'Stamp Fixture', 'Synthetic.', 'lifetime')"))
   m = await marked()
   await award(BEA, [{ badge_key: 'secret_stamp_fx', scope_year: null, metadata: v1('2026-11-01') }])
   ok('the first award stamps the definition without an audit change (the date is excluded from the log)',

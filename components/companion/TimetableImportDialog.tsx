@@ -233,7 +233,7 @@ export function TimetableImportDialog({ festival, days: given, openDay, onClose,
             </>
           )}
         </DialogFooter>
-        <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="timetable" onDiscard={onClose} />
+        <DiscardConfirmDialog open={discardOpen} unsaved={text.trim() !== ''} onOpenChange={setDiscardOpen} subject="timetable" onDiscard={onClose} />
       </DialogContent>
     </Dialog>
   )

@@ -5,6 +5,7 @@ import { searchQueryParam } from '@/lib/api-schemas'
 import { VENUE_COLUMNS, entityWriteError, isMissingTableError } from '@/lib/entities'
 import { venueCreateSchema } from '@/lib/entity-schemas'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { createRequest, madeBefore, once } from '@/lib/create-once.server'
 
 // Venue identities for the show editor's selector (DEC-137). Runs on the member's session: members read and create
 // venues; RLS and column grants decide. Two venues may share a name (different cities, or a renamed room); nothing
@@ -74,7 +75,10 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
     }
-    const { data, error } = await supabase.from('venues').insert(parsed.data).select(VENUE_COLUMNS).single()
+    const create = createRequest(request, user.id)
+    let { data, error } = await once(supabase.from('venues').insert(parsed.data).select(VENUE_COLUMNS).single(), create)
+    const made = madeBefore('venues', error, create)
+    if (made) ({ data, error } = await supabase.from('venues').select(VENUE_COLUMNS).eq('id', made).single())
     if (error) {
       const mapped = entityWriteError(error)
       if (mapped.status === 500) console.error('Error creating venue:', error)

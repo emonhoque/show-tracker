@@ -2,9 +2,8 @@ import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
-import { COST_CATEGORIES, leastAmount } from '@/lib/costs'
+import { costsAlreadySaved } from '@/lib/costs'
 import { BATCH_REFUSED, expenseBatchSchema } from '@/lib/expense-schema'
-import { readJsonObject } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { whileOn } from '@/lib/feature-gate.server'
 
@@ -40,69 +39,6 @@ export const GET = whileOn('spending', memberGet(async ({ supabase, user }, requ
   }
 }))
 
-export const POST = whileOn('spending', async function (
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const parsedId = uuidParam.safeParse((await params).id)
-    if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
-    const showId = parsedId.data
-    const body = await readJsonObject(request)
-    if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
-    const { category, amount_minor, note } = body
-
-    const validCategories = COST_CATEGORIES.map(c => c.value)
-    if (!category || !validCategories.includes(category)) {
-      return NextResponse.json({ error: 'Invalid category' }, { status: 400 })
-    }
-
-    if (typeof amount_minor !== 'number' || !Number.isInteger(amount_minor) || amount_minor < leastAmount(category)) {
-      return NextResponse.json({ error: 'Invalid amount' }, { status: 400 })
-    }
-
-    const { data: show, error: showError } = await supabase
-      .from('shows')
-      .select('id')
-      .eq('id', showId)
-      .single()
-
-    if (showError || !show) {
-      return NextResponse.json({ error: 'Show not found' }, { status: 404 })
-    }
-
-    const sanitizedNote = note ? String(note).trim().slice(0, 200) : null
-
-    const { data, error } = await supabase
-      .from('show_costs')
-      .insert({
-        show_id: showId,
-        user_id: user.id,
-        category,
-        amount_minor,
-        currency: 'USD',
-        note: sanitizedNote,
-      })
-      .select()
-      .single()
-
-    if (error) {
-      console.error('Database error:', error)
-      return NextResponse.json({ error: 'Could not save the expense' }, { status: 500 })
-    }
-
-    return NextResponse.json(data, { status: 201 })
-  } catch (error) {
-    console.error('API error:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
-})
-
 // MAINT-19A: the expense editor saves every addition, edit and removal for one show at once. The database function
 // (MIG-047) runs in the member's own session, under the same owner-only grants and policies, and applies everything
 // or nothing. `expected` is the list the editor loaded; if the member's expenses changed since, nothing is saved.
@@ -132,6 +68,9 @@ export const PUT = whileOn('spending', async function (
 
     if (error) {
       if (error.code === 'PT409') {
+        const { data: now } = await supabase.from('show_costs').select('*').eq('show_id', parsedId.data).eq('user_id', user.id)
+          .order('created_at', { ascending: true }).order('id', { ascending: true })
+        if (now && costsAlreadySaved(parsed.data, now)) return NextResponse.json(now, { headers: { 'Cache-Control': 'private, no-store' } })
         return NextResponse.json({
           error: 'Your expenses for this show changed somewhere else since you started editing. Reload them, then make your changes again.',
           stale: true,

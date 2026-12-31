@@ -20,6 +20,9 @@ export const FUNCTIONS = {
   'public.admin_member_removal_preview': 'administrator', 'public.admin_remove_member': 'administrator', 'private.member_removal_plan': 'internal', 'private.remove_member_data': 'internal',
   'public.admin_member_history': 'administrator', 'public.admin_associate_history': 'administrator', 'public.admin_history_association_preview': 'administrator', 'public.admin_release_history': 'administrator',
   'private.consolidate_accounts': 'internal', 'private.consolidation_plan': 'internal',
+  // Accounts (V2.3.7)
+  'private.require_account_admin': 'internal', 'public.admin_suspend_account': 'administrator', 'public.admin_lift_suspension': 'administrator', 'public.admin_release_deletion': 'administrator', 'public.admin_plan_deletion': 'administrator', 'public.admin_stop_deletion': 'administrator',
+  'public.admin_appeals': 'administrator', 'public.admin_answer_appeal': 'administrator', 'public.admin_note_password_reset': 'administrator', 'public.admin_deletion_feedback': 'administrator',
   'private.require_invitation_admin': 'internal', 'public.claim_invitation_email': 'server', 'public.finish_invitation_email': 'server', 'public.invitation_email_state': 'server', 'public.regenerate_invitation_link': 'server',
   // Which features members have
   'public.set_feature_enabled': 'administrator', 'public.apply_feature_changes': 'administrator', 'public.admin_features': 'administrator',
@@ -76,15 +79,14 @@ export const TELLS_LESS_WITHOUT = {
 /** Functions that ask through a shared one: what that one asks for counts as theirs. */
 export const THROUGH = { require_badge_revoker: 'badges.revoke' }
 
-/** For one more release the previous application may call these with the server's key, naming an administrator (MIG-157). */
-export const ALSO_SERVER = ['public.revoke_secret_badge', 'public.reactivate_secret_badge']
+/** Functions with a rule for people that the server's key may call too. None since MIG-176. */
+export const ALSO_SERVER = []
 
 /** Table rules, as `table.rule`. */
 export const POLICIES = {
   'festival_branding.festival_branding_insert_managers': 'groups.manage', 'festival_branding.festival_branding_update_managers': 'groups.manage', 'festival_branding.festival_branding_delete_managers': 'groups.manage',
   'festival_info_items.festival_info_items_insert_managers': 'groups.manage', 'festival_info_items.festival_info_items_update_managers': 'groups.manage', 'festival_info_items.festival_info_items_delete_managers': 'groups.manage',
-  'show_series.show_series_delete_admins': 'administrator',
   'show_companion.show_companion_insert_managers': 'shows.manage', 'show_companion.show_companion_update_managers': 'shows.manage',
-  'shows.shows_delete_admins': 'administrator', 'venues.venues_delete_admins': 'administrator',
+  'shows.shows_delete_admins': 'administrator',
   'job_runs.job_runs_select_admins': 'administrator', 'notification_deliveries.notification_deliveries_select_admins': 'administrator',
 }

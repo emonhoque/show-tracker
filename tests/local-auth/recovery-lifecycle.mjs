@@ -10,7 +10,7 @@ import { stubResolution } from '../helpers/app/tsx-loader.mjs'
 
 
 /** A browser: a cookie jar that sends cookies by path and drops expired or emptied ones. */
-class Browser {
+export class Browser {
   jar = new Map()
   path = '/'
   store(name, value, options = {}) {
@@ -44,7 +44,7 @@ class Browser {
 }
 
 let installed = false
-async function install(ctx) {
+export async function install(ctx) {
   if (installed) return
   installed = true
   Object.assign(process.env, {
@@ -66,7 +66,7 @@ async function install(ctx) {
           delete: (name) => w.store(name, '', { path: '/' }),
         }
       }
-      export const headers = async () => new Headers({ origin: 'http://127.0.0.1:3000' })`,
+      export const headers = async () => new Headers({ origin: 'http://127.0.0.1:3000', ...(globalThis.__lifecycleBrowser.page ? { 'x-show-tracker-member': globalThis.__lifecycleBrowser.page } : {}) })`,
     'next/navigation': `export function redirect(path) { const e = new Error('NEXT_REDIRECT'); e.digest = 'NEXT_REDIRECT'; e.location = String(path); throw e }`,
   }
   registerHooks({
@@ -95,11 +95,12 @@ export async function recoveryLifecycle(ctx) {
   const where = (location) => { if (!location) return null; const u = new URL(location, origin); return u.pathname + u.search }
   const stand = (world, path = '/') => { globalThis.__lifecycleBrowser = world; world.path = path }
   const redirectOf = async (fn) => { try { const v = await fn(); return { returned: v } } catch (e) { if (e?.digest === 'NEXT_REDIRECT') return { redirect: e.location }; throw e } }
-  /** A page or API request the way a deployment serves it: the proxy first, then the handler when the proxy lets it through. */
-  async function request(world, method, path, handlers) {
+  /** A page or API request the way a deployment serves it: the proxy first, then the handler when the proxy lets it through. `world.page`: the member the page was made for. */
+  async function request(world, method, path, handlers, sent) {
     const url = new URL(path, origin)
     stand(world, url.pathname)
-    const req = new NextRequest(url, { method, headers: world.header(url.pathname) ? { cookie: world.header(url.pathname) } : {} })
+    const headers = { ...(world.header(url.pathname) ? { cookie: world.header(url.pathname) } : {}), ...(world.page ? { 'x-show-tracker-member': world.page } : {}) }
+    const req = new NextRequest(url, { method, headers, ...(sent ? { body: sent } : {}) })
     const gate = await proxy.updateSession(req)
     world.applyResponse(gate)
     if (gate.headers.get('x-middleware-next') !== '1') return { status: gate.status, location: where(gate.headers.get('location')), gated: true }
@@ -664,12 +665,27 @@ export async function recoveryLifecycle(ctx) {
     claimedByHolder: one(`select user_id from public.legacy_identities where id = '${claimedLegacy}'`).user_id,
     changerRow: JSON.stringify(rows(`select id, username, display_name from public.profiles where id = '${changer.signIn.id}'`)),
   })
-  const before = snapshot()
   const wChanger = new Browser()
   stand(wChanger, '/auth/login')
   await redirectOf(() => actions.login('', form({ email: changerEmail, password: changer.pass, next: '/' })))
   stand(wChanger, '/')
   await clearMail()
+  // ---- LR-185 two members on one browser (DR-554): the page made for the first acts for nobody once the second has signed in ----------------
+  const nameOf = (id) => one(`select display_name from public.profiles where id = '${id}'`).display_name
+  wChanger.page = holder.signIn.id // an old tab of the other member
+  const strayEdit = await request(wChanger, 'PATCH', '/api/profile', profileRoute, form({ display_name: 'Wrong Tab' }))
+  const strayEmail = await emailChange.requestEmailChange(null, form({ email: targetEmail }))
+  wChanger.page = undefined // a page of before this release
+  const unnamedEmail = await emailChange.requestEmailChange(null, form({ email: targetEmail }))
+  const nobodyMoved = one(`select nullif(email_change, '') as new_email from auth.users where id = '${changer.signIn.id}'`).new_email === null
+  rec('LR-185a', 'with real sessions of two members: a change from the first one\'s page is refused by the server (412, not 401), and neither profile changes',
+    strayEdit.gated && strayEdit.status === 412 && [holder, changer].every((one) => nameOf(one.signIn.id) !== 'Wrong Tab'), `${strayEdit.status}`)
+  rec('LR-185b', 'changing the sign-in email from that page, or from one that does not say whose it is, starts nothing, although the member has just signed in',
+    [strayEmail, unnamedEmail].every((answer) => !answer.ok && /Reload it/.test(answer.message)) && nobodyMoved, `${strayEmail.message} | ${unnamedEmail.message}`)
+  wChanger.page = changer.signIn.id
+  const ownEdit = await request(wChanger, 'PATCH', '/api/profile', profileRoute, form({ display_name: 'Own Tab' }))
+  rec('LR-185c', 'the member\'s own page saves as before, and the refusals did not end their session', ownEdit.status === 200 && nameOf(changer.signIn.id) === 'Own Tab', `${ownEdit.status} ${ownEdit.body?.slice(0, 80)}`)
+  const before = snapshot()
   const started = await emailChange.requestEmailChange(null, form({ email: targetEmail.toUpperCase() }))
   const viewPending = await emailChange.readEmailChange()
   const stillOld = (await signIn(changerEmail, changer.pass)).status === 200
@@ -719,6 +735,31 @@ export async function recoveryLifecycle(ctx) {
   stand(new Browser(), '/')
   const anonymous = await emailChange.requestEmailChange(null, form({ email: `nobody-${rand()}@example.test` }))
   rec('LR-110i', 'with no member session the email-change action refuses and sends nothing', !anonymous.ok && /Sign in again/.test(anonymous.message), anonymous.message)
+
+  // ---- LR-186 a suspended member with an open session (DEC-1073): told so everywhere, let back in by lifting it, and never by an old session ----
+  const wHeld = new Browser()
+  stand(wHeld, '/auth/login')
+  await redirectOf(() => actions.login('', form({ email: holderEmail, password: holder.pass, next: '/' })))
+  const suspend = (until) => psql(`update auth.users set banned_until = ${until} where id = '${holder.signIn.id}'`)
+  const callback = await load('app/auth/callback/route.ts')
+  suspend("now() + interval '100 years'")
+  const heldRead = await request(wHeld, 'GET', '/api/profile', profileRoute)
+  const heldChange = await request(wHeld, 'PATCH', '/api/profile', profileRoute, form({ display_name: 'While Suspended' }))
+  const heldSignIn = await request(wHeld, 'GET', '/auth/login')
+  const heldPage = await request(wHeld, 'GET', '/auth/suspended')
+  const said = [heldRead, heldChange].every((answer) => answer.status === 403 && /"code":"suspended"/.test(answer.body ?? ''))
+  rec('LR-186a', 'a suspended member with an open session is answered "suspended", not "signed out": reading and changing alike; the sign-in page leads to the page that says so, and that one is reached without a circle',
+    said && heldSignIn.location === '/auth/suspended' && heldPage.passed && nameOf(holder.signIn.id) !== 'While Suspended', `${heldRead.status} ${heldChange.status} ${heldSignIn.location}`)
+  const formAnswers = []
+  for (const pass of [holder.pass, 'not-the-password-1']) { stand(new Browser(), '/auth/login'); formAnswers.push((await redirectOf(() => actions.login('', form({ email: holderEmail, password: pass, next: '/' })))).returned) }
+  stand(new Browser(), '/auth/login')
+  const unknown = (await redirectOf(() => actions.login('', form({ email: `nobody-${rand()}@example.test`, password: password(), next: '/' })))).returned
+  rec('LR-186b', 'the sign-in form tells nobody that an account is suspended: the right password, a wrong one and an unknown address get one answer', formAnswers.every((answer) => typeof answer === 'string' && answer === unknown), String(unknown))
+  const fromProvider = await callback.GET(new NextRequest(new URL('/auth/callback?error=access_denied&error_code=user_banned&error_description=User+is+banned', origin)))
+  rec('LR-186c', 'a refused sign-in with a provider leads to the same page', where(fromProvider.headers.get('location')) === '/auth/suspended', String(where(fromProvider.headers.get('location'))))
+  suspend('null')
+  const lifted = await request(wHeld, 'GET', '/api/profile', profileRoute)
+  rec('LR-186d', 'once the suspension is lifted the member is answered again', lifted.status === 200, String(lifted.status))
 
   // ---- LR-111, LR-112 the codes in the same emails (FT-0380): they confirm and reset on the page that asked, and sign nobody in ----------
   /** The code Auth would put in the email, for an account that exists. Asking for it replaces the one before. */

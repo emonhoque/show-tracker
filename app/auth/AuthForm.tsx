@@ -13,7 +13,7 @@ import { AuthScreen } from './AuthScreen'
 import { InvitationWelcome, MembersWelcome } from './AuthWelcome'
 import { EnterCode } from './EnterCode'
 import { useConnectedSubmit } from '@/lib/hooks/use-connected-submit'
-import type { AuthOutcome } from '@/lib/auth/email-request'
+import { signInFailed, type AuthOutcome } from '@/lib/auth/email-request'
 import { MIN_PASSWORD_LENGTH, passwordRequirement } from '@/lib/auth/password-rule'
 import { registrationClosed, registrationUnavailable, type RegistrationMode } from '@/lib/auth/registration-words'
 import { ResendEmail } from './ResendEmail'
@@ -176,7 +176,12 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
                 <PasswordInput required name="confirmation" autoComplete="new-password" visibilityLabel="password confirmation" />
               </Field>
             )}
-            {(notConnected || error) && <Alert tone="danger">{notConnected || error}</Alert>}
+            {(notConnected || error) && (
+              <Alert tone="danger">
+                {notConnected || error}
+                {!notConnected && error === signInFailed && <> If your account was suspended, you can <Link href="/auth/suspended?from=sign-in" className="font-semibold underline underline-offset-4">appeal the decision</Link>.</>}
+              </Alert>
+            )}
             <Button type="submit" className="w-full" disabled={oauthPending} loading={pending}>
               {pending ? details.pending : details.submit}
             </Button>

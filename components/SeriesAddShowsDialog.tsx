@@ -63,7 +63,7 @@ function Form({ open, onOpenChange, seriesId, seriesName, onAdded, onCreateShow 
         <SeriesShowMoves picker={picker} />
       </DialogContent>
     </Dialog>
-    <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="group" onDiscard={() => onOpenChange(false)} />
+    <DiscardConfirmDialog open={discardOpen} unsaved={open && Boolean(chosen)} onOpenChange={setDiscardOpen} subject="group" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }

@@ -219,6 +219,8 @@ test('Registration & Members streams only the active tab’s server data and rep
     const calls = []
     globalThis.routeStatesRpc = (name, args) => {
       calls.push([name, args?.p_offset])
+      if (name === 'account_functions') return { data: { deletion: false, linking: false }, error: null }
+      if (name.startsWith('admin_')) return { data: { appeals: [], open: 0, feedback: [] }, error: null }
       return name === 'get_registration_settings'
         ? { data: { mode: 'invite_only', revision: 1, updated_at: '2026-12-04T00:00:00Z', changed_by_name: null }, error: null }
         : { data: { members: args.p_offset === 0 ? Array(25).fill(member) : [member], has_more: args.p_offset === 0 }, error: null }
@@ -234,12 +236,12 @@ test('Registration & Members streams only the active tab’s server data and rep
     assert.match(directory, /Fixture Account Role Administrator Joined .*Last sign-in .*Sign-in methods Google Email Verified/)
     calls.length = 0
     assert.match(await renderHtml({ tab: 'members', page: '2' }), /<img[^>]+src="https:\/\/lh3\.googleusercontent\.com\/a\/fixture-photo"/, 'FT-0031: the member photo shows beside the name')
-    assert.deepEqual(calls, [['list_registration_members', 25]])
+    assert.deepEqual(calls.filter(([name]) => name === 'list_registration_members'), [['list_registration_members', 25]])
     calls.length = 0
     const invitationsTab = await render({ tab: 'invitations' })
     assert.match(invitationsTab, /Invite member/)
     assert.doesNotMatch(invitationsTab, /Invite a member/, 'Overview owns the shortcut; the tab has its own button')
-    assert.deepEqual(calls, [])
+    assert.deepEqual(calls.filter(([name]) => name !== 'admin_appeals'), [], 'only the number on the Appeals tab')
   } finally {
     console.error = quiet
     delete globalThis.routeStatesRpc

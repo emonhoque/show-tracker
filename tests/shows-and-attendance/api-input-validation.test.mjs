@@ -51,7 +51,7 @@ registerHooks({
   },
 })
 const route = (path) => import(`../../app/api/${path}/route.ts`)
-const shows = await route('shows'), showCosts = await route('shows/[id]/costs'), costs = await route('costs/[costId]')
+const shows = await route('shows'), costs = await route('costs/[costId]')
 const rsvp = await route('rsvp'), rsvpRemove = await route('rsvp/remove'), merch = await route('merch'), merchItem = await route('merch/[id]')
 const releases = await route('releases'), invitations = await route('invitations/admin'), mapping = await route('invitations/admin/[id]/legacy-identities')
 const legacyAdmin = await route('legacy-identities/admin')
@@ -62,7 +62,6 @@ const ctx = (params) => ({ params: Promise.resolve(params) })
 
 const cases = [
   ['POST /api/shows', (b) => shows.POST(post('/api/shows', b))],
-  ['POST /api/shows/[id]/costs', (b) => showCosts.POST(post(`/api/shows/${SHOW}/costs`, b), ctx({ id: SHOW }))],
   ['PATCH /api/costs/[costId]', (b) => costs.PATCH(post(`/api/costs/${SHOW}`, b, 'PATCH'), ctx({ costId: SHOW }))],
   ['POST /api/rsvp', (b) => rsvp.POST(post('/api/rsvp', b))],
   ['POST /api/rsvp/remove', (b) => rsvpRemove.POST(post('/api/rsvp/remove', b))],

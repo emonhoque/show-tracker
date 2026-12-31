@@ -455,7 +455,7 @@ function InviteDialog({ open, onClose, onCreated, returnFocus, allowance }: {
           )}
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="item" extra="The invitation was not created." onDiscard={close} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={dirty} onOpenChange={setDiscardOpen} subject="item" extra="The invitation was not created." onDiscard={close} />
     </>
   )
 }

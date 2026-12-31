@@ -119,7 +119,7 @@ export function FestivalColorDialog({ festivalId, name, accent, proposed = null,
         </form>
       </DialogContent>
     </Dialog>
-    <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="group" onDiscard={onClose} />
+    <DiscardConfirmDialog open={discardOpen} unsaved={changed} onOpenChange={setDiscardOpen} subject="group" onDiscard={onClose} />
     </>
   )
 }

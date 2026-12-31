@@ -1,9 +1,7 @@
 // Vercel Blob store trust (DEC-076, revising DEC-075).
 //
-// V1 and V2 deliberately share ONE Blob store and the existing BLOB_READ_WRITE_TOKEN
-// (an owner-approved architectural decision, see docs/v2/SECURITY.md "Shared Blob
-// store"). There is no V2 store and no separate directory structure. What this module
-// does instead is keep the application from trusting or writing to ANY OTHER store:
+// Every public picture is in ONE Blob store, the one V1 filled before; its pictures are still
+// in use. This module keeps the application from trusting or writing to ANY OTHER store:
 //
 //   * reads (avatar allow-list, image proxy, CSP, next/image): the trusted store's host
 //     exactly, never `*.public.blob.vercel-storage.com`, because anyone can create a store;

@@ -213,7 +213,7 @@ export async function auditLogChecks(db, ok) {
   events = await recorded(() => member(ADMIN, () => db.query('update shows set series_id = $1 where id = any($2)', [group, [S, other]])))
   ok('adding several shows to a group is one event naming the group on each show',
     events.length === 1 && events[0].changes.length === 2 && events[0].changes.every((c) => c.changes.series_id.to.name === 'Harbor Lights'), JSON.stringify(events))
-  events = await recorded(() => member(ADMIN, () => db.query('delete from show_series where id = $1', [group])))
+  events = await recorded(() => member(ADMIN, () => db.query('select public.delete_group($1)', [group])))
   ok('deleting a group records it and every show it releases in one event, still naming the deleted group',
     events.length === 1 && events[0].actor_is_admin === true && events[0].changes.length === 3 &&
     events[0].changes[0].operation === 'deleted' && events[0].changes[0].entity_label === 'Harbor Lights' &&
@@ -223,7 +223,7 @@ export async function auditLogChecks(db, ok) {
   ok('venue edits are recorded', events[0]?.changes[0]?.entity_type === 'venue' && fields(events[0].changes[0]) === 'address')
   events = await recorded(async () => {
     const spare = (await member(BEA, () => one("insert into venues(name, city) values ('Spare Hall', 'Salem') returning id"))).id
-    await member(ADMIN, () => db.query('delete from venues where id = $1', [spare]))
+    await member(ADMIN, () => db.query('select public.delete_unused_venue($1)', [spare]))
   })
   ok('venue creation and deletion are recorded', events.map((e) => e.changes[0].operation).join() === 'created,deleted')
 

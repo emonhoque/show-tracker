@@ -326,19 +326,6 @@
   block-size: 1.25rem;
 }
 
-/* The code from the email: one field, so a paste, a password manager and the iPhone's own suggestion all fill it. */
-.auth-content .auth-code {
-  justify-self: center;
-  inline-size: min(100%, 17rem);
-  block-size: 3.5rem;
-  padding-inline-start: 0.4em;
-  font-size: 1.625rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.4em;
-  text-align: center;
-}
-
 /* Setting up (DEC-827): the photo beside the name, the pronouns folded away, and the name-sharing choice. */
 .auth-profile {
   display: grid;

@@ -31,6 +31,8 @@ export function oauthFailureNotice(params: URLSearchParams) {
   if (code === 'email_not_confirmed' || code === 'provider_email_needs_verification' ||
     description.includes('verified email is required') ||
     description.includes('error getting user email from external provider')) return 'oauth_email_required'
+  // What Auth says when the database refuses it (MIG-175): the address is known here, but this account at Google or Discord is not connected to it.
+  if (description.includes('error creating identity') || description.includes('sign-in method is not confirmed yet')) return 'method_not_connected'
   if (error === 'access_denied' || code === 'access_denied' || description.includes('access_denied')) return 'oauth_cancelled'
   return 'auth_callback_failed'
 }

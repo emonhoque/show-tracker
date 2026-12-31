@@ -4,7 +4,7 @@ import { createStoredZip } from '@/lib/show-import/zip'
 import type { CardSummary, JournalApi } from './client'
 import { photoIdsOf, textOf } from './document'
 import { drawPicture } from './draw/card'
-import { imageName } from './image'
+import { imageName } from './image-name'
 import { readPhotos, draftOf } from './open'
 import { Pictures } from './photos'
 

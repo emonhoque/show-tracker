@@ -61,12 +61,13 @@ const stubs = {
   '@/components/TicketEditorDialog': 'export const TicketEditorDialog = () => null',
   '@/components/DuplicateShowDialog': 'export const DuplicateShowDialog = () => null',
   '@vercel/blob': `
+    export const list = async () => ({ blobs: [], hasMore: false });
     export const put = (...args) => globalThis.routeTestBlob.put(...args)
     export const del = (...args) => globalThis.routeTestBlob.del(...args)
   `,
   'server-only': '',
   'next/navigation': 'export function redirect(path) { throw new Error(path) }',
-  'next/headers': 'export const cookies = async () => ({ get() {}, set(...a) { (globalThis.routeTestCookieOps ??= []).push(["set", ...a]) }, delete(...a) { (globalThis.routeTestCookieOps ??= []).push(["delete", ...a]) } }); export const headers = async () => new Headers({ origin: "http://localhost" })',
+  'next/headers': 'export const cookies = async () => ({ get() {}, set(...a) { (globalThis.routeTestCookieOps ??= []).push(["set", ...a]) }, delete(...a) { (globalThis.routeTestCookieOps ??= []).push(["delete", ...a]) } }); export const headers = async () => new Headers({ origin: "http://localhost", ...(globalThis.routeTestSession?.user ? { "x-show-tracker-member": globalThis.routeTestPage ?? globalThis.routeTestSession.user.id } : {}) })',
   // Link renders a plain anchor: the real component needs the App Router context.
   '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
@@ -737,7 +738,7 @@ test('malformed UUIDs are rejected before route data access', async () => {
   const routes = [
     [calendar, 'id', ['GET']],
     [costs, 'costId', ['PATCH', 'DELETE']],
-    [showCosts, 'id', ['GET', 'POST']],
+    [showCosts, 'id', ['GET', 'PUT']],
     [showDetail, 'id', ['PUT', 'DELETE']],
     [duplicateShow, 'id', ['POST']],
     [artist, 'id', ['DELETE']],
@@ -1905,6 +1906,8 @@ test('OAuth failures use safe notices and reject a session with missing or uncon
     ['error=provider_email_needs_verification&error_code=provider_email_needs_verification', 'oauth_email_required'],
     ['error=hook_error&error_description=Registration+requires+a+valid+invitation.', 'invitation_required'],
     ['error=hook_error&error_description=Registration+is+currently+closed.', 'signup_not_allowed'],
+    ['error=server_error&error_code=unexpected_failure&error_description=Error+creating+identity', 'method_not_connected'],
+    ['error=server_error&error_description=ERROR%3A+This+sign-in+method+is+not+confirmed+yet.+%28SQLSTATE+42501%29', 'method_not_connected'],
     ['error=server_error&error_description=do-not-echo-provider-details', 'auth_callback_failed'],
     ['code=missing', 'oauth_email_required'],
     ['code=unverified', 'oauth_email_required'],
@@ -1974,7 +1977,7 @@ test('member search loads every authorized page and can match a later name witho
   assert.deepEqual(offsets, [0, 25])
   assert.equal(result.members?.length, 26)
   assert.deepEqual(result.members?.filter((row) => matchesSearch([row.display_name], 'ADA love')), [
-    { ...entry, display_name: 'Áda Lovelace' },
+    { ...entry, display_name: 'Áda Lovelace', condition: null },
   ])
 })
 
@@ -2696,6 +2699,10 @@ test('member removal actions require a session, validate input and map every dat
   assert.match((await previewMemberRemoval('not-a-uuid')).error, /Choose a member/)
   assert.match((await removeMember({ userId: 'not-a-uuid', confirm: 'x', digest })).error, /Type the username/)
   assert.match((await removeMember({ userId: target, confirm: 'x', digest: 'short' })).error, /Type the username/)
+  // A page that was made for another administrator, or does not say for whom, removes nobody (DR-554).
+  globalThis.routeTestPage = target
+  assert.match((await removeMember({ userId: target, confirm: 'x', digest })).error, /Reload it/)
+  delete globalThis.routeTestPage
 
   // Preview: the RPC name and argument, the parsed shape, and the three refusal states.
   let reply

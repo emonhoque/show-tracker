@@ -9,21 +9,23 @@ import { getSupabasePublicEnv } from './env'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
 import { sessionCookieOptions } from './session-cookie'
-import { couldNotCheck, markUnchecked } from '@/lib/supabase/unchecked'
+import { couldNotCheck, markHeld, markUnchecked } from '@/lib/supabase/unchecked'
+import { isLeaving, isSuspension } from '@/lib/account-state'
 
 /**
  * Per-request Supabase client acting as the signed-in user.
  * All user-facing reads/writes go through this client so RLS applies.
  * Create a new client for every request; never share one across requests.
  */
-export async function createSupabaseServerClient() {
+/** `heading`: headers for the Data API and the file store only, never for Auth, for the one reader that needs them (lib/accounts/export.server.ts). */
+export async function createSupabaseServerClient(heading?: Readonly<Record<string, string>>) {
   assertV2SupabaseEnv('public')
   const cookieStore = await cookies()
   const { url, publishableKey } = getSupabasePublicEnv()
 
   return createServerClient(url, publishableKey, {
     // Demo Mode (TD-01b): Supabase is answered in-process from the visitor's private synthetic database.
-    global: { fetch: isDemoMode() ? demoFetch : limitedFetch },
+    global: { fetch: isDemoMode() ? demoFetch : heading ? withHeading(heading) : limitedFetch },
     cookieOptions: sessionCookieOptions(),
     cookies: {
       getAll() {
@@ -39,6 +41,13 @@ export async function createSupabaseServerClient() {
       },
     },
   })
+}
+
+const withHeading = (heading: Readonly<Record<string, string>>): typeof fetch => (input, init) => {
+  if (!/^\/(rest|storage)\/v1\//.test(new URL(input instanceof Request ? input.url : String(input)).pathname)) return limitedFetch(input, init)
+  const headers = new Headers(init?.headers)
+  for (const [name, value] of Object.entries(heading)) headers.set(name, value)
+  return limitedFetch(input, { ...init, headers })
 }
 
 /** Demo Mode only: loads the demo adapter on first use, so no other deployment ever imports it. */
@@ -70,7 +79,7 @@ const oneRequest = new AsyncLocalStorage<{ client?: MemberClient; verified?: Ret
 export const sharingSession = <T>(run: () => T): T => oneRequest.run({}, run)
 
 /** One client and one Auth check per render (React's request cache). Outside a render, as in a route handler, it caches nothing. */
-const clientOfRender = cache(createSupabaseServerClient)
+const clientOfRender = cache(() => createSupabaseServerClient())
 const memberClient = (): MemberClient => {
   const shared = oneRequest.getStore()
   return shared ? shared.client ??= createSupabaseServerClient() : clientOfRender()
@@ -101,7 +110,9 @@ export async function claimedMemberOrUnchecked(): Promise<ClaimedMember | 'unche
   const supabase = await memberClient()
   const { data, error } = await supabase.auth.getClaims()
   if (error && isNoAnswer(error)) markUnchecked(supabase)
+  if (isSuspension(error)) markHeld(supabase, 'suspended')
   const claims = data?.claims
+  if (isLeaving(claims)) { markHeld(supabase, 'leaving'); return null }
   if (claims?.sub && claims.is_anonymous !== true && hasPrimaryCredential(claims)) return { supabase, userId: claims.sub }
   return couldNotCheck(supabase) ? 'unchecked' : null
 }
@@ -126,7 +137,9 @@ export async function readAsMember<T>(read: (session: MemberSession) => Promise<
   const { data, error } = await supabase.auth.getClaims()
   const claims = data?.claims
   if (error && isNoAnswer(error)) markUnchecked(supabase)
-  if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims)) return { supabase, user: null }
+  if (isSuspension(error)) markHeld(supabase, 'suspended')
+  if (isLeaving(claims)) markHeld(supabase, 'leaving')
+  if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims) || isLeaving(claims)) return { supabase, user: null }
   const reading = read({ supabase, user: { id: claims.sub } })
   reading.catch(() => {}) // awaited below, and only for a verified member
   const { user } = await checking
@@ -162,6 +175,7 @@ async function verify(supabase: MemberSession['supabase']) {
   if (error) {
     const unavailable = isNoAnswer(error)
     if (unavailable) markUnchecked(supabase)
+    if (isSuspension(error)) markHeld(supabase, 'suspended')
     return { supabase, user: null, unavailable }
   }
   if (!data.user || data.user.is_anonymous) return { supabase, user: null, unavailable: false }
@@ -169,5 +183,7 @@ async function verify(supabase: MemberSession['supabase']) {
   // session, is verified by the Auth server but is not a member session, so no caller ever sees it as one.
   const { data: claims } = await supabase.auth.getClaims()
   if (claims?.claims.sub !== data.user.id || !hasPrimaryCredential(claims.claims)) return { supabase, user: null, unavailable: false }
+  // Planned to be deleted: signed in, but only for the page of that state (lib/accounts/holder.server.ts). The database refuses the rest as well.
+  if (isLeaving(data.user)) { markHeld(supabase, 'leaving'); return { supabase, user: null, unavailable: false } }
   return { supabase, user: data.user, unavailable: false }
 }

@@ -19,6 +19,7 @@ import { noTicket, type MyTicket } from '@/lib/tickets'
 import type { Show } from '@/lib/types'
 import type { TicketAnswer } from '@/components/TicketQuestion'
 import type { GuestControl } from '@/components/ShowGuests'
+import { fetchNew } from '@/lib/create-once'
 
 type RsvpChoice = 'going' | 'maybe' | 'not_going' | null
 
@@ -96,7 +97,7 @@ export function useShowInteractions({ show, isPast: started, onRSVPUpdate, onTic
     setLoading(true)
     setDuplicateError(undefined)
     try {
-      const response = await fetch(`/api/shows/${show.id}/duplicate`, {
+      const response = await fetchNew(`/api/shows/${show.id}/duplicate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       })

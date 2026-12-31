@@ -216,6 +216,14 @@ const PINNED_INCREMENTAL = {
   '20270122001000_retire_feature_checks.sql': '4b521a31305edb683a8ab92890cccee87eb6755e9c71ad01249aab5beee8e40b',
   '20270122001100_correction_wording.sql': 'e65f857f5052383d9ee6cf0a7139eb91e0f878cb0fe578abd8630763432be683',
   '20270122001200_review_corrections.sql': 'c5666802fc29030c3bcba59fa94c98d831c00e815b14cf2e7651edeef4c6ed64',
+  '20270123000000_checked_show_fields.sql': '4432a84b19a48d6a28d448d079a7998c31b391d43dbdc06fd0b0f53544dd53d2',
+  '20270123000100_repeated_create_requests.sql': '5eff43b6e56c3725d1771dea5b72c4508ebaa8eccfb6a87e51a054b3e4768389',
+  '20270123000200_account_states.sql': 'afc7952e5ea45407eacaae8f91c15fc4884c7150d88a3a7dfb6681681fb94e23',
+  '20270123000300_account_deletion.sql': '3c4f4d697375cf149f9883236cbeaea3c607e77eba109e9096155e9fd7165395',
+  '20270123000400_sign_in_methods.sql': '60833947ad66a58de0ca0044896f562847e3caf17c0bc0184839cdd0d8f08c0e',
+  '20270123000500_withdraw_old_rights.sql': '7f37bd993f3071e25d15ea196af5792731ebdbb1ffcce54105523213ae4ebd25',
+  '20270123000600_old_discord_tables.sql': '0c01651511fc7c1ec36a06443058ee27d7829113b6e75dc75716fd082ba1e23b',
+  '20270123000700_account_records.sql': '4f32bd635c1db02ef1cd92834bbfd687ad20b587d707aa6f15614fd20870a6e8',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
@@ -300,6 +308,15 @@ test('a synthetic future migration is pinned on its own, and every tampering wit
     writeFileSync(join(dir, `${LAST}_baseline_r1_security.sql`), 'select 1;\n')
     assert.deepEqual(check(pins2), [])
   } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('a migration that is not pinned yet waits at most five seconds for a lock, and its work has no time limit (supabase/README.md)', () => {
+  for (const [file, text] of incrementalFiles()) {
+    if (file in PINNED_INCREMENTAL) continue // final: older ones were written before this rule and are never edited
+    const statements = text.replace(/\r\n/g, '\n').replace(/^--.*\n/gm, '').trimStart()
+    assert.ok(statements.startsWith("begin;\nset local lock_timeout = '5s';\n"), `${file}: put \`set local lock_timeout = '5s';\` directly after \`begin;\``)
+    assert.doesNotMatch(text, /^\s*set\s+(local\s+|session\s+)?(statement_timeout|transaction_timeout)\b/im, `${file}: the limit is on waiting, not on running`)
+  }
 })
 
 test('no synthetic migration file is kept in the repository', () => {

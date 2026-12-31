@@ -2,7 +2,8 @@ import 'server-only'
 import { notFound, redirect } from 'next/navigation'
 import { uuidParam } from '@/lib/api-schemas'
 import { isEntitySlug } from '@/lib/entities'
-import { couldNotCheck } from '@/lib/supabase/unchecked'
+import { couldNotCheck, heldState } from '@/lib/supabase/unchecked'
+import { HELD_PATHS } from '@/lib/account-state'
 import { readAsMember, type MemberSession } from '@/lib/supabase/server'
 
 // Readable detail-page addresses (MAINT-15 part A, MIG-043). The page parameter is a UUID or a slug; the UUID stays the
@@ -59,6 +60,8 @@ export async function resolveNamedEntityPage(type: EntityRouteType, param: strin
   if (!found.user) {
     // Nobody could say who is asking: the error page with its "Try again", not "no such page".
     if (couldNotCheck(found.supabase)) throw new Error('Your sign-in could not be checked.')
+    const held = heldState(found.supabase)
+    if (held) redirect(HELD_PATHS[held])
     if (uuid.success) return { id: uuid.data, name: null }
     notFound()
   }

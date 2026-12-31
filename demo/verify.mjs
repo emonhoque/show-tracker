@@ -83,8 +83,13 @@ check(!going(before, 'jordan'), 'baseline: Jordan is not going to the chosen sho
 
 const rsvp = await api(a.page, '/api/rsvp', { method: 'POST', body: JSON.stringify({ show_id: target.id, status: 'going' }) })
 check(rsvp.status === 200, 'RSVP going is saved', JSON.stringify(rsvp))
-const cost = await api(a.page, `/api/shows/${target.id}/costs`, { method: 'POST', body: JSON.stringify({ category: 'food_drink', amount_minor: 1234, note: 'verify.mjs' }) })
-check(cost.status === 200 || cost.status === 201, 'an expense is saved', JSON.stringify(cost))
+// As the application saves them: every change of a show's expenses in one request, which names what was there.
+const addExpense = async (item) => {
+  const there = (await api(a.page, `/api/shows/${target.id}/costs`)).body ?? []
+  return api(a.page, `/api/shows/${target.id}/costs`, { method: 'PUT', body: JSON.stringify({ expected: there.map(({ id, updated_at }) => ({ id, updated_at })), inserts: [item] }) })
+}
+const cost = await addExpense({ category: 'food_drink', amount_minor: 1234, note: 'verify.mjs' })
+check(cost.status === 200, 'an expense is saved', JSON.stringify(cost))
 const ticket = await api(a.page, `/api/shows/${target.id}/ticket`, { method: 'PUT', body: JSON.stringify({ status: 'secured', providerOverride: null, accessMethod: null }) })
 check(ticket.status === 200, 'ticket status is saved', JSON.stringify(ticket))
 const theme = await api(a.page, '/api/profile/preferences', { method: 'PATCH', body: JSON.stringify({ theme_id: 'lemonade', appearance_mode: 'light' }) })
@@ -100,8 +105,8 @@ check(JSON.stringify(costs.body).includes('verify.mjs'), 'the expense survives a
 if (second) {
   await a.page.goto(`${second}/`)
   check(going(await api(a.page, `/api/rsvps/${target.id}`), 'jordan'), 'a second server process sees the visitor\'s RSVP')
-  const there = await api(a.page, `/api/shows/${target.id}/costs`, { method: 'POST', body: JSON.stringify({ category: 'parking', amount_minor: 900, note: 'second process' }) })
-  check(there.status === 200 || there.status === 201, 'the second process saves an expense', JSON.stringify(there).slice(0, 200))
+  const there = await addExpense({ category: 'parking', amount_minor: 900, note: 'second process' })
+  check(there.status === 200, 'the second process saves an expense', JSON.stringify(there).slice(0, 200))
   await a.page.goto(`${base}/`)
   const back = await api(a.page, `/api/shows/${target.id}/costs`)
   check(JSON.stringify(back.body).includes('second process') && JSON.stringify(back.body).includes('verify.mjs'), 'the first process sees both expenses', JSON.stringify(back).slice(0, 300))
@@ -132,7 +137,8 @@ const memberAudit = await api(a.page, '/api/audit/admin')
 check(memberAudit.status === 403 || memberAudit.status === 401, 'a member cannot read the audit log', String(memberAudit.status))
 
 // Refused operations.
-const cron = await a.page.evaluate(async () => (await fetch('/api/cron/apple-music-releases', { headers: { Authorization: 'Bearer anything' } })).status)
+// Asked from outside the page: a page that is told 401 takes its session for over and leaves (lib/member-session.ts).
+const cron = (await a.page.request.get(`${base}/api/cron/apple-music-releases`, { headers: { Authorization: 'Bearer anything' } })).status()
 check(cron === 401 || cron === 403, 'scheduled jobs are refused', String(cron))
 const proxy = await api(a.page, '/api/image-proxy?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fx')
 check(proxy.status === 403 && proxy.body?.demo === true, 'the image proxy refuses outside images in the demo', JSON.stringify(proxy))

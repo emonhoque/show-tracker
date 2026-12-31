@@ -1,9 +1,11 @@
 import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { demoRestriction } from '@/lib/demo/restrictions'
 import { presaleSchema } from '@/lib/presale-schemas'
 import { PRESALE_MIN_LEAD_MINUTES, presaleInstant } from '@/lib/presales'
 import { setInstants } from '@/lib/show-editor/set-times'
+import type { LineupEntry } from '@/lib/entities'
 import type { SaveDetails } from '@/lib/show-entities'
 
 // What a show request may carry besides the show and its lineup (V2.2.5, DEC-946): the set times the form changed and one new presale. Both
@@ -49,4 +51,29 @@ export function parseSaveDetails(body: Record<string, unknown>): Parsed {
       presale,
     }),
   }
+}
+
+/**
+ * Whether the set times are already stored as sent. The answer to a save can be lost, and the member sends the same one again: the database
+ * refuses its set times, because they are no longer those that the form had loaded, but this very save made them so.
+ */
+export async function setTimesAlreadySaved(supabase: SupabaseClient, showId: string, { setTimes }: SaveDetails, lineup: readonly LineupEntry[] | null): Promise<boolean> {
+  const [entries, items] = await Promise.all([
+    supabase.from('show_lineup').select('id, billed_name, artist_id').eq('show_id', showId).order('slot')
+      .overrideTypes<{ id: string; billed_name: string; artist_id: string | null }[], { merge: false }>(),
+    supabase.from('show_schedule_items').select('id, entry_id, starts_at, ends_at').eq('show_id', showId).eq('kind', 'set')
+      .overrideTypes<{ id: string; entry_id: string | null; starts_at: string; ends_at: string | null }[], { merge: false }>(),
+  ])
+  if (!entries.data || !items.data) return false
+  // A set belongs to a place in the lineup that was sent with it, so the places have to be the same.
+  if (lineup && (lineup.length !== entries.data.length
+    || lineup.some((entry, slot) => entry.name.trim() !== entries.data[slot].billed_name || (entry.artist_id || null) !== entries.data[slot].artist_id))) return false
+  const at = (instant: string | null) => (instant ? Date.parse(instant) : null)
+  return setTimes.every((set) => {
+    const entry = lineup ? entries.data[set.slot] : entries.data.find(({ id }) => id === set.entry_id)
+    if (!entry) return false
+    const stored = items.data.filter((item) => item.entry_id === entry.id || item.id === set.item_id)
+    if (!set.starts_at) return stored.length === 0
+    return stored.length === 1 && at(stored[0].starts_at) === at(set.starts_at) && at(stored[0].ends_at) === at(set.ends_at)
+  })
 }

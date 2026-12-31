@@ -17,7 +17,7 @@ export type ReadSection = (own: Own) => Promise<Section>
  * member. So the member's id is always part of the question. `columns` may join shared records (a show, venue, artist, group, set), never
  * another table with rows of members (tests/db/features/personal-export-database.mjs checks both).
  */
-export function readOwn<T>({ db, userId }: Own, table: string, columns: string, order: readonly [string, ...string[]]): Promise<T[]> {
+export function readOwn<T>({ db, userId }: Pick<Own, 'db' | 'userId'>, table: string, columns: string, order: readonly [string, ...string[]]): Promise<T[]> {
   return readAll<T>((from, to) => {
     let query = db.from(table).select(columns, { count: 'exact' }).eq('user_id', userId)
     for (const column of order) query = query.order(column)

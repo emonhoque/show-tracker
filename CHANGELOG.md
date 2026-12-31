@@ -4,6 +4,29 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.7] - 2026-12-30
+
+What you save is safer: no change overwrites somebody else's, nothing is added twice, and a tab never saves for the wrong person. Administrators can suspend an account, and whoever is suspended can appeal. The update does not remove or change member data.
+
+### Improved
+- **Two people edit the same show** — If somebody changed the same detail while your form was open, nothing is overwritten. You are told, what you typed stays, and you can load their changes.
+- **Nothing twice** — If the connection drops while you add a show, a venue, a group, merchandise or a presale, saving again does not create a second one.
+- **Shared devices** — When another member signs in, tabs that are still open reload before they can save anything. Signing out ends every tab of the browser and first asks about unsaved changes in any of them.
+- **Appeals** — If your account was suspended, you can appeal from the sign-in page with a code sent to your email. The answer comes by email.
+
+### For administrators and maintenance
+- **Suspend and lift** — In Registration & Members, a full administrator can suspend a member with a reason. All of their sessions end at once, and a new sign-in is needed after the suspension is lifted. Full administrators cannot be suspended.
+- **Appeals** — A new tab in Registration & Members shows the message, the decision it is about and its state. An answer is sent by email and does not lift anything by itself.
+- **Members by status** — The list can show active, suspended and leaving members, and each row says which it is.
+- **Password reset email** — A full administrator can send a member the usual email. Nobody sees a password or a link.
+- **Deleting an account, not turned on yet** — A deletion is scheduled 14 days ahead by the member or a full administrator, can be stopped until then, and waits while an appeal is open. If the member is suspended meanwhile, it waits until an administrator has reviewed it. Until then the member can still download their data and the photos on their Journal cards. It is turned on after its security review. Until then "Remove member" works as before.
+- **Connecting Google or Discord, not turned on yet** — With a code sent to your email, and only after you confirm whose account it is.
+- **Audit log** — It also records suspensions, scheduled deletions, appeals and sent password emails.
+- **Unused merchandise pictures** — They are listed for a later clean-up. No picture is deleted.
+- **Suspensions and deletions survive a restored backup** — What was decided is also kept outside the database, in a private place, without names or email addresses. After a restored backup it is applied again. A second, separate place is set up before account deletion is turned on.
+
+---
+
 ## [2.3.6] - 2026-12-30
 
 Members can suggest corrections to shared records, and full administrators can give members access to parts of Administration. The update does not remove or change member data.

@@ -102,9 +102,11 @@ test('a session that is really over still ends: refused, revoked or used up', as
   for (const code of ['refresh_token_not_found', 'refresh_token_already_used', 'session_expired', 'session_not_found', 'user_banned']) {
     const seen = auth(t, { renewals: [() => json(400, { code, message: code }), () => json(400, { code, message: code })] })
     const page = await ask('/shows')
-    assert.deepEqual([page.status, page.location, page.deleted], [307, 'http://localhost/auth/login?next=%2Fshows', true], code)
+    // A suspended member is told so instead (tests/auth/suspended.test.mjs); the session ends all the same.
+    const told = code === 'user_banned'
+    assert.deepEqual([page.status, page.location, page.deleted], [307, told ? 'http://localhost/auth/suspended' : 'http://localhost/auth/login?next=%2Fshows', true], code)
     const api = await ask('/api/shows/past')
-    assert.deepEqual([api.status, api.deleted], [401, true], code)
+    assert.deepEqual([api.status, api.deleted], [told ? 403 : 401, true], code)
     assert.equal(seen.renewals, 2, 'a real refusal is not asked again')
     t.mock.restoreAll()
   }

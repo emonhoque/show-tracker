@@ -11,6 +11,22 @@ const labels = {
   discord: 'Continue with Discord',
 }
 
+/** Google's or Discord's own mark, for the appearance in use. */
+export function ProviderMark({ provider }: { provider: OAuthProvider }) {
+  return (
+    <span className="oauth-provider-mark">
+      {provider === 'google' ? (
+        <Image className="oauth-google-mark" src="/google.svg" alt="" unoptimized width={20} height={20} />
+      ) : (
+        <>
+          <Image className="oauth-discord-light" src="/discord.svg" alt="" unoptimized width={20} height={15} />
+          <Image className="oauth-discord-dark" src="/discord-white.svg" alt="" unoptimized width={20} height={15} />
+        </>
+      )}
+    </span>
+  )
+}
+
 export function OAuthProviderButton({ provider, disabled }: {
   provider: OAuthProvider
   disabled?: boolean
@@ -21,18 +37,7 @@ export function OAuthProviderButton({ provider, disabled }: {
   return (
     <Button type="submit" name="provider" value={provider} variant="outline"
       className="oauth-provider-button" loading={loading} disabled={disabled || form.pending}>
-      {!loading && (
-        <span className="oauth-provider-mark">
-          {provider === 'google' ? (
-            <Image className="oauth-google-mark" src="/google.svg" alt="" unoptimized width={20} height={20} />
-          ) : (
-            <>
-              <Image className="oauth-discord-light" src="/discord.svg" alt="" unoptimized width={20} height={15} />
-              <Image className="oauth-discord-dark" src="/discord-white.svg" alt="" unoptimized width={20} height={15} />
-            </>
-          )}
-        </span>
-      )}
+      {!loading && <ProviderMark provider={provider} />}
       <span>{labels[provider]}</span>
     </Button>
   )

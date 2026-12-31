@@ -5,7 +5,7 @@ import { dbSession } from '../../helpers/database/db-session.mjs'
 import { ACCESS, holdPermissions, mayPass, seedAccessRoles, setAreaDelegates } from '../../helpers/database/access-roles.mjs'
 import { ALSO_SERVER, FUNCTIONS, PERMISSION_RULE, POLICIES, TELLS_LESS_WITHOUT, THROUGH } from '../../helpers/database/administration-inventory.mjs'
 
-const ASKS = '(is_admin|private\\.may\\(|require_permission|require_invitation_admin|require_group_administrator|require_badge_revoker)'
+const ASKS = '(is_admin|private\\.may\\(|require_permission|require_invitation_admin|require_group_administrator|require_badge_revoker|require_account_admin)'
 const NAMED = /private\.(?:may|require_permission)\('([a-z.]+)'\)/g
 /** Equal, whatever the order of the keys: the database sorts those of its answers itself. */
 const plainOf = (v) => (Array.isArray(v) ? v.map(plainOf) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, plainOf(v[k])])) : v)
@@ -205,10 +205,11 @@ export async function secretBadgePermissionsChecks(db, ok) {
   check('a revoked badge is offered for reactivation instead of a second one', (await create(manager, 1, 'Again')).existing?.revoked === true)
   check('reactivating needs the stronger permission too', (await code(() => member(manager, () => q("select public.reactivate_secret_badge($1, 'Was right')", [id]))))?.[0] === '42501' && (await member(stronger, async () => (await one("select public.reactivate_secret_badge($1, 'Was right') r", [id])).r)).reactivated === true)
 
-  // The previous application, for one more release
-  await db.query("insert into public.user_badges (user_id, badge_key) values ($1, 'secret_night_owl')", [holder])
-  check('the server’s key can still revoke for an administrator it names, and for no delegate', (await failure(() => server(() => q("select public.revoke_secret_badge($1, 'Old application', 1, 1)", [id]), { 'x-audit-actor': stronger })))?.code === '42501'
-    && (await server(async () => (await one("select public.revoke_secret_badge($1, 'Old application', 1, 1) r", [id])).r, { 'x-audit-actor': admin })).awards === 1)
+  // The way back to 2.3.5 is over (MIG-176).
+  const byServer = (sql, params = []) => code(() => server(() => q(sql, params), { 'x-audit-actor': admin }))
+  check('the server’s key neither writes the table nor calls the two functions, whomever it names, and still reads it', [await byServer("select public.revoke_secret_badge($1, 'Old application', 1, 1)", [id]), await byServer("select public.reactivate_secret_badge($1, 'Old application')", [id]),
+    await byServer("update public.secret_badge_definitions set name = 'x'"), await byServer('delete from public.secret_badge_definitions'), await byServer("insert into public.secret_badge_definitions (key) values ('secret_x')")].every((e) => e?.[0] === '42501')
+    && (await server(() => q('select 1 from public.secret_badge_definitions'))).length > 0)
   check('members still cannot read the table itself, delegates neither', (await code(() => member(manager, () => q('select * from public.secret_badge_definitions'))))?.[0] === '42501')
   for (const who of ['admin', 'manager', 'stronger', 'other', 'suspended']) await holdPermissions(db, ACCESS[who], [])
 }
@@ -373,7 +374,7 @@ export async function venuePermissionsChecks(db, ok) {
     check(`${name} is not enough to merge or delete`, (await code(() => drop(who, empty))) === '42501' && (await code(() => merge(who, 1))) === '42501')
   check('the server’s key cannot delete one through the function either', (await code(() => server(() => q('select public.delete_unused_venue($1)', [empty])))) === '42501')
   check('a venue that only a show in the recycling bin uses is kept', await drop(stronger, copy) === 'in_use' && await drop(admin, copy) === 'in_use')
-  check('the table itself lets no delegate delete', (await member(stronger, () => q('delete from public.venues where id = $1 returning id', [empty]))).length === 0)
+  check('the table itself lets nobody delete, a full administrator included', (await code(() => member(stronger, () => q('delete from public.venues where id = $1', [empty])))) === '42501' && (await code(() => member(admin, () => q('delete from public.venues where id = $1', [empty])))) === '42501')
   check('one that nothing uses is deleted, and a second time it is gone', await drop(stronger, empty) === 'deleted' && await drop(stronger, empty) === 'not_found')
   const dropped = await event(empty)
   check('the audit log says by which permission it was deleted', dropped?.actor_id === stronger && dropped.permission === 'venues.merge', dropped)
@@ -429,7 +430,7 @@ export async function groupPermissionsChecks(db, ok) {
   const drop = (who, id) => member(who, async () => (await one('select public.delete_group($1) r', [id])).r)
   for (const [who, name] of [[manager, 'managing groups'], [other, 'every other permission'], [plain, 'no permission'], [suspended, 'a suspended account']]) check(`${name} is not enough to delete a group`, (await code(() => drop(who, empty))) === '42501')
   check('nor is the server’s key', (await code(() => server(() => q('select public.delete_group($1)', [empty])))) === '42501')
-  check('the table itself lets no delegate delete', (await member(stronger, () => q('delete from public.show_series where id = $1 returning id', [empty]))).length === 0)
+  check('the table itself lets nobody delete, a full administrator included', (await code(() => member(stronger, () => q('delete from public.show_series where id = $1', [empty])))) === '42501' && (await code(() => member(admin, () => q('delete from public.show_series where id = $1', [empty])))) === '42501')
   await db.query("insert into public.festival_costs (series_id, user_id, category, amount_minor) values ($1, $2, (enum_range(null::public.cost_category))[1], 5000)", [fest, plain])
   await db.query("update public.show_series set type = 'tour' where id = $1", [fest])
   const renamed = await drop(stronger, fest)

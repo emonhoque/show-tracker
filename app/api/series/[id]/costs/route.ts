@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
+import { costsAlreadySaved } from '@/lib/costs'
 import { BATCH_REFUSED, expenseBatchSchema } from '@/lib/expense-schema'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
@@ -56,6 +57,9 @@ export const PUT = whileOn('spending', async function (request: NextRequest, { p
     })
     if (error) {
       if (error.code === 'PT409') {
+        const { data: now } = await supabase.from('festival_costs').select('*').eq('series_id', id.data).eq('user_id', user.id)
+          .order('created_at', { ascending: true }).order('id', { ascending: true })
+        if (now && costsAlreadySaved(parsed.data, now)) return NextResponse.json(now, { headers: PRIVATE })
         return NextResponse.json({
           error: 'Your festival expenses changed somewhere else since you started editing. Reload them, then make your changes again.',
           stale: true,

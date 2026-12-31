@@ -7,6 +7,7 @@ import { presaleInstant, type ShowPresale } from '@/lib/presales'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { createRequest, madeBefore, once } from '@/lib/create-once.server'
 
 /*
  * A show's presales (FT-0314). Identity is the session and every write is one database function that checks
@@ -57,7 +58,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const startsAt = presaleInstant(parsed.data.startsLocal, parsed.data.timeZone)
     if (!startsAt) return NextResponse.json({ error: 'That date and time does not exist in the chosen time zone' }, { status: 400 })
 
-    const { error } = await supabase.rpc('save_show_presale', {
+    const create = createRequest(request, user.id)
+    const { error } = await once(supabase.rpc('save_show_presale', {
       p_show_id: showId.data,
       p_presale_id: null,
       p_type: parsed.data.type,
@@ -66,8 +68,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       p_provider: parsed.data.provider,
       p_link: parsed.data.link,
       p_code: parsed.data.code,
-    })
-    if (error) {
+    }), create)
+    if (error && !madeBefore('presales', error, create)) {
       console.error('Presale save failed:', error.code)
       return presaleFailure(error)
     }

@@ -221,11 +221,16 @@ async function inMemoryCopy(file: File): Promise<File> {
   return new File([bytes], file.name, { type: file.type })
 }
 
+/** Where a picked file was stored. Saving a form again after a failure uses that picture instead of sending and storing it a second time. */
+const stored = new WeakMap<File, { kind: UploadKind; url: string }>()
+
 /**
  * Prepares and uploads one image; returns its stored URL. Throws only ImageUploadError (message safe to display).
  * `send` is injectable for tests.
  */
 export async function uploadImage(kind: UploadKind, file: File, send: typeof fetch = fetch): Promise<string> {
+  const before = stored.get(file)
+  if (before?.kind === kind) return before.url
   // Whatever goes wrong while preparing, the member sees one of this module's fixed messages, never an exception text.
   let prepared: File
   try {
@@ -258,5 +263,6 @@ export async function uploadImage(kind: UploadKind, file: File, send: typeof fet
     console.warn('Image upload reply not understood', { status: response.status })
     throw new ImageUploadError('bad-reply')
   }
+  stored.set(file, { kind, url })
   return url
 }

@@ -54,6 +54,10 @@ import { UPDATE_FROM, featureUpgradeChecks } from './features/feature-upgrade-da
 import { correctionsChecks } from './features/corrections-database.mjs'
 import { administrationChecks, adminPermissionsChecks, secretBadgePermissionsChecks, artistPermissionsChecks, releasePermissionsChecks, venuePermissionsChecks, groupPermissionsChecks, showPermissionsChecks } from './features/admin-permissions-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
+import { accountStatesChecks } from './features/account-states-database.mjs'
+import { signInMethodChecks } from './features/sign-in-methods-database.mjs'
+import { accountDeletionChecks } from './features/account-deletion-database.mjs'
+import { accountRecordsChecks } from './features/account-records-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
@@ -142,9 +146,10 @@ const STUBS = `
     raw_user_meta_data jsonb default '{}'::jsonb, is_anonymous boolean default false);
   create table auth.identities (
     provider text not null, provider_id text not null,
-    user_id uuid not null references auth.users (id) on delete cascade, identity_data jsonb not null,
+    user_id uuid not null references auth.users (id) on delete cascade, identity_data jsonb not null, id uuid not null default gen_random_uuid(), created_at timestamptz default now(),
     primary key (provider, provider_id)
   );
+  create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users (id) on delete cascade, created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp);
   grant select, insert, update on auth.users, auth.identities to supabase_auth_admin;
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -1142,7 +1147,7 @@ ok('authenticated holds no insert or update on rsvps, and the own-row write poli
   (await q(`select has_any_column_privilege('authenticated', 'public.rsvps', 'insert') i, has_any_column_privilege('authenticated', 'public.rsvps', 'update') u,
     has_table_privilege('authenticated', 'public.rsvps', 'select') s, has_table_privilege('authenticated', 'public.rsvps', 'delete') d`))
     .every((r) => !r.i && !r.u && r.s && r.d) &&
-  JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_hide_recycled_show","rsvps_select_members"]')
+  JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_hide_leaving","rsvps_hide_recycled_show","rsvps_select_members"]')
 ok('set_my_rsvp keeps a fixed search_path, and no trigger other than the badge-input one, the guest-count cleanup (FT-0315) and the recycled-show refusal (FT-0304) stands on rsvps',
   JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: true, proconfig: ['search_path=""'] }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.rsvps'::regclass
@@ -1194,12 +1199,12 @@ ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
   (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
-ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043); the MAINT-22 data overview only counts and lists groups (MIG-052), a directory import changes a group only for an administrator (V2.2.5), and corrections and groups.manage use it behind their own checks (MIG-159, MIG-163)',
+ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch, the slug (MIG-043) and repeated requests (MIG-172); the MAINT-22 data overview only counts and lists groups (MIG-052), a directory import changes a group only for an administrator (V2.2.5), and corrections and groups.manage use it behind their own checks (MIG-159, MIG-163)',
   (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
     JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
-  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug', 'show_series_guard_recycled')`))[0].c === 0 &&
+  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug', 'show_series_guard_recycled', 'aa_created_once')`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')
     and not (pronamespace = 'private'::regnamespace and proname in ('apply_directory_change', 'correction_record', 'correction_current', 'correction_topics'))
     and not (pronamespace = 'public'::regnamespace and proname = 'delete_group' and prosrc like '%private.require_permission(''groups.delete'')%')`))[0].c === 0)
@@ -1241,7 +1246,7 @@ await as('authenticated', BOB, async () => {
   ok('a second member can edit and reclassify the first member\'s group',
     (await db.query(`update public.show_series set description = 'Edited by Bob', type = 'festival' where id = $1 returning type`, [SER1])).rows[0].type === 'festival')
   await expectError('a second member cannot detach a show', `update public.shows set series_id = null where id = '${SB}'`, /Only administrators can change the group/)
-  ok('a member cannot delete a series (administrators only)', (await db.query('delete from public.show_series where id = $1', [SER1])).affectedRows === 0)
+  await expectError('a member cannot delete a series from the table', `delete from public.show_series where id = '${SER1}'`, /permission denied/)
 })
 await as('authenticated', ADMIN, async () => {
   ok('an administrator detaches a show', (await db.query(`update public.shows set series_id = null where id = $1`, [SB])).affectedRows === 1)
@@ -1254,7 +1259,8 @@ await as('authenticated', MAL, async () => {
 })
 ok('assigning shows to a series, and editing the series, changed no RSVP, attendance, expense, badge, ticket record or show detail', await seriesRecords() === seriesBefore)
 await as('authenticated', ADMIN, async () => {
-  ok('an administrator deletes the series', (await db.query('delete from public.show_series where id = $1', [SER1])).affectedRows === 1)
+  await expectError('nor can an administrator (MIG-176)', `delete from public.show_series where id = '${SER1}'`, /permission denied/)
+  ok('an administrator deletes the series through its function', (await db.query('select public.delete_group($1) r', [SER1])).rows[0].r !== null && (await db.query('select 1 from public.show_series where id = $1', [SER1])).rows.length === 0)
 })
 ok('deleting the series detached its shows and deleted nothing else: all three shows remain with no series',
   (await q(`select count(*)::int c from public.shows where id in ('${SA}', '${SB}', '${SC}') and series_id is null`))[0].c === 3)
@@ -1853,11 +1859,12 @@ await as('authenticated', ALEX, async () => {
   await db.exec(`update public.venues set name = 'The Room (renamed)' where id = '${venue}'`)
   ok('renaming a venue keeps the show\'s historical venue text', (await q(`select venue from public.shows where id = '${LN}'`))[0].venue === 'The Room')
   await expectError('venue artwork must be in the trusted store', `update public.venues set image_url = 'https://evil.example/v.png' where id = '${venue}'`, /venues_image_url_trusted/)
-  ok('a member cannot delete a venue (0 rows)', (await q(`delete from public.venues where id = '${venue}' returning id`)).length === 0)
+  await expectError('a member cannot delete a venue from the table', `delete from public.venues where id = '${venue}'`, /permission denied/)
 })
 await as('authenticated', ADMIN, async () => {
-  await expectError('an administrator cannot delete a venue a show references', `delete from public.venues where id = '${venue}'`, /shows_venue_id_fkey/)
-  ok('an administrator deletes an unused venue', (await q(`delete from public.venues where name = 'The Room' and id <> '${venue}' returning id`)).length === 1)
+  await expectError('nor can an administrator (MIG-176)', `delete from public.venues where id = '${venue}'`, /permission denied/)
+  ok('an administrator cannot delete a venue a show references', (await q(`select public.delete_unused_venue('${venue}') r`))[0].r === 'in_use')
+  ok('an administrator deletes an unused venue', (await q(`select public.delete_unused_venue((select id from public.venues where name = 'The Room' and id <> '${venue}')) r`))[0].r === 'deleted')
 })
 await as('anon', null, async () => { await expectError('anonymous callers cannot read venues', 'select * from public.venues', /permission denied/) })
 
@@ -3162,6 +3169,34 @@ await personalExports.exec(STUBS)
 for (const file of files) await personalExports.exec(readFileSync(join(dir, file), 'utf8'))
 await personalExportChecks(personalExports, ok)
 await personalExports.close()
+
+console.log('Suspended accounts, planned deletions, codes and appeals (MIG-173)')
+const accountStates = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await accountStates.exec(STUBS)
+for (const file of files) await accountStates.exec(readFileSync(join(dir, file), 'utf8'))
+await accountStatesChecks(accountStates, ok)
+await accountStates.close()
+
+console.log('An account goes for good, and a restored backup does not bring it back (MIG-174)')
+const accountDeletion = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await accountDeletion.exec(STUBS)
+for (const file of files) await accountDeletion.exec(readFileSync(join(dir, file), 'utf8'))
+await accountDeletionChecks(accountDeletion, ok)
+await accountDeletion.close()
+
+console.log('Records of suspensions and deletions in two stores, and a restored backup brought up to date (MIG-178)')
+const accountRecords = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await accountRecords.exec(STUBS)
+for (const file of files) await accountRecords.exec(readFileSync(join(dir, file), 'utf8'))
+await accountRecordsChecks(accountRecords, ok)
+await accountRecords.close()
+
+console.log('Connecting and removing a way to sign in (MIG-175)')
+const signInMethods = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await signInMethods.exec(STUBS)
+for (const file of files) await signInMethods.exec(readFileSync(join(dir, file), 'utf8'))
+await signInMethodChecks(signInMethods, ok)
+await signInMethods.close()
 
 console.log('New shows announced once, and Apple Music links added to release messages (V2.2.7)')
 const newShows = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

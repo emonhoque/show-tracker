@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isDemoMode } from '@/lib/supabase/project-guard'
+import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
 import { RECENT_SIGN_IN_MS, signedInWithin } from '@/lib/auth/session-kind'
 
 /**
@@ -39,6 +40,7 @@ export async function requestEmailChange(_: EmailChangeResult | null, form: Form
   if (isDemoMode()) return { ok: false, message: demoNotice, pending: null }
   const { supabase, user } = await getAuthenticatedUser()
   if (!user) return { ok: false, message: 'Sign in again to change your email address.', pending: null }
+  if (!await pageNames(user.id)) return { ok: false, message: PAGE_NOT_NAMED, pending: null }
   // The server decides; the dialog's early notice is only a courtesy. Checked before the address is even read.
   if (!signedInWithin((await supabase.auth.getClaims()).data?.claims, RECENT_SIGN_IN_MS)) return { ok: false, message: signInAgainNotice, pending: user.new_email ?? null, signInAgain: true }
   const parsed = emailField.safeParse(form.get('email'))
