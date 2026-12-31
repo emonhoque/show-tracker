@@ -26,7 +26,11 @@ export function accountSessions(db) {
   const call = (who, name, ...args) => as(who, () => run(name, args))
   const server = (name, ...args) => s.server(() => run(name, args))
   /** The comparison with the two stores outside the database (MIG-178) that has to come before each deletion. account-records-database.mjs looks at it itself. */
-  const storesAgree = () => s.q('update private.account_record_check set agreed = true, compared_at = now()')
+  const storesAgree = async () => {
+    await s.q('update private.account_record_check set agreed = true, compared_at = now()')
+    // The comparison that agrees is also what seals a database (MIG-188).
+    await s.q('select private.seal_database()')
+  }
   return { ...s, signIn, as, call, server, storesAgree }
 }
 

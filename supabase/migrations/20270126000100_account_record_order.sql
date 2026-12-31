@@ -1,4 +1,4 @@
--- PROVISIONAL, without a MIG number: the file name and the number are given when the branch is integrated.
+-- MIG-186 (V2.3.9).
 --
 -- Which records of accounts are copied next when more are waiting than one run takes (public.account_records_to_write, MIG-178). A record waits until
 -- both stores have it, so while one store is missing or does not answer nothing leaves the list, and a run that always began with the oldest offered

@@ -64,6 +64,7 @@ const stubs = {
     export const list = async () => ({ blobs: [], hasMore: false });
     export const put = (...args) => globalThis.routeTestBlob.put(...args)
     export const del = (...args) => globalThis.routeTestBlob.del(...args)
+    export const head = async () => { throw new Error("no such file") }
   `,
   'server-only': '',
   'next/navigation': 'export function redirect(path) { throw new Error(path) }',

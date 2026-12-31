@@ -1,4 +1,4 @@
--- Provisional (V2.3.9): what the member's offline copy is made of, in one short text (DR-474 (5), FT-0275).
+-- MIG-189 (V2.3.9): what the member's offline copy is made of, in one short text (DR-474 (5), FT-0275).
 --
 -- Why. An open application asks every 15 to 60 minutes whether its offline copy is still current. Until now the server built the whole copy to find
 -- out, and threw it away when nothing had changed.

@@ -1,4 +1,4 @@
--- PROVISIONAL, without a MIG number: the file name and the number are given when the branch is integrated.
+-- MIG-185 (V2.3.9).
 --
 -- "Remove member" waits for the review of a planned deletion: public.admin_remove_member refuses while the deletion of that account is on hold
 -- (private.deletion_held, MIG-178), as it already does while an appeal is open. A full administrator reviews the deletion, or stops it, first.

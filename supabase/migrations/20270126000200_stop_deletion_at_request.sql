@@ -1,4 +1,4 @@
--- PROVISIONAL, without a MIG number: the file name and the number are given when the branch is integrated.
+-- MIG-187 (V2.3.9).
 --
 -- A member who is suspended or locked out asks an administrator to stop the deletion they had planned themselves (V2.3.9).
 --

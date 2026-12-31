@@ -160,6 +160,7 @@ export async function heldAccounts(ctx) {
     rec('LR-192d', 'keeping the account gives everything back at once, in the same browser', !otherMember.ok && kept.ok && backAgain[0].status === 200 && backAgain[1].passed && one(`select count(*)::int n from public.rsvps where user_id = '${lea.id}'`).n === 1, `${JSON.stringify(otherMember)} ${JSON.stringify(kept)} ${backAgain[0].status} ${JSON.stringify(backAgain[1])}`)
 
     // ---- An administrator deletes; the appeal waits, then the day comes -------------------------------------------------------------------------
+    psql('select private.seal_database()')
     const byAdmin = await rpc('admin_plan_deletion', { p_user: lea.id, p_confirm: one(`select username d from public.profiles where id = '${lea.id}'`).d, p_reason: 'A made-up reason' }, admin)
     const cut = (await request(tab, 'GET', '/api/profile', profile.GET)).status, returned = await come(lea.email, lea.pass)
     const cannot = await at(returned, '/auth/leaving', () => leaving.keepMyAccount(lea.id)), appealed = await at(returned, '/auth/leaving', () => leaving.appealMyDeletion(lea.id, 'I would like to stay.'))

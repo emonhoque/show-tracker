@@ -30,6 +30,9 @@ export async function accountRecordsChecks(db, ok) {
   const plan = (user, days, byMember = true) => q(`insert into private.account_deletions (user_id, by_member, planned_at, due_at, reason) values ($1, $2, least(now(), now() + $3 * interval '1 day' - interval '14 days'), now() + $3 * interval '1 day', $4)`, [user, byMember, days, byMember ? null : 'x'])
     .then(() => q(`select private.note_deletion($1, 'planned', $2, now() + $3 * interval '1 day')`, [user, byMember, days])).then(() => q(`update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}') || '{"account": "leaving"}' where id = $1`, [user]))
 
+  // As after the first comparison with both stores, which comes before deletion is turned on (MIG-188).
+  await q('select private.seal_database()')
+
   await step('a suspension and its end are recorded, with a hash, a state and a time and nothing else', async () => {
     await call(ada, 'admin_suspend_account', BEN, 'A reason nobody else reads')
     const [{ name, record }] = await q('select * from public.account_records_to_write(10)'); await write()
