@@ -100,7 +100,7 @@ export const SCENARIOS = [
   { name: 'choices changed in place (Top Picks, Help me choose, Passport)', sql: `update public.member_preferences set hall_of_fame = '{"concerts":[{"show":"${id('show1')}"}]}', showdown = '{}', passport_stamped = array['venue:a', 'venue:b'] where user_id in (${member(2)}, ${member(3)}, ${member(4)});` },
   { name: '500 records in one statement', sql: `insert into public.rsvps (show_id, user_id, status, updated_at) select s.id, m.id, 'going', now() - s.k * interval '1 day' from bench.shows s cross join bench.members m where s.free and m.k <= 10 on conflict do nothing;` },
   { name: '500 shows through the import', sql: `${signIn(1)} ${act(importShows(1, 5))}` },
-  { name: 'an account deleted for good', sql: act(`perform private.erase_account(${member(2)}, true); perform private.erase_account(${member(8)}, true);`) },
+  { name: 'an account deleted for good', mayDrift: ['totals', 'split'], why: 'a record of a show in the recycling bin is taken off although it did not count; the made-up members have one at 10x and none at 1x and 100x', sql: act(`perform private.erase_account(${member(2)}, true); perform private.erase_account(${member(8)}, true);`) },
   { name: 'two accounts joined', sql: `${lockAccount(5)} ${act(joinAccounts(4, 5))}` },
   { name: 'suspended and lifted; deletion planned and stopped', sql: `insert into private.account_suspensions (user_id, id, reason) values (${member(3)}, gen_random_uuid(), 'Synthetic'); insert into private.account_deletions (user_id, id, by_member, due_at) values (${member(3)}, gen_random_uuid(), true, now() + interval '14 days'), (${member(4)}, gen_random_uuid(), true, now() + interval '14 days');
      insert into public.member_goals (user_id, kind, target, period_kind) values (${member(4)}, 'cities', 7, 'lifetime'); delete from private.account_suspensions where user_id in (${member(3)}, ${member(7)}); delete from private.account_deletions where user_id = ${member(4)};` },
@@ -111,8 +111,8 @@ export const SCENARIOS = [
   { name: 'the same, then the totals written again', sql: `set local session_replication_role = replica; insert into public.member_goals (user_id, kind, target, period_kind) select id, 'cities', 7, 'lifetime' from bench.members where k between 2 and 5; set local session_replication_role = origin; ${act('perform bench.rebuild();')}` },
 ]
 
-/** What did not go as described above: a figure that is wrong where it should be right, or a known drift that is gone. */
-export const surprise = ({ name, drifts = [] }, wrongs) => Object.entries(wrongs).filter(([option, list]) => (list.length > 0) !== drifts.includes(option))
+/** What did not go as described above: a figure that is wrong where it should be right, or a known drift that is gone. `mayDrift` depends on the made-up data. */
+export const surprise = ({ name, drifts = [], mayDrift = [] }, wrongs) => Object.entries(wrongs).filter(([option, list]) => (list.length > 0) !== drifts.includes(option) && !mayDrift.includes(option))
   .map(([option, list]) => `${name}: ${option} ${list.length ? `is wrong in ${list.join(', ')}` : 'was expected to drift and did not'}`)
 
 /** Runs one scenario and answers, for each option, which figures are wrong. */

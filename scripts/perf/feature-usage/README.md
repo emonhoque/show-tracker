@@ -39,4 +39,5 @@ A further figure is one entry in `SOURCES`. Every way, the independent count and
   small shared instance and the network. Compare ways with each other, not with a clock.
 - The ways are measured in turn, round after round. "Nothing kept, measured again" is the same thing twice: a difference no larger than its own is none.
 - A save is measured as the database's part of a request: opening the transaction, taking the session, the statement, the commit.
-- Three known drifts of the kept totals are expected results. The run ends with an error if anything else is wrong, and also if a known drift is gone.
+- Three known drifts of the kept totals are expected results. A fourth, after an account is deleted, shows only where that member had a record of a show in the
+  recycling bin; the made-up members have one at 10x. The run ends with an error if anything else is wrong, and also if a known drift is gone.

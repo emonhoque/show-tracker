@@ -21,7 +21,7 @@ const problems = []
 for (const each of SCENARIOS) {
   const { wrong } = await scenario(db, each), found = surprise(each, wrong)
   problems.push(...found)
-  console.log(found.length ? 'FAIL' : 'ok  ', each.name, each.drifts ? `(known to drift: ${each.drifts.join(', ')}; ${each.why})` : '')
+  console.log(found.length ? 'FAIL' : 'ok  ', each.name, each.why ? `(${each.drifts ? 'known to drift' : 'may drift'}: ${(each.drifts ?? each.mayDrift).join(', ')}; ${each.why})` : '')
 }
 const { got, names } = await access(db)
 for (const [who, options] of Object.entries(got)) { if (options) problems.push(`${who} can read ${options}`); console.log(options ? 'FAIL' : 'ok  ', `${who} is refused`) }
