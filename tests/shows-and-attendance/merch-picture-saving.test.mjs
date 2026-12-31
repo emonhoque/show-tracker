@@ -117,7 +117,6 @@ test('pictures that cannot be read are an error everywhere, never an item withou
   const db = store({ refuse: ['merch_item_images select'] })
   assert.equal((await save([])).status, 500)
   assert.deepEqual([db.writes, db.pictures()], [[], [A, B]], 'the edit stops before the first write')
-  assert.equal((await item.GET(new Request('http://localhost/api/merch/x'), params)).status, 500)
   const { NextRequest } = await import('next/server.js')
   assert.equal((await list.GET(new NextRequest('http://localhost/api/merch'))).status, 500)
 })

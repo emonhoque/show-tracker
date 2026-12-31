@@ -1,7 +1,6 @@
 import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { memberGet } from '@/lib/supabase/member-get'
 import {
   validateMerchName,
   validateArtistName,
@@ -18,72 +17,6 @@ import { readJsonObject, optionalUuid } from '@/lib/request-input'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { whileOn } from '@/lib/feature-gate.server'
 
-// GET /api/merch/[id] — Get a single merch item owned by the signed-in member
-export const GET = whileOn('merch', memberGet(async ({ supabase }, request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }) => {
-  try {
-    const parsedId = uuidParam.safeParse((await params).id)
-    if (!parsedId.success) return NextResponse.json({ error: 'Invalid item ID' }, { status: 400 })
-    const id = parsedId.data
-
-    // RLS scopes this to the signed-in member's own items (merch_items_select_own).
-    const { data: item, error } = await supabase
-      .from('merch_items')
-      .select('*')
-      .eq('id', id)
-      .single()
-
-    if (error || !item) {
-      return NextResponse.json({ error: 'Item not found' }, { status: 404 })
-    }
-
-    // Fetch images
-    const { data: images, error: imagesError } = await supabase
-      .from('merch_item_images')
-      .select('*')
-      .eq('merch_item_id', id)
-      .order('display_order', { ascending: true })
-    // Never "no pictures" for pictures that could not be read: saving such an item would remove them (DR-520).
-    if (imagesError) {
-      console.error('Image read error:', imagesError)
-      return NextResponse.json({ error: 'Could not load merch item' }, { status: 500 })
-    }
-
-    // Fetch linked show
-    let show = null
-    if (item.show_id) {
-      const { data: showData } = await supabase
-        .from('shows')
-        .select('id, title, date_time, venue, zone:venues(time_zone)')
-        .eq('id', item.show_id)
-        .single()
-      show = showData
-    }
-
-    // Fetch linked artist
-    let artist = null
-    if (item.artist_id) {
-      const { data: artistData } = await supabase
-        .from('artists')
-        .select('id, artist_name, image_url')
-        .eq('id', item.artist_id)
-        .single()
-      artist = artistData
-    }
-
-    return NextResponse.json({
-      ...item,
-      images: images || [],
-      show,
-      artist,
-    })
-  } catch (error) {
-    console.error('API error:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
-}))
-
-// PUT /api/merch/[id] — Update a merch item owned by the signed-in member
 export const PUT = whileOn('merch', async function (
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

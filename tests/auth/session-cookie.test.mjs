@@ -266,8 +266,6 @@ test('SEC-033 call sites: only the reviewed clients write Supabase cookies, and 
     assert.match(source(join(root, path)), /cookieOptions: sessionCookieOptions\(\)/, `${path} uses the shared session cookie attributes`)
   }
   assert.match(source(join(root, 'lib/supabase/link-session.ts')), /secure: process\.env\.NODE_ENV === 'production'/, 'the recovery cookie is Secure in production')
-  // The browser client could not set HttpOnly; nothing imports it, so it writes no cookie.
-  assert.deepEqual(using(/\bcreateBrowserClient\(/), ['lib/supabase/client.ts'])
-  assert.deepEqual(using(/['"]@\/lib\/supabase\/client['"]/), [])
-  assert.deepEqual(using(/from ['"]\.\/client['"]/).filter((path) => path.startsWith('lib/supabase/')), [], "lib/journal has a client.ts of its own")
+  // A browser client could not set HttpOnly, so there is none.
+  assert.deepEqual(using(/\bcreateBrowserClient\(/), [])
 })

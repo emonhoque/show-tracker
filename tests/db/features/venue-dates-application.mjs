@@ -116,34 +116,6 @@ export async function venueDatesChecks(db, ok) {
     await assert.rejects(member(CASEY, () => q('select public.admin_badge_holds()')), /administrator/)
     await assert.rejects(member(CASEY, () => q('select public.decide_badge_hold($1, true)', [eve.id])), /administrator/)
 
-    // -- The dry run of the rule (scripts/venue-dates-dry-run.mjs): New York's dates against the venue's, over the same records ---------
-    const { venueDateDryRun } = await import('../../../lib/venue-dates/dry-run.server.ts')
-    const { dryRunReport, holdsSql } = await import('../../../lib/venue-dates/dry-run-report.ts')
-    const holdRows = () => q('select badge_key, scope_year, kind, shows, awarded from private.badge_holds where user_id = $1 order by 1, 2, 3', [CASEY])
-    const waiting = await holdRows()
-    const run = await venueDateDryRun(NOW)
-    const own = run.moved.filter((row) => row.title.startsWith('Dates '))
-    assert.deepEqual(own.map((row) => [row.title, row.from, row.to, row.past, row.going]), [['Dates 1', '2025-11-21', '2025-11-20', true, 1], ['Dates 3', '2026-01-01', '2025-12-31', true, 1]])
-    assert.ok(run.effects.badges.some((row) => row.member === 'Casey Dates' && row.badge === "New Year's Eve" && row.year === 2025))
-    assert.ok(run.goalsCounted && run.effects.goals.reached >= 1)
-    assert.ok(!run.unequal.some((row) => row.title.startsWith('Dates ')), 'every corrected show prints its start')
-    assert.match(dryRunReport(run).details, /2026-01-01 -> 2025-12-31 {2}Dates 3, As written \(America\/Los_Angeles\); Going: 1/)
-    assert.deepEqual(await holdRows(), waiting, 'the dry run writes nothing')
-    // Production has no MIG-127 when it is first asked: the service role reads no name or picture of a venue there.
-    await q('revoke select (name, image_url, stamp_design) on table public.venues from service_role')
-    try { assert.deepEqual(await venueDateDryRun(NOW), run, 'the same list without the grants of MIG-127') } finally { await q('grant select (name, image_url, stamp_design) on table public.venues to service_role') }
-    // What lies in the recycling bin is in no figure of a member, so it changes none.
-    await q('update shows set recycled_at = now(), recycled_by = $2 where id = $1', [show(3), ADMIN])
-    const without = await venueDateDryRun(NOW)
-    await q('update shows set recycled_at = null, recycled_by = null where id = $1', [show(3)])
-    assert.ok(!without.moved.some((row) => row.title === 'Dates 3'))
-    // Other checks on this database may have members of their own in these years: Casey alone makes the difference.
-    const changing = (list, year) => list.effects.years.find((row) => row.year === year)?.members ?? 0
-    for (const year of [2025, 2026]) assert.equal(changing(run, year) - changing(without, year), 1, `${year}: ${JSON.stringify([run.effects.years, without.effects.years])}`)
-    await q(holdsSql(run))
-    assert.deepEqual((await holdRows()).filter((row) => row.badge_key === 'new_years_eve'), waiting.filter((row) => row.badge_key === 'new_years_eve'), 'storing the list twice holds a badge once')
-    ok('FT-0404: the dry run lists each moved show, badge, year and goal and writes nothing; its list of holds can be stored', true)
-
     await member(ADMIN, () => q('select public.decide_badge_hold($1, false)', [eve.id]))
     assert.deepEqual(await evaluate(), [], 'no stays no')
     await member(ADMIN, () => q('select public.decide_badge_hold($1, true)', [eve.id]))

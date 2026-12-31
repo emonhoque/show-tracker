@@ -743,7 +743,7 @@ test('malformed UUIDs are rejected before route data access', async () => {
     [duplicateShow, 'id', ['POST']],
     [artist, 'id', ['DELETE']],
     [rsvps, 'show_id', ['GET']],
-    [merch, 'id', ['GET', 'PUT', 'DELETE']],
+    [merch, 'id', ['PUT', 'DELETE']],
   ]
   for (const [route, field, methods] of routes) {
     for (const method of methods) {
