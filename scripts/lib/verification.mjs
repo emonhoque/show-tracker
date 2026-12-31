@@ -217,10 +217,12 @@ export const CI_STEPS = ['types', 'lint', 'fast', 'db', 'art', 'build', 'auth']
  * Judges a GitHub Actions run of `.github/workflows/ci.yml` against a commit. Pure: the caller fetched `run` and `jobs`.
  * A pull request run tests the merge of its head into its base, which has the head's content exactly when the base is already in the
  * head's history; any other case is refused. CI never runs `demo:check`, so the result never covers a demo step.
- * @returns {{ ok: boolean, problems: string[], seconds: number }}
+ * The artwork step may be left out only when `artOwed` is false; `skipped` then names it, and the record must not claim it.
+ * @returns {{ ok: boolean, problems: string[], seconds: number, skipped?: string[] }}
  */
-export function judgeCiRun({ run, jobs, commit, isAncestor }) {
+export function judgeCiRun({ run, jobs, commit, isAncestor, artOwed = true }) {
   const problems = []
+  const skipped = []
   if (!run) return { ok: false, problems: ['no workflow run was found for this commit'], seconds: 0 }
   if (run.name !== 'CI' || run.path !== '.github/workflows/ci.yml') problems.push('the run is not the CI workflow')
   if (run.head_sha !== commit) problems.push('the run tested another commit')
@@ -240,9 +242,10 @@ export function judgeCiRun({ run, jobs, commit, isAncestor }) {
     if (job.conclusion !== 'success') problems.push(`job "${name}" is ${job.conclusion}`)
     for (const step of steps) {
       const found = job.steps?.find((candidate) => candidate.name === step)
-      if (found?.conclusion !== 'success') problems.push(`step "${step}" of "${name}" is ${found ? found.conclusion : 'missing'}`)
+      if (found?.conclusion === 'skipped' && name === 'Achievement artwork' && !artOwed) skipped.push('art')
+      else if (found?.conclusion !== 'success') problems.push(`step "${step}" of "${name}" is ${found ? found.conclusion : 'missing'}`)
     }
     if (job.started_at && job.completed_at) seconds += (Date.parse(job.completed_at) - Date.parse(job.started_at)) / 1000
   }
-  return { ok: problems.length === 0, problems, seconds: Math.round(seconds) }
+  return { ok: problems.length === 0, problems, seconds: Math.round(seconds), skipped }
 }

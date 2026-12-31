@@ -29,7 +29,8 @@ const sel = (...paths) => selectSuites(paths)
 test('a selection owes types, lint and fast always, and the rest as the selection says; an identical tree owes nothing', () => {
   assert.deepEqual(requiredSteps(sel('README.md')), ['types', 'lint', 'fast'])
   assert.deepEqual(requiredSteps(sel('components/A.tsx')), ['types', 'lint', 'fast', 'db', 'build'])
-  assert.deepEqual(requiredSteps(sel('proxy.ts')), ALL)
+  assert.deepEqual(requiredSteps(sel('proxy.ts')), ALL.filter((step) => step !== 'art'))
+  assert.deepEqual(requiredSteps(sel('proxy.ts', 'lib/achievements/catalogue.ts')), ALL)
   assert.deepEqual(requiredSteps(sel('demo/seed.mjs')), ['types', 'lint', 'fast', 'db', 'build', 'demo'])
   assert.deepEqual(requiredSteps(null), [])
   assert.equal(meets(new Set(['demo-full']), 'demo'), true, 'the full demo check meets the plain one')
@@ -77,7 +78,7 @@ test('a delta run carries the checkpoint forward only for steps its delta did no
 })
 
 test('a checkpoint is used only for what it covers: the whole change still owes what the checkpoint has no result for', () => {
-  const owed = sel('proxy.ts', 'components/A.tsx') // high
+  const owed = sel('proxy.ts', 'lib/achievements/catalogue.ts') // high, artwork included
   const found = [{ commit: 'c1', tree: 't1' }]
   const delta = () => ({ selection: sel('components/B.tsx'), files: 1 }) // standard
   const pick = (records, over = {}) => chooseCheckpoint({ cumulative: owed, found, records, environment: ENV, delta, now: NOW, ...over })
@@ -207,6 +208,7 @@ test('changed --plan names the cumulative and the incremental classification, tr
     }
     git(repo.folder, 'checkout', '-q', '-b', 'work')
     repo.commit('scripts', 'scripts/test.mjs', readFileSync(join(root, 'scripts/test.mjs'), 'utf8') + '\n')
+    repo.commit('a catalogue', 'lib/achievements/catalogue.ts', 'export const CATALOGUE = []\n') // so that the artwork check is owed
     const route = repo.commit('a route', 'app/api/x/route.ts', 'export const GET = 1\n')
     repo.commit('a component', 'components/Y.tsx', 'export const Y = 1\n')
     const environment = fingerprint(repo.folder)
@@ -329,6 +331,10 @@ test('a CI run is trusted only when it is the CI workflow, on exactly this commi
   const skip = (jobName, stepName) => goodJobs().map((job) => (job.name === jobName ? { ...job, steps: job.steps.map((s) => (s.name === stepName ? { ...s, conclusion: 'skipped' } : s)) } : job))
   assert.equal(judged({}, skip('Real-Auth suite (throwaway local stack)', 'Real-Auth checks and ACL guard')).ok, false, 'a narrowed pull request run is not a full run')
   assert.equal(judged({}, skip('Types and lint', 'Lint')).ok, false)
+  const undrawn = skip('Achievement artwork', 'Achievement artwork is current')
+  assert.equal(judged({}, undrawn).ok, false, 'owed unless the caller knows better')
+  const unowed = judgeCiRun({ run: goodRun, jobs: undrawn, commit: COMMIT, isAncestor: () => true, artOwed: false })
+  assert.deepEqual([unowed.ok, unowed.skipped], [true, ['art']])
   assert.equal(judged({}, goodJobs().filter((job) => job.name !== 'Production build')).ok, false)
   assert.equal(judged({}, goodJobs().map((job) => (job.name === 'Tests (Group 2)' ? { ...job, conclusion: 'cancelled' } : job))).ok, false)
   assert.equal(judged({}, goodJobs().map((job) => ({ ...job, head_sha: 'c'.repeat(40) }))).ok, false)
@@ -366,9 +372,14 @@ test('trust-ci records a CI run only after checking it, and the recorded run bec
     assert.equal(saved.tree, git(repo.folder, 'rev-parse', `${route}^{tree}`))
     assert.deepEqual(saved.steps.map((s) => s.step), ['types', 'lint', 'fast', 'db', 'art', 'build', 'auth'])
     assert.equal(saved.source.run, 4242)
+    // The artwork step left out is accepted here, where nothing it is drawn from changed, and is not claimed.
+    const undrawn = jobs.map((job) => (job.name === 'Achievement artwork' ? { ...job, steps: job.steps.map((s) => ({ ...s, conclusion: 'skipped' })) } : job))
+    const narrowed = trust({ runs: [run], jobs: undrawn })
+    assert.equal(narrowed.status, 0, narrowed.stdout + narrowed.stderr)
+    assert.deepEqual(readLedger(ledgerPath(repo.folder)).at(-1).steps.map((s) => s.step), ['types', 'lint', 'fast', 'db', 'build', 'auth'])
     const plan = planIn(repo)
     assert.match(plan, /Incremental vs checkpoint [0-9a-f]{7}: standard \(1 files\)/)
-    assert.match(plan, /Carried forward from it.*: art, auth/)
+    assert.match(plan, /Carried forward from it.*: auth/)
     assert.match(plan, /Also owed.*: demo-full/, 'CI never runs the demo check, so a CI checkpoint cannot cover it')
     rmSync(bin, { recursive: true, force: true })
   } finally { repo.cleanup() }

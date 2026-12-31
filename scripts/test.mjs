@@ -200,16 +200,23 @@ async function verification() {
     const gh = (path) => JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }))
     const runs = gh(`repos/{owner}/{repo}/actions/runs?head_sha=${commit}&status=completed&per_page=30`).workflow_runs.filter((candidate) => candidate.name === 'CI').sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     const isAncestor = (base) => { try { git('merge-base', '--is-ancestor', base, commit); return true } catch { return false } }
+    // CI leaves the artwork step out when nothing the pictures are drawn from differs from the released code; in doubt it is owed.
+    let artOwed = true
+    try {
+      const main = await changes(releasedRef(), commit)
+      artOwed = selectSuites(main.paths, { drawingChanged: main.drawingChanged }).suites.art
+    } catch { /* unknown: owed */ }
     const problems = []
     for (const candidate of runs.slice(0, 5)) {
-      const verdict = V.judgeCiRun({ run: candidate, jobs: gh(`repos/{owner}/{repo}/actions/runs/${candidate.id}/jobs?per_page=100`).jobs, commit, isAncestor })
+      const verdict = V.judgeCiRun({ run: candidate, jobs: gh(`repos/{owner}/{repo}/actions/runs/${candidate.id}/jobs?per_page=100`).jobs, commit, isAncestor, artOwed })
       if (!verdict.ok) { problems.push(`run ${candidate.id}: ${verdict.problems.join('; ')}`); continue }
       const lock = git('show', `${commit}:package-lock.json`)
       const engines = JSON.parse(git('show', `${commit}:package.json`)).engines?.node ?? ''
       const nodeMajor = Number(engines.match(/\d+/)?.[0])
+      const ran = V.CI_STEPS.filter((step) => !verdict.skipped.includes(step))
       V.appendRecord(ledger, { kind: 'ci', at: candidate.updated_at, commit, tree, dirty: false, env: { nodeMajor, lock: V.lockHash(lock), platform: 'ci' },
-        mode: 'comprehensive', plan: V.CI_STEPS, steps: V.CI_STEPS.map((step) => ({ step, ok: true, seconds: verdict.seconds })), source: { run: candidate.id, event: candidate.event, url: candidate.html_url } })
-      console.log(`Recorded CI run ${candidate.id} (${candidate.event}) as verification of ${commit.slice(0, 7)}: ${V.CI_STEPS.join(', ')}. CI does not run the demo check.`)
+        mode: 'comprehensive', plan: ran, steps: ran.map((step) => ({ step, ok: true, seconds: verdict.seconds })), source: { run: candidate.id, event: candidate.event, url: candidate.html_url } })
+      console.log(`Recorded CI run ${candidate.id} (${candidate.event}) as verification of ${commit.slice(0, 7)}: ${ran.join(', ')}. CI does not run the demo check.`)
       return 0
     }
     console.log(`Not recorded. ${runs.length ? problems.join('\n') : 'No completed CI run was found for this commit (push it first, or wait for the run).'}`)
