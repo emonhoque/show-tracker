@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { appealListSchema, type AppealList } from '@/lib/accounts/appeals'
 import { copyAccountRecordsSoon } from '@/lib/accounts/records.server'
 import { sendAccountEmail } from '@/lib/accounts/send.server'
-import { APPEAL_MAX } from '@/lib/accounts/status'
+import { APPEAL_MAX, deletionDay } from '@/lib/accounts/status'
 import { accountErrors } from '@/lib/accounts/words'
 import type { AccountEmail } from '@/lib/email/accounts'
 import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
@@ -72,9 +72,13 @@ export async function liftSuspension(userId: string): Promise<AdminAccountOutcom
   if (error) return failure(error)
   if (data?.status !== 'lifted') return refused(CHANGED, true)
   copyAccountRecordsSoon()
-  // Locked by hand before the suspension: they still cannot sign in, so they are not told that they can.
-  if (data.locked) return { ok: true, emailed: true, note: 'The account was locked before and stays locked, so no email was sent.' }
-  return { ok: true, emailed: await tell(id.data, { kind: 'lifted', deletion: data.due_at ? { due: String(data.due_at), byMember: data.by_member === true, held: data.held === true } : null }) }
+  // The day a planned deletion has now. None while it is still on hold: the email that names the day comes when it goes ahead.
+  const day = data.due_at && data.held !== true ? deletionDay(String(data.due_at)) : null
+  const locked = data.locked === true, stays = 'The account was locked before and stays locked'
+  // Locked by hand before the suspension: they still cannot sign in, so they are not told that they can. Only a new day is news for them.
+  if (locked && !day) return { ok: true, emailed: true, note: `${stays}, so no email was sent.` }
+  const emailed = await tell(id.data, { kind: 'lifted', locked, deletion: data.due_at ? { due: String(data.due_at), byMember: data.by_member === true, held: data.held === true } : null })
+  return { ok: true, emailed, ...(day && { note: `${locked ? `${stays}. It` : 'Their account'} will be deleted on ${day}.` }) }
 }
 
 export async function scheduleMemberDeletion(input: { userId: string; confirm: string; reason: string }): Promise<AdminAccountOutcome> {

@@ -15,8 +15,8 @@ export type AccountEmail =
   | { kind: 'kept' | 'stopped' | 'deleted' }
   /** `held`: a deletion that was planned before waits for an administrator. */
   | { kind: 'suspended'; held: boolean }
-  /** `deletion`: one that goes on now, and its day; `held` when that still waits for an administrator. */
-  | { kind: 'lifted'; deletion: { due: string; byMember: boolean; held: boolean } | null }
+  /** `deletion`: one that goes on now, and its day; `held` when that still waits for an administrator. `locked`: they still cannot sign in. */
+  | { kind: 'lifted'; locked?: boolean; deletion: { due: string; byMember: boolean; held: boolean } | null }
   | { kind: 'answered'; state: 'resolved' | 'declined'; answer: string; about: 'suspension' | 'deletion'; due: string | null; held: boolean }
   | { kind: 'method_added' | 'method_removed'; method: string }
 
@@ -69,7 +69,10 @@ function compose(email: AccountEmail, site: string): Message {
       parts: [say('An administrator suspended your account, and you were signed out on every device. Nothing was deleted.'), say('If you think this is a mistake, you can appeal the decision.'), ...(email.held ? [say(ON_HOLD)] : []), link('Appeal decision', open('/auth/suspended'))], reason: account }
     case 'lifted': return email.deletion
       ? { subject: 'Your suspension was lifted', preview: 'Your account is still scheduled to be deleted.', eyebrow: 'Account', heading: 'Your suspension was lifted',
-        parts: [say(`You can sign in again. Your account is still scheduled to be deleted${email.deletion.byMember ? ', as you asked' : ''}.`), ...(email.deletion.held ? [say(ON_HOLD)] : [fact('Deleted on', deletionDay(email.deletion.due))]), link('See your options', open('/auth/leaving'))], reason: account }
+        parts: [say(`${email.locked ? 'Your account is still locked, so you can’t sign in yet. It' : 'You can sign in again. Your account'} is still scheduled to be deleted${email.deletion.byMember ? ', as you asked' : ''}.`),
+          ...(email.deletion.held ? [say(ON_HOLD)] : [fact('Deleted on', deletionDay(email.deletion.due))]),
+          // No page is open to them while they are locked out.
+          email.locked ? say('To get back in before then, message an administrator.') : link('See your options', open('/auth/leaving'))], reason: account }
       : { subject: 'You can use Show Tracker again', preview: 'Your suspension was lifted.', eyebrow: 'Account', heading: 'Your suspension was lifted',
         parts: [say('Sign in to use Show Tracker again. Everything is as you left it.'), link('Sign in', open('/auth/login'))], reason: account }
     case 'answered': return { subject: 'An answer to your appeal', preview: 'An administrator answered your appeal.', eyebrow: 'Account', heading: email.state === 'resolved' ? 'Your appeal was resolved' : 'Your appeal was declined',

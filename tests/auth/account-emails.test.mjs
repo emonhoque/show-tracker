@@ -18,7 +18,7 @@ const build = (email, name = 'Mia <b>Moon</b>') => buildAccountEmail(email, { na
 const EVERY = [
   { kind: 'delete_code', code: CODE }, { kind: 'appeal_code', code: CODE }, { kind: 'method_code', code: CODE, action: 'connect', method: 'Google' }, { kind: 'method_code', code: CODE, action: 'remove', method: 'Discord' },
   { kind: 'planned', due: DUE, byMember: true }, { kind: 'planned', due: DUE, byMember: false }, ...['reminder', 'released'].flatMap((kind) => [true, false].flatMap((byMember) => [true, false].map((suspended) => ({ kind, due: DUE, byMember, suspended })))),
-  { kind: 'kept' }, { kind: 'stopped' }, { kind: 'deleted' }, { kind: 'suspended', held: false }, { kind: 'suspended', held: true }, { kind: 'lifted', deletion: null }, { kind: 'lifted', deletion: { due: DUE, byMember: true, held: false } },
+  { kind: 'kept' }, { kind: 'stopped' }, { kind: 'deleted' }, { kind: 'suspended', held: false }, { kind: 'suspended', held: true }, { kind: 'lifted', deletion: null }, { kind: 'lifted', deletion: { due: DUE, byMember: true, held: false } }, { kind: 'lifted', locked: true, deletion: { due: DUE, byMember: true, held: false } },
   { kind: 'answered', state: 'resolved', answer: 'Yes.', about: 'suspension', due: null, held: false }, { kind: 'answered', state: 'declined', answer: 'No.', about: 'deletion', due: DUE, held: false },
   { kind: 'method_added', method: 'Google' }, { kind: 'method_removed', method: 'Discord' },
 ]
