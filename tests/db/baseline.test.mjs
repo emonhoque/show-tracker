@@ -151,14 +151,27 @@ const chainFiles = readdirSync(chain).filter(f => f.endsWith('.sql')).sort()
 // A new installation, built once; every section that starts from one gets its own copy of it (about 0.4 s instead of 2.2 s).
 // The main database above applies every file itself, and sections that stop partway through the files build their own.
 let template
+async function freshInstall() {
+  const database = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+  try {
+    await database.exec(STUBS)
+    for (const file of files) await database.exec(readFileSync(join(dir, file), 'utf8'))
+    return database
+  } catch (error) {
+    await database.close()
+    throw error
+  }
+}
+
 async function installed() {
+  if (process.env.ST_TEST_NO_DB_TEMPLATE === '1') return freshInstall()
   template ??= (async () => {
-    const source = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-    await source.exec(STUBS)
-    for (const file of files) await source.exec(readFileSync(join(dir, file), 'utf8'))
-    const dump = await source.dumpDataDir('none')
-    await source.close()
-    return dump
+    const source = await freshInstall()
+    try {
+      return await source.dumpDataDir('none')
+    } finally {
+      await source.close()
+    }
   })()
   const copy = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent }, loadDataDir: await template })
   await copy.waitReady
@@ -168,7 +181,7 @@ async function installed() {
   const [first, second] = [await installed(), await installed()]
   await first.exec('create table public.zz_copy (id int); create role zz_copy_role')
   const seen = (await second.query("select to_regclass('public.zz_copy') is null as untouched, (select count(*) from pg_roles where rolname = 'zz_copy_role')::int as roles")).rows[0]
-  ok('a copy of the new installation is its own: what one section changes, no other sees', seen.untouched === true && seen.roles === 0, JSON.stringify(seen))
+  ok('each new installation is isolated: what one section changes, no other sees', seen.untouched === true && seen.roles === 0, JSON.stringify(seen))
   await first.close()
   await second.close()
 }

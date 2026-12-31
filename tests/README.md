@@ -197,6 +197,21 @@ To refresh the weights: `gh run view <run id> --log > run.log`, then `node scrip
 one for the start of its process). Stale weights only worsen the balance, never the coverage. Jobs are two
 explicit jobs, not a matrix, because the jobs of a matrix share an output name and the last to finish would hide the other's file list.
 
+### Verification timing and cold runs
+
+Local verification prints the elapsed time for each command and saves it in the ledger. On Windows, the full commands with a measured
+reference warn when they take longer than the reference by more than 30% and 15 seconds. The fast and database suites share a measurement
+when they run in one process pool. The warnings leave the check result unchanged.
+
+`node scripts/test.mjs trust-ci` records the elapsed and job times and reports the duration of each successful timed step. The two test
+groups each contain both fast and database files. Read their individual times in the CI output or in the ledger's CI timing record.
+The command warns on a large increase over the measured CI elapsed time.
+
+For verification without reusable caches, use a clean checkout and an empty npm cache directory. Run the release checks with
+`node scripts/test.mjs changed --release --fresh` and set `ST_TEST_NO_DB_TEMPLATE=1` so each database test section that needs a
+fresh installation applies the entire migration chain. Record real Auth and the full Demo check separately as usual. Keep the
+checkout and dependency cache paths with the timing evidence.
+
 Read-only permissions, no repository secrets, pinned actions, no hosted address (checked by
 `tests/infrastructure/ci-workflow.test.mjs`, which also runs the plan step against sample changes). It does not deploy. The existing release workflow is unchanged.
 

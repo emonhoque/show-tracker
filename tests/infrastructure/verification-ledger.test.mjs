@@ -10,7 +10,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { selectSuites } from '../../scripts/lib/test-selection.mjs'
 import {
-  CI_REQUIRED, MAX_RECORDS, appendRecord, candidates, chooseCheckpoint, coverage, fingerprint, judgeCiRun, ledgerPath, meets, readLedger, recordedStep,
+  CI_REQUIRED, MAX_RECORDS, appendRecord, candidates, chooseCheckpoint, ciTimings, coverage, fingerprint, judgeCiRun, ledgerPath, meets, readLedger, recordedStep,
   requiredSteps, sameEnvironment, workTree,
 } from '../../scripts/lib/verification.mjs'
 
@@ -56,6 +56,18 @@ test('a CI record is compared by Node major and lock file only; a local record b
   assert.equal(sameEnvironment({ nodeMajor: 24, lock: 'aaaa', platform: 'ci' }, ENV, 'changed'), false)
   assert.equal(sameEnvironment({ nodeMajor: 24, lock: 'zzzz' }, ENV, 'ci'), false)
   assert.equal(sameEnvironment(undefined, ENV, 'ci'), false)
+})
+
+test('CI timings preserve each actual step duration and omit unknown or skipped times', () => {
+  const started_at = '2026-12-17T10:00:00Z'
+  const run = { run_started_at: started_at, updated_at: '2026-12-17T10:02:30Z' }
+  const step = (name, completed_at, conclusion = 'success') => ({ name, started_at, completed_at, conclusion })
+  const jobs = [
+    { name: 'Types and lint', steps: [step('Types', '2026-12-17T10:00:12Z'), step('Lint', '2026-12-17T10:00:40Z'), step('Migration integrity', undefined)] },
+    { name: 'Achievement artwork', steps: [step('Achievement artwork is current', '2026-12-17T10:00:00Z', 'skipped')] },
+  ]
+  assert.deepEqual(ciTimings(run, jobs), { elapsed: 150, suites: { Types: 12, Lint: 40 } })
+  assert.deepEqual(ciTimings({}, []), { elapsed: null, suites: {} })
 })
 
 test('a delta run carries the checkpoint forward only for steps its delta did not owe, and only when its whole plan passed', () => {

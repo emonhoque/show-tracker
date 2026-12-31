@@ -43,6 +43,18 @@ const lines = (text) => text.split('\0').filter(Boolean)
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
+// Windows reference runs from the 2.3.9 verification measurements. These warnings never change the check's result.
+const windowsReferenceSeconds = new Map([
+  ['types', 7], ['lint', 71], ['fast and db together', 251], ['db', 139],
+  ['art', 144], ['build', 62], ['auth', 243], ['demo-full', 117],
+])
+
+function warnSlow(label, seconds, reference) {
+  if (reference !== undefined && seconds > reference + Math.max(15, reference * 0.3)) {
+    console.log(`Warning: ${label} took ${Math.round(seconds)} s (reference ${reference} s).`)
+  }
+}
+
 /** Runs one command in the repository. `capture` also keeps the end of its output, for the counts a test run prints. */
 function run(label, words, { env = {}, capture = false } = {}) {
   console.log(`\n== ${label}`)
@@ -177,7 +189,7 @@ async function verification() {
 
   if (command === 'evidence') {
     if (args.includes('--log')) {
-      for (const record of records.slice(-20)) console.log(`${record.at.slice(5, 16)}  ${record.kind.padEnd(7)} ${record.commit.slice(0, 7)}${record.dirty ? '+' : ' '} tree ${record.tree.slice(0, 10)}  ${(record.steps ?? []).map((step) => `${step.step}${step.ok ? '' : ' FAILED'} ${Math.round(step.seconds)}s`).join(', ')}${record.invalid ? `  INVALID: ${record.invalid}` : ''}`)
+      for (const record of records.slice(-20)) console.log(`${record.at.slice(5, 16)}  ${record.kind.padEnd(7)} ${record.commit.slice(0, 7)}${record.dirty ? '+' : ' '} tree ${record.tree.slice(0, 10)}  ${(record.steps ?? []).map((step) => `${step.step}${step.ok ? '' : ' FAILED'}${step.seconds == null ? '' : ` ${Math.round(step.seconds)}s`}`).join(', ')}${record.invalid ? `  INVALID: ${record.invalid}` : ''}`)
       console.log(`${records.length} records in ${ledger}`)
       return 0
     }
@@ -210,14 +222,23 @@ async function verification() {
     } catch { /* unknown: owed */ }
     const problems = []
     for (const candidate of runs.slice(0, 5)) {
-      const verdict = V.judgeCiRun({ run: candidate, jobs: gh(`repos/{owner}/{repo}/actions/runs/${candidate.id}/jobs?per_page=100`).jobs, commit, isAncestor, artOwed })
+      const jobs = gh(`repos/{owner}/{repo}/actions/runs/${candidate.id}/jobs?per_page=100`).jobs
+      const verdict = V.judgeCiRun({ run: candidate, jobs, commit, isAncestor, artOwed })
       if (!verdict.ok) { problems.push(`run ${candidate.id}: ${verdict.problems.join('; ')}`); continue }
       const lock = git('show', `${commit}:package-lock.json`)
       const engines = JSON.parse(git('show', `${commit}:package.json`)).engines?.node ?? ''
       const nodeMajor = Number(engines.match(/\d+/)?.[0])
       const ran = V.CI_STEPS.filter((step) => !verdict.skipped.includes(step))
+      const timing = V.ciTimings(candidate, jobs)
+      const stepNames = { types: 'Types', lint: 'Lint', art: 'Achievement artwork is current', build: 'Build', auth: 'Real-Auth checks and ACL guard' }
       V.appendRecord(ledger, { kind: 'ci', at: candidate.updated_at, commit, tree, dirty: false, env: { nodeMajor, lock: V.lockHash(lock), platform: 'ci' },
-        mode: 'comprehensive', plan: ran, steps: ran.map((step) => ({ step, ok: true, seconds: verdict.seconds })), source: { run: candidate.id, event: candidate.event, url: candidate.html_url } })
+        mode: 'comprehensive', plan: ran, steps: ran.map((step) => ({ step, ok: true, seconds: timing.suites[stepNames[step]] ?? null })),
+        timing: { ...timing, machine: verdict.seconds }, source: { run: candidate.id, event: candidate.event, url: candidate.html_url } })
+      for (const [step, seconds] of Object.entries(timing.suites)) console.log(`  ${step}: ${seconds} s`)
+      if (timing.elapsed !== null) {
+        console.log(`  CI: ${timing.elapsed} s elapsed, ${verdict.seconds} s across jobs`)
+        warnSlow('CI elapsed', timing.elapsed, ran.includes('art') ? 337 : 315)
+      }
       console.log(`Recorded CI run ${candidate.id} (${candidate.event}) as verification of ${commit.slice(0, 7)}: ${ran.join(', ')}. CI does not run the demo check.`)
       return 0
     }
@@ -238,6 +259,7 @@ async function verification() {
     keepStill()
     // On Windows the npm executable is npm.cmd; the recorded words stay `npm run ...` so the record names what ran.
     const result = await run(`${step} (${words.join(' ')})`, words[0] === 'npm' ? [npm, ...words.slice(1)] : words)
+    if (process.platform === 'win32') warnSlow(step, result.seconds, windowsReferenceSeconds.get(step))
     const after = V.workTree(root)
     const record = { kind: 'record', at: new Date().toISOString(), commit: here.commit, tree: here.tree, dirty: here.dirty, env: environment, mode: 'partial', steps: [{ step, ok: result.status === 0, seconds: Math.round(result.seconds) }] }
     if (after.tree !== here.tree) { record.invalid = 'the tree changed while the check ran'; console.log(`Not counted: ${record.invalid}.`) }
@@ -332,6 +354,10 @@ async function verification() {
       ? await runTests('fast and db together', [...suiteFiles(root).fast, ...suiteFiles(root).db])
       : await stepRunners[unit[0]]()
     const ok = result.status === 0
+    if (process.platform === 'win32') {
+      const label = unit.length === 2 ? 'fast and db together' : unit[0]
+      warnSlow(label, result.seconds, windowsReferenceSeconds.get(label))
+    }
     for (const step of unit) steps.push({ step, ok, seconds: Math.round(result.seconds * 10) / 10, ...(result.tests != null ? { tests: result.tests } : {}), ...(unit.length === 2 ? { pooled: true } : {}) })
     if (!ok) { failedAt = unit[0]; lastFailed = result; break }
   }

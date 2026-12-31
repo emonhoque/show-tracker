@@ -213,6 +213,25 @@ export const CI_REQUIRED = {
 }
 export const CI_STEPS = ['types', 'lint', 'fast', 'db', 'art', 'build', 'auth']
 
+/** Each test group covers both suites. Keep its time distinct rather than attributing it to either suite. */
+export function ciTimings(run, jobs) {
+  const duration = (item) => {
+    const seconds = (Date.parse(item?.completed_at) - Date.parse(item?.started_at)) / 1000
+    return Number.isFinite(seconds) && seconds >= 0 ? seconds : null
+  }
+  const suites = {}
+  for (const [jobName, checks] of Object.entries(CI_REQUIRED)) {
+    const job = jobs.find(({ name }) => name === jobName)
+    for (const check of checks) {
+      const step = job?.steps?.find(({ name, conclusion }) => name === check && conclusion === 'success')
+      const seconds = duration(step)
+      if (seconds !== null) suites[check] = seconds
+    }
+  }
+  const elapsed = duration({ started_at: run.run_started_at, completed_at: run.updated_at })
+  return { elapsed, suites }
+}
+
 /**
  * Judges a GitHub Actions run of `.github/workflows/ci.yml` against a commit. Pure: the caller fetched `run` and `jobs`.
  * A pull request run tests the merge of its head into its base, which has the head's content exactly when the base is already in the
