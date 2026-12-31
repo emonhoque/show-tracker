@@ -103,6 +103,40 @@ test('A new item whose pictures failed says so, and trying again adds the pictur
   assert.deepEqual([await count('merch_items', "name = 'Poster'"), await count('merch_item_images')], [1, 2])
 })
 
+test('The same new item sent twice at once is one item with each picture once; two items that share a picture both keep it', async () => {
+  const real = session.supabase
+  const url = (name) => `https://dorosdstv5ifoevu.public.blob.vercel-storage.com/merch/${name}.png`
+  // Every request finds the new item without pictures, and only then may the first of them add its own.
+  const meet = (requests) => {
+    let arrive
+    const all = new Promise((resolve) => { arrive = () => { if (--requests === 0) resolve() } })
+    session.supabase = { from: (table) => table !== 'merch_item_images' ? real.from(table) : {
+      insert: (rows) => { arrive(); return all.then(() => real.from(table).insert(rows)) },
+      select: (...columns) => real.from(table).select(...columns),
+      delete: () => real.from(table).delete(),
+    } }
+  }
+  const send = async (key, name, pictures) => {
+    const response = await routes['/api/merch'][0].POST(new NextRequest('http://localhost/api/merch', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify({ name, artist_name: 'Act', category: 'shirt', quantity: '1', image_urls: pictures }) }))
+    return [response.status, (await response.json()).id]
+  }
+  const pictures = async (item) => (await db.query('select image_url from merch_item_images where merch_item_id = $1 order by display_order', [item])).rows.map((row) => row.image_url)
+  try {
+    const wanted = [url('front'), url('back'), url('front')]
+    meet(3)
+    const answers = await Promise.all([1, 2, 3].map(() => send(id(0xa1), 'Twice', wanted)))
+    assert.deepEqual(answers, [1, 2, 3].map(() => [200, answers[0][1]]))
+    assert.deepEqual([await count('merch_items', "name = 'Twice'"), await pictures(answers[0][1])], [1, wanted])
+
+    meet(2)
+    const [[, one], [, other]] = await Promise.all([send(id(0xa2), 'Shirt A', [url('front')]), send(id(0xa3), 'Shirt B', [url('front')])])
+    assert.notEqual(one, other)
+    assert.deepEqual([await pictures(one), await pictures(other)], [[url('front')], [url('front')]])
+    assert.equal(await count('private.unused_pictures'), 0, 'a picture that is still used is not listed for the clean-up')
+  } finally { session.supabase = real }
+})
+
 test('A key leads only to records of the same account, and nobody can choose an id', async () => {
   const key = '66000000-0000-4000-8000-00000000beef'
   const add = async (who, name) => {

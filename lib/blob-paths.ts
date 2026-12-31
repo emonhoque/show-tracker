@@ -28,6 +28,14 @@ export function newUploadPath(
   return `${UPLOAD_PREFIX[kind]}/${uploadMonthSegment(at)}/${at.getTime()}-${random().toString(36).substring(2)}.${extension}`
 }
 
+/**
+ * The pathname for an upload whose request can come more than once: `unique` (lowercase hex) is made from the request itself, so the same
+ * request has the same name whenever it arrives in that month. The number in front is the start of the month instead of the moment.
+ */
+export function repeatedUploadPath(kind: UploadKind, extension: string, unique: string, at: Date = new Date()): string {
+  return `${UPLOAD_PREFIX[kind]}/${uploadMonthSegment(at)}/${Date.UTC(at.getUTCFullYear(), at.getUTCMonth())}-${unique}.${extension}`
+}
+
 const KINDS = Object.keys(UPLOAD_PREFIX) as UploadKind[]
 
 /**

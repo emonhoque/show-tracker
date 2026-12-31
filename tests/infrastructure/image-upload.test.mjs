@@ -19,7 +19,7 @@ registerHooks({
       // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user })',
-      '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options)',
+      '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options); export const head = async () => { throw new Error("no such file") }',
       'server-only': '',
     }, specifier)
     if (stubbed) return stubbed
