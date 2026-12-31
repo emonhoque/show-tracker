@@ -11,12 +11,9 @@ const NIGHT = id(1, 1), DAY = id(1, 2), AHEAD = id(1, 3), ONLY_CAL = id(1, 4), B
 const HALL = id(2, 1), PARK = id(2, 2), FEST = id(3, 1)
 const NOVA = id(4, 1), TIDE = id(4, 2)
 
-export async function personalExportChecks(db, ok) {
-  const { q, one, member, as, failure } = dbSession(db)
-  const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : JSON.stringify(r) ?? String(r)) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, `${e.stack ?? e.message} ${JSON.stringify(e.cause ?? null)}`) } }
-  const { readPersonalExport } = await import('../../../lib/personal-export/read.server.ts')
-  const { writePersonalExport } = await import('../../../lib/personal-export/file.ts')
-
+/** Ada (administrator), Ben and Cal, with something of Ben and Cal in every place a member can have something. Also for the checks of a deletion. */
+export async function seedFullMembers(db) {
+  const { q, one, member } = dbSession(db)
   await seedMembers(db, [[ADA, 'pe-ada', 'Ada Admin'], [BEN, 'pe-ben', 'Ben <b>Member</b>'], [CAL, 'pe-cal', 'CALMARK Name']].map(([user, mail, name]) => ({ id: user, email: `${mail}@example.test`, name })), [ADA])
   await q(`insert into public.venues (id, name, city, region, country, time_zone) values ($1, 'Sunset Hall', 'Los Angeles', 'California', 'US', 'America/Los_Angeles'), ($2, 'Lake Park', 'Chicago', 'Illinois', 'US', 'America/Chicago')`, [HALL, PARK])
   await q(`insert into public.show_series (id, name, type) values ($1, 'Lake Fest', 'festival')`, [FEST])
@@ -82,6 +79,16 @@ export async function personalExportChecks(db, ok) {
   await q("update private.feature_settings set audience = 'everyone' where feature = 'corrections'")
   for (const [user, mark] of [[BEN, 'BENMARK'], [CAL, 'CALMARK']]) await member(user, () => q("select public.send_correction('artist', $1, 'soundcloud', $3, $2, 'https://example.test/source')", [NOVA, `${mark} report`, '{"value":"https://soundcloud.com/nova-lane"}']))
   await member(ADA, () => q("select public.set_admin_permissions($1, array['venues.manage'], '{}'), public.set_admin_permissions($2, array['badges.manage'], '{}')", [BEN, CAL]))
+  return { ADA, BEN, CAL, NIGHT, DAY, AHEAD, NOVA, TIDE }
+}
+
+export async function personalExportChecks(db, ok) {
+  const { q, one, member, as, failure } = dbSession(db)
+  const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : JSON.stringify(r) ?? String(r)) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, `${e.stack ?? e.message} ${JSON.stringify(e.cause ?? null)}`) } }
+  const { readPersonalExport } = await import('../../../lib/personal-export/read.server.ts')
+  const { writePersonalExport } = await import('../../../lib/personal-export/file.ts')
+
+  await seedFullMembers(db)
 
   const api = pgliteApi(db, { cap: 3 })
   const exportOf = async (user) => {

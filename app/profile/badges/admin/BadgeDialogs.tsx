@@ -296,7 +296,7 @@ export function CreateBadgeDialog({ open, onClose, onCreated, returnFocus, defin
           )}
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="badge" onDiscard={close} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && dirty} onOpenChange={setDiscardOpen} subject="badge" onDiscard={close} />
     </>
   )
 }
@@ -379,7 +379,7 @@ export function EditBadgeDialog({ definition, onClose, onSaved, onCloseAutoFocus
           </form>
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="badge" onDiscard={onClose} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={dirty} onOpenChange={setDiscardOpen} subject="badge" onDiscard={onClose} />
     </>
   )
 }

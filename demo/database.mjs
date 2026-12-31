@@ -14,9 +14,10 @@ export const FIXTURE_SQL = `
     raw_app_meta_data jsonb default '{}'::jsonb, raw_user_meta_data jsonb default '{}'::jsonb, is_anonymous boolean default false);
   create table auth.identities (
     provider text not null, provider_id text not null,
-    user_id uuid not null references auth.users (id) on delete cascade, identity_data jsonb not null,
+    user_id uuid not null references auth.users (id) on delete cascade, identity_data jsonb not null, id uuid not null default gen_random_uuid(), created_at timestamptz default now(),
     primary key (provider, provider_id)
   );
+  create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users (id) on delete cascade, created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp);
   grant select, insert, update on auth.users, auth.identities to supabase_auth_admin;
   create function auth.jwt() returns jsonb language sql stable as
     $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;

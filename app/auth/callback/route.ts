@@ -7,9 +7,13 @@ import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { invitationTokenSchema, oauthFailureNotice } from '@/lib/auth/registration'
+import { CONNECTING_COOKIE, connectingOptions, connectionReturned } from '@/lib/accounts/connecting.server'
+import { CONNECTION_PARAM } from '@/lib/accounts/methods'
+import { settingsHref } from '@/lib/settings-sections'
+import { HELD_PATHS, isLeaving } from '@/lib/account-state'
 
 /**
- * Exchanges a Supabase OAuth PKCE code for a session cookie.
+ * Exchanges a Supabase OAuth PKCE code for a session cookie, or, when the member left to connect another way to sign in, hands that over.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl
@@ -17,6 +21,10 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get('code')
   const next = safeNextPath(searchParams.get('next') ?? request.cookies.get('oauth_return_to')?.value)
   const cookieStore = await cookies()
+  if (request.cookies.has(CONNECTING_COOKIE)) {
+    cookieStore.set(CONNECTING_COOKIE, '', { ...connectingOptions, maxAge: 0 })
+    return NextResponse.redirect(new URL(`${settingsHref('account')}?${CONNECTION_PARAM}=${await connectionReturned(request)}`, origin))
+  }
   cookieStore.set('oauth_return_to', '', { path: '/auth/callback', maxAge: 0 })
   const invitation = invitationTokenSchema.safeParse(request.cookies.get('oauth_invitation')?.value)
   if (invitation.success) cookieStore.set('oauth_invitation', '', { path: '/auth/callback', maxAge: 0 })
@@ -34,6 +42,7 @@ export async function GET(request: NextRequest) {
         loginUrl.searchParams.set('error', 'auth_callback_failed')
         return NextResponse.redirect(loginUrl)
       }
+      if (isLeaving(data.user)) return NextResponse.redirect(new URL(HELD_PATHS.leaving, origin))
       if (data.user.email && data.user.email_confirmed_at) {
         await claimLegacyIdentities(supabase)
         return NextResponse.redirect(new URL(profileSetupDestination(data.user, next), origin))
@@ -46,6 +55,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // Auth says so after the provider has proved who it is.
+  if (searchParams.get('error_code') === 'user_banned') return NextResponse.redirect(new URL(HELD_PATHS.suspended, origin))
   const notice = oauthFailureNotice(searchParams)
   // Someone who came from their invitation goes back to it: another account, or a password, is chosen there.
   if (invitation.success && ['invitation_required', 'oauth_cancelled', 'oauth_email_required'].includes(notice)) {

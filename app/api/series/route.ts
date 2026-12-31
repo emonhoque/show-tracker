@@ -6,6 +6,7 @@ import { seriesCreateSchema } from '@/lib/series-schemas'
 import { goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
 import type { SeriesRef } from '@/lib/types'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { createRequest, madeBefore, once } from '@/lib/create-once.server'
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
@@ -59,7 +60,10 @@ export async function POST(request: NextRequest) {
     const parsed = seriesCreateSchema.safeParse(body)
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid group' }, { status: 400 })
 
-    const { data: series, error } = await supabase.from('show_series').insert(parsed.data).select(SERIES_COLUMNS).single()
+    const create = createRequest(request, user.id)
+    let { data: series, error } = await once(supabase.from('show_series').insert(parsed.data).select(SERIES_COLUMNS).single(), create)
+    const made = madeBefore('show_series', error, create)
+    if (made) ({ data: series, error } = await supabase.from('show_series').select(SERIES_COLUMNS).eq('id', made).single())
     if (error || !series) {
       console.error('Database error:', error)
       return NextResponse.json({ error: 'Could not create the group' }, { status: 500 })

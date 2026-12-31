@@ -260,7 +260,8 @@ test('SEC-033 call sites: only the reviewed clients write Supabase cookies, and 
   const source = (path) => readFileSync(path, 'utf8')
   const using = (pattern) => files.filter((path) => pattern.test(source(path))).map((path) => relative(root, path).replaceAll('\\', '/')).sort()
 
-  assert.deepEqual(using(/\bcreateServerClient\(/), ['lib/supabase/link-session.ts', 'lib/supabase/proxy.ts', 'lib/supabase/server.ts'])
+  assert.deepEqual(using(/\bcreateServerClient\(/), ['lib/accounts/connecting.server.ts', 'lib/supabase/link-session.ts', 'lib/supabase/proxy.ts', 'lib/supabase/server.ts'])
+  assert.match(source(join(root, 'lib/accounts/connecting.server.ts')), /setAll: \(\) => \{\} \}/, 'the client that receives a connection writes no cookie')
   for (const path of ['lib/supabase/proxy.ts', 'lib/supabase/server.ts']) {
     assert.match(source(join(root, path)), /cookieOptions: sessionCookieOptions\(\)/, `${path} uses the shared session cookie attributes`)
   }

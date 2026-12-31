@@ -64,7 +64,7 @@ test('artist merge requests: two different artists, the digest of the preview, a
   for (const bad of [{ source_id: V1, target_id: V2 }, { source_id: V1, target_id: V2, digest: 'short' }, { source_id: V1, digest }, { source_id: V1, target_id: V2, digest, resolution: { spotify: 'both' } },
     { source_id: V1, target_id: V2, digest, resolution: { youtube: 'source' } }, { source_id: V1, target_id: V2, digest, auto: true }]) assert.ok(!ok(bad), JSON.stringify(bad).slice(0, 80))
   assert.deepEqual(merging.artistMergeBody.parse({ source_id: V1, target_id: V2, digest }).resolution, {}, 'no choice is made on anyone\'s behalf')
-  const counts = { lineup_entries: 3, shows: 2, recycled_shows: 1, attendance_entries: 1, releases: 0, followers: 2, discord_follows: 0, merchandise: 1, identity_decisions: 0, secret_achievements: 0, old_addresses: 0 }
+  const counts = { lineup_entries: 3, shows: 2, recycled_shows: 1, attendance_entries: 1, releases: 0, followers: 2, merchandise: 1, identity_decisions: 0, secret_achievements: 0, old_addresses: 0 }
   assert.deepEqual(merging.mergeMovements(counts), ['3 lineup entries on 2 shows (1 in the recycling bin)', '1 attendance record (kept, they follow the lineup entries)', '2 followers', '1 merchandise item'])
 })
 
@@ -216,13 +216,13 @@ test('audit exclusion: a comma-separated list of up to 20 people, sent to the da
   const people = Array.from({ length: 20 }, (_, i) => `f2420000-0000-4000-8000-${String(i).padStart(12, '0')}`)
   const parsed = audit.auditQuerySchema.parse({ exclude_actors: people.slice(0, 2).join(','), record: 'show' })
   assert.deepEqual(parsed.exclude_actors, people.slice(0, 2))
-  assert.deepEqual(audit.auditFilter(parsed), { kinds: 'all', record: 'show', exclude_actors: people.slice(0, 2) })
+  assert.deepEqual(audit.auditFilter(parsed), { kinds: 'all_and_accounts', record: 'show', exclude_actors: people.slice(0, 2) })
   assert.ok(audit.auditQuerySchema.safeParse({ exclude_actors: people.join(',') }).success)
   for (const bad of [{ exclude_actors: [...people, 'f2420000-0000-4000-8000-0000000000ff'].join(',') }, { exclude_actors: 'not-an-id' }, { exclude_actors: ',' }, { exclude_actors: '' }]) {
     assert.ok(!audit.auditQuerySchema.safeParse(bad).success, JSON.stringify(bad).slice(0, 60))
   }
   assert.ok(audit.auditQuerySchema.safeParse({}).success)
-  assert.deepEqual(audit.auditFilter(audit.auditQuerySchema.parse({ actor: people[0] })), { kinds: 'all', actor: people[0] })
+  assert.deepEqual(audit.auditFilter(audit.auditQuerySchema.parse({ actor: people[0] })), { kinds: 'all_and_accounts', actor: people[0] })
 })
 
 test('audit exclusion: the page offers it, the route stays administrator-only and read-only, and the log has no write path', () => {

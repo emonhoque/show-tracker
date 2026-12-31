@@ -170,13 +170,20 @@ export async function sessionGateChecks(db, ok) {
     return (viaPassword > 0 && viaLink === 0) || { viaPassword, viaLink }
   })
   // V2.3.6: a gate is also one of these helpers. Each asks is_member() or is_admin() itself, checked first, so the list cannot become a way round.
-  const HELPERS = ['require_permission', 'may', 'feature_open', 'feature_state', 'correction_kinds', 'require_badge_revoker']
-  const GATES = `is_member|is_admin|has_primary_session|private\\.(${HELPERS.join('|')})\\(`
+  const HELPERS = ['require_permission', 'may', 'feature_open', 'feature_state', 'correction_kinds', 'require_badge_revoker', 'require_account_admin']
+  const GATES = `is_member|is_admin|has_primary_session|is_account_holder|private\\.(${HELPERS.join('|')})\\(`
   await step('the permission and feature helpers other functions rely on check membership or administration themselves, and only reach it through each other', async () => {
     const rows = await q("select p.proname n, p.prosecdef d, p.prosrc s from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname = any ($1)", [HELPERS])
     const direct = rows.filter((x) => /private\.is_(member|admin)\(\)/.test(x.s)).map((x) => x.n).sort()
     const through = rows.filter((x) => !direct.includes(x.n))
     return (rows.length === HELPERS.length && rows.every((x) => x.d) && through.every((x) => /private\.(may|require_permission)\(/.test(x.s)) && direct.includes('may')) || { direct, through: through.map((x) => x.n), rows: rows.map((x) => [x.n, x.d]) }
+  })
+  // V2.3.7 (MIG-173): the gate of the few functions a member can still call while their account is scheduled to be deleted. is_member() asks it first.
+  await step('the gate for a member who is leaving asks for the primary session itself, is reached through is_member(), and no API role can call it', async () => {
+    const r = await one(`select p.prosecdef d, p.prosrc s, (select m.prosrc from pg_proc m where m.oid = 'private.is_member()'::regprocedure) m,
+      has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('service_role', p.oid, 'execute') x
+      from pg_proc p where p.oid = 'private.is_account_holder()'::regprocedure`)
+    return (r.d && !r.x && /private\.has_primary_session\(\)/.test(r.s) && /private\.is_account_holder\(\) and/.test(r.m)) || r
   })
   await step('every function the API roles can run that decides on auth.uid() alone is SECURITY INVOKER (bound by the policies above); no definer function trusts a bare subject', async () => {
     const rows = await q(`select p.oid::regprocedure::text fn, p.prosecdef definer from pg_proc p
@@ -187,12 +194,14 @@ export async function sessionGateChecks(db, ok) {
     const definers = rows.filter((r) => r.definer).map((r) => r.fn)
     return definers.length === 0 || definers
   })
-  await step('every SECURITY DEFINER function an API role can run checks membership, administration or the primary session itself; the only exceptions are two public readers and two pure key normalisers', async () => {
+  await step('every SECURITY DEFINER function an API role can run checks membership, administration or the primary session itself; the only exceptions are three public readers, the list the hiding policies ask, and two pure key normalisers', async () => {
     // Security Advisor register (AUTH-D06): these four are the intentional, ungated definers. get_registration_mode is the sign-up page's
     // read of a one-word policy; the two keys are pure string functions over their argument that touch no table.
     // invitation_preview (MIG-108) is the invitation page's read of the one invitation whose 256-bit token the reader holds; what it may
     // answer is checked in invitation-preview-database.mjs.
-    const intentional = ['public.get_registration_mode', 'public.invitation_preview', 'private.import_name_key', 'private.venue_key']
+    // account_functions (MIG-173) says which of two account functions are turned on. leaving_member_ids is asked by the policies that hide those members;
+    // the private schema is not reachable through the API.
+    const intentional = ['public.account_functions', 'private.leaving_member_ids', 'public.get_registration_mode', 'public.invitation_preview', 'private.import_name_key', 'private.venue_key']
     const rows = await q(`select p.pronamespace::regnamespace::text || '.' || p.proname fn from pg_proc p
       where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind = 'f' and p.prosecdef
         and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))

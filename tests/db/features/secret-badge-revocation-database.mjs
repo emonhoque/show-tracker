@@ -17,12 +17,15 @@ function tools(db) {
   return { q, one, as, member, server, failure }
 }
 
+/** The rules on the table hold for everybody, its owner too. No API role writes it since MIG-176, so what they refuse is tried as the owner. */
+const owner = (fn) => fn()
+
 export async function secretBadgeRevocationChecks(db, ok) {
   const { q, one, member, server, failure } = tools(db)
   await seedMembers(db, PEOPLE, [ADA])
 
   // -- MIG-048: global secret badge revocation -----------------------------------------------------------------------
-  const define = (key, spotify, scope = 'lifetime') => server(() => one(
+  const define = (key, spotify, scope = 'lifetime') => owner(() => one(
     "insert into secret_badge_definitions (key, spotify_id, name, description, scope) values ($1, $2, 'Fixture Revocable', 'Synthetic.', $3) returning *",
     [key, spotify, scope]))
   const target = await define('secret_revocable_fx', 'spRevocableAAAAAAAAAAA', 'year')
@@ -35,7 +38,7 @@ export async function secretBadgeRevocationChecks(db, ok) {
   const sourceBefore = JSON.stringify(await q('select * from show_costs order by id')) + JSON.stringify(await q('select * from shows order by id')) +
     JSON.stringify(await q('select id, display_name from profiles order by id'))
   const revoke = (actor, expectedAwards, expectedMembers, reason = 'Created by mistake', id = target.id) =>
-    server(() => one('select public.revoke_secret_badge($1, $2, $3, $4) r', [id, reason, expectedAwards, expectedMembers]).then((r) => r.r), actor)
+    member(actor, () => one('select public.revoke_secret_badge($1, $2, $3, $4) r', [id, reason, expectedAwards, expectedMembers]).then((r) => r.r))
 
   ok('MIG-048: the fixture holds 5 awards of the badge and its twin across 3 holders (one unclaimed) and 2 yearly editions',
     (await one("select count(*)::int n from user_badges where badge_key in ('secret_revocable_fx', 'secret_merch_revocable_fx')")).n === 5)
@@ -89,19 +92,19 @@ export async function secretBadgeRevocationChecks(db, ok) {
   const rekey = await failure(() => q("update user_badges set badge_key = 'secret_revocable_fx', scope_year = 2025 where user_id = $1 and badge_key = 'secret_kept_fx'", [BEN]))
   ok('MIG-048: any other writer (direct insert, imported legacy row, key change) is refused for a revoked key or its twin',
     [direct, twin, rekey].every((e) => e?.code === '23514' && e.message === 'secret_badge_revoked'), [direct, twin, rekey].map((e) => e?.message).join(' | '))
-  const restore = await failure(() => server(() => q('update secret_badge_definitions set archived_at = null where id = $1', [target.id]), ADA))
-  const unrevoke = await failure(() => server(() => q('update secret_badge_definitions set revoked_at = null, revoked_reason = null where id = $1', [target.id]), ADA))
+  const restore = await failure(() => owner(() => q('update secret_badge_definitions set archived_at = null where id = $1', [target.id]), ADA))
+  const unrevoke = await failure(() => owner(() => q('update secret_badge_definitions set revoked_at = null, revoked_reason = null where id = $1', [target.id]), ADA))
   ok('MIG-048: an ordinary Restore, or clearing the revocation, is refused', [restore, unrevoke].every((e) => e?.code === '23514'), [restore, unrevoke].map((e) => e?.message).join(' | '))
-  const deleted = await failure(() => server(() => q('delete from secret_badge_definitions where id = $1', [target.id]), ADA))
+  const deleted = await failure(() => owner(() => q('delete from secret_badge_definitions where id = $1', [target.id]), ADA))
   ok('MIG-048: a revoked badge (ever awarded) still cannot be deleted, so its key stays reserved', deleted?.message === 'secret_badge_awarded')
-  await server(() => q("update secret_badge_definitions set name = 'Renamed Revoked', description = 'Still synthetic.' where id = $1", [target.id]), ADA)
+  await owner(() => q("update secret_badge_definitions set name = 'Renamed Revoked', description = 'Still synthetic.' where id = $1", [target.id]), ADA)
   ok('MIG-048: name and description of a revoked badge stay editable', (await one('select name, revoked_at from secret_badge_definitions where id = $1', [target.id])).name === 'Renamed Revoked')
-  const direct2 = await failure(() => server(() => q("update secret_badge_definitions set revoked_at = now(), revoked_reason = 'shortcut', archived_at = now() where id = $1", [keep.id]), ADA))
+  const direct2 = await failure(() => owner(() => q("update secret_badge_definitions set revoked_at = now(), revoked_reason = 'shortcut', archived_at = now() where id = $1", [keep.id]), ADA))
   ok('MIG-048: a badge cannot be marked revoked directly while awards remain', direct2?.message === 'secret_badge_awards_remain', direct2?.message)
 
   // Ordinary archive and restore are unchanged.
-  await server(() => q('update secret_badge_definitions set archived_at = now() where id = $1', [keep.id]), ADA)
-  await server(() => q('update secret_badge_definitions set archived_at = null where id = $1', [keep.id]), ADA)
+  await owner(() => q('update secret_badge_definitions set archived_at = now() where id = $1', [keep.id]), ADA)
+  await owner(() => q('update secret_badge_definitions set archived_at = null where id = $1', [keep.id]), ADA)
   ok('MIG-048: archiving and restoring an ordinary badge still works and keeps its awards',
     (await one('select archived_at from secret_badge_definitions where id = $1', [keep.id])).archived_at === null &&
     (await one("select count(*)::int n from user_badges where badge_key = 'secret_kept_fx'")).n === 1)
@@ -109,13 +112,13 @@ export async function secretBadgeRevocationChecks(db, ok) {
   ok('MIG-048: an unknown badge is reported as not found', missing?.code === 'P0002')
   const revokeAcl = await one("select proacl::text acl, prosecdef, proconfig::text config from pg_proc where proname = 'revoke_secret_badge'")
   ok('MIG-048: SECURITY DEFINER with a fixed search_path, never executable by a visitor or by everybody',
-    revokeAcl.prosecdef === true && /search_path=\\?"\\?"/.test(revokeAcl.config) && /service_role=X/.test(revokeAcl.acl) &&
+    revokeAcl.prosecdef === true && /search_path=\\?"\\?"/.test(revokeAcl.config) && /authenticated=X/.test(revokeAcl.acl) && !/service_role=X/.test(revokeAcl.acl) &&
     !/anon=X/.test(revokeAcl.acl) && !/(^|,|\{)=X/.test(revokeAcl.acl), `${revokeAcl.acl} ${revokeAcl.config}`)
 
   // -- MIG-049: explicit reactivation of a revoked secret badge -------------------------------------------------------
   // `target` is revoked here (MIG-048 checks above); BEN and CAL held its awards before.
   const reactivate = (actor, reason = 'Revoked for the wrong artist', id = target.id) =>
-    server(() => one('select public.reactivate_secret_badge($1, $2) r', [id, reason]).then((r) => r.r), actor)
+    member(actor, () => one('select public.reactivate_secret_badge($1, $2) r', [id, reason]).then((r) => r.r))
   const holders = () => one("select count(*)::int awards, count(distinct user_id)::int members from user_badges where badge_key in ('secret_revocable_fx', 'secret_merch_revocable_fx')")
   const evaluate = async (user, proposal) => {
     const e = await server(async () => (await one('select public.read_badge_input_epoch() e')).e)
@@ -133,9 +136,9 @@ export async function secretBadgeRevocationChecks(db, ok) {
   ok('MIG-049: refused and cancelled attempts leave the badge revoked and archived', stillRevoked.revoked_at !== null && stillRevoked.archived_at !== null)
 
   // Protections hold while revoked: only the function (its own mark, this definition) may clear the revocation.
-  const clearDirect = await failure(() => server(() => q('update secret_badge_definitions set revoked_at = null, revoked_reason = null, archived_at = null where id = $1', [target.id]), ADA))
+  const clearDirect = await failure(() => owner(() => q('update secret_badge_definitions set revoked_at = null, revoked_reason = null, archived_at = null where id = $1', [target.id]), ADA))
   // One transaction: the mark names another definition, so the update is still refused.
-  const clearWrongMark = await failure(() => server(async () => {
+  const clearWrongMark = await failure(() => owner(async () => {
     try {
       await db.exec(`begin;
         select set_config('show_tracker.badge_reactivation', '${keep.id}', true);
@@ -143,7 +146,7 @@ export async function secretBadgeRevocationChecks(db, ok) {
         commit;`)
     } catch (e) { await db.exec('rollback'); throw e }
   }, ADA))
-  const partial = await failure(() => server(() => q("update secret_badge_definitions set revoked_at = now() + interval '1 second' where id = $1", [target.id]), ADA))
+  const partial = await failure(() => owner(() => q("update secret_badge_definitions set revoked_at = now() + interval '1 second' where id = $1", [target.id]), ADA))
   ok('MIG-049: a direct update (or one marked for another definition) cannot clear or change a revocation',
     [clearDirect, clearWrongMark].every((e) => e?.code === '23514' && e.message === 'secret_badge_revoked') && partial?.code === '23514',
     [clearDirect, clearWrongMark, partial].map((e) => e?.message).join(' | '))
@@ -187,8 +190,8 @@ export async function secretBadgeRevocationChecks(db, ok) {
   ok('MIG-049: the one-award-per-edition guard still holds for a reactivated badge', sneak?.code === '23505', sneak?.message)
 
   // The lifecycle continues: archive, restore, then revoke again (awards removed, awards refused) and reactivate again.
-  await server(() => q('update secret_badge_definitions set archived_at = now() where id = $1', [target.id]), ADA)
-  await server(() => q('update secret_badge_definitions set archived_at = null where id = $1', [target.id]), ADA)
+  await owner(() => q('update secret_badge_definitions set archived_at = now() where id = $1', [target.id]), ADA)
+  await owner(() => q('update secret_badge_definitions set archived_at = null where id = $1', [target.id]), ADA)
   ok('MIG-049: ordinary archive and restore work on a reactivated badge and keep its awards', (await holders()).awards === 2)
   const second = await revoke(ADA, 2, 1, 'Wrong again')
   ok('MIG-049: a reactivated badge can be revoked again, removing its awards', second.awards === 2 && second.members === 1 && (await holders()).awards === 0)
@@ -205,7 +208,7 @@ export async function secretBadgeRevocationChecks(db, ok) {
     (await one('select archived_at, revoked_at from secret_badge_definitions where id = $1', [keep.id])).revoked_at === null)
   const reactivateAcl = await one("select proacl::text acl, prosecdef, proconfig::text config from pg_proc where proname = 'reactivate_secret_badge'")
   ok('MIG-049: SECURITY DEFINER with a fixed search_path, never executable by a visitor or by everybody',
-    reactivateAcl.prosecdef === true && /search_path=\\?"\\?"/.test(reactivateAcl.config) && /service_role=X/.test(reactivateAcl.acl) &&
+    reactivateAcl.prosecdef === true && /search_path=\\?"\\?"/.test(reactivateAcl.config) && /authenticated=X/.test(reactivateAcl.acl) && !/service_role=X/.test(reactivateAcl.acl) &&
     !/anon=X/.test(reactivateAcl.acl) && !/(^|,|\{)=X/.test(reactivateAcl.acl), `${reactivateAcl.acl} ${reactivateAcl.config}`)
 }
 
@@ -216,7 +219,7 @@ export async function secretBadgeRevocationChecks(db, ok) {
 export async function secretBadgeRevocationUpgradeChecks(db, ok, applyCorrection) {
   const { q, one, server, failure } = tools(db)
   await seedMembers(db, PEOPLE, [ADA])
-  const definition = await server(() => one(
+  const definition = await owner(() => one(
     "insert into secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_legacy_revoked_fx', 'spLegacyRevokedAAAAAAAA', 'Legacy Revoked', 'Synthetic.', 'lifetime') returning *"))
   await db.query("insert into user_badges(user_id, badge_key, unlocked_at) values ($1, 'secret_legacy_revoked_fx', '2025-05-01Z'), ($2, 'secret_merch_legacy_revoked_fx', '2025-05-01Z')", [BEN, CAL])
   const revoked = await server(() => one('select public.revoke_secret_badge($1, $2, 2, 2) r', [definition.id, 'Revoked under MIG-048']).then((r) => r.r), ADA)
@@ -225,7 +228,7 @@ export async function secretBadgeRevocationUpgradeChecks(db, ok, applyCorrection
   await applyCorrection()
   const afterApply = await one('select revoked_at, revoked_reason, archived_at from secret_badge_definitions where id = $1', [definition.id])
   ok('MIG-049 upgrade: applying it leaves the badge revoked, with its reason', afterApply.revoked_at !== null && afterApply.revoked_reason === 'Revoked under MIG-048' && afterApply.archived_at !== null)
-  const ordinary = await failure(() => server(() => q('update secret_badge_definitions set archived_at = null where id = $1', [definition.id]), ADA))
+  const ordinary = await failure(() => owner(() => q('update secret_badge_definitions set archived_at = null where id = $1', [definition.id]), ADA))
   ok('MIG-049 upgrade: Restore is still refused for it', ordinary?.code === '23514' && ordinary.message === 'secret_badge_revoked')
   const result = await server(() => one('select public.reactivate_secret_badge($1, $2) r', [definition.id, 'Revoked in error']).then((r) => r.r), ADA)
   const reactivated = await one('select revoked_at, revoked_reason, archived_at from secret_badge_definitions where id = $1', [definition.id])

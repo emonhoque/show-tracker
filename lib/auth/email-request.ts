@@ -5,6 +5,9 @@ export const RESEND_WAIT_SECONDS = 60
 export const EMAIL_CODE_LENGTH = 6
 export const EMAIL_CODE_LIFE_MS = 60 * 60 * 1000
 
+/** The one answer to a refused sign-in, whatever the reason: Auth says of a suspended account that it is, also after a wrong password. */
+export const signInFailed = 'Sign-in failed. Check your email and password.'
+
 export const codeMessages = {
   wrong: 'That code isn’t right. Check the email and try again.',
   expired: 'That code has expired. Send a new one below.',

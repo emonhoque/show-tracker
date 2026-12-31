@@ -3,6 +3,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
 import { CHECKLIST_CUSTOM_MAX, checklistCreateInput, checklistUpdateInput } from '@/lib/companion/checklist'
 import { whileOn } from '@/lib/feature-gate.server'
+import { createRequest, madeBefore, once } from '@/lib/create-once.server'
 
 /*
  * The member's own readiness checklist (FT-0173) for a show, or a festival edition (kept on its first day). Owner only (RLS); the ticket line is derived
@@ -47,8 +48,11 @@ export const POST = whileOn('concert_day', async function (request: NextRequest)
       .eq('user_id', userId).eq('show_id', showId).is('builtin', null)
     if (countError) return companionFailure(countError, 'checklist')
     if ((count ?? 0) >= CHECKLIST_CUSTOM_MAX) return reply({ error: `You can add up to ${CHECKLIST_CUSTOM_MAX} reminders.` }, 409)
-    const { data, error } = await supabase.from('companion_checklist_items')
-      .insert({ user_id: userId, show_id: showId, label: parsed.data.label }).select('id, builtin, label, done, created_at').single()
+    const create = createRequest(request, userId)
+    let { data, error } = await once(supabase.from('companion_checklist_items')
+      .insert({ user_id: userId, show_id: showId, label: parsed.data.label }).select('id, builtin, label, done, created_at').single(), create)
+    const made = madeBefore('companion_checklist_items', error, create)
+    if (made) ({ data, error } = await supabase.from('companion_checklist_items').select('id, builtin, label, done, created_at').eq('id', made).single())
     if (error) return companionFailure(error, 'checklist')
     return reply({ ok: true, item: data }, 201)
   } catch (error) {

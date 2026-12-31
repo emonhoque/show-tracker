@@ -18,7 +18,11 @@ test('only the email-link action, the two code actions and the OAuth callback tu
   const minting = /\.(verifyOtp|exchangeCodeForSession|setSession|signInWithOtp|signInWithIdToken|signInAnonymously)\(/
   const hits = sources.filter((path) => minting.test(read(path)))
   // lib/demo/routes.server.ts is the public demo's account chooser (TD-01b). It is reachable only in Demo Mode, below.
-  assert.deepEqual(hits.sort(), ['app/auth/actions.ts', 'app/auth/callback/route.ts', 'app/auth/confirm/actions.ts', 'lib/demo/routes.server.ts'])
+  assert.deepEqual(hits.sort(), ['app/auth/actions.ts', 'app/auth/callback/route.ts', 'app/auth/confirm/actions.ts', 'lib/accounts/connecting.server.ts', 'lib/demo/routes.server.ts'])
+  // The way back from Google or Discord with an account to connect (V2.3.7): the exchange proves which browser it is, and its session ends at once, unkept.
+  const connecting = read('lib/accounts/connecting.server.ts')
+  assert.match(connecting, /setAll: \(\) => \{\} \}/, 'no session reaches the browser')
+  assert.match(connecting, /exchangeCodeForSession\(code\)\n[^\n]*return 'failed'\n\s*await aside\.auth\.signOut\(\{ scope: 'local' \}\)/)
 })
 
 test('an email code opens no ordinary session: it proves the address, and a password signs in (FT-0380)', () => {

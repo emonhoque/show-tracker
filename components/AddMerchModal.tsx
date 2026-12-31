@@ -10,7 +10,9 @@ import {
 } from '@/components/MerchFormFields'
 import { requestAchievementCheck } from '@/lib/achievements/client'
 import { failureText } from '@/lib/failure-text'
+import { useUnsavedWork } from '@/lib/hooks/use-unsaved-work'
 import { showDay } from '@/lib/show-calendar'
+import { fetchNew } from '@/lib/create-once'
 
 interface AddMerchModalProps {
   open: boolean
@@ -55,6 +57,7 @@ export function AddMerchModal({
   const initialDraft: MerchDraft = { form: initialForm, images: [], showId: prefillShowId || '', artistId: null, artistImage: null }
   const { form: formData, images, showId: selectedShowId, artistId: selectedArtistId, artistImage: selectedArtistImage } = drafts[contextKey] ?? initialDraft
   const hasDraft = images.length > 0 || selectedShowId !== initialDraft.showId || merchFormChanged(formData, initialForm)
+  useUnsavedWork(hasDraft)
 
   const updateDraft = (update: (draft: MerchDraft) => MerchDraft) => {
     setDrafts(previous => ({ ...previous, [contextKey]: update(previous[contextKey] ?? initialDraft) }))
@@ -158,7 +161,7 @@ export function AddMerchModal({
         }
       }
 
-      const res = await fetch('/api/merch', {
+      const res = await fetchNew('/api/merch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(merchRequestBody(formData, selectedArtistId, selectedShowId, imageUrls)),

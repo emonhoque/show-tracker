@@ -2,6 +2,8 @@
 
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
+import { copyAccountRecordsSoon } from '@/lib/accounts/records.server'
 import { registrationModeSchema, registrationSettingsSchema } from '@/lib/auth/registration'
 import { getMemberPage, type MemberPage } from '@/app/profile/settings/registration/members.server'
 import { deleteOwnedBlob } from '@/lib/profile-photo.server'
@@ -75,6 +77,7 @@ export async function previewMemberRemoval(userId: unknown): Promise<{ preview: 
 export async function removeMember(input: unknown): Promise<RemoveMemberOutcome> {
   const { user, supabase } = await getAuthenticatedUser()
   if (!user) return { error: 'Sign in again to remove a member.' }
+  if (!await pageNames(user.id)) return { error: PAGE_NOT_NAMED }
   const request = removalRequest.safeParse(input)
   if (!request.success) return { error: 'Type the username to confirm.' }
 
@@ -98,8 +101,10 @@ export async function removeMember(input: unknown): Promise<RemoveMemberOutcome>
     if (error.code === '22023') return { error: 'The text does not match the username. Check it and try again.' }
     if (error.code === '23503' && error.hint === 'self') return { error: 'You cannot remove your own account.' }
     if (error.code === '23503' && error.hint === 'last_admin') return { error: 'The last administrator cannot be removed.' }
+    if (error.code === '23503' && error.hint === 'appeal_open') return { error: 'This member’s appeal is still open. Answer it first, in Appeals.' }
     return { error: 'The database refused the removal and nothing was changed. Try again.' }
   }
+  copyAccountRecordsSoon()
   const result = removalResultSchema.safeParse(data)
   // An answer that cannot be read is not a refusal: the removal may have completed.
   if (!result.success) return { error: UNKNOWN_REMOVAL_MESSAGE, unknown: true }

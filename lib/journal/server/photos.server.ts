@@ -22,11 +22,11 @@ export const ADDRESS_SECONDS = 60 * 60
 export const fileName = (file: string) => `${file}.jpg`
 
 /** Addresses for these files of the caller, by file. A file that is missing in the store has none, and the others are not affected. */
-export async function photoAddresses(db: SupabaseClient, files: readonly string[]): Promise<Map<string, string>> {
+export async function photoAddresses(db: SupabaseClient, files: readonly string[], seconds = ADDRESS_SECONDS): Promise<Map<string, string>> {
   // The public demo has no store: its cards show its own artwork.
   if (isDemoMode()) return new Map(files.flatMap((file) => { const path = demoJournalPhoto(file); return path ? [[file, path] as const] : [] }))
   const signed = await readChunks([...files], async (chunk) => {
-    const { data, error } = await db.storage.from(JOURNAL_BUCKET).createSignedUrls(chunk.map(fileName), ADDRESS_SECONDS)
+    const { data, error } = await db.storage.from(JOURNAL_BUCKET).createSignedUrls(chunk.map(fileName), seconds)
     if (error) throw error
     return chunk.flatMap((file, at) => (data[at]?.signedUrl && !data[at].error ? [[file, data[at].signedUrl] as const] : []))
   })

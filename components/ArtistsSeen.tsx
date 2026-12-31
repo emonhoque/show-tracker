@@ -21,6 +21,7 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import type { AttendancePerformance, AttendanceSheet } from '@/lib/attendance-selection'
 import { tagLabel } from '@/lib/lineup-display'
+import { useUnsavedWork } from '@/lib/hooks/use-unsaved-work'
 import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { matchesSearch } from '@/lib/search'
 import { clockOf } from '@/lib/companion/schedule'
@@ -240,6 +241,7 @@ export function AttendanceSheetDialog({ showId, request, onClose, onReview = ign
   const sheet = data?.sheet
   const draft = data?.draft
   const dirty = Boolean(sheet && draft && hasPendingChange(sheet, draft))
+  useUnsavedWork(dirty)
   const editable = Boolean(sheet?.eligible) && !saving
   const rows = sheet ? setsOf(sheet) : []
   const searchable = rows.length > SEARCH_FROM

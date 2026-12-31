@@ -3,6 +3,7 @@ import { permissionSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
 import { companionFailure, jsonBody, reply } from '@/lib/companion/api.server'
 import { INFO_ITEMS_MAX, infoInput } from '@/lib/companion/festival-info'
+import { createRequest, madeBefore, once } from '@/lib/create-once.server'
 
 /*
  * Festival information entries (FT-0174, D-06): a map link, transport, facility, policy or announcement, added by whoever may manage
@@ -22,9 +23,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { count, error: countError } = await supabase.from('festival_info_items').select('id', { count: 'exact', head: true }).eq('series_id', seriesId.data)
     if (countError) return companionFailure(countError, 'festival information')
     if ((count ?? 0) >= INFO_ITEMS_MAX) return reply({ error: `A festival keeps at most ${INFO_ITEMS_MAX} entries. Remove one first.` }, 409)
-    const { data, error } = await supabase.from('festival_info_items')
+    const create = createRequest(request, session.userId)
+    let { data, error } = await once(supabase.from('festival_info_items')
       .insert({ series_id: seriesId.data, ...parsed.data, sort_order: parsed.data.sort_order ?? count ?? 0 })
-      .select('id, kind, title, body, url, sort_order, created_at').single()
+      .select('id, kind, title, body, url, sort_order, created_at').single(), create)
+    const made = madeBefore('festival_info_items', error, create)
+    if (made) ({ data, error } = await supabase.from('festival_info_items').select('id, kind, title, body, url, sort_order, created_at').eq('id', made).single())
     if (error) return companionFailure(error, 'festival information')
     return reply(data, 201)
   } catch (error) {

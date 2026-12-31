@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   signup_not_allowed: 'New registrations are unavailable. Existing members can still sign in.',
   oauth_cancelled: 'Sign-in was cancelled. Choose a sign-in method to try again.',
   oauth_email_required: verifiedEmailRequired,
+  method_not_connected: 'That account isn’t connected to Show Tracker yet. Sign in the way you usually do, then connect it in Settings.',
   auth_callback_failed: 'Sign-in could not be completed. Try again.',
 }
 

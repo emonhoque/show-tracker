@@ -33,7 +33,7 @@ const ARTIST_REFERENCES = {
   'private.bucket_list_alerts.artist_id': 'moved with the artist\'s addresses, so no alert is sent again (MIG-109)',
   'artist_bucket_history.artist_id': 'repointed; two entries of a member who listed either artist again become one closed and one open listing (MIG-107)',
   'member_goals.artist_id': 'repointed; a duplicate goal of the same member is dropped (MIG-093)',
-  'discord_artist_follows.artist_id': 'merged: one row per channel, the later posted marker, every release type',
+  'discord_artist_follows.artist_id': 'an old table nothing uses (MIG-177): the rows go with the removed artist',
   'artist_identity_decisions.artist_id': 'immutable record: the link is cleared by the foreign key, the Spotify id stays',
   'private.artist_picture_checks.artist_id': 'removed with the merged artist (MIG-119): it only says when that artist\'s own Spotify picture was last read',
   'private.correction_requests.artist_id': 'repointed, and so is the other record of "is a duplicate" (MIG-159)',
@@ -133,9 +133,9 @@ export async function artistMergeChecks(db, ok) {
   await step('the preview counts what the source holds, including a recycled show, and names the show that lists both artists', async () => {
     plan = await preview(ADA)
     const c = plan.source.counts
-    return (plan.status === 'ready' && c.lineup_entries === 4 && c.shows === 4 && c.recycled_shows === 1 && c.attendance_entries === 1 && c.releases === 1 && c.followers === 2 && c.discord_follows === 2 &&
+    return (plan.status === 'ready' && c.lineup_entries === 4 && c.shows === 4 && c.recycled_shows === 1 && c.attendance_entries === 1 && c.releases === 1 && c.followers === 2 &&
       c.merchandise === 1 && c.identity_decisions === 1 && c.old_addresses >= 1 && plan.shared_shows.length === 1 && plan.shared_shows[0].id === SH3 &&
-      plan.overlap.followers === 1 && plan.overlap.discord_follows === 1 && /^[0-9a-f]{32}$/.test(plan.digest)) || JSON.stringify(plan)
+      plan.overlap.followers === 1 && /^[0-9a-f]{32}$/.test(plan.digest)) || JSON.stringify(plan)
   })
   await step('a show that lists both artists blocks the merge, and nothing changes', async () => {
     const before = await state()
@@ -188,7 +188,7 @@ export async function artistMergeChecks(db, ok) {
   let events
   await step('the administrator merges the source into the target, choosing the source Spotify profile: one transaction, status merged', async () => {
     ;[result, events] = await audited(() => merge(ADA, plan.digest, { spotify: 'source' }))
-    return (result.status === 'merged' && result.entries_moved === 4 && result.shows_affected === 4 && result.releases_moved === 1 && result.followers_combined === 1 && result.discord_follows_combined === 1) || JSON.stringify(result)
+    return (result.status === 'merged' && result.entries_moved === 4 && result.shows_affected === 4 && result.releases_moved === 1 && result.followers_combined === 1 && !('discord_follows_combined' in result)) || JSON.stringify(result)
   })
   await step('the source is gone; the target keeps the chosen Spotify profile, its own artwork and tracking on', async () => {
     const target = await one('select spotify_id, spotify_url, image_url, is_active from public.artists where id = $1', [TGT])
@@ -232,11 +232,9 @@ export async function artistMergeChecks(db, ok) {
     const chosen = async (user) => (await one("select hall_of_fame->'artists' a from public.member_preferences where user_id = $1", [user])).a.map((pick) => pick.artist)
     return JSON.stringify([await chosen(BEN), await chosen(CAL)]) === JSON.stringify([[OTHER, TGT], [TGT]]) || JSON.stringify([await chosen(BEN), await chosen(CAL)])
   })
-  await step('Discord follows: a channel that followed both keeps one row, the later posted marker, every release type and is paused only if both were', async () => {
-    const both = await one("select * from public.discord_artist_follows where guild_id = 'g1' and channel_id = 'c1'")
-    const only = await one("select artist_id from public.discord_artist_follows where guild_id = 'g2'")
-    const rows = Number((await one("select count(*) n from public.discord_artist_follows where guild_id = 'g1'")).n)
-    return (rows === 1 && both.artist_id === TGT && [...both.notify_types].sort().join() === 'album,single' && both.is_paused === false && both.latest_posted_release_spotify_id === 'S'.repeat(22) && only.artist_id === TGT) || JSON.stringify({ both, only, rows })
+  await step('the old table of Discord follows, which nothing uses (MIG-177): the kept artist keeps its row, those of the removed one are gone', async () => {
+    const rows = await q('select guild_id, artist_id from public.discord_artist_follows order by guild_id')
+    return (rows.length === 1 && rows[0].guild_id === 'g1' && rows[0].artist_id === TGT) || JSON.stringify(rows)
   })
   await step('every old address of the source opens the target, and the source identity decision stays on record without an artist', async () => {
     const slugs = await q("select slug from public.entity_slugs where entity_type = 'artist' and entity_id = $1", [TGT])

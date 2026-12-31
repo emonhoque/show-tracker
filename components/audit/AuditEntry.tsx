@@ -20,7 +20,7 @@ const RECORD_NOUN = {
   show: 'show', lineup: 'show', timetable: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill', show_import: 'import', data_import: 'import', data_export: 'export',
   release: 'release', release_matching: 'setting', invitation: 'invitation',
   member_history: 'historical identity', account_consolidation: 'consolidation', discord_configuration: 'Discord setting', feature_setting: 'feature setting',
-  feature_access: 'member', member_permissions: 'member', administrator: 'member', correction: 'correction',
+  feature_access: 'member', member_permissions: 'member', administrator: 'member', correction: 'correction', account: 'member', account_appeal: 'member',
 } as const
 
 export interface AuditRecordRef { id: string; label: string }

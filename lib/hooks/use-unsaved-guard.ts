@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { unsavedExitEvent, type UnsavedExitDetail } from '@/lib/confirm-unsaved-exit'
+import { isLeavingForGood, markUnsaved } from '@/lib/unsaved-work'
 
 /**
  * Unsaved text on a page: links that leave it and the global sign-out action ask first. `stays` names the pages that keep
@@ -18,7 +19,9 @@ export function useUnsavedGuard(unsaved: boolean, stays: (pathname: string) => b
 
   useEffect(() => {
     if (!unsaved) return
+    const saved = markUnsaved(true) // a sign-out in another tab asks about it too
     const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (isLeavingForGood()) return
       event.preventDefault()
       event.returnValue = ''
     }
@@ -45,6 +48,7 @@ export function useUnsavedGuard(unsaved: boolean, stays: (pathname: string) => b
     // Read by the unlock notification, which waits while a form has unsaved changes (MAINT-12 §10).
     document.documentElement.dataset.unsavedChanges = 'true'
     return () => {
+      saved()
       delete document.documentElement.dataset.unsavedChanges
       window.removeEventListener('beforeunload', beforeUnload)
       window.removeEventListener('click', click, true)

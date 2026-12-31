@@ -16,6 +16,7 @@ import { useToast } from '@/components/ui/toast'
 import type { JournalStatus, JournalStore } from '@/app/api/admin/journal/route'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { failureText } from '@/lib/failure-text'
+import { useUnsavedWork } from '@/lib/hooks/use-unsaved-work'
 
 const mb = (bytes: number) => (bytes / 1048576).toLocaleString('en-US', { maximumFractionDigits: bytes < 10 * 1048576 ? 1 : 0 })
 const files = (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'file' : 'files'}`
@@ -80,6 +81,7 @@ function Limits({ store, onSaved }: { store: JournalStore; onSaved: (store: Jour
   const whole = (text: string, low: number, high: number) => { const value = Number(text); return Number.isInteger(value) && value >= low && value <= high ? value : null }
   const memberMb = whole(member, 1, 1000), storeMb = whole(total, 100, 1_000_000)
   const changed = memberMb !== store.member_mb || storeMb !== store.store_mb
+  useUnsavedWork(changed)
   const save = async (event: FormEvent) => {
     event.preventDefault()
     if (saving || memberMb === null || storeMb === null || !changed) return

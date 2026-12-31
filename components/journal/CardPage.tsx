@@ -135,7 +135,7 @@ function Card({ card, pictures, unsaved, onChanged }: { card: Draft; pictures: P
       </div>
       <NotesDialog open={writing !== null} value={writing ?? ''} onChange={setWriting} onClose={() => { if (!saving) closeNotes() }} error={error}
         actions={<><Button variant="outline" disabled={saving} onClick={closeNotes}>Cancel</Button><Button loading={saving} onClick={() => void saveNotes()}>Save</Button></>} />
-      <DiscardConfirmDialog open={leaving} onOpenChange={setLeaving} subject="entry" onDiscard={() => { setLeaving(false); setWriting(null) }} />
+      <DiscardConfirmDialog open={leaving} unsaved={writing !== null && writing !== notes} onOpenChange={setLeaving} subject="entry" onDiscard={() => { setLeaving(false); setWriting(null) }} />
     </JournalShell>
   )
 }

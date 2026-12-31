@@ -27,7 +27,7 @@ test('the badge catalog is full width with creation in a dialog, filters, counts
   for (const source of [ui, dialogs]) assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b/i, 'no hard-coded colours')
 })
 
-test('invitations are a full-width history with an Invite member dialog; members are a compact read-only directory', () => {
+test('invitations are a full-width history with an Invite member dialog; members are a compact directory whose decisions go through their own dialogs', () => {
   const invitations = read('app/profile/invitations/admin/InvitationsAdmin.tsx')
   assert.match(invitations, /Invite member/)
   assert.match(invitations, /function InviteDialog/)
@@ -35,7 +35,7 @@ test('invitations are a full-width history with an Invite member dialog; members
   assert.match(invitations, /formatAdminTimestamp/)
   const members = read('app/profile/settings/registration/RegistrationMembers.tsx')
   for (const text of ['Joined', 'Last sign-in', 'Sign-in methods', 'Administrators', 'Avatar']) assert.ok(members.includes(text), text)
-  assert.doesNotMatch(members, /method: '(POST|PATCH|PUT|DELETE)'|suspend|is_admin:\s*true|delete member/i, 'no member administration is added')
+  assert.doesNotMatch(members, /method: '(POST|PATCH|PUT|DELETE)'|is_admin:\s*true|rpc\(/i, 'the list itself changes nothing, and nobody is made an administrator')
 })
 
 const root = new URL('../../', import.meta.url)

@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/toast'
 import { formatAdminDate } from '@/lib/admin-time'
 import { GUIDE_TOPICS, readCorrectionLink, topicLabel, topicOf, valueText, type CorrectionForm, type CorrectionKind, type CorrectionValue, type GuideTopic, type OwnCorrection } from '@/lib/corrections'
 import { failureText } from '@/lib/failure-text'
+import { useUnsavedWork } from '@/lib/hooks/use-unsaved-work'
 import type { SearchGroup } from '@/lib/global-search'
 import { COUNTRIES, countryInputProblem, countryName, normalizeCountryInput } from '@/lib/venue-region'
 import { knownTimeZones, normalizeTimeZoneInput } from '@/lib/venue-time-zone'
@@ -171,6 +172,7 @@ function CorrectionFields({ formId, about, topic, current, onBusy, onError, onSe
   const [note, setNote] = useState('')
   const [source, setSource] = useState('')
   const [wrong, setWrong] = useState<{ field: 'value' | 'country' | 'note' | 'source'; text: string } | null>(null)
+  useUnsavedWork(note.trim() !== '' || (input !== 'color' && value.trim() !== ''))
   const words = input === 'words' || input === 'own'
   const today = input === 'guide' ? (typeof current?.[guide] === 'string' ? current[guide] as string : null) : valueText(current)
   const isLink = guide === 'website_url' || guide === 'directions_url'

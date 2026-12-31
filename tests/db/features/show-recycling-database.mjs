@@ -73,6 +73,7 @@ const REVIEWED_WITHOUT_FILTER = {
   'public.correct_venue_dates': 'corrects every show of a venue, recycled ones included, by design (a restored show has the right time)',
   'private.move_consolidated_presales': 'account consolidation: moves a duplicate account presales to the kept account',
   'private.release_presales_of_deleted_show': 'cascade helper when a show is deleted for good',
+  'private.erase_account': 'account deletion: anonymises or deletes every record of the member, recycled shows included',
   'private.remove_member_data': 'member removal: deletes every record of the member, recycled shows included',
   'private.seed_legacy_identities': 'V1 identity seeding',
   'public.admin_release_history': 'administrator historical review',
@@ -405,12 +406,13 @@ export async function showRecyclingChecks(db, ok) {
     const S7 = 'f7041000-0000-4000-8000-000000000007'
     await db.query("insert into public.shows (id, title, date_time, time_local, venue, city, series_id) values ($1, 'Recycle Fixture Seven', now() + interval '34 days', '20:00', 'Hall', 'City', $2)", [S7, group])
     await recycle(ADA, [S7])
-    const e = await failure(() => member(ADA, () => q('delete from public.show_series where id = $1', [group])))
+    const drop = () => member(ADA, async () => (await one('select public.delete_group($1) r', [group])).r)
+    const refused = await drop(), key = await failure(() => db.query('delete from public.show_series where id = $1', [group]))
     const kept = Number((await one('select count(*) n from public.show_series where id = $1', [group])).n)
     await purge(ADA, [S7])
-    await member(ADA, () => q('delete from public.show_series where id = $1', [group]))
+    await drop()
     const gone = Number((await one('select count(*) n from public.show_series where id = $1', [group])).n)
-    return (e?.code === '23503' && kept === 1 && gone === 0) || JSON.stringify({ e: code(e), kept, gone })
+    return (refused === 'recycled_show' && key?.code === '23503' && kept === 1 && gone === 0) || JSON.stringify({ refused, key: code(key), kept, gone })
   })
   await step('the guard exception for account consolidation is set by that one function and nothing else', async () => {
     const holders = await q("select n.nspname || '.' || p.proname f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.prosrc like '%show_tracker.recycled_writes%' and p.proname <> 'refuse_recycled_show_reference'")

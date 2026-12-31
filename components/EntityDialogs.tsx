@@ -20,6 +20,7 @@ import type { StampChoice } from '@/components/passport/StampPicker'
 import type { VenueField } from '@/lib/venue-details'
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
+import { fetchNew } from '@/lib/create-once'
 
 // Edit dialogs for the artist and venue pages (Phase 6, DEC-137). Any member may correct an identity; renaming never
 // changes a link (pages are keyed by UUID) or the billed names already saved on shows. Artwork is uploaded to the
@@ -204,7 +205,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, mayManage = false 
           </form>
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="artist" onDiscard={() => onOpenChange(false)} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && isDirty} onOpenChange={setDiscardOpen} subject="artist" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }
@@ -365,7 +366,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
     try {
       const image = await artwork.resolve()
       if (creating) {
-        const response = await fetch('/api/venues', {
+        const response = await fetchNew('/api/venues', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: name.trim(), city: city.trim(), address: address.trim() || null, image_url: image ?? null }),
         })
@@ -508,7 +509,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
           </form>
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="venue" onDiscard={() => onOpenChange(false)} />
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && isDirty} onOpenChange={setDiscardOpen} subject="venue" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }

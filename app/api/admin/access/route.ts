@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { AUDIENCES, AVAILABLE_FEATURES, type AvailableFeature } from '@/lib/feature-access'
 import type { FeatureAdmin } from '@/lib/feature-admin'
@@ -119,6 +120,7 @@ export async function PATCH(request: NextRequest) {
     if (!session.ok) return session.response
     const body = patchSchema.safeParse(await request.json().catch(() => null))
     if (!body.success) return adminReply({ error: 'This change could not be read. Reload the page and try again.' }, 400)
+    if (!await pageNames(session.userId)) return adminReply({ error: PAGE_NOT_NAMED }, 409)
     const asked = body.data
     const db = session.supabase
     const { data, error } = asked.change === 'features'

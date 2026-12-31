@@ -28,9 +28,11 @@ const URL_A = '/api/shows/upcoming', URL_B = '/api/profile'
 // One tab for the whole file, as in the browser: the module watches its window's fetch once.
 const { window, restore } = installDom({ url: 'http://localhost/' })
 let answers = {}, requests = []
+const inits = []
 window.fetch = async (input, init) => {
   const path = typeof input === 'string' ? input : input.url
   requests.push(`${init?.method ?? 'GET'} ${path}`)
+  inits.push(init)
   const answer = answers[path]
   return typeof answer === 'function' ? answer() : new Response(JSON.stringify(answer ?? {}), { status: 200 })
 }
@@ -61,6 +63,23 @@ test('a page\'s own answer is there at the first render and needs no request', a
   assert.deepEqual(await app.first(app.page(ANN, { [URL_A]: '[{"id":"s1"}]' }, URL_A)), { data: [{ id: 's1' }], current: true })
   assert.deepEqual(app.requests, [])
   assert.equal(await app.first(app.page(ANN, { [URL_A]: '[]' }, '/api/other')), null, 'an address it was not given is read')
+})
+
+test('every request names the member its page was made for, keeps what it carried, and a refusal for another member loads the page again', async (t) => {
+  const app = await tab(t)
+  await app.signIn(ANN)
+  const sent = [], send = answers
+  answers = { ...send, '/api/rsvp': () => new Response('{}', { status: 412, headers: { 'x-show-tracker-other-member': '1' } }) }
+  await window.fetch('/api/merch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+  await window.fetch('/_next?_rsc=1', { headers: { RSC: '1' } })
+  await window.fetch('https://elsewhere.example/x')
+  sent.push(...inits.slice(-3).map((init) => [new Headers(init?.headers).get('x-show-tracker-member'), new Headers(init?.headers).get('content-type') ?? new Headers(init?.headers).get('rsc')]))
+  assert.deepEqual(sent, [[ANN, 'application/json'], [ANN, '1'], [null, null]], 'no other site is told')
+  app.answerKeeper(URL_A)([1])
+  assert.deepEqual(app.keptAnswer(URL_A), [1])
+  await window.fetch('/api/rsvp', { method: 'POST' })
+  assert.equal(app.keptAnswer(URL_A), null)
+  await app.signIn(null)
 })
 
 test('the same page put back by the router shows what is kept, and reads it again', async (t) => {
@@ -139,6 +158,11 @@ test('another member never sees it: sign-out, an expired session, and a page mad
   assert.equal(app.keptAnswer(URL_A), null, 'the session has ended')
 
   await keepOne()
+  answers[URL_B] = () => new Response('{}', { status: 403, headers: { 'x-show-tracker-account': 'suspended' } })
+  await app.window.fetch(URL_B)
+  assert.equal(app.keptAnswer(URL_A), null, 'suspended')
+
+  await keepOne()
   await app.render(app.page(BEN, { [URL_B]: '{"id":"ben"}' }, URL_B))
   assert.equal(app.keptAnswer(URL_A), null, 'Ann\'s answers are gone')
   assert.deepEqual(app.keptAnswer(URL_B), { id: 'ben' }, 'and Ben has his own')
@@ -149,6 +173,7 @@ test('what must be right at this minute is kept for ten minutes, a page\'s own l
   await app.signIn(ANN)
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const DAYS = '/api/series/x/festival'
+  app.window.localStorage.clear() // the session that ended in the test before left its time there, for the other tabs
   for (const url of [URL_A, URL_B, DAYS]) app.answerKeeper(url)([1])
   assert.deepEqual([app.window.localStorage.length, app.window.sessionStorage.length], [0, 0])
   t.mock.timers.tick(10 * 60_000 + 1)

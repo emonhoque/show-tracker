@@ -8,6 +8,9 @@ import { CRON_PATH_PREFIX, isGuestOnlyRequest, isPublicPath, isUiKitPath } from 
 import { sessionCookieOptions } from './session-cookie'
 import { sessionNotChecked, sessionRenewal } from './session-renewal'
 import { calendarFeedPath } from '@/lib/calendar-subscription'
+import { isForAnotherMember, OTHER_MEMBER_HEADER, OTHER_MEMBER_TEXT } from '@/lib/page-member'
+import { heldReply } from '@/lib/auth/refusal'
+import { HELD_PATHS, isLeaving, isSuspension, type HeldState } from '@/lib/account-state'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { appearanceCookie, appearanceCookieName, parseAppearanceCookie } from '@/lib/theme-registry'
@@ -15,6 +18,9 @@ import {
   PROFILE_SETUP_PATH, USERNAME_GATE_COOKIE, USERNAME_ONBOARDING_PATH, isProfileSetupComplete, isUsernameGatedRequest,
   usernameGateCookie, usernameGateValue,
 } from '@/lib/username-gate'
+
+/** A member whose account is planned to be deleted may still download their own data (app/api/profile/export). */
+const EXPORT_PATH = '/api/profile/export'
 
 /**
  * Refreshes the Supabase session cookie and enforces authentication.
@@ -75,6 +81,8 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (!isAuthenticated && !isPublicPath(pathname)) {
     // Nobody is let in, but only an answer from Auth says that a member is signed out.
     if (renewal.unavailable || isAuthRetryableFetchError(error)) return sessionNotChecked(pathname)
+    // A session that could not be renewed because its member is suspended: they are told, instead of asked to sign in again.
+    if (isSuspension(error)) return withCookies(pathname.startsWith('/api/') ? heldReply('suspended') : toHeld(request, 'suspended'), response)
     if (pathname.startsWith('/api/')) {
       return withCookies(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }), response)
     }
@@ -87,11 +95,26 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return redirect
   }
 
+  // The page that asks was made for the member who was signed in here before: nothing of it runs as this one (DR-554). A renewed session
+  // is still stored. Before everything below, so that no page or step of this member's answers it either.
+  if (isAuthenticated && claims?.sub && isForAnotherMember(request.headers, claims.sub)) {
+    return withCookies(NextResponse.json({ error: OTHER_MEMBER_TEXT, code: 'other_member' }, { status: 412, headers: { [OTHER_MEMBER_HEADER]: '1' } }), response)
+  }
+
+  // Planned to be deleted: one page and what it asks for, nothing else. The database refuses this account everything as well.
+  if (isAuthenticated && isLeaving(claims) && pathname !== EXPORT_PATH && (!isPublicPath(pathname) || isGuestOnlyRequest(request.method, request.nextUrl))) {
+    return withCookies(pathname.startsWith('/api/') ? heldReply('leaving') : toHeld(request, 'leaving'), response)
+  }
+
+  const guestOnly = isGuestOnlyRequest(request.method, request.nextUrl)
+  if (guestOnly && isSuspension(error)) return withCookies(toHeld(request, 'suspended'), response)
+
   // Guest-only pages (DEC-273): a signed-in member goes Home, before anything renders. The destination is fixed, so a
   // `next` parameter is never followed. Confirmed with the Auth server, not only the token: a revoked session can still
   // hold a valid token, and sending it Home would loop with Home, which sends it back to sign in.
-  if (isAuthenticated && isGuestOnlyRequest(request.method, request.nextUrl)) {
-    const { data: current } = await supabase.auth.getUser()
+  if (isAuthenticated && guestOnly) {
+    const { data: current, error: refused } = await supabase.auth.getUser()
+    if (isSuspension(refused)) return withCookies(toHeld(request, 'suspended'), response)
     if (current.user && !current.user.is_anonymous) {
       const home = request.nextUrl.clone()
       home.pathname = '/'
@@ -196,6 +219,14 @@ async function checkUsernameGate(
   const cookie = usernameGateCookie(userId)
   response.cookies.set(cookie.name, cookie.value, cookie.options)
   return { redirect: false, response }
+}
+
+/** The page for a suspended or leaving member. Both are public and lead nowhere by themselves, so nothing goes round in circles. */
+function toHeld(request: NextRequest, state: HeldState): NextResponse {
+  const page = request.nextUrl.clone()
+  page.pathname = HELD_PATHS[state]
+  page.search = ''
+  return NextResponse.redirect(page)
 }
 
 /** Carry refreshed session cookies and cache headers onto a new response. */

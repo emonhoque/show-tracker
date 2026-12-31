@@ -61,7 +61,7 @@ let configText = fs.readFileSync(REPO + '/tests/local-auth/config.toml', 'utf8')
 if (SLOT !== 0) {
   let ports = 0
   configText = configText.replace(/^project_id = ".*"/m, `project_id = "${PROJECT_ID}"`)
-    .replace(/^(\s*\w*port\s*=\s*)(5442\d)(\s*)$/gm, (_all, before, port, after) => { ports++; return before + (Number(port) + 10 * SLOT) + after })
+    .replace(/^(\s*\w*port\s*=\s*)(5442\d)(\s*)$/gm, (_all, before, port, after) => { ports++; return before + (Number(port) + 10 * SLOT) + after }).replace('host.docker.internal:54428', `host.docker.internal:${PORT_BASE + 8}`)
   if (ports !== 7 || !configText.includes(`project_id = "${PROJECT_ID}"`)) throw new Error(`could not derive slot ${SLOT} from tests/local-auth/config.toml (${ports} ports changed, expected 7)`)
 }
 fs.writeFileSync(DIR + '/supabase/config.toml', configText)
@@ -144,7 +144,7 @@ const ALLOW = new Set()
 const allow = (k, o, g, privs, into = ALLOW) => into.add(`${k} ${o} ${g} ${[...privs].sort().join('')}`)
 const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'merch_item_images', 'merch_items', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
-for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' ? 'r' : 'arwd')
+for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' || t === 'secret_badge_definitions' ? 'r' : 'arwd')
 allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
 // G-07a (MIG-054): the Discord RSVP bot is retired. Its two tables are preserved history, read-only for the service role; the
 // music and presale bots never write them.
@@ -171,7 +171,7 @@ for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', '
 // Discord bot service (service_role, select only) gets going counts and consent-filtered names evaluated at read time.
 const OWNER_RIGHTS_VIEWS = ['public.show_attendance_public_summary']
 allow('rel', 'public.show_attendance_public_summary', 'service_role', 'r')
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', festival_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', festival_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'r', show_lineup: 'r', venues: 'r', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
   // FT-0171 (event companion): the timetable and day-of information are member-readable under RLS; any member writes the timetable
   // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
   // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
@@ -401,9 +401,22 @@ const ROUTINES = {
     // Studio: the member's own stubs and festivals (SECURITY DEFINER, the member is auth.uid(), each requires a member) and its switch.
     'public.tear_studio_stub(uuid, uuid, uuid, jsonb, jsonb)', 'public.note_studio_stub(uuid, uuid, integer, text)', 'public.save_studio_festival(uuid, uuid, integer, jsonb)',
     'public.delete_studio_creation(uuid, integer)', 'public.studio_access(boolean)',
+    // V2.3.7 (MIG-173 to MIG-175): the member's own account state and sign-in methods, and what full administrators decide about an account.
+    'public.my_account_status()', 'public.keep_my_account()', 'public.appeal_my_deletion(text)', 'public.account_functions()', 'public.my_sign_in_methods()',
+    'public.admin_suspend_account(uuid, text)', 'public.admin_lift_suspension(uuid)', 'public.admin_release_deletion(uuid)', 'public.admin_plan_deletion(uuid, text, text)', 'public.admin_stop_deletion(uuid)',
+    'public.admin_note_password_reset(uuid)', 'public.admin_appeals(text, integer)', 'public.admin_answer_appeal(uuid, text, text)', 'public.admin_deletion_feedback()',
+    // The list the policies ask that hide members who are leaving. The private schema is not exposed.
+    'private.leaving_member_ids()',
     // FT-0296 (MIG-128): where a venue is and its guide. An invoker function that requires an administrator, over the checked directory change.
     'public.save_venue_guide(uuid, jsonb, jsonb)'],
   service_role: [
+    // V2.3.7 (MIG-173 to MIG-175, MIG-178): codes, appeals and deletions the server handles for a member it has checked, and the scheduled job's part of them.
+    'public.account_functions()', 'public.request_deletion_code(uuid, uuid, text)', 'public.plan_own_deletion(uuid, uuid, text, text)', 'public.open_account_export(uuid, text)',
+    'public.request_appeal_code(text, text, uuid, text)', 'public.enter_appeal_code(text, text, text, uuid)', 'public.appeal_status(text)', 'public.appeal_with_pass(text, text)',
+    'public.keep_account_with_pass(text)', 'public.claim_account_reminders()', 'public.account_reminder_failed(uuid)', 'public.delete_due_account()', 'public.account_records_to_write(integer)',
+    'public.account_record_written(text)', 'public.account_records_next()', 'public.account_records_failed(text)', 'public.compare_account_records(text[], text[])', 'public.unused_pictures_report()', 'public.take_unused_pictures(integer)', 'public.finish_unused_pictures(text[])',
+    'public.request_method_code(uuid, uuid, text, text, text)', 'public.confirm_method_code(uuid, uuid, text, text, text)', 'public.connection_code_fits(uuid, uuid, text)', 'public.connection_returned(uuid, uuid, uuid)',
+    'public.held_connection(uuid, uuid)', 'public.finish_connection(uuid, uuid, boolean)', 'public.clear_unfinished_connections()',
     // FT-0404 (MIG-126, MIG-127): the zone of a show, a venue's zone and start times saved together (the audited actor must be an administrator),
     // the badges held because of it, and the terms of a member's goals to say how many would change.
     'private.show_zone(text)', 'public.correct_venue_dates(uuid, text, text, jsonb, jsonb, text)', 'public.record_badge_holds(jsonb, text)',
@@ -429,9 +442,7 @@ const ROUTINES = {
     // MAINT-15 (MIG-042): achieved-date corrections of held awards.
     'public.correct_badge_dates(uuid, text, jsonb)',
     // MAINT-19F (MIG-048): global secret badge revocation; the function also requires an administrator as the audited actor.
-    'public.revoke_secret_badge(uuid, text, integer, integer)',
     // MIG-049: the deliberate reversal of a revocation, same actor rules.
-    'public.reactivate_secret_badge(uuid, text)',
     // MAINT-21 (MIG-051): the scheduled release-matching worker (claims, results, summary) and its background request budget.
     'public.claim_apple_music_worker_request(text)', 'public.apple_music_release_worker_begin(text, integer, integer, uuid)',
     'public.apple_music_release_worker_record(bigint, uuid, uuid, text, text, text, text)', 'public.apple_music_release_worker_finish(bigint, jsonb, integer, text)',
@@ -601,7 +612,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.admin_permissions', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.correction_requests', 'private.data_transfers', 'private.departed_sets', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_access', 'private.feature_previews', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.show_creators', 'private.show_imports']))
+    JSON.stringify(['private.account_appeals', 'private.account_codes', 'private.account_consolidations', 'private.account_deletions', 'private.account_functions', 'private.account_record_check', 'private.account_suspensions', 'private.admin_permissions', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_holds', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.correction_requests', 'private.data_transfers', 'private.database_seal', 'private.deletion_feedback', 'private.deletion_records', 'private.departed_sets', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_access', 'private.feature_previews', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.journal_file_removals', 'private.journal_settings', 'private.legacy_reconciliations', 'private.member_removals', 'private.new_show_notices', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.release_message_links', 'private.session_cutoffs', 'private.show_creators', 'private.show_imports', 'private.sign_in_permits', 'private.suspension_records', 'private.unused_pictures']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -956,16 +967,19 @@ const aDetach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { ser
 const aReattach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: serId }, token: T, headers: prefer })
 const ghostSeries = await rest(`/shows?id=eq.${SS1}`, { method: 'PATCH', body: { series_id: '30000000-0000-4000-8000-0000000000ff' }, token: T, headers: prefer })
 const serAssigned = serviceRecords() === seriesBefore
-const aDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: T, headers: prefer })
-rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), a second member sees it embedded and edits it; a member cannot assign or detach existing shows or delete it; an administrator can, which detaches the shows and changes no RSVP, expense or badge',
+// Nobody deletes a group on the table any more (MIG-176): public.delete_group asks for the permission.
+const aTableDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: T, headers: prefer })
+const mFunctionDelete = await rpc('delete_group', { p_id: serId }, uM.token)
+const aDelete = await rpc('delete_group', { p_id: serId }, T)
+rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), a second member sees it embedded and edits it; a member cannot assign or detach existing shows or delete it; the table refuses every delete; an administrator deletes it through delete_group, which detaches the shows and changes no RSVP, expense or badge',
   mkSeries.status === 201 && mkSeries.json?.[0]?.type === 'tour' && Boolean(serId) && forgedId.status >= 400 && badArtwork.status >= 400 && otherStoreArtwork.status >= 400 && emptyName.status >= 400 && anonSeries.status >= 400 &&
   mAssign.status === 403 && assign.status < 300 && assign.json?.length === 2 &&
   serEmbed.status === 200 && serEmbed.json?.length === 2 && serEmbed.json.every((show) => show.series?.id === serId && show.series.name === 'Fixture Tour' && show.series.type === 'tour') &&
-  mEdit.status < 300 && mEdit.json?.[0]?.type === 'festival' && mDelete.status < 300 && mDelete.json?.length === 0 &&
+  mEdit.status < 300 && mEdit.json?.[0]?.type === 'festival' && mDelete.status === 403 && aTableDelete.status === 403 && mFunctionDelete.status === 403 &&
   mDetach.status === 403 && aDetach.json?.length === 1 && aReattach.json?.length === 1 && ghostSeries.status >= 400 && serAssigned &&
-  aDelete.status < 300 && aDelete.json?.length === 1 &&
+  aDelete.status === 200 && aDelete.json === 'deleted' &&
   Number(psql(`select count(*) from public.shows where id in ('${SS1}', '${SS2}') and series_id is null`)) === 2 && serviceRecords() === seriesBefore,
-  `create ${mkSeries.status}, forged id ${forgedId.status}, bad art ${badArtwork.status}/${otherStoreArtwork.status}, empty ${emptyName.status}, anon ${anonSeries.status}, assign ${assign.json?.length}, embed ${serEmbed.json?.length}, member edit ${mEdit.json?.length}, member delete ${mDelete.json?.length}, admin delete ${aDelete.json?.length}`)
+  `create ${mkSeries.status}, forged id ${forgedId.status}, bad art ${badArtwork.status}/${otherStoreArtwork.status}, empty ${emptyName.status}, anon ${anonSeries.status}, assign ${assign.json?.length}, embed ${serEmbed.json?.length}, member edit ${mEdit.json?.length}, delete on the table ${mDelete.status}/${aTableDelete.status}, member function ${mFunctionDelete.status}, admin delete ${aDelete.json}`)
 psql(`delete from public.rsvps where show_id in ('${SS1}', '${SS2}'); delete from public.show_costs where show_id in ('${SS1}', '${SS2}'); delete from public.shows where id in ('${SS1}', '${SS2}')`)
 
 // Phase 6 (MIG-029, MIG-030), MAINT-01 (MIG-020) and Phase 6A (MIG-026) through the real Data API (DEC-137).
@@ -1100,8 +1114,8 @@ rec('LR-63', 'artist identities through the Data API: members create untracked i
   Number(psql(`select count(*) from public.artists where id = '${a3}'`)) === 0 && Number(psql(`select count(*) from public.artists where id = '${a1}'`)) === 1,
   `create ${local1.status}/${local2.status}, tracked ${trackedForge.status}, default ${defaultTracked.status}, bad id ${badSpotify.status}, bad art ${badImage.status}, track ${trackPatch.status}, delete ${memberDelete.status}/${memberRpcDelete.status}, lineup ${lineup.status}, ghost ${ghostLineup.status}, no billing ${noBilling.status}, anon ${anonLineup.status}/${anonLineupRead.status}, admin used ${adminUsed.status}, unused ${adminUnused.status}`)
 
-// Venue identities: members create and edit them and link shows; untrusted artwork and anonymous reads are refused; only an administrator
-// deletes, and never a venue a show still uses.
+// Venue identities: members create and edit them and link shows; untrusted artwork and anonymous reads are refused; nobody deletes one on the
+// table (MIG-176), an administrator deletes through public.delete_unused_venue, and never a venue a show still uses.
 const mkVenue = (body, token = siA.token) => rest('/venues', { method: 'POST', body, token, headers: prefer })
 const v1 = await mkVenue({ name: 'Fixture Hall', city: 'Boston', address: '1 Fixture Way' })
 const v2 = await mkVenue({ name: 'Fixture Hall', city: 'Boston' }, uM.token)
@@ -1112,15 +1126,17 @@ const vLink = await rest(`/shows?id=eq.${LS}`, { method: 'PATCH', body: { venue_
 const vEdit = await rest(`/venues?id=eq.${vId}`, { method: 'PATCH', body: { name: 'Fixture Hall (renamed)' }, token: uM.token, headers: prefer })
 const vMemberDelete = await rest(`/venues?id=eq.${vId2}`, { method: 'DELETE', token: uM.token, headers: prefer })
 const vAnon = await rest('/venues?select=*')
-const vAdminUsed = await rest(`/venues?id=eq.${vId}`, { method: 'DELETE', token: T, headers: prefer })
-const vAdminUnused = await rest(`/venues?id=eq.${vId2}`, { method: 'DELETE', token: T, headers: prefer })
-rec('LR-64', 'venue identities through the Data API: members create (identical names allowed) and edit venues and link a show while the show keeps its venue text; untrusted artwork, an empty city and anonymous reads are refused; a member delete removes nothing; an administrator cannot delete a venue in use and deletes an unused one',
+const vTableDelete = await rest(`/venues?id=eq.${vId2}`, { method: 'DELETE', token: T, headers: prefer })
+const vMemberFunction = await rpc('delete_unused_venue', { p_id: vId2 }, uM.token)
+const vAdminUsed = await rpc('delete_unused_venue', { p_id: vId }, T)
+const vAdminUnused = await rpc('delete_unused_venue', { p_id: vId2 }, T)
+rec('LR-64', 'venue identities through the Data API: members create (identical names allowed) and edit venues and link a show while the show keeps its venue text; untrusted artwork, an empty city and anonymous reads are refused; the table refuses every delete and a member the function; an administrator cannot delete a venue in use and deletes an unused one',
   v1.status === 201 && v2.status === 201 && vId !== vId2 && vBadArt.status >= 400 && vNoCity.status >= 400 &&
   vLink.status === 200 && vLink.json?.[0]?.venue_id === vId && vLink.json?.[0]?.venue === 'V' && vEdit.status === 200 && vEdit.json?.length === 1 &&
-  vMemberDelete.status < 300 && vMemberDelete.json?.length === 0 && vAnon.status >= 400 &&
-  vAdminUsed.status === 409 && vAdminUnused.status < 300 && vAdminUnused.json?.length === 1 &&
+  vMemberDelete.status === 403 && vTableDelete.status === 403 && vMemberFunction.status === 403 && vAnon.status >= 400 &&
+  vAdminUsed.json === 'in_use' && vAdminUnused.json === 'deleted' &&
   Number(psql(`select count(*) from public.venues where id = '${vId}'`)) === 1,
-  `create ${v1.status}/${v2.status}, bad art ${vBadArt.status}, no city ${vNoCity.status}, link ${vLink.status}, edit ${vEdit.status}, member delete ${vMemberDelete.json?.length}, anon ${vAnon.status}, admin used ${vAdminUsed.status}, unused ${vAdminUnused.json?.length}`)
+  `create ${v1.status}/${v2.status}, bad art ${vBadArt.status}, no city ${vNoCity.status}, link ${vLink.status}, edit ${vEdit.status}, delete on the table ${vMemberDelete.status}/${vTableDelete.status}, member function ${vMemberFunction.status}, anon ${vAnon.status}, admin used ${vAdminUsed.json}, unused ${vAdminUnused.json}`)
 // Atomic show save (B-54): save_show writes the show and its lineup in one transaction on the member's session; any refused
 // part (a deleted artist, venue or series, an invalid billing) leaves nothing behind, and anonymous calls are refused.
 const ssShow = { title: 'Fixture Atomic', date_time: new Date(Date.now() + 50 * 864e5).toISOString(), time_local: '20:00', venue: 'Fixture Hall', city: 'Boston', venue_id: vId }
@@ -1180,13 +1196,13 @@ const saveFirst = await holdWhile(uM.id, `select public.save_show('${cxShow}', '
 const saveFirstOk = saveFirst.res.status >= 400 && /lineup/i.test(message(saveFirst.res)) && saveFirst.waited > 700 &&
   Number(psql(`select count(*) from public.artists where id = '${cxArtist2}'`)) === 1 && Number(psql(`select count(*) from public.show_lineup where show_id = '${cxShow}' and artist_id = '${cxArtist2}'`)) === 1
 // (3) Venues: the administrator's delete is in flight; a member's save linking the venue waits, then fails.
-const vDelFirst = await holdWhile(idAdmin, `delete from public.venues where id = '${cxVenue1}';`,
+const vDelFirst = await holdWhile(idAdmin, `select public.delete_unused_venue('${cxVenue1}');`,
   () => rpc('save_show', { p_show_id: cxShow, p_show: { venue_id: cxVenue1 }, p_lineup: null }, uM.token))
 const vDelFirstOk = vDelFirst.res.status === 409 && vDelFirst.waited > 700 && one(`select venue_id from public.shows where id = '${cxShow}'`).venue_id === null
 // (4) A member's save linking the venue is in flight; the administrator's delete waits, then is refused.
 const vSaveFirst = await holdWhile(uM.id, `select public.save_show('${cxShow}', '{"venue_id":"${cxVenue2}"}'::jsonb, null);`,
-  () => rest(`/venues?id=eq.${cxVenue2}`, { method: 'DELETE', token: T, headers: prefer }))
-const vSaveFirstOk = vSaveFirst.res.status === 409 && vSaveFirst.waited > 700 && Number(psql(`select count(*) from public.venues where id = '${cxVenue2}'`)) === 1
+  () => rpc('delete_unused_venue', { p_id: cxVenue2 }, T))
+const vSaveFirstOk = vSaveFirst.res.json === 'in_use' && vSaveFirst.waited > 700 && Number(psql(`select count(*) from public.venues where id = '${cxVenue2}'`)) === 1
 // (5) Usernames: one member's claim is in flight; another member claiming the same name (in another case) waits, then is told it is taken.
 const cxName = 'fx_race_' + rand(3)
 const nameRace = await holdWhile(siA.id, `select public.set_my_username('${cxName}');`, () => rpc('set_my_username', { p_username: cxName.toUpperCase() }, uM.token))
@@ -2642,6 +2658,10 @@ await studioStore({ rec, psql, rows, rest, rpc, API, PUB, admin: T, invited })
 // Permissions for members and corrections (V2.3.6).
 const { delegatedAdministration } = await import('./delegated-administration.mjs')
 await delegatedAdministration({ rec, psql, psqlAsync, rows, rest, rpc, admin: T, invited, signIn, password })
+
+// Suspended members, planned deletions, appeals and sign-in methods (V2.3.7).
+const { heldAccounts } = await import('./held-accounts.mjs')
+await heldAccounts({ rec, psql, one, auth, http, rest, rpc, API, PUB, SEC, PORT: PORT_BASE + 8, rand, sha, password, signIn, pause, addInvitation, admin: T, invited, mailLink, clearMail })
 
 // Everything the Data API offers, asked for by someone who may not have it. Last, because it needs the rows the checks above leave behind.
 const { authorizationSweep } = await import('./authorization-sweep.mjs')

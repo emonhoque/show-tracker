@@ -110,11 +110,11 @@ export type ImportExportView = (typeof importExportViews)[number]
 export const importExportViewFromSearch = ({ view }: SettingsSearch): ImportExportView => importExportViews.find((known) => known === view) ?? 'ai'
 export const importExportHref = (view: ImportExportView) => settingsHref('bulk-import') + (view === 'ai' ? '' : `?view=${view}`)
 
-export const registrationTabs = ['overview', 'invitations', 'members'] as const
+export const registrationTabs = ['overview', 'invitations', 'members', 'appeals'] as const
 export type RegistrationTab = (typeof registrationTabs)[number]
 
 export function registrationTabFromSearch({ tab, page }: SettingsSearch): RegistrationTab {
-  if (tab === 'invitations' || tab === 'members') return tab
+  if (tab === 'invitations' || tab === 'members' || tab === 'appeals') return tab
   // Older member pagination links have a page and a #members fragment but no tab.
   return tab === undefined && typeof page === 'string' && /^[1-9]\d{0,5}$/.test(page) ? 'members' : 'overview'
 }

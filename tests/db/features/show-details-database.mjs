@@ -125,6 +125,34 @@ export async function showDetailsChecks(db, ok) {
     return (Boolean(refused) && (await items(binned)).length === 0) || [refused, await items(binned)]
   })
 
+  await step('a save that names what the form had loaded never replaces a detail somebody else changed meanwhile', async () => {
+    const other = (await one(`insert into public.venues (name, city, time_zone) values ('Other Hall', 'Chicago', 'America/Chicago') returning id`)).id
+    const group = (await one(`insert into public.show_series (name) values ('Meanwhile Tour') returning id`)).id
+    const { id: shared } = await save(BEN, null, { fields: show({ title: 'Shared', notes: 'First' }) })
+    const loaded = { title: 'Shared', notes: 'First', google_photos_url: null, series_id: null, date_time: at(0), time_local: '20:00', venue_id: null, venue: 'Hall', city: 'Boston' }
+    const now = () => one('select title, notes, series_id, venue_id, venue, date_time from public.shows where id = $1', [shared])
+    // Cal and Ben opened the same show. Cal saves the notes, then Ben the title: both stay.
+    await save(CAL, shared, { fields: { notes: 'From Cal' }, expected: loaded })
+    await save(BEN, shared, { fields: { title: 'From Ben' }, expected: loaded })
+    const both = await now()
+    // The same detail twice is refused, whole; a value that is already there is no conflict.
+    const again = await failure(() => save(CAL, shared, { fields: { title: 'From Cal', series_id: group }, expected: loaded }))
+    const untouched = await now()
+    await save(CAL, shared, { fields: { title: 'From Ben' }, expected: loaded })
+    // The start and the place are one decision, compared as the same moment however it is written.
+    await save(BEN, shared, { fields: { date_time: at(24), time_local: '20:00', venue: 'Hall', city: 'Boston', venue_id: null }, expected: { ...loaded, date_time: at(0).replace('.000Z', '+00:00') } })
+    const place = await failure(() => save(CAL, shared, { fields: { date_time: at(0), time_local: '20:00', venue_id: other, venue: 'Other Hall', city: 'Chicago' }, expected: loaded }))
+    const last = await now()
+    return (both.title === 'From Ben' && both.notes === 'From Cal' && again?.code === 'PT409' && again.detail === 'show_fields_changed' && untouched.series_id === null
+      && place?.code === 'PT409' && place.detail === 'show_fields_changed' && last.venue === 'Hall' && new Date(last.date_time).toISOString() === at(24)) || [both, again, untouched, place, last]
+  })
+  await step('a save from the previous application, which names no loaded details, is answered as before', async () => {
+    const { id: plain } = await save(BEN, null, { fields: show({ title: 'Plain' }) })
+    await save(CAL, plain, { fields: { title: 'Second' } })
+    const third = await save(BEN, plain, { fields: { title: 'Third' }, expected: { ticket_url: null, ticket_provider: null, poster_url: null } })
+    return third.title === 'Third' || third
+  })
+
   await step('a member adds a venue with its place and time zone; wrong values are refused', async () => {
     const add = (region, country, zone) => member(BEN, () => one(`insert into public.venues (name, city, region, country, time_zone) values ('Place Hall', 'Chicago', $1, $2, $3) returning id, region, country, time_zone`, [region, country, zone]))
     const good = await add('IL', 'US', 'America/Chicago')

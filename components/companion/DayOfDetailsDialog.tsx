@@ -86,7 +86,7 @@ function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details, auto
             <Button type="submit" loading={saving}>Save</Button>
           </DialogFooter>
         </form>
-        <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="information" onDiscard={() => onOpenChange(false)} />
+        <DiscardConfirmDialog open={discardOpen} unsaved={open && (text !== (details ?? '') || auto !== autoTab)} onOpenChange={setDiscardOpen} subject="information" onDiscard={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )

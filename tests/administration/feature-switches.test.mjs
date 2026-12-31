@@ -11,11 +11,12 @@ const root = new URL('../../', import.meta.url)
 const state = globalThis.switchesTest = { member: null, admin: true, answers: {}, calls: [] }
 const stubs = {
   'server-only': '',
+  'next/headers': `export const headers = async () => new Headers({ 'x-show-tracker-member': globalThis.switchesTest.page ?? 'admin' })`,
   '@/lib/supabase/server': `export const claimedMemberOrUnchecked = async () => { const { member, unchecked } = globalThis.switchesTest; if (member instanceof Error) throw member; return unchecked === true ? 'unchecked' : member }
     export const getAuthenticatedUser = async () => ({ user: null })`,
   '@/lib/supabase/member-get': `export const memberGet = (handler) => (request) => handler({ supabase: globalThis.switchesTest.db }, request)`,
   '@/lib/admin-session.server': `export const adminReply = (body, status = 200) => Response.json(body, { status })
-    export const adminSession = async () => (globalThis.switchesTest.admin ? { ok: true, supabase: globalThis.switchesTest.db } : { ok: false, response: adminReply({ error: 'Administrator access required' }, 403) })`,
+    export const adminSession = async () => (globalThis.switchesTest.admin ? { ok: true, supabase: globalThis.switchesTest.db, userId: 'admin' } : { ok: false, response: adminReply({ error: 'Administrator access required' }, 403) })`,
 }
 registerHooks({
   resolve(specifier, context, next) {
@@ -47,7 +48,7 @@ const GATED = {
   // Read: the answers to what a member sent before.
   'corrections': { GET: null, POST: 'corrections' },
   'costs/[costId]': { PATCH: 'spending', DELETE: 'spending' }, 'costs/shows': { GET: 'spending' }, 'costs/summary': { GET: 'spending' },
-  'shows/[id]/costs': { GET: 'spending', POST: 'spending', PUT: 'spending' }, 'series/[id]/costs': { GET: 'spending', PUT: 'spending' }, 'shows/[id]/ticket/price': { GET: 'spending' },
+  'shows/[id]/costs': { GET: 'spending', PUT: 'spending' }, 'series/[id]/costs': { GET: 'spending', PUT: 'spending' }, 'shows/[id]/ticket/price': { GET: 'spending' },
   'goals': { GET: 'goals', POST: 'goals' }, 'goals/[id]': { PATCH: 'goals', DELETE: 'goals' }, 'goals/[id]/celebrate': { POST: 'goals' }, 'goals/start': { GET: 'goals' },
   'merch': { GET: 'merch', POST: 'merch' }, 'merch/[id]': { GET: 'merch', PUT: 'merch', DELETE: 'merch' }, 'merch/stats': { GET: 'merch' }, 'upload-merch-image': { POST: 'merch' },
   'profile/card': { GET: 'profile_card' }, 'profile/hall-of-fame': { GET: 'top_picks', PUT: 'top_picks' }, 'profile/hall-of-fame/music': { GET: 'top_picks', POST: 'top_picks' },
@@ -147,6 +148,9 @@ test('saving: one call with everything, the own preview included, and only for a
   assert.deepEqual(state.calls, [['apply_feature_changes', { p_revision: 'seen', p_changes: changes }]])
   const [status, body] = await patch(features(changes), { data: null, error: { code: 'PT409', hint: 'stale' } })
   assert.deepEqual([status, body.stale], [409, true])
+  state.page = 'another administrator'
+  assert.deepEqual([(await patch(features(changes)))[0], state.calls], [409, []], 'the page was made for somebody else')
+  delete state.page
   state.admin = false
   assert.deepEqual([(await patch(features(changes)))[0], state.calls], [403, []])
   state.admin = true

@@ -1,4 +1,5 @@
 import { clockOf, knownEnd, performanceEnd, sortSchedule, type ScheduleItem } from '@/lib/companion/schedule'
+import { LIVE_STORAGE_PREFIX } from '@/lib/this-member'
 import type { ShowArtist } from '@/lib/types'
 
 /*
@@ -147,7 +148,6 @@ export function showsTimelineNow(schedule: readonly ScheduleItem[], showStart: s
  * offline (V2.1.2), where nothing is sent and nothing is queued. A copy never outlives its window.
  */
 
-export const LIVE_STORAGE_PREFIX = 'st-live-mode:'
 export const liveStorageKey = (showId: string) => `${LIVE_STORAGE_PREFIX}${showId}`
 
 export interface LiveRecord { showId: string; since: string; until: string }

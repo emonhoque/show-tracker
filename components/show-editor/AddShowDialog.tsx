@@ -13,6 +13,7 @@ import { failureText } from '@/lib/failure-text'
 import { emptyPresaleDraft, presaleDraftEntered, presaleRequest } from '@/lib/presale-draft'
 import { NO_VENUE, changedSets, toEditorArtist, toShowArtists, type ShowDraft } from '@/lib/show-editor/draft'
 import type { Show } from '@/lib/types'
+import { fetchNew } from '@/lib/create-once'
 
 const CHECK = { tickets: true, presale: !DEMO_UI, photos: false }
 
@@ -50,7 +51,7 @@ export function AddShowDialog({ open, onOpenChange, onShowAdded, startFrom, seri
       const poster_url = await form.storePoster(draft.poster_url)
       form.setWork('saving')
       const sets = changedSets(draft.lineup, [], false)
-      const response = await fetch('/api/shows', {
+      const response = await fetchNew('/api/shows', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -81,7 +82,7 @@ export function AddShowDialog({ open, onOpenChange, onShowAdded, startFrom, seri
         group={<SeriesField value={draft.series_id} onChange={form.setSeries} onCreated={form.setCreatedSeries} disabled={form.work !== null} />}
         groupType={form.groupType()} savedTitle={form.initial?.title}
         whenNotice={<SimilarShowsNotice date={draft.date} title={draft.title} time={draft.time} venue={draft.venue.name} city={draft.venue.city} venueId={draft.venue.id} showArtists={draft.lineup} />} />
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="show" onDiscard={() => onOpenChange(false)}
+      <DiscardConfirmDialog open={discardOpen} unsaved={open && form.changed} onOpenChange={setDiscardOpen} subject="show" onDiscard={() => onOpenChange(false)}
         extra={form.createdSeries ? `The group “${form.createdSeries.name}” was created and will stay.` : undefined} />
       {dialog}
     </>

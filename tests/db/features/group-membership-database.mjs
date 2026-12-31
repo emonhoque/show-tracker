@@ -109,9 +109,9 @@ export async function groupMembershipChecks(db, ok) {
   })
   await step('deleting a group stays an administrator’s, and releases its shows', async () => {
     await member(ADA, () => put(LOOSE, SPARE))
-    const kept = await member(MIA, () => q('delete from public.show_series where id = $1 returning id', [SPARE]))
-    await member(ADA, () => q('delete from public.show_series where id = $1', [SPARE]))
-    return (kept.length === 0 && await groupOf(LOOSE) === null) || kept.length
+    const kept = await failure(() => member(MIA, () => q('select public.delete_group($1)', [SPARE])))
+    await member(ADA, () => q('select public.delete_group($1)', [SPARE]))
+    return (kept?.code === '42501' && await groupOf(LOOSE) === null) || String(kept)
   })
   await step('the trigger function can be called by nobody', async () => {
     const rights = await q("select r, has_function_privilege(r, 'private.require_group_administrator()', 'execute') can from unnest(array['anon', 'authenticated', 'service_role']) r")

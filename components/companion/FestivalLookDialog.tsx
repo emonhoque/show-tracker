@@ -142,7 +142,7 @@ export function FestivalLookDialog({ festivalId, name, branding, days, onClose, 
         </form>
       </DialogContent>
     </Dialog>
-    <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="information" onDiscard={onClose} />
+    <DiscardConfirmDialog open={discardOpen} unsaved={changed} onOpenChange={setDiscardOpen} subject="information" onDiscard={onClose} />
     </>
   )
 }

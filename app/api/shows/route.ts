@@ -16,6 +16,7 @@ import {
   validateTime
 } from '@/lib/validation'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { createRequest } from '@/lib/create-once.server'
 
 export async function POST(request: NextRequest) {
   try {
@@ -115,7 +116,7 @@ export async function POST(request: NextRequest) {
       notes: notesValidation.sanitizedValue || null,
       series_id: seriesValidation.data || null,
       ...(venueLink.present ? { venue_id: venueLink.venueId } : {})
-    }, lineup.lineup, null, undefined, extra.details(utcDateTime.toISOString(), venueZone))
+    }, lineup.lineup, null, undefined, extra.details(utcDateTime.toISOString(), venueZone), null, createRequest(request, user.id))
 
     if (!saved.ok) {
       return NextResponse.json(

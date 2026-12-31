@@ -241,7 +241,7 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed, on
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="goal" onDiscard={() => onOpenChange(false)} />
+    <DiscardConfirmDialog open={discardOpen} unsaved={changed} onOpenChange={setDiscardOpen} subject="goal" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }

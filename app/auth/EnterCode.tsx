@@ -5,8 +5,8 @@ import Link from '@/components/PressLink'
 import { ArrowLeft } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { CodeInput } from '@/components/ui/code-input'
 import { Field } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
 import { useConnectedSubmit } from '@/lib/hooks/use-connected-submit'
 import { codeMessages, EMAIL_CODE_LENGTH, EMAIL_CODE_LIFE_MS, type EmailPurpose } from '@/lib/auth/email-request'
@@ -51,10 +51,8 @@ export function EnterCode({ email, purpose, password, signedIn = false, onChange
       : <>Enter the {EMAIL_CODE_LENGTH}-digit code we sent to <b className="font-semibold break-words text-foreground">{email}</b>.</>}>
       <form action={submit} onSubmit={onSubmit} className="grid gap-4">
         <input type="hidden" name="email" value={email} />
-        <Input ref={inputRef} required name="code" className="auth-code" aria-label={`${EMAIL_CODE_LENGTH}-digit code`}
-          aria-describedby={message ? 'auth-description auth-code-error' : 'auth-description'} aria-invalid={Boolean(error) || undefined}
-          autoComplete="one-time-code" inputMode="numeric" pattern={`[0-9]{${EMAIL_CODE_LENGTH}}`} title={`The ${EMAIL_CODE_LENGTH} digits from the email`}
-          value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, EMAIL_CODE_LENGTH))} />
+        <CodeInput ref={inputRef} aria-describedby={message ? 'auth-description auth-code-error' : 'auth-description'} aria-invalid={Boolean(error) || undefined}
+          value={code} onValueChange={setCode} />
         <p className="text-center text-sm text-muted-foreground">{iphone
           ? 'On iPhone the code can fill itself in from Mail, above the keyboard.'
           : 'The email also has a link, if you’d rather click it.'}</p>

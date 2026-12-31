@@ -260,7 +260,7 @@ const { POST: postRsvp } = await import('../../app/api/rsvp/route.ts')
 const { POST: removeRsvp } = await import('../../app/api/rsvp/remove/route.ts')
 const { GET: getSummary } = await import('../../app/api/costs/summary/route.ts')
 const { GET: getMyShows } = await import('../../app/api/costs/shows/route.ts')
-const { GET: getShowCosts, POST: postShowCost } = await import('../../app/api/shows/[id]/costs/route.ts')
+const { GET: getShowCosts } = await import('../../app/api/shows/[id]/costs/route.ts')
 const { PATCH: patchCost, DELETE: deleteCost } = await import('../../app/api/costs/[costId]/route.ts')
 const { GET: getRecap } = await import('../../app/api/recap/route.ts')
 const { GET: getVenuePage } = await import('../../app/api/venues/[id]/route.ts')
@@ -820,11 +820,9 @@ test('B-43: expenses can be recorded, edited and deleted for a show with any RSV
     resetStore()
     const showId = addShow(1, '2026-05-10T00:00:00Z')
     if (status) rsvp(showId, A, status)
-    const created = await postShowCost(req(`/api/shows/${showId}/costs`, 'POST', { category: 'ticket', amount_minor: 4500, note: ' floor ' }), { params: Promise.resolve({ id: showId }) })
-    assert.equal(created.status, 201, String(status))
-    const row = await json(created)
+    cost(1, showId, 4500)
+    const [row] = await json(await getShowCosts(req(`/api/shows/${showId}/costs`), { params: Promise.resolve({ id: showId }) }))
     assert.equal(row.user_id, A)
-    assert.equal(row.note, 'floor')
     const ctx = { params: Promise.resolve({ costId: row.id }) }
     const edited = await patchCost(req(`/api/costs/${row.id}`, 'PATCH', { amount_minor: 5000, category: 'travel' }), ctx)
     assert.equal(edited.status, 200, String(status))
@@ -866,14 +864,11 @@ test('FT-0062: the ticket price is asked only of a member without a recorded tic
   assert.equal((await read(two)).body.question, null, 'recorded with another day of this edition')
 })
 
-test('a ticket may be recorded and corrected as free, one at a time too; nothing else may be zero', async () => {
+test('a ticket may be corrected as free, one at a time too; nothing else may be zero', async () => {
   resetStore()
   const showId = addShow(1, '2026-05-10T00:00:00Z')
-  const post = (body) => postShowCost(req(`/api/shows/${showId}/costs`, 'POST', body), { params: Promise.resolve({ id: showId }) })
-  const created = await post({ category: 'ticket', amount_minor: 0 })
-  assert.equal(created.status, 201)
-  assert.equal((await post({ category: 'merch', amount_minor: 0 })).status, 400)
-  const { id } = await json(created)
+  cost(1, showId, 0)
+  const { id } = store.show_costs[0]
   const patch = (body) => patchCost(req(`/api/costs/${id}`, 'PATCH', body), { params: Promise.resolve({ costId: id }) })
   assert.equal((await patch({ category: 'travel' })).status, 400, 'a free ticket cannot become another free expense')
   assert.equal((await patch({ category: 'travel', amount_minor: 100 })).status, 200)
@@ -884,11 +879,6 @@ test('B-43: ownership holds: identity comes from the session, other members\' ex
   resetStore()
   const showId = addShow(1, '2026-03-10T00:00:00Z'); rsvp(showId, A, 'going'); rsvp(showId, B, 'going')
   cost(1, showId, 6000, A); cost(2, showId, 12300, B)
-  const spoofed = await postShowCost(
-    req(`/api/shows/${showId}/costs`, 'POST', { category: 'other', amount_minor: 100, user_id: B }),
-    { params: Promise.resolve({ id: showId }) },
-  )
-  assert.equal((await json(spoofed)).user_id, A, 'a client-supplied user_id is ignored')
   const foreign = { params: Promise.resolve({ costId: cid(2) }) }
   assert.equal((await patchCost(req(`/api/costs/${cid(2)}`, 'PATCH', { amount_minor: 1 }), foreign)).status, 403)
   assert.equal((await deleteCost(req(`/api/costs/${cid(2)}`, 'DELETE'), foreign)).status, 403)
@@ -897,7 +887,7 @@ test('B-43: ownership holds: identity comes from the session, other members\' ex
   await withNow(NOW, async () => {
     const own = await json(await getShowCosts(req(`/api/shows/${showId}/costs`), { params: Promise.resolve({ id: showId }) }))
     assert.ok(own.every((c) => c.user_id === A))
-    assert.equal((await summary()).total_spend, 61, 'another member\'s $123 is not in my spending')
+    assert.equal((await summary()).total_spend, 60, 'another member\'s $123 is not in my spending')
     assert.ok(!JSON.stringify(await myShows()).includes('12300'))
   })
   for (const c of calls.filter((x) => x.table === 'show_costs' && x.method === 'GET' && x.params.get('id') === null)) {
@@ -920,7 +910,6 @@ test('B-43: unauthenticated requests are refused by every expense route', async 
     assert.equal((await getSummary(req('/api/costs/summary'))).status, 401)
     assert.equal((await getMyShows(req('/api/costs/shows'))).status, 401)
     assert.equal((await getShowCosts(req('/x'), p({ id: sid(1) }))).status, 401)
-    assert.equal((await postShowCost(req('/x', 'POST', {}), p({ id: sid(1) }))).status, 401)
     assert.equal((await patchCost(req('/x', 'PATCH', {}), p({ costId: cid(1) }))).status, 401)
     assert.equal((await deleteCost(req('/x', 'DELETE'), p({ costId: cid(1) }))).status, 401)
   } finally {

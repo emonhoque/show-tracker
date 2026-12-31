@@ -4,6 +4,7 @@
 // Whichever form holds them keeps the draft. The dialog saves through savePresaleDraft; the show form sends the presale with the show.
 import { CheckboxField, Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { fetchNew } from '@/lib/create-once'
 import { MenuSelect, NativeSelect } from '@/components/ui/select'
 import {
   PRESALE_MIN_LEAD_MINUTES, PRESALE_PROVIDER_MAX, PRESALE_TYPES, PRESALE_TYPE_LABELS,
@@ -15,7 +16,7 @@ export { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, type Presale
 
 /** Saves a draft as a new presale on `showId`, or corrects `presaleId`. Throws an Error with the server's message. */
 export async function savePresaleDraft(showId: string, draft: PresaleDraft, presaleId?: string): Promise<void> {
-  const response = await fetch(presaleId ? `/api/shows/${showId}/presales/${presaleId}` : `/api/shows/${showId}/presales`, {
+  const response = await (presaleId ? fetch : fetchNew)(presaleId ? `/api/shows/${showId}/presales/${presaleId}` : `/api/shows/${showId}/presales`, {
     method: presaleId ? 'PUT' : 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(presaleRequest(draft)),
