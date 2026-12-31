@@ -186,14 +186,6 @@
   font-weight: 600;
 }
 
-/* A theme still under owner evaluation (MAINT-08.1). Text, not colour, carries the meaning. */
-.theme-option-label .theme-option-experimental {
-  padding-inline: 6px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  line-height: 1.4;
-}
-
 .theme-option-check {
   position: absolute;
   inset: 12px 12px auto auto;

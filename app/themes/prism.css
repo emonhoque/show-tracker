@@ -1,5 +1,5 @@
 /*
- * Prism (experimental, MAINT-08.1): a translucent material on top of the theme's opaque palette.
+ * Prism (MAINT-08.1): a translucent material on top of the theme's opaque palette.
  *
  * Isolation: every selector starts with html[data-color-theme="prism"], so no other theme matches a rule
  * here (tests/appearance/theme-styles.test.mjs checks this). Components are not edited per theme; the rules use

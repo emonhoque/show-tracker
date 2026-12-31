@@ -45,7 +45,7 @@ test('every theme is styled by server-rendered attributes: light base, explicit 
   }
   const crimsonLight = registry.resolvePalette('crimson', 'light')
   assert.deepEqual([crimsonLight.primary, crimsonLight['primary-fill'], crimsonLight['on-primary']], ['#a6000b', '#a6000b', '#fafafa'])
-  assert.deepEqual(ids.filter((id) => registry.isExperimentalTheme(id)), ['prism'])
+  for (const id of ids) assert.deepEqual(Object.keys(registry.themeRegistry[id]), ['label', 'light', 'dark'], `${id} is listed like every other theme`)
   assert.ok(registry.isThemeId(registry.defaultThemeId))
   assert.doesNotMatch(css, /\.dark|\.light/, 'no class-based rules that need a script')
 })

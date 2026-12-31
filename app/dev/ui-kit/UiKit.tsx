@@ -87,7 +87,7 @@ import { MerchKit } from './MerchKit'
 import { ShowdownKit } from './ShowdownKit'
 import { ProfileCardKit } from './ProfileCardKit'
 import { searchSample } from './kit-data'
-import { appearanceModes, isExperimentalTheme, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
+import { appearanceModes, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 
 /*
  * Development-only UI Kit. Every block renders the real shared component from
@@ -200,7 +200,7 @@ export function UiKit() {
               onChange={(e) => void savePreferences({ theme_id: e.target.value === '' ? null : (e.target.value as ThemeId) })}
             >
               <option value="">Default (follows app)</option>
-              {themeIds.map((id) => <option key={id} value={id}>{themeRegistry[id].label}{isExperimentalTheme(id) ? ' (Experimental)' : ''}</option>)}
+              {themeIds.map((id) => <option key={id} value={id}>{themeRegistry[id].label}</option>)}
             </NativeSelect>
           </Field>
           <div className="grid gap-1.5">

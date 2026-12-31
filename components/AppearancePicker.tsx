@@ -10,7 +10,6 @@ import {
   appearanceModes,
   defaultThemeId,
   isAppearanceMode,
-  isExperimentalTheme,
   isThemeId,
   resolvePalette,
   themeRegistry,
@@ -26,7 +25,7 @@ const modeMeta: Record<AppearanceMode, { label: string; icon: LucideIcon }> = {
   system: { label: 'System', icon: Monitor },
 }
 
-type ThemeChoice = { value: ThemeId; label: string; isDefault: boolean; experimental: boolean }
+type ThemeChoice = { value: ThemeId; label: string; isDefault: boolean }
 
 /** Saves a choice of theme or mode, for the picker and the Settings Board. */
 export function useAppearanceChoice<T extends HTMLElement>() {
@@ -69,7 +68,7 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
   const groupName = useId()
 
   const choices: ThemeChoice[] = (Object.entries(themeRegistry) as [ThemeId, (typeof themeRegistry)[ThemeId]][]).map(
-    ([id, t]): ThemeChoice => ({ value: id, label: t.label, isDefault: id === defaultThemeId, experimental: isExperimentalTheme(id) }),
+    ([id, t]): ThemeChoice => ({ value: id, label: t.label, isDefault: id === defaultThemeId }),
   )
   const followingDefault = preferences.theme_id === null
   const activeThemeLabel = themeRegistry[preferences.theme_id ?? defaultThemeId].label
@@ -120,7 +119,6 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
               <span className="theme-option-label">
                 <span>{choice.label}</span>
                 {choice.isDefault && <small>App default</small>}
-                {choice.experimental && <small className="theme-option-experimental">Experimental</small>}
               </span>
               <span className="theme-option-check" aria-hidden="true"><Check /></span>
             </label>
