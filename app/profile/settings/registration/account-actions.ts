@@ -106,6 +106,20 @@ export async function stopMemberDeletion(userId: string): Promise<AdminAccountOu
   return { ok: true, emailed: await tell(id.data, { kind: 'stopped' }) }
 }
 
+/** The member planned it, cannot sign in, and asked for it to be stopped. What keeps them out stays. `reason`: how the administrator checked that it was them. */
+export async function stopDeletionForMember(input: { userId: string; reason: string }): Promise<AdminAccountOutcome> {
+  const parsed = z.strictObject({ userId: memberId, reason: reasonField }).safeParse(input)
+  if (!parsed.success) return refused('Say in up to 300 characters how you checked that it was them.')
+  const caller = await administrator()
+  if ('error' in caller) return refused(caller.error!)
+  const { data, error } = await caller.supabase.rpc('admin_stop_deletion_for_member', { p_user: parsed.data.userId, p_reason: parsed.data.reason })
+  if (error) return failure(error)
+  if (data?.status === 'can_sign_in') return refused('This member can sign in, so only they can stop it.', true)
+  if (data?.status !== 'stopped') return refused(CHANGED, true)
+  copyAccountRecordsSoon()
+  return { ok: true, emailed: await tell(parsed.data.userId, { kind: 'stopped_for_member', suspended: data.suspended === true }) }
+}
+
 /** A deletion that is on hold goes ahead, at the earliest a week from now. */
 export async function releaseMemberDeletion(userId: string): Promise<AdminAccountOutcome> {
   const id = memberId.safeParse(userId)
@@ -116,7 +130,7 @@ export async function releaseMemberDeletion(userId: string): Promise<AdminAccoun
   if (data?.status === 'appeal') return refused('This member has appealed. Answer the appeal first.', true)
   if (data?.status !== 'released') return refused(CHANGED, true)
   copyAccountRecordsSoon()
-  return { ok: true, emailed: await tell(id.data, { kind: 'released', due: String(data.due_at), byMember: data.by_member === true, suspended: data.suspended === true }) }
+  return { ok: true, emailed: await tell(id.data, { kind: 'released', due: String(data.due_at), byMember: data.by_member === true, suspended: data.suspended === true, locked: data.locked === true }) }
 }
 
 /** The usual reset email, as if the member had asked for it on the sign-in page. Nothing about it comes back here but whether Auth took the request. */

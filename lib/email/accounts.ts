@@ -10,8 +10,10 @@ export type AccountEmail =
   | { kind: 'delete_code' | 'appeal_code'; code: string }
   | { kind: 'method_code'; code: string; action: 'connect' | 'remove'; method: string }
   | { kind: 'planned'; due: string; byMember: boolean }
-  /** `suspended`: they cannot sign in, but can still see their account with a code. */
-  | { kind: 'reminder' | 'released'; due: string; byMember: boolean; suspended: boolean }
+  /** `suspended`: they cannot sign in, but can still see their account with a code. `locked`: locked by hand, so no page is open to them. */
+  | { kind: 'reminder' | 'released'; due: string; byMember: boolean; suspended: boolean; locked: boolean }
+  /** An administrator did it because the member asked. What kept them out stays: `suspended`, or else a lock. */
+  | { kind: 'stopped_for_member'; suspended: boolean }
   | { kind: 'kept' | 'stopped' | 'deleted' }
   /** `held`: a deletion that was planned before waits for an administrator. */
   | { kind: 'suspended'; held: boolean }
@@ -34,6 +36,11 @@ const NOT_YOU = 'Someone may have access to your account. Reset your password ri
 
 const ON_HOLD = 'The deletion of your account is on hold until an administrator has reviewed it. You get an email with the new date before anything is deleted.'
 
+/** What a member who cannot sign in can still do about a deletion. One they asked for, an administrator stops for them. */
+const heldOptions = (email: { byMember: boolean; suspended: boolean }): string => email.suspended
+  ? 'Changed your mind? You can still keep your account, or ask an administrator to stop the deletion for you. Your account stays suspended.'
+  : `Your account is locked, so you can’t sign in right now. ${email.byMember ? 'Changed your mind? Ask an administrator to stop the deletion for you. Your account stays locked.' : 'If you think this is a mistake, message an administrator before then.'}`
+
 type Message = { subject: string; preview: string; eyebrow: string; heading: string; parts: Part[]; reason: string }
 
 function compose(email: AccountEmail, site: string): Message {
@@ -51,17 +58,20 @@ function compose(email: AccountEmail, site: string): Message {
       parts: [say(email.byMember ? 'You asked us to delete your account. Until then you can sign in to keep it or download your data.' : 'An administrator scheduled your account to be deleted. Until then you can sign in to download your data or appeal the decision.'),
         fact('Deleted on', deletionDay(email.due)), link(email.byMember ? 'Keep my account' : 'See your options', open('/auth/leaving')), ...(email.byMember ? [note('Not you?', `Sign in and keep your account. ${NOT_YOU}`)] : [])], reason: account }
     case 'reminder': return { subject: `Your Show Tracker account will be deleted on ${deletionDay(email.due)}`, preview: 'This is the last reminder.', eyebrow: 'Account', heading: 'Your account will be deleted soon',
-      parts: [say(`After this your data can’t be brought back. ${email.suspended ? (email.byMember ? 'Until then you can still keep your account; it stays suspended.' : 'Until then you can appeal.')
+      parts: [say(`After this your data can’t be brought back. ${email.locked || (email.suspended && email.byMember) ? heldOptions(email) : email.suspended ? 'Until then you can appeal.'
         : email.byMember ? 'Sign in before then to keep your account or download your data.' : 'Sign in before then to download your data.'}`),
-      fact('Deleted on', deletionDay(email.due)), email.suspended ? link('See your options', open('/auth/suspended')) : link('Sign in', open('/auth/leaving'))], reason: account }
+      fact('Deleted on', deletionDay(email.due)), ...(email.locked ? [] : [email.suspended ? link('See your options', open('/auth/suspended')) : link('Sign in', open('/auth/leaving'))])], reason: account }
     case 'released': return { subject: `Your Show Tracker account will be deleted on ${deletionDay(email.due)}`, preview: 'The deletion was on hold and now goes ahead.', eyebrow: 'Account', heading: 'Your account is scheduled to be deleted',
       parts: [say('The deletion of your account was on hold. An administrator reviewed it, and it goes ahead.'), fact('Deleted on', deletionDay(email.due)),
-        ...(email.byMember ? [say(email.suspended ? 'You asked for it. Changed your mind? You can still keep your account; it stays suspended.' : 'You asked for it. Changed your mind? Sign in before then to keep your account.')] : []),
-        link('See your options', open(email.suspended ? '/auth/suspended' : '/auth/leaving'))], reason: account }
+        ...(email.byMember ? [say(`You asked for it. ${email.suspended || email.locked ? heldOptions(email) : 'Changed your mind? Sign in before then to keep your account.'}`)] : email.locked ? [say(heldOptions(email))] : []),
+        ...(email.locked ? [] : [link('See your options', open(email.suspended ? '/auth/suspended' : '/auth/leaving'))])], reason: account }
     case 'kept': return { subject: 'Your Show Tracker account stays', preview: 'Nothing was deleted.', eyebrow: 'Account', heading: 'Your account stays',
       parts: [say('You kept your account. Nothing was deleted, and other members can see you again.'), link('Open Show Tracker', open('/'))], reason: account }
     case 'stopped': return { subject: 'Your Show Tracker account stays', preview: 'Nothing was deleted.', eyebrow: 'Account', heading: 'Your account stays',
       parts: [say('An administrator stopped the deletion of your account. Nothing was deleted, and other members can see you again.'), link('Open Show Tracker', open('/'))], reason: account }
+    case 'stopped_for_member': return { subject: 'Your Show Tracker account stays', preview: 'Nothing was deleted.', eyebrow: 'Account', heading: 'Your account stays',
+      parts: [say('An administrator stopped the deletion of your account, as you asked. Nothing was deleted.'), say(`Your account is still ${email.suspended ? 'suspended' : 'locked'}, so you can’t sign in yet.`),
+        note('Didn’t ask for this?', 'Message an administrator.'), ...(email.suspended ? [link('See your options', open('/auth/suspended'))] : [])], reason: account }
     case 'deleted': return { subject: 'Your Show Tracker account was deleted', preview: 'This is the last email about it.', eyebrow: 'Account', heading: 'Your account was deleted',
       parts: [say('Your account and your personal data were deleted. Shows, artists and venues you added stay, without your name.'), say('Copies can remain in our protected backups until those are replaced, normally within 90 days. They are used only to recover the service.'),
         say('You can join again with this address at any time. It will be a new account.')], reason: 'You got this email because the account with this address was deleted. It is the last one.' }
