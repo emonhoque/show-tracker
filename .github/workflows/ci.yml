@@ -13,8 +13,9 @@
 # (`if: always()`, so it is never reported as skipped), and passes only when each job succeeded and ran exactly what the plan owed
 # it (scripts/lib/ci-checks.mjs). Every job asks `scripts/test.mjs ci-plan` what the change needs and leaves a step out only when
 # that command succeeded and answered `false` for it; a failed or silent plan runs everything. Only a pull request can be narrowed:
-# pushes to main, manual runs and release branches are always full (rules: scripts/lib/test-selection.mjs). No other job carries a
-# condition or a path filter; the production build waits for the types, lint, test and artwork jobs. The tests run as two explicit jobs,
+# manual runs and pushes to main are always full, and release branches too but for unchanged artwork (rules:
+# scripts/lib/test-selection.mjs), except that a push of a tree its pull request already proved runs nothing again. The only job
+# conditions are that one. No job has a path filter; the production build runs beside the others. The tests run as two explicit jobs,
 # not a matrix: jobs of a matrix share one output name and the last to finish would hide the other's list of files, and the gate
 # compares the exact files each share ran with the files this run owes.
 name: CI
@@ -34,8 +35,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A push to main of exactly the tree a pull request run proved with every suite does not prove it again (V-01): the jobs below
+  # are then skipped and the gate says which run proved them. The job exists only for a push; on any doubt it answers no, and a
+  # job that failed or did not run answers nothing, so everything runs. Every condition: scripts/lib/ci-reuse.mjs.
+  reuse:
+    name: Proof of the merged pull request
+    if: github.event_name == 'push'
+    outputs:
+      proven: ${{ steps.reuse.outputs.proven }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Was this tree already proven
+        id: reuse
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/test.mjs ci-reuse
+
   static:
     name: Types and lint
+    needs: [reuse]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.proven != 'true') }}
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
@@ -73,6 +104,8 @@ jobs:
 
   tests-1:
     name: Tests (Group 1)
+    needs: [reuse]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.proven != 'true') }}
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
@@ -110,6 +143,8 @@ jobs:
 
   tests-2:
     name: Tests (Group 2)
+    needs: [reuse]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.proven != 'true') }}
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
@@ -147,6 +182,8 @@ jobs:
 
   art:
     name: Achievement artwork
+    needs: [reuse]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.proven != 'true') }}
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
@@ -179,7 +216,8 @@ jobs:
 
   build:
     name: Production build
-    needs: [static, tests-1, tests-2, art]
+    needs: [reuse]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.proven != 'true') }}
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
@@ -218,7 +256,7 @@ jobs:
 
   verify:
     name: Types, lint, tests, artwork, build
-    needs: [static, tests-1, tests-2, art, build]
+    needs: [reuse, static, tests-1, tests-2, art, build]
     if: always() # never skipped: a skipped, failed or cancelled job above fails this check instead
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -233,9 +271,21 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: node scripts/test.mjs ci-gate
+      # The tree this run tested goes into a step's name, the one thing a later run can read back (scripts/lib/ci-reuse.mjs).
+      - name: Name what this run proved
+        id: proof
+        if: github.event_name == 'pull_request'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/test.mjs ci-proof
+      - name: ${{ steps.proof.outputs.name }}
+        if: steps.proof.outputs.name != ''
+        run: 'true'
 
   real-auth:
     name: Real-Auth suite (throwaway local stack)
+    needs: [reuse]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.proven != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

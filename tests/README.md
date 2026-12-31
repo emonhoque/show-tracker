@@ -174,11 +174,16 @@ out only when the plan succeeded and said `false` for it.
 | Pull request, trivial | types, lint, `test:fast`, migration integrity |
 | Pull request, standard | also the database tests; the build unless only tests changed; artwork when what it is drawn from changed |
 | Pull request, high risk | everything, with the real-Auth suite; artwork as above |
-| Push to `main`, manual run | everything |
+| Push to `main` of a tree its pull request proved (below) | nothing again; the gate names the run that proved it |
+| Any other push to `main`, manual run | everything |
 | A branch with `release` in its name | everything; artwork as above |
 | The plan fails, or the event or comparison commit cannot be read | everything |
 
 "What it is drawn from" is `ART_INPUTS` in `scripts/lib/test-selection.mjs` and the versions of the drawing library.
+**A push to `main` reuses the pull request's proof** (`scripts/lib/ci-reuse.mjs`) only when all of this holds: one merged pull request
+ends in the pushed commit; its newest CI run succeeded, is at most 14 days old, ran every suite (only unchanged artwork may be left
+out) and tested exactly the pushed tree; and both GitHub checks of that run succeeded. On any doubt everything runs. `trust-ci` does
+not accept such a push run: trust the pull request's commit, whose tree is the same.
 The plan step's log and the run summary say what was decided and why. CI does not run `demo:check`.
 The Types step is `npm run typecheck`, the same command as above, with no extra environment.
 ### Test groups
@@ -188,8 +193,8 @@ The Types step is `npm run typecheck`, the same command as above, with no extra 
 names and weights. A new test file needs no registration: it weighs the median until it is recorded. Each share reports the exact files it
 ran, and the gate compares their union with the files the plan owes; nothing is counted instead of listed. Two groups is the limit while
 `tests/db/baseline.test.mjs` and `tests/infrastructure/schema-equivalence.test.mjs` stay whole files: the longest file bounds a share.
-To refresh the weights, read the "seconds per file" table in the log and summary of a CI run's test jobs (written by
-`scripts/lib/file-seconds-reporter.mjs`) and update the JSON; stale weights only worsen the balance, never the coverage. Jobs are two
+To refresh the weights: `gh run view <run id> --log > run.log`, then `node scripts/test.mjs weights run.log` (each file's seconds plus
+one for the start of its process). Stale weights only worsen the balance, never the coverage. Jobs are two
 explicit jobs, not a matrix, because the jobs of a matrix share an output name and the last to finish would hide the other's file list.
 
 Read-only permissions, no repository secrets, pinned actions, no hosted address (checked by

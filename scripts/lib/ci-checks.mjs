@@ -28,6 +28,17 @@ export const TEST_GROUPS = ['tests-1', 'tests-2']
 const WEIGHTS = JSON.parse(readFileSync(new URL('./test-weights.json', import.meta.url), 'utf8'))
 
 /**
+ * New weights for the test groups from what a CI run printed (`gh run view <id> --log`), or any text with `<seconds> <test file>`
+ * lines. Each file also gets one second for the start of its process, without which many small files count for too little. A file the
+ * text does not name keeps no weight and counts as the median.
+ */
+export function weightsFrom(text, files) {
+  const seconds = new Map()
+  for (const [, value, path] of text.matchAll(/(?<![\w.])(\d+\.\d)\s+(tests[\\/][A-Za-z0-9._\\/-]+\.test\.mjs)/g)) seconds.set(path.replaceAll('\\', '/'), Number(value))
+  return Object.fromEntries(files.filter((file) => seconds.has(file)).sort().map((file) => [file, Math.round((seconds.get(file) + 1) * 10) / 10]))
+}
+
+/**
  * Splits test files into `count` shares of about equal duration: heaviest first, each into the lightest share so far. A file with no
  * recorded duration weighs the median, so a new file needs no registration. The result depends only on the file names and the weights.
  */
@@ -100,12 +111,20 @@ const digest = (files) => createHash('sha256').update([...files].sort().join('\n
  * Judges the reports of the jobs the gate waits for.
  * @param {Record<string, { result?: string, outputs?: Record<string, string> }>} needs `toJSON(needs)` of the gate job
  * @param {string} root the repository, at the commit that was tested
+ * @param {string} [event] the event of the run. Only a push may rest on another run's proof (scripts/lib/ci-reuse.mjs).
  * @returns {{ ok: boolean, problems: string[], rows: string[][] }}
  */
-export function judge(needs, root) {
+export function judge(needs, root, event) {
   const problems = []
   const rows = []
   const jobs = Object.keys(JOBS)
+  if (event === 'push' && needs?.reuse?.result === 'success' && needs.reuse.outputs?.proven === 'true') {
+    for (const name of jobs) {
+      if (needs[name]?.result !== 'skipped') problems.push(`${name}: ${needs[name]?.result ?? 'did not take part'}, although the proof of the pull request was accepted`)
+      rows.push([name, needs[name]?.result ?? 'none', 'proven by the pull request', 'nothing owed'])
+    }
+    return { ok: problems.length === 0, problems, rows }
+  }
   for (const name of jobs) {
     const job = needs?.[name]
     if (!job) problems.push(`${name}: did not take part in this run`)

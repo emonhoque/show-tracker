@@ -15,6 +15,7 @@
 //     -- --release                       a release candidate: everything, from main
 //   node scripts/test.mjs record auth -- <command>   run a command that ends in `npm run test:auth` and record its result
 //   node scripts/test.mjs record demo -- <command>   the same for `npm run demo:check` (`-- --full` is recorded as the full run)
+//   node scripts/test.mjs weights <log of a CI run>   refresh the weights the two CI test groups are balanced by
 //   node scripts/test.mjs evidence [--release] [--log]   what has passed on this exact tree and what is still owed (exit 1 if not enough)
 //   node scripts/test.mjs trust-ci [<commit>]       record a green CI run of that commit, after checking it (the only command that uses the network)
 //
@@ -31,7 +32,8 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFil
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { judge, reportOf, groupFiles } from './lib/ci-checks.mjs'
+import { judge, reportOf, groupFiles, weightsFrom } from './lib/ci-checks.mjs'
+import { judgeReuse, proofStep, scopeOf } from './lib/ci-reuse.mjs'
 import { drawingVersions, sameExceptWording, selectForEvent, selectSuites, sourceWideTests, suiteFiles, testFiles } from './lib/test-selection.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -450,8 +452,38 @@ if (command === 'fast' || command === 'db') {
   const report = reportOf(JSON.parse(process.env.STEPS ?? 'null'))
   console.log(Object.entries(report).map(([name, value]) => `${name}=${value}`).join('\n'))
   appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(report).map(([name, value]) => `${name}=${value}\n`).join(''))
+} else if (command === 'weights') {
+  // `gh run view <id> --log > run.log`, then `node scripts/test.mjs weights run.log`: how the two CI test groups are balanced.
+  const files = testFiles(root)
+  const weights = weightsFrom(readFileSync(args[0], 'utf8'), files)
+  const named = Object.keys(weights).length
+  if (named < files.length / 2) throw new Error(`${args[0]} names ${named} of ${files.length} test files; that is not a whole run`)
+  writeFileSync(join(root, 'scripts/lib/test-weights.json'), `${JSON.stringify(weights, null, 1)}\n`)
+  console.log(`Weights for ${named} of ${files.length} test files written.${files.filter((file) => !(file in weights)).map((file) => `\n  no figure: ${file}`).join('')}`)
+} else if (command === 'ci-proof') {
+  // What this run may be taken to have proven, as the name the gate then gives one of its steps (scripts/lib/ci-reuse.mjs).
+  const name = proofStep(scopeOf(JSON.parse(process.env.NEEDS ?? 'null')), git('rev-parse', 'HEAD^{tree}').trim())
+  console.log(name)
+  appendFileSync(process.env.GITHUB_OUTPUT, `name=${name}\n`)
+} else if (command === 'ci-reuse') {
+  // A push to main: was exactly this tree already proven by the merged pull request? Any error answers no, and everything runs.
+  let answer
+  try {
+    const gh = (path) => JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }))
+    const sha = git('rev-parse', 'HEAD').trim()
+    const pulls = gh(`repos/{owner}/{repo}/commits/${sha}/pulls?per_page=30`)
+    const head = pulls.find((pull) => pull.merge_commit_sha === sha)?.head?.sha
+    const runs = head ? gh(`repos/{owner}/{repo}/actions/runs?head_sha=${head}&event=pull_request&per_page=50`).workflow_runs : []
+    answer = judgeReuse({ sha, tree: git('rev-parse', 'HEAD^{tree}').trim(), now: Date.now(), pulls, runs, jobs: (run) => gh(`repos/{owner}/{repo}/actions/runs/${run.id}/jobs?per_page=100`).jobs })
+  } catch (error) {
+    answer = { proven: false, reason: `the proof could not be read (${error.message.split('\n')[0]})` }
+  }
+  const line = answer.proven ? `Not run again: ${answer.reason}. ${answer.run.html_url}` : `Everything runs: ${answer.reason}.`
+  console.log(line)
+  appendFileSync(process.env.GITHUB_OUTPUT, `proven=${answer.proven}\n`)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Proof of the pull request\n\n${line}\n`)
 } else if (command === 'ci-gate') {
-  const { ok, problems, rows } = judge(JSON.parse(process.env.NEEDS ?? 'null'), root)
+  const { ok, problems, rows } = judge(JSON.parse(process.env.NEEDS ?? 'null'), root, process.env.GITHUB_EVENT_NAME)
   const table = ['| Job | Result | Plan answer | Checks that ran |', '| --- | --- | --- | --- |', ...rows.map((row) => `| ${row.join(' | ')} |`)].join('\n')
   console.log(table)
   for (const problem of problems.map((text) => text.replace(/[\u0000-\u001f]/g, '?'))) console.log(`::error::${problem}`)

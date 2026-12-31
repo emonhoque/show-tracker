@@ -21,7 +21,10 @@ const code = ci.split('\n').filter((line) => !line.trim().startsWith('#')).join(
 test('CI runs for main (pushes and pull requests into it) and on request, with read-only permissions', () => {
   assert.match(code, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n\n/m)
   assert.match(code, /^permissions:\n {2}contents: read\n/m)
-  assert.equal((code.match(/^permissions:/gm) ?? []).length, 1, 'no job widens the read-only default')
+  assert.equal((code.match(/^permissions:/gm) ?? []).length, 1, 'one default for the workflow')
+  // One job states its own rights: it reads the merged pull request and its run. No other job states any.
+  assert.deepEqual(Object.entries(load(code).jobs).filter(([, job]) => job.permissions).map(([id]) => id), ['reuse'])
+  assert.deepEqual(load(code).jobs.reuse.permissions, { contents: 'read', actions: 'read', 'pull-requests': 'read' })
   for (const forbidden of ['pull_request_target', 'workflow_run', 'schedule:', 'issues:', 'id-token', 'write']) {
     assert.ok(!code.includes(forbidden), `CI must not use ${forbidden}`)
   }
@@ -29,9 +32,11 @@ test('CI runs for main (pushes and pull requests into it) and on request, with r
 
 test('CI uses no repository secret, token or hosted address', () => {
   assert.ok(!/\bsecrets\./.test(code), 'no secrets context')
-  assert.ok(!/\bGITHUB_TOKEN\b|github\.token/.test(code), 'no token')
+  // The run's own token, for one step that only reads (see the rights above); nothing else sees a token.
+  assert.equal((code.match(/\bGITHUB_TOKEN\b|github\.token|GH_TOKEN/g) ?? []).length, 2, 'no other token')
+  assert.deepEqual(load(code).jobs.reuse.steps.find((step) => step.id === 'reuse').env, { GH_TOKEN: '${{ github.token }}' })
   assert.ok(!/supabase\.(co|com)|vercel\.(app|com)|blob\.vercel|spotify|discord/i.test(code), 'no hosted address')
-  const values = [...code.matchAll(/^\s+([A-Z][A-Z0-9_]+): (.+)$/gm)]
+  const values = [...code.matchAll(/^\s+([A-Z][A-Z0-9_]+): (.+)$/gm)].filter(([, name]) => name !== 'GH_TOKEN')
   assert.ok(values.length >= 5, 'the build placeholders are declared')
   // The two data variables carry job reports (JSON of step and job results), never a secret.
   for (const [, name, value] of values.filter(([, name]) => name === 'STEPS' || name === 'NEEDS')) assert.equal(value, `\${{ toJSON(${name === 'STEPS' ? 'steps' : 'needs'}) }}`)
@@ -113,7 +118,8 @@ const ALWAYS_WHEN_HEALTHY = /^steps\.plan\.outcome != 'success' \|\| steps\.plan
 const ONLY_WHEN_OMITTED = /^steps\.plan\.outcome == 'success' && steps\.plan\.outputs\.(\w+) == 'false'$/
 const SUITES = ['fast', 'db', 'build', 'art', 'auth', 'demo']
 const GATE = 'verify'
-const WORKERS = Object.keys(workflow.jobs).filter((id) => id !== GATE) // every job that does work
+const WORKERS = Object.keys(workflow.jobs).filter((id) => id !== GATE && id !== 'reuse') // every job that does a check
+const UNLESS_PROVEN = "${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.proven != 'true') }}"
 
 /** Applies Actions' step rules to one job: what would run, and how the job would end. An unknown condition is an error. */
 function simulate(job, { outcome, outputs, failing }) {
@@ -149,17 +155,19 @@ const FULL = {
   art: [...CHECKOUT, 'npm run art:medals:check', REPORT], build: [...CHECKOUT, 'npm run build', REPORT], 'real-auth': AUTH_FULL,
 }
 
-test('the three required checks keep their names; only the gate is conditional on others, and it is never skipped', () => {
+test('the three required checks keep their names; a job is left out only for a proven push, and the gate is never skipped', () => {
   assert.equal(workflow.jobs[GATE].name, 'Types, lint, tests, artwork, build')
   assert.equal(workflow.jobs['real-auth'].name, 'Real-Auth suite (throwaway local stack)')
   assert.equal(new Set(jobs.map((job) => job.name)).size, jobs.length, 'job names are unique')
-  assert.deepEqual(workflow.jobs[GATE].needs, ['static', 'tests-1', 'tests-2', 'art', 'build'], 'the gate waits for every job whose result it judges')
+  assert.deepEqual(workflow.jobs[GATE].needs, ['reuse', 'static', 'tests-1', 'tests-2', 'art', 'build'], 'the gate waits for every job whose result it judges')
   assert.equal(workflow.jobs[GATE].if, 'always()', 'a failed, cancelled or skipped job above must fail the gate, never skip it')
-  assert.deepEqual(workflow.jobs.build.needs, ['static', 'tests-1', 'tests-2', 'art'], 'the production build waits for types, lint, tests and artwork')
+  assert.equal(workflow.jobs.reuse.if, "github.event_name == 'push'", 'only a push asks for an earlier proof')
   for (const id of WORKERS) {
     const job = workflow.jobs[id]
-    for (const key of ['if', 'strategy', 'continue-on-error', 'uses']) assert.equal(job[key], undefined, `${job.name}: no job-level ${key}`)
-    if (id !== 'build') assert.equal(job.needs, undefined, `${job.name}: nothing but the build waits for another job`)
+    for (const key of ['strategy', 'continue-on-error', 'uses']) assert.equal(job[key], undefined, `${job.name}: no job-level ${key}`)
+    // `!cancelled()` keeps the job running when the proof job was skipped or failed; a pull request never skips a required check.
+    assert.equal(job.if, UNLESS_PROVEN, job.name)
+    assert.deepEqual(job.needs, ['reuse'], `${job.name}: waits for nothing but the question whether it was proven`)
     const plans = job.steps.filter((step) => step.id === 'plan')
     assert.equal(plans.length, 1)
     assert.equal(plans[0].run, 'node scripts/test.mjs ci-plan')
@@ -177,8 +185,7 @@ test('every job except real-Auth ends by reporting its plan answer and the check
     assert.deepEqual(Object.keys(job.outputs), id.startsWith('tests-') ? ['answer', 'ran', 'files'] : ['answer', 'ran'], id)
     for (const [name, value] of Object.entries(job.outputs)) assert.equal(value, `\${{ steps.report.outputs.${name} }}`)
   }
-  const gate = workflow.jobs[GATE].steps.at(-1)
-  assert.equal(gate.run, 'node scripts/test.mjs ci-gate')
+  const gate = workflow.jobs[GATE].steps.find((step) => step.run === 'node scripts/test.mjs ci-gate')
   assert.deepEqual(gate.env, { NEEDS: '${{ toJSON(needs) }}' }, 'job reports reach the gate as data in the environment, never as text in a shell command')
   assert.deepEqual(Object.keys(JOBS).sort(), WORKERS.filter((id) => id !== 'real-auth').sort(), 'the gate judges every job the workflow runs, except real-Auth, which is its own required check')
   const ids = new Set(jobs.flatMap((job) => job.steps).map((step) => step.id).filter(Boolean))
@@ -186,7 +193,7 @@ test('every job except real-Auth ends by reporting its plan answer and the check
 })
 
 test('types, lint and migration integrity always run; every other check is left out only on a successful false', () => {
-  const gated = jobs.flatMap((job) => job.steps).filter((step) => step.if && step.if !== 'failure()')
+  const gated = WORKERS.flatMap((id) => workflow.jobs[id].steps).filter((step) => step.if && step.if !== 'failure()')
   for (const step of gated) {
     const [, output] = ALWAYS_WHEN_HEALTHY.exec(step.if) ?? ONLY_WHEN_OMITTED.exec(step.if) ?? []
     assert.ok(SUITES.includes(output), `${commandOf(step)}: ${step.if}`)
@@ -310,7 +317,7 @@ function repository(t, change = () => {}) {
   const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: emptyConfig, GIT_AUTHOR_NAME: 'ci', GIT_AUTHOR_EMAIL: 'ci@example.test', GIT_COMMITTER_NAME: 'ci', GIT_COMMITTER_EMAIL: 'ci@example.test' }
   const git = (...words) => execFileSync('git', words, { cwd: dir, env, encoding: 'utf8' }).trim()
   const commit = () => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'step'); return git('rev-parse', 'HEAD') }
-  for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/lint-batches.mjs', 'scripts/lib/test-weights.json']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
+  for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/ci-reuse.mjs', 'scripts/lib/lint-batches.mjs', 'scripts/lib/test-weights.json']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
   fs.symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), at('node_modules'))
   write('.gitignore', 'node_modules\n/event.json\n/output\n/summary\n')
   for (const [file, text] of Object.entries({
