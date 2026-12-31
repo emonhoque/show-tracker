@@ -18,6 +18,7 @@ A test of the instructions needs an AI of **another provider** than the one that
 
 1. `node tests/import-export/ai-packages/kit.mjs <empty folder>` writes the files. Do not use the kit from the application: it holds the real venues.
 2. For each of the four texts, a new conversation with web search and memory off. Give it `PROMPT.md`, `show-import.schema.json` and `venues.json`, and paste the text. Save the first answer as it is. Correct nothing and do not ask again.
-3. `node tests/import-export/ai-packages/grade.mjs 2-festival <answer>` compares it.
+3. An answer has words around the package: the instructions ask for a short list beside it. An administrator pastes only the JSON block, so copy that block into a file of its own, unchanged and beside the saved
+   answer. `node tests/import-export/ai-packages/grade.mjs 2-festival <that file>` compares it. The importer refuses the answer as a whole on purpose; that refusal says nothing about the AI.
 
 All four must pass. Write down the provider, the model, the date and every line of a failure. Do not change the texts, the facts or the rules after a run.

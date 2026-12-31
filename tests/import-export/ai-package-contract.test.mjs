@@ -94,7 +94,7 @@ test('the instructions name every value a field may have, and every rule the cor
   const text = aiImportInstructions()
   const values = (schema) => (schema.enum ? schema.enum : Object.values(schema).flatMap((one) => (one && typeof one === 'object' ? values(one) : [])))
   for (const value of new Set(values(contract.importJsonSchema()))) assert.ok(text.includes(value), value)
-  for (const rule of [/Never guess/, /next date/, /disambiguation/, /write null/, /canceled/, /different cities are no group/, /venues\.json/]) assert.match(text, rule)
+  for (const rule of [/Never guess/, /next date/, /disambiguation/, /write null/, /canceled/, /different cities are no group/, /venues\.json/, /copy that block into Show Tracker, never the whole answer/]) assert.match(text, rule)
 })
 
 // ---- The correct packages in the review ----------------------------------------------------------------------------------------

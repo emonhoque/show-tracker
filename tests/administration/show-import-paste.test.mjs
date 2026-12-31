@@ -48,6 +48,23 @@ test('paste rejects empty input, unrelated prose, and multiple code blocks', () 
   }
 })
 
+test('an assistant\'s whole answer is still refused, and the message says to copy the JSON block alone', () => {
+  const json = JSON.stringify(single, null, 2)
+  const block = `\`\`\`json\n${json}\n\`\`\``
+  const only = /Copy only the complete JSON block of the answer, from its first \{ to its last \}/
+  // With the words before it, after it or on both sides, with the marks of the block or copied without them, two blocks, and a block that was cut off.
+  for (const text of [`Here is the package.\n\n${block}`, `${block}\n\nShows: one. Uncertain: nothing.`, `Done.\n${json}\nLeft out: none.`, `${json}\n\nShows: one.`, `${block}\n${block}`, block.slice(0, 200)]) {
+    const read = openPastedPackage(text)
+    assert.equal(read.ok, false)
+    assert.equal(read.issues.length, 1)
+    assert.match(read.issues[0].message, only)
+  }
+  assert.equal(openPastedPackage(block).ok, true, 'the block with its marks')
+  assert.equal(openPastedPackage(json).ok, true, 'the block without them')
+  // A fault inside the block keeps its own message, and so does text without a package.
+  for (const text of ['{"shows": [}', 'Nothing here.']) assert.doesNotMatch(openPastedPackage(text).issues[0].message, only)
+})
+
 test('paste enforces the file limit in UTF-8 bytes for raw and fenced input', async () => {
   const json = JSON.stringify(single)
   for (const text of [`${json}${' '.repeat(IMPORT_LIMITS.manifestBytes)}`, `\`\`\`json\n${'é'.repeat(IMPORT_LIMITS.manifestBytes / 2)}\n\`\`\``]) {

@@ -46,6 +46,8 @@ type Phase =
   | { name: 'unknown'; error: string; checking: boolean; note: string }
   | { name: 'done'; result: ImportResult; previous: boolean; missing: ReadonlyMap<string, string> }
 
+/** An assistant's answer has words around the package; the field takes the package alone. */
+const PASTE_HINT = 'Paste only the JSON block of the answer, not the whole answer.'
 const STEPS = ['Matches', 'Shows', 'Summary'] as const
 const store = () => { try { return window.localStorage } catch { return null } }
 
@@ -160,7 +162,7 @@ export function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'rev
     // Safari requires the read to start in the button's own press; a refused prompt leads to the field.
     try { text = await navigator.clipboard?.readText() } catch { /* the field below */ }
     if (text?.trim()) readPasted(text)
-    else setPhase({ name: 'start', paste: '', notice: text === undefined ? 'The clipboard cannot be read here. Paste into this field.' : 'The clipboard has no text. Copy the JSON and paste it here.' })
+    else setPhase({ name: 'start', paste: '', notice: text === undefined ? `The clipboard cannot be read here. ${PASTE_HINT}` : `The clipboard has no text. ${PASTE_HINT}` })
   }
   const goOn = () => {
     if (!saved) return
@@ -268,7 +270,7 @@ export function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'rev
             </FileDrop>
             {phase.paste !== undefined ? (
               <form className="import-paste" onSubmit={(event) => { event.preventDefault(); readPasted(phase.paste!) }}>
-                <Field label="Package as JSON" description={phase.notice}>
+                <Field label="Package as JSON" description={phase.notice ?? PASTE_HINT}>
                   <Textarea ref={pasteField} value={phase.paste} rows={6} autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} aria-invalid={phase.issues ? true : undefined}
                     onChange={(event) => setPhase({ ...phase, paste: event.target.value })} />
                 </Field>

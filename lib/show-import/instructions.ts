@@ -22,8 +22,8 @@ Prepare a Show Tracker package from the posters, announcements, links or schedul
 
 ## What to return
 - ${MANIFEST_FILENAME}: valid JSON in the form of the example below, schema_version ${IMPORT_SCHEMA_VERSION}, no comments. Use only the fields of the example and those named here.
-- With posters: a new ZIP, named show-package.zip, with ${MANIFEST_FILENAME} at the top and the original images in ${POSTER_FOLDER}/ (.jpg, .png or .webp), named exactly as in "poster". Nothing else goes into it, no file of this kit either. Without a ZIP, give me the JSON in one code block.
-- Outside the files, a short list: the shows, what is uncertain, and what you left out and why.
+- With posters: a new ZIP, named show-package.zip, with ${MANIFEST_FILENAME} at the top and the original images in ${POSTER_FOLDER}/ (.jpg, .png or .webp), named exactly as in "poster". Nothing else goes into it, no file of this kit either. Without a ZIP, give me the JSON alone in one code block: I copy that block into Show Tracker, never the whole answer.
+- Outside the file or the code block, a short list: the shows, what is uncertain, and what you left out and why.
 
 ## The one rule
 Never guess. Leave out an optional field the sources do not answer. A show without a certain title, date with year, venue and city is left out and named in your list. A doubt about something you did write goes into "review_flags" of that show, as a short sentence the administrator can check.

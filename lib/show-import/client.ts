@@ -33,6 +33,7 @@ export interface OpenedPackage {
 export type OpenResult = { ok: true; pkg: OpenedPackage } | { ok: false; issues: ContractIssue[] }
 
 const fail = (message: string): OpenResult => ({ ok: false, issues: [{ path: '', message }] })
+const PASTE_THE_BLOCK = 'This is not valid JSON on its own. Copy only the complete JSON block of the answer, from its first { to its last }, without the text before or after it.'
 const manifestTooLarge = () => fail('The manifest is larger than 1 MB.')
 
 export function loadPoster(key: string, name: string, bytes: Uint8Array): LoadedPoster {
@@ -54,7 +55,10 @@ function openJsonManifest(name: string, text: string): OpenResult {
   return { ok: true, pkg: { name, kind: 'json', manifest: parsed.manifest, posters: new Map(), ignored: [] } }
 }
 
-/** Accepts raw JSON or one enclosing Markdown block, with the same byte limit as a JSON file. */
+/**
+ * Accepts raw JSON or one enclosing Markdown block, with the same byte limit as a JSON file. An assistant's whole answer, with words around that block, is refused: what belongs to
+ * the package is never guessed. The message then says what to copy.
+ */
 export function openPastedPackage(text: string): OpenResult {
   if (text.length > IMPORT_LIMITS.manifestBytes || new TextEncoder().encode(text).length > IMPORT_LIMITS.manifestBytes) {
     return manifestTooLarge()
@@ -63,7 +67,10 @@ export function openPastedPackage(text: string): OpenResult {
   const fenced = /^(`{3,}|~{3,})(?:json)?[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?[ \t]*\1$/i.exec(trimmed)
   const manifest = fenced ? (fenced[2] ?? '').trim() : trimmed
   if (!manifest) return fail('Paste the contents of a shows.json manifest, then select Review JSON.')
-  return openJsonManifest('Pasted JSON', manifest)
+  const opened = openJsonManifest('Pasted JSON', manifest)
+  const alone = manifest.startsWith('{') && manifest.endsWith('}') && !/^(`{3,}|~{3,})/m.test(manifest)
+  if (!opened.ok && manifest.includes('{') && !alone) return fail(PASTE_THE_BLOCK)
+  return opened
 }
 
 /** Opens a ZIP or JSON package chosen by the administrator. Every limit is checked before the content is used. */
