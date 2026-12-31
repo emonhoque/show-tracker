@@ -1,0 +1,10 @@
+{
+  "schema_version": 2,
+  "venues": [{ "ref": "marlowe", "name": "Marlowe Hall", "city": "Boston", "address": "12 Harbor Street", "region": "MA", "country": "US", "time_zone": "America/New_York" }],
+  "artists": [{ "ref": "tin-kettle", "name": "Tin Kettle" }, { "ref": "copper-tide", "name": "Copper Tide" }],
+  "shows": [
+    { "import_id": "lanterns", "title": "Paper Lanterns", "date": "2027-04-10", "time": null, "venue": "marlowe", "lineup": [{ "artist": "tin-kettle", "billing": "support" }] },
+    { "import_id": "tide", "title": "Copper Tide", "date": "2027-05-07", "time": "21:00", "venue": "marlowe", "lineup": [{ "artist": "copper-tide", "billing": "headliner", "starts": "2027-05-07T22:15", "ends": "2027-05-07T23:45" }],
+      "ticket_url": "https://tickets.example.com/copper-tide-0507" }
+  ]
+}

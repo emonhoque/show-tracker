@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "venues": [
+    { "ref": "marlowe", "name": "Marlowe Hall", "city": "Boston", "address": "12 Harbor Street", "region": "MA", "country": "US", "time_zone": "America/New_York" },
+    { "ref": "rooms", "name": "Marlowe Rooms", "city": "Providence", "region": "RI", "country": "US", "time_zone": "America/New_York" },
+    { "ref": "old-mill", "name": "Old Mill", "city": "Millbrook" }
+  ],
+  "artists": [
+    { "ref": "echo-brooklyn", "name": "Echo", "disambiguation": "Brooklyn" }, { "ref": "echo-leeds", "name": "Echo", "disambiguation": "Leeds" },
+    { "ref": "hollow-pines", "name": "Hollow Pines" }, { "ref": "tin-kettle", "name": "Tin Kettle" }, { "ref": "glass-harbor", "name": "Glass Harbor" }
+  ],
+  "shows": [
+    { "import_id": "echo", "title": "Echo and Echo", "date": "2027-09-10", "time": "20:00", "venue": "marlowe", "lineup": [{ "artist": "echo-brooklyn", "billing": "headliner" }, { "artist": "echo-leeds", "billing": "headliner" }] },
+    { "import_id": "pines", "title": "Hollow Pines", "date": "2027-09-16", "time": null, "venue": "old-mill", "lineup": [{ "artist": "hollow-pines", "billing": "headliner" }], "review_flags": ["No start time is known.", "It is not known in which state this Millbrook is."] },
+    { "import_id": "kettle", "title": "Tin Kettle", "date": "2027-10-01", "time": "19:00", "venue": "rooms", "lineup": [{ "artist": "tin-kettle", "billing": "headliner" }], "review_flags": ["The page of the band says 7 PM, a ticket site says 8 PM."] },
+    { "import_id": "harbor", "title": "Glass Harbor", "date": "2027-10-09", "time": "21:00", "venue": "marlowe", "lineup": [{ "artist": "glass-harbor", "billing": "headliner" }], "review_flags": ["A surprise guest is only rumored."] }
+  ]
+}

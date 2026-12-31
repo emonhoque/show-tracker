@@ -1,0 +1,5 @@
+[
+  { "name": "Marlowe Hall", "city": "Boston", "address": "12 Harbor Street", "region": "MA", "country": "US", "time_zone": "America/New_York", "other_names": ["The Marlowe"] },
+  { "name": "Marlowe Rooms", "city": "Providence", "address": null, "region": "RI", "country": "US", "time_zone": "America/New_York", "other_names": [] },
+  { "name": "Lakeside Grounds", "city": "Chicago", "address": "1 Lake Road", "region": "IL", "country": "US", "time_zone": "America/Chicago", "other_names": ["Lakeside Park"] }
+]
