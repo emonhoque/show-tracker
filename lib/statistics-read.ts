@@ -311,32 +311,60 @@ export async function readAttendanceReviewShows(db: SupabaseClient, showIds: rea
 export interface StatisticsMember { id: string; display_name: string; username: string | null; avatar_url: string | null }
 
 const MEMBER_COLUMNS = 'id, display_name, username, avatar_url'
-/** Up to this many members, one read of the whole community answers every "who is this" of a request. */
-const DIRECTORY_MAX = 500
+interface Directory { byId: ReadonlyMap<string, StatisticsMember>; total: number; complete: boolean }
+
+/** One page of the community, in a fixed order. */
+const directoryPage = (db: SupabaseClient, from: number) => db.from('profiles').select(MEMBER_COLUMNS, { count: 'exact' }).order('id').range(from, from + PAGE - 1)
 
 /**
- * The community's names and photos, read once per request: up to DIRECTORY_MAX of them, or null when they cannot be read.
- * `complete` says that this is the whole community; if not, whoever is not among them is read by id. It asks nothing about the shows, so a reader that will need names starts it beside
+ * The community's names and photos, read once per request: the first PAGE of them, or null when they cannot be read.
+ * `complete` says that this is the whole community; if not, readAttendanceMembers looks up whoever is not among them. It asks nothing about the shows, so a reader that will need names starts it beside
  * its first read and waits for no extra round trip. The same columns, session and row-level security as the read by id.
  */
-export function memberDirectory(db: SupabaseClient): Promise<{ byId: ReadonlyMap<string, StatisticsMember>; complete: boolean } | null> {
+export function memberDirectory(db: SupabaseClient): Promise<Directory | null> {
   return shared(db, 'members', async () => {
-    const { data, error, count } = await db.from('profiles').select(MEMBER_COLUMNS, { count: 'exact' }).order('id').range(0, DIRECTORY_MAX - 1)
+    const { data, error, count } = await directoryPage(db, 0)
     if (error || !data || count === null) return null
-    return { byId: new Map((data as StatisticsMember[]).map((row) => [row.id, row])), complete: data.length === count }
+    return { byId: new Map((data as StatisticsMember[]).map((row) => [row.id, row])), total: count, complete: data.length === count }
   }).catch(() => null)
 }
+
+/**
+ * The pages after the first, all of them side by side and once per request. When somebody joined or left in between, a page may have moved:
+ * then it is not `complete`, and whoever is missing is looked up.
+ */
+const restOfDirectory = (db: SupabaseClient, first: Directory): Promise<Directory> => shared(db, 'members:rest', async () => {
+  const step = first.byId.size
+  const pages = await together(Array.from({ length: Math.ceil(first.total / step) - 1 }, (_, index) => (index + 1) * step), async (from) => {
+    const { data, error, count } = await directoryPage(db, from)
+    if (error || !data) throw new Error('Could not load complete statistics', { cause: error })
+    // A page may hold more than the server served first; only its own part counts, so that no page overlaps the next.
+    return { rows: (data as StatisticsMember[]).slice(0, step), total: count }
+  })
+  const byId = new Map([...first.byId, ...pages.flatMap(({ rows }) => rows.map((row) => [row.id, row] as const))])
+  return { byId, total: first.total, complete: byId.size === first.total && pages.every(({ total }) => total === first.total) }
+})
+
+/** From this share of the members who are left, reading all of them is less work than looking them up in groups of CHUNK. */
+const MOST_OF_THE_REST = 0.25
 
 /** Only the existing community identity fields; missing profiles keep the existing anonymous member fallback. */
 export async function readAttendanceMembers(db: SupabaseClient, rsvps: ReadonlyArray<{ user_id: string | null }>): Promise<Map<string, StatisticsMember>> {
   const members = new Map<string, StatisticsMember>()
   const wanted = [...new Set(rsvps.flatMap((row) => row.user_id ? [row.user_id] : []))]
   if (wanted.length === 0) return members
+  /** Takes who is there and answers who is still missing. Only the whole community says that an id it does not hold has no profile. */
+  const take = (ids: readonly string[], directory: Directory | null) => {
+    if (!directory) return ids
+    const missing = ids.filter((id) => { const member = directory.byId.get(id); if (member) members.set(id, member); return !member })
+    return directory.complete ? [] : missing
+  }
   const directory = await memberDirectory(db)
-  for (const id of wanted) { const member = directory?.byId.get(id); if (member) members.set(id, member) }
-  // Only the whole community says that an id it does not hold has no profile.
-  if (directory?.complete) return members
-  const chunks = await readChunks(wanted.filter((id) => !members.has(id)), (ids) => readAll<StatisticsMember>((from, to) => db.from('profiles')
+  let missing = take(wanted, directory)
+  if (directory?.byId.size && missing.length > CHUNK && missing.length >= (directory.total - directory.byId.size) * MOST_OF_THE_REST) {
+    missing = take(missing, await restOfDirectory(db, directory))
+  }
+  const chunks = await readChunks(missing, (ids) => readAll<StatisticsMember>((from, to) => db.from('profiles')
     .select(MEMBER_COLUMNS, { count: 'exact' }).in('id', ids)
     .order('id').range(from, to), (row) => row.id))
   for (const rows of chunks) for (const row of rows) members.set(row.id, row)
