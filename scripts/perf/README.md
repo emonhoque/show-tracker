@@ -71,6 +71,7 @@ have to be passed. They are the noise of this bench, not targets for the applica
 | `chunks.mjs [paths]` | Which scripts does a page's document name, and what is in them? | yes |
 | `cpu.mjs`, `trace.mjs`, `shift.mjs` `<from> '<link selector>' [member]` | Where does the time after one tap go, and what moves? | yes |
 | `tables.mjs <load\|tap> <time\|cost> <title=file> ...` | The results of several states side by side, as tables for a report | no |
+| `audit-log.mjs [events ...]` | How large does the administrative audit log grow, and how fast are its page and each filter at 10,000, 50,000 and 200,000 invented events? `PERF_AUDIT_TRY=<file.sql>` measures a proposal the same way. No browser needed; everything is rolled back | no |
 | `db-scale.mjs`, `demo-requests.mjs` | The earlier pass: the past search at size, and calls for each page in Demo Mode | the second |
 
 `addresses.mjs` is the one list of pages and API addresses: add a new page there and every tool measures it. `probe.mjs` is loaded into the measured
