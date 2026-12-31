@@ -2071,7 +2071,8 @@ rec('LR-199', 'counting uploads: 12 simultaneous requests with one number count 
 // The first request waits behind a held table, its caller gives up, and the database finishes it all the same.
 const usLost = usOperation()
 const usHeld = psqlAsync('begin; lock table private.usage_marks in access exclusive mode; select pg_sleep(1.2); commit;')
-await new Promise((resolve) => setTimeout(resolve, 500))
+// Until the table is really held: starting the second connection can take longer than any fixed wait.
+while (psql("select count(*) from pg_locks where relation = 'private.usage_marks'::regclass and mode = 'AccessExclusiveLock' and granted") === '0') await new Promise((resolve) => setTimeout(resolve, 25))
 const usGivenUp = await fetch(API + '/rest/v1/rpc/begin_upload', { method: 'POST', headers: { apikey: PUB, Authorization: 'Bearer ' + cfAda.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_operation: usLost }), signal: AbortSignal.timeout(300) })
   .then(() => 'answered', (error) => error.name)
 const usAgain = await rpc('begin_upload', { p_operation: usLost }, cfAda.token)
