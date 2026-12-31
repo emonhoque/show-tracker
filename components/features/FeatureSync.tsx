@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useFeatures } from '@/components/features/FeatureVisibility'
+import { onReturn } from '@/lib/return-to-app'
 
 /** Not more often than this when somebody comes back to the app. */
 const RETURN_GAP_MS = 60_000
@@ -43,10 +44,7 @@ export function FeatureSync({ administrator }: { administrator: boolean }) {
     let touchedAt = Date.now()
     const gap = administrator ? 1_000 : RETURN_GAP_MS
     const back = () => { touchedAt = Date.now(); if (document.visibilityState === 'visible' && Date.now() - asked.current >= gap) void check() }
-    document.addEventListener('visibilitychange', back)
-    window.addEventListener('focus', back)
-    window.addEventListener('online', back)
-    const stop = () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); window.removeEventListener('online', back) }
+    const stop = onReturn(back)
     if (!administrator) return stop
     const touched = () => { const idle = Date.now() - touchedAt > IDLE_MS; touchedAt = Date.now(); if (idle) void check() }
     const timer = setInterval(() => { if (Date.now() - touchedAt <= IDLE_MS) void check() }, ADMIN_EVERY_MS)

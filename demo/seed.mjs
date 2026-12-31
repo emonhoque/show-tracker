@@ -397,6 +397,8 @@ export function seedSql() {
         '{"provider":"email","providers":["email"]}', ${j(metadata)});`)
   }
   sql.push("update private.registration_policy set mode = 'invite_only';")
+  // Made-up times of the last activity (FT-0416): from yesterday to weeks ago, and the last member without one. Nothing in the demo changes them.
+  for (const [index, u] of Object.keys(PEOPLE).slice(0, -1).entries()) sql.push(`insert into private.member_activity (user_id, last_active_at) values (${q(U[u])}, ${at(-1 - index * index, '21:40')});`)
   // Optional pronouns (V2.1 Task 8) on a few fictional members; the two visitor accounts (Avery, Jordan) start without, to try adding.
   for (const [u, [, theme, mode, bio, joined, pronouns = null]] of Object.entries(PEOPLE)) {
     sql.push(`insert into public.member_usernames (username, user_id, claim_number) values (${q(u)}, ${q(U[u])}, 1);`)

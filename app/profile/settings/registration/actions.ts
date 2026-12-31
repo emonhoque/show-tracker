@@ -10,7 +10,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
 import { copyAccountRecordsSoon } from '@/lib/accounts/records.server'
 import { registrationModeSchema, registrationSettingsSchema } from '@/lib/auth/registration'
-import { getMemberPage, type MemberPage } from '@/app/profile/settings/registration/members.server'
+import { getMemberPage, memberOrder, type MemberPage } from '@/app/profile/settings/registration/members.server'
 import { deleteOwnedBlob } from '@/lib/profile-photo.server'
 import { removalPreviewSchema, removalRejectionIsConfirmed, removalResultSchema, UNKNOWN_REMOVAL_MESSAGE, type MemberRemovalPreview, type RemoveMemberOutcome } from '@/app/profile/settings/registration/member-removal'
 
@@ -45,14 +45,14 @@ export async function saveRegistrationMode(input: unknown) {
   return { settings: settings.data }
 }
 
-export async function loadMembersForSearch() {
+export async function loadMembersForSearch(_previous: unknown, order: string) {
   const { user, supabase } = await getAuthenticatedUser()
   if (!user) return { error: 'Sign in again to search members.' }
 
   // The existing directory RPC checks administrator access on every page.
   const members: MemberPage['members'] = []
   for (let page = 1; ; page++) {
-    const result = await getMemberPage(supabase, page)
+    const result = await getMemberPage(supabase, page, memberOrder.parse(order))
     if (!result) return { error: 'Try again in a moment.' }
     members.push(...result.members)
     if (!result.has_more) return { members }

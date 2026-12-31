@@ -28,7 +28,7 @@
 @container settings-admin (min-width: 46rem) { .member-row-actions { grid-column: auto; grid-row: auto; } }
 @container settings-admin (min-width: 46rem) {
   .member-table-head, .member-row {
-    grid-template-columns: minmax(12rem, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) var(--action-control-size);
+    grid-template-columns: minmax(11rem, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) var(--action-control-size);
     gap: 12px; align-items: center;
   }
   .member-table-head {

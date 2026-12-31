@@ -12,7 +12,7 @@ import { Appeals } from './Appeals'
 import { RegistrationForm } from './RegistrationForm'
 import { RegistrationMembers } from './RegistrationMembers'
 import { RegistrationMembersTabs } from './RegistrationMembersTabs'
-import { getMemberPage, memberPageSize } from './members.server'
+import { getMemberPage, memberOrder, memberPageSize } from './members.server'
 
 export default async function RegistrationSettingsPage({ searchParams }: { searchParams: Promise<SettingsSearch> }) {
   await requireSettingsAdmin('registration')
@@ -45,7 +45,7 @@ export default async function RegistrationSettingsPage({ searchParams }: { searc
       )}
       members={tab === 'members' && (
         <Suspense fallback={<AdminRecordsLoading label="Loading members" />}>
-          <MemberDirectory page={search.page} />
+          <MemberDirectory page={search.page} order={search.order} />
         </Suspense>
       )}
     />
@@ -53,7 +53,7 @@ export default async function RegistrationSettingsPage({ searchParams }: { searc
 }
 
 async function MemberCount() {
-  const { members } = await loadMembersForSearch()
+  const { members } = await loadMembersForSearch(null, 'joined')
   return members?.length ?? <span className="text-sm">Unavailable</span>
 }
 
@@ -69,11 +69,12 @@ async function AppealsTab() {
   return <Appeals initial={await openAppeals()} />
 }
 
-async function MemberDirectory({ page }: { page?: string | string[] }) {
+async function MemberDirectory({ page, order }: { page?: string | string[]; order?: string | string[] }) {
   const requested = typeof page === 'string' && /^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1
+  const chosen = memberOrder.parse(order)
   const supabase = await createSupabaseServerClient()
-  const [list, functions, feedback] = await Promise.all([getMemberPage(supabase, requested), readAccountFunctions(supabase), readDeletionFeedback()])
-  return <RegistrationMembers key={requested} list={list} page={requested} pageSize={memberPageSize} plannedDeletion={functions.deletion} feedback={feedback} />
+  const [list, functions, feedback] = await Promise.all([getMemberPage(supabase, requested, chosen), readAccountFunctions(supabase), readDeletionFeedback()])
+  return <RegistrationMembers key={`${chosen} ${requested}`} list={list} page={requested} order={chosen} pageSize={memberPageSize} plannedDeletion={functions.deletion} feedback={feedback} />
 }
 
 async function RegistrationPolicy() {

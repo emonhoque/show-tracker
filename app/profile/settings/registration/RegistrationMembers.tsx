@@ -12,11 +12,12 @@ import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Disclosure } from '@/components/ui/disclosure'
 import { useToast } from '@/components/ui/toast'
+import { NativeSelect } from '@/components/ui/select'
 import { SearchField } from '@/components/ui/search-field'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { matchesSearch } from '@/lib/search'
-import type { MemberPage } from './members.server'
+import type { MemberOrder, MemberPage } from './members.server'
 import { loadMembersForSearch } from './actions'
 import { MemberAccountDialog, type AccountStep, type AccountTarget } from './MemberAccountDialog'
 import type { DeletionFeedback } from './account-actions'
@@ -26,8 +27,8 @@ import { formatAdminDate, formatAdminTimestamp } from '@/lib/admin-time'
 import '@/app/profile/invitations/admin/invitations-admin.css'
 import './appeals.css'
 
-// MAINT-19D: a compact member directory. The same fields as before (name, role, joined, last sign-in, sign-in methods,
-// email verification), read through the existing administrator-only RPC. Each other member has their historical records and access, and what a
+// MAINT-19D: a compact member directory. The same fields as before (name, role, joined, last sign-in, last active (FT-0416), sign-in methods,
+// email verification), read through an administrator-only RPC. Each other member has their historical records and access, and what a
 // full administrator decides about the account (V2.3.7). Each member shows their profile photo (FT-0031), or initials. Search and the role filter read every page first.
 
 const providerLabels = { email: 'Email', google: 'Google', discord: 'Discord' }
@@ -35,6 +36,7 @@ type Role = 'admin' | 'member'
 const ROLE_LABELS: Record<Role, string> = { admin: 'Administrators', member: 'Members' }
 type Status = 'review' | 'suspended' | 'leaving' | 'deleting'
 const STATUS_LABELS: Record<Status, string> = { review: 'Needs review', suspended: 'Suspended', leaving: 'Leaving', deleting: 'To be deleted' }
+const ORDER_LABELS: Record<MemberOrder, string> = { joined: 'Newest members first', recent: 'Last active first', longest_ago: 'Longest away first' }
 type Member = MemberPage['members'][number]
 const statusesOf = ({ condition }: Member): Status[] => [
   ...(condition?.deletion?.held ? ['review' as const] : []),
@@ -66,10 +68,11 @@ function When({ value }: { value: string }) {
   )
 }
 
-export function RegistrationMembers({ list, page, pageSize, plannedDeletion = false, feedback = [] }: {
+export function RegistrationMembers({ list, page, pageSize, order = 'joined', plannedDeletion = false, feedback = [] }: {
   list: MemberPage | null
   page: number
   pageSize: number
+  order?: MemberOrder
   /** Deletion after 14 days is turned on. Until then a member can only be removed at once, as before. */
   plannedDeletion?: boolean
   feedback?: DeletionFeedback
@@ -111,11 +114,19 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
   }
 
   function runSearchLoad() {
-    startTransition(() => loadSearchList())
+    startTransition(() => loadSearchList(order))
   }
 
   function needAll() {
     if (!allMembers && !searchList && !loading) runSearchLoad()
+  }
+
+  /** Another order is another page of the list, read again from the start. */
+  function changeOrder(next: string) {
+    const query = new URLSearchParams(search)
+    if (next === 'joined') query.delete('order')
+    else query.set('order', next)
+    router.replace(registrationTabHref('members', query, 1), { scroll: false })
   }
 
   function updateQuery(value: string) {
@@ -169,6 +180,9 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
                 <FilterChip key={status} selected={statuses.has(status)} onClick={() => toggleStatus(status)}>{STATUS_LABELS[status]}</FilterChip>
               ))}
             </ChipGroup>
+            <NativeSelect aria-label="Order of the members" value={order} onChange={(event) => changeOrder(event.target.value)}>
+              {(Object.keys(ORDER_LABELS) as MemberOrder[]).map((value) => <option key={value} value={value}>{ORDER_LABELS[value]}</option>)}
+            </NativeSelect>
           </div>
           {matches && <p role="status" className="member-directory-count">{matches.length} {matches.length === 1 ? 'match' : 'matches'}</p>}
           {searching && loading ? (
@@ -182,7 +196,7 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
           ) : members && (
             <div className="member-table">
               <div className="member-table-head" aria-hidden="true">
-                <span>Member</span><span>Joined</span><span>Last sign-in</span><span>Sign-in methods</span><span>Email</span><span className="sr-only">Actions</span>
+                <span>Member</span><span>Joined</span><span>Last active</span><span>Last sign-in</span><span>Sign-in methods</span><span>Email</span><span className="sr-only">Actions</span>
               </div>
               <ul className="member-rows">
                 {members.map((member) => (
@@ -199,6 +213,10 @@ export function RegistrationMembers({ list, page, pageSize, plannedDeletion = fa
                       </div>
                     </div>
                     <p className="member-row-cell"><span className="member-row-label">Joined </span><When value={member.joined_at} /></p>
+                    <p className="member-row-cell">
+                      <span className="member-row-label">Last active </span>
+                      {member.last_active_at ? <When value={member.last_active_at} /> : 'Not recorded yet'}
+                    </p>
                     <p className="member-row-cell">
                       <span className="member-row-label">Last sign-in </span>
                       {member.last_sign_in_at ? <When value={member.last_sign_in_at} /> : 'No sign-in recorded'}

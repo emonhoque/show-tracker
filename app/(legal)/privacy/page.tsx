@@ -101,6 +101,9 @@ export default function PrivacyPolicy() {
           entries there are, such as &ldquo;5 members, 20 Journal cards&rdquo;, for Spending, Merch, Goals and Studio too. The figures are
           counted from what is stored anyway. They carry no name, title, text, picture or amount, but in a small group a figure may suggest who it was
           about.</p>
+        <p><strong>When you were last active.</strong> Full administrators, and nobody else, can see when you last opened Show Tracker or came back to it. Only
+          the latest time is kept: no history, no pages and no device. It can be up to 15 minutes old. It is part of the download of your own data, and it is
+          deleted with your account.</p>
         <p><strong>Your Journal is yours alone.</strong> No page shows your cards, photos or notes to anyone else, administrators
           included, and nothing tells other members whether you have any. Full administrators see only how many members have cards, how many
           cards there are, and how much space all Journals take together. The people who run the servers hold the keys to the database and the photo store and could technically open what

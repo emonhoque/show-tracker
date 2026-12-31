@@ -215,12 +215,12 @@ test('Registration & Members streams only the active tab’s server data and rep
     globalThis.routeStatesRpc = () => ({ data: { mode: 'sideways' }, error: null })
     assert.match(await render(), /Registration settings are unavailable/)
 
-    const member = { id: '30000000-0000-4000-8000-000000000001', username: 'fixture', is_self: false, display_name: 'Fixture Account', avatar_url: 'https://lh3.googleusercontent.com/a/fixture-photo', joined_at: '2026-12-04T00:00:00Z', last_sign_in_at: '2026-12-05T00:00:00Z', email_verified: true, is_admin: true, providers: ['google'] }
+    const member = { id: '30000000-0000-4000-8000-000000000001', username: 'fixture', is_self: false, display_name: 'Fixture Account', avatar_url: 'https://lh3.googleusercontent.com/a/fixture-photo', joined_at: '2026-12-04T00:00:00Z', last_sign_in_at: '2026-12-05T00:00:00Z', last_active_at: null, email_verified: true, is_admin: true, providers: ['google'] }
     const calls = []
     globalThis.routeStatesRpc = (name, args) => {
-      calls.push([name, args?.p_offset])
+      calls.push([name, args?.p_offset, ...(args?.p_order ? [args.p_order] : [])])
       if (name === 'account_functions') return { data: { deletion: false, linking: false }, error: null }
-      if (name.startsWith('admin_')) return { data: { appeals: [], open: 0, feedback: [] }, error: null }
+      if (name.startsWith('admin_') && name !== 'admin_member_directory') return { data: { appeals: [], open: 0, feedback: [] }, error: null }
       return name === 'get_registration_settings'
         ? { data: { mode: 'invite_only', revision: 1, updated_at: '2026-12-04T00:00:00Z', changed_by_name: null }, error: null }
         : { data: { members: args.p_offset === 0 ? Array(25).fill(member) : [member], has_more: args.p_offset === 0 }, error: null }
@@ -229,14 +229,18 @@ test('Registration & Members streams only the active tab’s server data and rep
     assert.match(overview, /Registration mode Invite only/)
     assert.match(overview, /Members 26/)
     assert.doesNotMatch(overview, /Fixture Account/)
-    assert.deepEqual(calls.filter(([name]) => name === 'list_registration_members'), [['list_registration_members', 0], ['list_registration_members', 25]])
+    assert.deepEqual(calls.filter(([name]) => name === 'admin_member_directory'), [['admin_member_directory', 0, 'joined'], ['admin_member_directory', 25, 'joined']])
     calls.length = 0
     const directory = await render({ page: '2' })
-    assert.match(directory, /Member Joined Last sign-in Sign-in methods Email/, 'one column header row')
-    assert.match(directory, /Fixture Account Role Administrator Joined .*Last sign-in .*Sign-in methods Google Email Verified/)
+    assert.match(directory, /Member Joined Last active Last sign-in Sign-in methods Email/, 'one column header row')
+    assert.match(directory, /Fixture Account Role Administrator Joined .*Last active Not recorded yet .*Last sign-in .*Sign-in methods Google Email Verified/)
     calls.length = 0
     assert.match(await renderHtml({ tab: 'members', page: '2' }), /<img[^>]+src="https:\/\/lh3\.googleusercontent\.com\/a\/fixture-photo"/, 'FT-0031: the member photo shows beside the name')
-    assert.deepEqual(calls.filter(([name]) => name === 'list_registration_members'), [['list_registration_members', 25]])
+    assert.deepEqual(calls.filter(([name]) => name === 'admin_member_directory'), [['admin_member_directory', 25, 'joined']])
+    calls.length = 0
+    assert.match(await renderHtml({ tab: 'members', order: 'recent' }), /<option value="recent" selected="">Last active first/)
+    await render({ tab: 'members', order: 'id; drop' })
+    assert.deepEqual(calls.filter(([name]) => name === 'admin_member_directory'), [['admin_member_directory', 0, 'recent'], ['admin_member_directory', 0, 'joined']], 'the order is the database’s; an unknown one is the usual one')
     calls.length = 0
     const invitationsTab = await render({ tab: 'invitations' })
     assert.match(invitationsTab, /Invite member/)

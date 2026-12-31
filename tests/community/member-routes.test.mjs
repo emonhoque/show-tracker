@@ -1952,7 +1952,7 @@ test('member search loads every authorized page and can match a later name witho
     is_self: false,
     display_name: 'Directory fixture',
     joined_at: '2026-01-01T00:00:00+00:00',
-    last_sign_in_at: null,
+    last_sign_in_at: null, last_active_at: null,
     email_verified: true,
     is_admin: false,
     providers: ['email'],
@@ -1961,10 +1961,11 @@ test('member search loads every authorized page and can match a later name witho
   session.user = { id: member }
   session.supabase = client
   handleRequest = (url, init) => {
-    assert.equal(url.pathname, '/rest/v1/rpc/list_registration_members')
+    assert.equal(url.pathname, '/rest/v1/rpc/admin_member_directory')
     assert.equal(init.method, 'POST')
-    const { p_offset } = JSON.parse(init.body)
+    const { p_offset, p_order } = JSON.parse(init.body)
     offsets.push(p_offset)
+    assert.equal(p_order, 'longest_ago')
     if (p_offset === 0) {
       return Response.json({ members: Array.from({ length: 25 }, () => entry), has_more: true })
     }
@@ -1974,7 +1975,7 @@ test('member search loads every authorized page and can match a later name witho
       has_more: false,
     })
   }
-  const result = await loadMembersForSearch()
+  const result = await loadMembersForSearch(null, 'longest_ago')
   assert.deepEqual(offsets, [0, 25])
   assert.equal(result.members?.length, 26)
   assert.deepEqual(result.members?.filter((row) => matchesSearch([row.display_name], 'ADA love')), [
@@ -1988,7 +1989,7 @@ test('FT-0031: the member directory keeps a trusted profile photo, drops any oth
   session.supabase = client
   const base = {
     id: '30000000-0000-4000-8000-000000000002', username: null, is_self: false, display_name: 'Photo fixture', joined_at: '2026-01-01T00:00:00+00:00',
-    last_sign_in_at: null, email_verified: true, is_admin: false, providers: ['email'],
+    last_sign_in_at: null, last_active_at: null, email_verified: true, is_admin: false, providers: ['email'],
   }
   const trusted = 'https://lh3.googleusercontent.com/a/photo-fixture'
   handleRequest = () => Response.json({ has_more: false, members: [

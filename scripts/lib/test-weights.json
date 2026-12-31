@@ -213,6 +213,7 @@
  "tests/popularity/popularity.test.mjs": 1.1,
  "tests/profile/feature-visibility.test.mjs": 8.2,
  "tests/profile/kept-things.test.mjs": 3.2,
+ "tests/profile/last-active.test.mjs": 3.2,
  "tests/profile/night-notes.test.mjs": 1,
  "tests/profile/profile-overview.test.mjs": 1.1,
  "tests/recap/member-name-disambiguation.test.mjs": 1,
