@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.3.8] - Unreleased
+## [2.3.8] - 2026-12-30
 
 One place to finish a show after it is over, and a reminder in Show Tracker before a presale starts. The update does not remove or change member data.
 
