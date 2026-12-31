@@ -20,7 +20,7 @@ registerHooks({
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user, supabase: { rpc: (...args) => ({ abortSignal: () => globalThis.uploadTest.count(...args) }) } })',
       '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { if (globalThis.uploadTest.noteFails) throw new Error("no key"); return { rpc: () => ({ abortSignal: async () => { globalThis.uploadTest.noted += 1; return { error: null } } }) } }',
-      '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options)',
+      '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options); export const head = async () => { throw new Error("no such file") }',
       'server-only': '',
     }, specifier)
     if (stubbed) return stubbed
