@@ -99,6 +99,29 @@ export async function accountRecordsChecks(db, ok) {
     return (first.remove.second.length === 2 && first.missing === 0 && between.split(',').length === 4 && again.ahead === 0 && after === 'deletion planned,suspension suspended') || { first, between, after }
   })
 
+  await step('while the second store is missing, more records wait than one run takes: a new one is copied by the next run, every other one in its turn, and none counts as copied', async () => {
+    await db.exec('begin'); await q('update private.deletion_records set written_at = now()'); await q('update private.suspension_records set written_at = now()')
+    await q(`insert into private.deletion_records (user_sha256, state, by_member, noted_at) select encode(sha256(convert_to('earlier ' || n, 'UTF8')), 'hex'), 'done', true, now() - interval '1 year' + n * interval '1 minute' from generate_series(1, 260) n`)
+    const first = new Set(), run = async () => { const names = (await q('select name, record from public.account_records_to_write(100)')).map((r) => r.name); for (const name of names) first.add(name); return names }
+    await run(); await q(`insert into private.account_suspensions (user_id, reason) values ($1, 'x')`, [BEN])
+    const [{ name: today }] = await q(`select kind || '-' || user_sha256 || '-' || version || '.json' as name from private.account_records() where kind = 'suspension' and user_sha256 = $1`, [sha(BEN)])
+    const next = await run(); let runs = 2; while (first.size < 261 && runs < 200) { await run(); runs++ }
+    const turns = first.size
+    const counted = (await q(`select 1 from private.account_records() where written_at is null and not is_over`)).length
+    // The second store is there: each run takes what it copied off the list.
+    let left = 0; while (left < 10 && (await waiting()) > 0) { for (const name of await run()) await q('select public.account_record_written($1)', [name]); left++ }
+    const done = await waiting(); await db.exec('rollback')
+    return every([next.length === 100, new Set(next).size === 100, next.includes(today), turns === 261, counted === 261, left === 3, done === 0])
+  })
+  await step('records that fit into one run come oldest first, and never more than were asked for', async () => {
+    await db.exec('begin'); await q('update private.deletion_records set written_at = now()'); await q('update private.suspension_records set written_at = now()')
+    await q(`insert into private.deletion_records (user_sha256, state, by_member, noted_at) select encode(sha256(convert_to('few ' || n, 'UTF8')), 'hex'), 'done', true, now() - n * interval '1 day' from generate_series(1, 100) n`)
+    const all = (await q('select record from public.account_records_to_write()')).map((r) => +new Date(r.record.noted_at)), sizes = []
+    for (const n of [1, 2, 7, 0, null]) sizes.push((await q('select 1 from public.account_records_to_write($1)', [n])).length)
+    await db.exec('rollback')
+    return every([all.length === 100, all.every((at, i) => i === 0 || all[i - 1] < at), sizes.join() === '1,2,7,1,100'])
+  })
+
   // ---- Three accounts of one person (R-21)
   await step('three accounts of one person, joined one after the other: removing the middle one leaves the first recorded as kept; both go with the last', async () => {
     const one1 = id(91), state = async (hash) => (await one('select state from private.deletion_records where user_sha256 = $1', [hash]))?.state
