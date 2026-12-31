@@ -80,6 +80,7 @@ import { artistPictureChecks } from './features/artist-pictures-database.mjs'
 import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
 import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
+import { answerVisibilityChecks } from './features/answer-visibility-database.mjs'
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
 import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/discord-configuration-audit-database.mjs'
 import { eventCompanionChecks } from './features/event-companion-database.mjs'
@@ -2103,6 +2104,13 @@ console.log('Show deletion by the member who added it (FT-0058)')
 const showSelfDeletion = await installed()
 await showSelfDeletionChecks(showSelfDeletion, ok)
 await showSelfDeletion.close()
+
+console.log('Other members’ answers, guests and arrivals at the Data API (MIG-180)')
+const answerVisibility = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await answerVisibility.exec(STUBS)
+for (const file of files) await answerVisibility.exec(readFileSync(join(dir, file), 'utf8'))
+await answerVisibilityChecks(answerVisibility, ok)
+await answerVisibility.close()
 
 console.log('One Passport stamp for every venue (MIG-117)')
 const venueStamps = await installed()

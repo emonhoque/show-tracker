@@ -65,7 +65,7 @@ export async function showGuestChecks(db, ok) {
     const insert = await failure(() => member(CAL, () => q('insert into public.rsvp_guests (show_id, user_id, guests) values ($1, $2, 1)', [UPCOMING, CAL])))
     const update = await failure(() => member(BEN, () => q('update public.rsvp_guests set guests = 5 where show_id = $1', [UPCOMING])))
     const remove = await failure(() => member(BEN, () => q('delete from public.rsvp_guests')))
-    const outsiderRead = await member(OUTSIDER, () => q('select * from public.rsvp_guests'))
+    const outsiderRead = await member(OUTSIDER, () => q('select guests from public.rsvp_guests'))
     const anon = await failure(() => as('anon', null, () => q('select * from public.rsvp_guests')))
     return (seen.length === 1 && seen[0].user_id === BEN && seen[0].guests === 3 && code(insert) === '42501' && code(update) === '42501' && code(remove) === '42501'
       && outsiderRead.length === 0 && code(anon) === '42501') || JSON.stringify([seen, code(insert), code(update), code(remove), outsiderRead.length, code(anon)])
@@ -147,14 +147,16 @@ export async function showGuestChecks(db, ok) {
     const after = await read()
     return (JSON.stringify(before) === JSON.stringify(after) && after.going === 2) || JSON.stringify([before, after])
   })
-  await step('deleting a show removes its counts; the API roles hold only SELECT for authenticated; the trigger function is executable by nobody', async () => {
+  await step('deleting a show removes its counts; the API roles hold only SELECT on three columns for authenticated; the trigger function is executable by nobody', async () => {
     await db.query('delete from public.shows where id = $1', [UPCOMING])
     const left = (await q('select count(*)::int c from public.rsvp_guests where show_id = $1', [UPCOMING]))[0].c
-    const grants = await q(`select grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name = 'rsvp_guests'
+    const whole = await q(`select grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name = 'rsvp_guests'
       and grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC')`)
+    const grants = await q(`select string_agg(grantee || ' ' || privilege_type || ' ' || column_name, ',' order by column_name) g from information_schema.column_privileges
+      where table_schema = 'public' and table_name = 'rsvp_guests' and grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC')`)
     const functions = await one(`select has_function_privilege('authenticated', 'public.set_my_guests(uuid, integer)', 'execute') a, has_function_privilege('anon', 'public.set_my_guests(uuid, integer)', 'execute') n,
       has_function_privilege('service_role', 'public.set_my_guests(uuid, integer)', 'execute') s, has_function_privilege('authenticated', 'private.clear_rsvp_guests()', 'execute') t`)
-    return (left === 0 && grants.length === 1 && grants[0].grantee === 'authenticated' && grants[0].privilege_type === 'SELECT'
+    return (left === 0 && whole.length === 0 && grants[0].g === 'authenticated SELECT guests,authenticated SELECT show_id,authenticated SELECT user_id'
       && functions.a === true && functions.n === false && functions.s === false && functions.t === false) || JSON.stringify([left, grants, functions])
   })
 }
