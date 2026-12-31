@@ -9,8 +9,8 @@ import { stubResolution } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 
 registerHooks({ resolve: (specifier, context, next) => stubResolution({ 'server-only': '' }, specifier) ?? next(specifier, context) })
-const { STORE_LIMIT_MS, withinStoreLimit } = await import('../../lib/blob-store.server.ts')
-const { del, head, put } = await import('@vercel/blob')
+const { STORE_LIMIT_MS, storeProblem, withinStoreLimit } = await import('../../lib/blob-store.server.ts')
+const { del, head, put, ...client } = await import('@vercel/blob')
 
 test('a silent store ends in an error after the limit, and the request is not sent again', async (t) => {
   let requests = 0
@@ -39,4 +39,14 @@ test('an answer in time passes through unchanged, and so does a failure', async 
   const failure = new Error('refused')
   await assert.rejects(withinStoreLimit(async () => { throw failure }), failure)
   assert.equal(STORE_LIMIT_MS, 30_000)
+})
+
+test('the sentences of the installed client are still the ones a failure of the store is recognized by', () => {
+  const says = (name, ...args) => storeProblem(new client[name](...args))
+  for (const name of ['BlobAccessError', 'BlobStoreNotFoundError', 'BlobStoreSuspendedError']) assert.equal(says(name), 'credentials', name)
+  assert.equal(says('BlobServiceRateLimited', 60), 'rate_limited')
+  for (const name of ['BlobServiceNotAvailable', 'BlobUnknownError']) assert.equal(says(name), 'unavailable', name)
+  // About one file, not about the store.
+  assert.deepEqual([says('BlobNotFoundError'), says('BlobPreconditionFailedError'), storeProblem(new Error('Vercel Blob: This blob already exists')), storeProblem('x')], [null, null, null, null])
+  assert.equal(storeProblem(new DOMException('late', 'AbortError')), 'timeout')
 })

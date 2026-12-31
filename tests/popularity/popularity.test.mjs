@@ -2,9 +2,12 @@
 // stops on every danger sign and spends no request it did not count, and the Festival Lineup keeps attendance and billing and
 // uses popularity only to separate equals. Synthetic data; the provider is a fake and no network is used.
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
 import test from 'node:test'
+import { stubResolution } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 
+registerHooks({ resolve: (specifier, context, next) => stubResolution({ 'server-only': '' }, specifier) ?? next(specifier, context) })
 const { parseSongstatsStats, fetchSongstatsPopularity } = await import('../../lib/popularity/songstats.ts')
 const { runPopularityBatch } = await import('../../lib/popularity/batch.ts')
 const { popularityByArtist, compareWithPopularity } = await import('../../lib/popularity/order.ts')

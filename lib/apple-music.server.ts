@@ -1,4 +1,5 @@
 import 'server-only'
+import { serviceAnswered } from '@/lib/admin-alerts/services.server'
 import {
   isAppleMusicArtistId, parseAppleResults, type AppleMusicCandidate, type AppleSearchKind,
 } from '@/lib/apple-music'
@@ -82,15 +83,18 @@ export function createAppleMusicClient(deps: Deps = {}) {
       } catch (error) {
         if ((error as Error)?.message === DEMO_NETWORK_DISABLED) return { ok: false, status: 503, error: DEMO_DISCONNECTED }
         if (attempt === 0) { await sleep(APPLE_SERVER.retryDelayMs); continue }
+        serviceAnswered('apple_music', (error as Error)?.name === 'TimeoutError' ? 'timeout' : 'unavailable')
         return { ok: false, status: 502, error: UNAVAILABLE }
       }
       if (response.status === 403 || response.status === 429) {
         // Apple is rate limiting this client: close the shared budget for a minute and tell the caller when to come back.
+        serviceAnswered('apple_music', 'rate_limited')
         const wait = (await claim('penalty').catch(() => null)) ?? 60
         return { ok: false, status: 429, error: BUSY, retry_after: Math.max(1, Math.min(300, wait)) }
       }
       if (response.status >= 500) {
         if (attempt === 0) { await sleep(APPLE_SERVER.retryDelayMs); continue }
+        serviceAnswered('apple_music', 'unavailable')
         return { ok: false, status: 502, error: UNAVAILABLE }
       }
       if (!response.ok) return { ok: false, status: 502, error: UNAVAILABLE }
@@ -98,8 +102,11 @@ export function createAppleMusicClient(deps: Deps = {}) {
       try {
         const text = await response.text()
         if (text.length > 1_000_000) return { ok: false, status: 502, error: UNAVAILABLE }
-        return { ok: true, body: JSON.parse(text) }
+        const body: unknown = JSON.parse(text)
+        serviceAnswered('apple_music', 'works')
+        return { ok: true, body }
       } catch {
+        serviceAnswered('apple_music', 'bad_response')
         return { ok: false, status: 502, error: UNAVAILABLE }
       }
     }

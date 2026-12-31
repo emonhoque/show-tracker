@@ -1,3 +1,4 @@
+import { answerOf, serviceAnswered } from '@/lib/admin-alerts/services.server'
 import { requestProvider, type ProviderFailure } from '@/lib/integrations/request.server'
 import type { SpotifyArtist, SpotifyRelease } from './types'
 
@@ -58,7 +59,11 @@ async function requestToken(): Promise<string> {
       return { token, seconds: Number(seconds) || 0 }
     },
   })
-  if (!result.ok) throw new SpotifyError(result.failure, 'token')
+  if (!result.ok) {
+    // Refused with any 4xx, it is the key: Spotify answers 400 to one it does not know.
+    serviceAnswered('spotify', result.failure.kind === 'rejected' ? 'credentials' : answerOf(result))
+    throw new SpotifyError(result.failure, 'token')
+  }
   accessToken = result.value.token
   tokenExpiry = Date.now() + (result.value.seconds * 1000) - 60000 // Refresh 1 minute early
   return accessToken
@@ -93,6 +98,8 @@ async function readSpotify<T>(url: string, timeoutMs: number, signal: AbortSigna
     const result = await requestProvider({
       provider: 'Spotify', url, init: { headers: { 'Authorization': `Bearer ${token}` }, signal }, timeoutMs, parse,
     })
+    // A caller who gave up (another letter typed, a run at its end) says nothing about Spotify, and the first 401 is a token that ended early.
+    if (!signal?.aborted && !(attempt === 0 && !result.ok && result.failure.status === 401)) serviceAnswered('spotify', answerOf(result))
     if (result.ok) return result.value
     // Spotify no longer takes this token, whatever its expiry said: ask once more with a new one instead of failing for up to an hour.
     if (result.failure.status !== 401 || attempt > 0) throw new SpotifyError(result.failure, 'catalog')

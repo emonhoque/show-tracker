@@ -1,5 +1,5 @@
 // The Alerts tab of Integrations & Jobs (FT-0410): what is set up, the switches, the newest attempts, what waits, and the test. The real page against the real
-// routes; behind them a stand-in for the database with the answers of MIG-180 (tests/db/features/admin-alerts-database.mjs covers the real one) and a made-up
+// routes; behind them a stand-in for the database with the answers of MIG-190 (tests/db/features/admin-alerts-database.mjs covers the real one) and a made-up
 // Pushover. No key here is real and nothing leaves the machine.
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
@@ -23,7 +23,7 @@ const testRoute = await import('../../app/api/admin/monitoring/test/route.ts')
 const words = await import('../../lib/admin-monitoring.ts')
 const { alertSettings } = await import('../../lib/admin-alerts/settings.ts')
 
-/** The stand-in database: the switches, the attempts and what waits, as the functions of MIG-180 answer. */
+/** The stand-in database: the switches, the attempts and what waits, as the functions of MIG-190 answer. */
 async function rpc(name, args = {}) {
   lab.calls.push([name, args])
   const { store } = lab
@@ -107,7 +107,7 @@ test('set up: every part says so, only what something reports to has a switch, a
   Object.assign(process.env, { HEALTHCHECKS_PING_KEY: 'fixture-ping-key-fixture', HEALTH_CHECKS_ENABLED: '1' })
   await onTab(t, {}, async (view) => {
     assert.deepEqual([...[...panel(view).querySelectorAll('section')].at(-1).querySelectorAll('li')].map((item) => item.lastElementChild.textContent), ['Set up', 'Set up', 'Set up'])
-    assert.deepEqual([...panel(view).querySelectorAll('[role="switch"]')].map((element) => named(view, element)), ['Send alerts', 'Scheduled jobs'])
+    assert.deepEqual([...panel(view).querySelectorAll('[role="switch"]')].map((element) => named(view, element)), ['Send alerts', 'Correction requests', 'Scheduled jobs', 'Integrations', 'Administrator access', 'Maintenance'])
     assert.equal(isOn(view, 'Scheduled jobs'), true, 'prepared to start on, by the owner’s decision')
     assert.doesNotMatch(text(view), /Usage limits|Data checks|reserved/i, 'what nothing reports to yet is not mentioned')
     for (const secret of [TOKEN, RECIPIENT, 'fixture-ping-key']) assert.ok(!view.window.document.documentElement.outerHTML.includes(secret))

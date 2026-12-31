@@ -3,8 +3,8 @@
 Operational problems, told to the one person who runs Show Tracker, even while the app is closed. Not member notifications: those stay with
 [lib/notifications](../notifications/README.md), and neither knows the other. How this fits with outside monitors is in [lib/monitoring](../monitoring/README.md).
 
-**State: prepared, off.** Without the two keys nothing is recorded or sent, and with them nothing until a full administrator turns the channel on. Only the scheduled jobs are
-reported (`active`); the other categories are `reserved` until the code that reports them exists. The switches are in the Alerts tab of Integrations & Jobs.
+**State: prepared, off.** Without the two keys nothing is recorded or sent, and with them nothing until a full administrator turns the channel on, then each category for itself. Six are
+reported (`active`); usage limits and data checks are `reserved`: whether to connect them is not decided. The switches are in the Alerts tab of Integrations & Jobs.
 
 ```
 a feature or job ──► index.server.ts ──► alerts.ts ──► the database: is a message due? (MIG-190)
@@ -23,7 +23,21 @@ a feature or job ──► index.server.ts ──► alerts.ts ──► the dat
 | `pushover.server.ts` | The only code that calls Pushover |
 | `supabase-store.server.ts` | The three database functions |
 | `settings.ts` | What Administration may show |
+| `services.server.ts` | How an outside service answered: what counts as a failure, and how often it is worth a report |
 | `index.server.ts` | What a feature imports |
+
+## Who reports what
+
+| Category | Reported by | When |
+| --- | --- | --- |
+| `scheduled_jobs` | `cronRoute` | After every run of a scheduled job |
+| `integrations` | The code that talks to the service, with `serviceAnswered` | After every answer, thinned out to one in five minutes while it works and one a minute while it fails |
+| `operations` | The notification job (`maintenanceEnded` in lib/monitoring) | After each of its steps that look after the application: clean-up of old records, files of deleted links, usage counting |
+| `administrator_access` | The route that saves permissions, and the removal of a member | When permissions changed, or a full administrator was removed. A change made in the database itself is only in the Audit Log |
+| `correction_requests` | The route that takes one | After it is saved, with its kind and nothing it says |
+
+An answer counts as the service's only where it is: a missing artist, an address Resend does not take, a device that is gone, a question we asked wrongly and a request we gave up ourselves say nothing
+or "it works". `discord` has a name and no reporter, because the bot talks to Discord and the application never does.
 
 ## Reporting
 
@@ -64,8 +78,9 @@ long it lasted. If it fails and recovers by turns, two alerts about it are at le
 The scheduled jobs do so. Nothing uses Pushover's emergency priority, which repeats until somebody confirms.
 
 For all categories together: one attempt at a time, at most 10 in an hour and 40 in a day. What did not arrive is tried again after 5, 15, 45 and then every 60 minutes. After Pushover
-refused a message (wrong key, used-up quota) nothing is tried for an hour. Another try happens with the next report, or in `sendHeldAdminAlerts()`, one step
-for the notification job.
+refused a message (wrong key, used-up quota) nothing is tried for an hour. Another try happens with the next report, and with
+`sendHeldAdminAlerts()`, the last step of the notification job: it takes the time the run has left, begins no message after it, and never makes the run a failed one. While alerts are not set up
+it asks the database nothing; while nothing waits it asks once.
 
 `delivered` means that Pushover accepted the message. An attempt without a usable answer is `unknown`: it may have arrived, and it is tried again, so one message can come twice.
 **A failure to send is never an alert.** It is a line in the log and an attempt in the list; there is no category for Pushover, and the database refuses one.

@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
+import { reportAdminAlert } from '@/lib/admin-alerts/index.server'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
+import { afterAnswer } from '@/lib/after-answer'
 import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { AUDIENCES, AVAILABLE_FEATURES, type AvailableFeature } from '@/lib/feature-access'
@@ -132,7 +135,10 @@ export async function PATCH(request: NextRequest) {
       if (SAID.has(error.code)) return adminReply({ error: HINTS[error.hint] ?? error.message }, error.code === 'P0002' ? 404 : error.code === '22023' ? 400 : 409)
       throw error
     }
-    return adminReply({ status: (data as { status: string }).status })
+    const { status } = data as { status: string }
+    // Only what somebody may administer. Who and what is in the Audit Log.
+    if (asked.change === 'permissions' && status === 'updated') afterAnswer('Administrator alert', () => reportAdminAlert({ category: 'administrator_access', subject: 'permissions', facts: {}, event: randomUUID() }))
+    return adminReply({ status })
   } catch (error) {
     console.error('Error in PATCH /api/admin/access:', (error as { code?: string })?.code ?? 'unexpected')
     return adminReply({ error: 'Something went wrong. Try again.' }, 500)

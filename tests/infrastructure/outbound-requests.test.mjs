@@ -74,7 +74,7 @@ test('each request to the file store carries a time limit', () => {
 })
 
 test('the guarded request, with the services that use it, and the Spotify client stay in server code', () => {
-  assert.deepEqual(files.filter((file) => /from '@\/lib\/integrations\/request\.server'/.test(read(file))).sort(), ['lib/admin-alerts/pushover.server.ts', 'lib/monitoring/heartbeat.server.ts', 'lib/nearby/openrouteservice.server.ts', 'lib/spotify.ts', 'lib/weather/abroad.server.ts', 'lib/weather/service.server.ts'])
+  assert.deepEqual(files.filter((file) => /from '@\/lib\/integrations\/request\.server'/.test(read(file))).sort(), ['lib/admin-alerts/pushover.server.ts', 'lib/admin-alerts/services.server.ts', 'lib/monitoring/heartbeat.server.ts', 'lib/nearby/openrouteservice.server.ts', 'lib/spotify.ts', 'lib/weather/abroad.server.ts', 'lib/weather/service.server.ts'])
   for (const file of files) {
     if (/^\s*['"]use client['"]/.test(read(file))) assert.doesNotMatch(read(file), /from '@\/lib\/spotify'/, file)
   }

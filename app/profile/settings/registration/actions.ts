@@ -1,6 +1,11 @@
 'use server'
 
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { isAdministrator } from '@/lib/admin'
+import { readPushover } from '@/lib/admin-alerts/config.server'
+import { reportAdminAlert } from '@/lib/admin-alerts/index.server'
+import { afterAnswer } from '@/lib/after-answer'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { PAGE_NOT_NAMED, pageNames } from '@/lib/auth/page-member.server'
 import { copyAccountRecordsSoon } from '@/lib/accounts/records.server'
@@ -81,6 +86,9 @@ export async function removeMember(input: unknown): Promise<RemoveMemberOutcome>
   const request = removalRequest.safeParse(input)
   if (!request.success) return { error: 'Type the username to confirm.' }
 
+  // Asked before, because the role goes with the account, and only where the owner can be told.
+  const wasAdministrator = readPushover().setup === 'ready' && await isAdministrator(request.data.userId).catch(() => false)
+
   let data: unknown, error: { code?: string; hint?: string } | null
   try {
     ;({ data, error } = await supabase.rpc('admin_remove_member', {
@@ -106,6 +114,7 @@ export async function removeMember(input: unknown): Promise<RemoveMemberOutcome>
     return { error: 'The database refused the removal and nothing was changed. Try again.' }
   }
   copyAccountRecordsSoon()
+  if (wasAdministrator) afterAnswer('Administrator alert', () => reportAdminAlert({ category: 'administrator_access', subject: 'full_administrators', facts: {}, event: randomUUID() }))
   const result = removalResultSchema.safeParse(data)
   // An answer that cannot be read is not a refusal: the removal may have completed.
   if (!result.success) return { error: UNKNOWN_REMOVAL_MESSAGE, unknown: true }

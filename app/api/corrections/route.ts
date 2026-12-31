@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { reportAdminAlert } from '@/lib/admin-alerts/index.server'
+import { afterAnswer } from '@/lib/after-answer'
 import { signInNotChecked } from '@/lib/auth/refusal'
 import { CORRECTION_KINDS, type CorrectionForm, type OwnCorrection } from '@/lib/corrections'
 import { whileOn } from '@/lib/feature-gate.server'
@@ -63,7 +65,11 @@ export const POST = whileOn('corrections', async function (request: NextRequest)
     if (error?.code === '42501') return reply({ error: 'Your account can’t send corrections right now.' }, 403)
     if (error) throw error
     const { status, id, already_reported } = data as { status: string; id?: string; already_reported?: boolean }
-    if (status === 'sent') return reply({ id, already_reported: already_reported === true }, 201)
+    if (status === 'sent') {
+      // Its kind alone: the record, the words and the member stay here.
+      if (id) afterAnswer('Administrator alert', () => reportAdminAlert({ category: 'correction_requests', subject: 'requests', facts: { record: wanted.kind }, event: id }))
+      return reply({ id, already_reported: already_reported === true }, 201)
+    }
     if (status === 'not_found') return reply({ error: 'This record could not be found.' }, 404)
     return reply({ error: REFUSED[status] ?? 'Could not send this. Try again.' }, 409)
   } catch (error) {

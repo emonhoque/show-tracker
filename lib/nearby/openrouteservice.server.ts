@@ -1,5 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
+import { answerOf, serviceAnswered } from '@/lib/admin-alerts/services.server'
 import { requestProvider, type ProviderFailure, type ProviderResult } from '@/lib/integrations/request.server'
 import { cleanPlaceName, kilometersBetween, type FoundPlace, type NearbyPlaces, type Point } from '@/lib/venue-guide'
 
@@ -50,10 +51,15 @@ export async function findNearby(venue: Point, options: { fetch?: typeof fetch; 
   const key = nearbyKey(), now = options.now ?? Date.now()
   if (!key) return { ok: false, reason: 'not_set_up' }
   if (now < pausedUntil) return { ok: false, reason: pausedFor }
-  const ask = <T>(path: string, body: unknown, parse: (answer: unknown) => T): Promise<ProviderResult<T>> => requestProvider({
-    provider: 'openrouteservice', url: `${BASE}${path}`, timeoutMs: PATIENCE_MS, parse, fetch: options.fetch,
-    init: { method: 'POST', headers: { Authorization: key, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), cache: 'no-store', redirect: 'error' },
-  })
+  const ask = async <T>(path: string, body: unknown, parse: (answer: unknown) => T): Promise<ProviderResult<T>> => {
+    const read = await requestProvider({
+      provider: 'openrouteservice', url: `${BASE}${path}`, timeoutMs: PATIENCE_MS, parse, fetch: options.fetch,
+      init: { method: 'POST', headers: { Authorization: key, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), cache: 'no-store', redirect: 'error' },
+    })
+    // 403 is the limit of the day or a key that is not accepted, so no cause is named.
+    serviceAnswered('nearby_places', !read.ok && read.failure.status === 403 ? 'rejected' : answerOf(read))
+    return read
+  }
   const position = (point: Point) => [point.longitude, point.latitude]
   const around = (kinds: Record<string, string | null>, buffer: number) => ask('/openpoiservice/v0/pois', {
     request: 'pois', geometry: { geojson: { type: 'Point', coordinates: position(venue) }, buffer }, filters: { category_ids: Object.keys(kinds).map(Number) }, limit: 100, sortby: 'distance',

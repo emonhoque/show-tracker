@@ -1,4 +1,5 @@
 import 'server-only'
+import { serviceAnswered } from '@/lib/admin-alerts/services.server'
 import type { PushMessage, PushResult, PushSender, PushTarget } from '@/lib/notifications/engine'
 import { isAllowedPushEndpoint } from '@/lib/notifications/push-endpoint'
 import { isDemoMode } from '@/lib/supabase/project-guard'
@@ -49,10 +50,15 @@ export function createWebPushSender(config: VapidConfig): PushSender {
           topic: message.tag.slice(0, 32),
           timeout: 10_000,
         })
+        serviceAnswered('web_push', 'works')
         return { status: 'sent' }
       } catch (error) {
         const failure = error as { statusCode?: number; headers?: Record<string, string> }
         const status = failure.statusCode
+        // A device that is gone, or a message that one push service does not take, is no failure of the channel.
+        if (status === undefined || status === 401 || status === 403 || RETRY_STATUS.has(status)) {
+          serviceAnswered('web_push', status === 401 || status === 403 ? 'credentials' : status === 429 ? 'rate_limited' : status === undefined || status >= 500 ? 'unavailable' : 'timeout')
+        }
         if (status === 404 || status === 410) return { status: 'gone' }
         if (status === undefined) return { status: 'retry', code: 'network' }
         // 401 and 403 mean the push service rejected our VAPID credentials: a configuration fault, never the device's.

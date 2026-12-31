@@ -1,4 +1,5 @@
 import 'server-only'
+import { serviceAnswered, type ServiceAnswer } from '@/lib/admin-alerts/services.server'
 import { describeBlobProblem, isTrustedBlobHost, resolveBlobWriteTarget } from '@/lib/blob-store'
 
 /** Refusal to write to Blob. The message names the problem, never a value. */
@@ -39,11 +40,24 @@ export async function withinStoreLimit<T>(request: (abortSignal: AbortSignal) =>
     }, limitMs)
   })
   try {
-    return await Promise.race([request(controller.signal), limit])
+    const answer = await Promise.race([request(controller.signal), limit])
+    serviceAnswered('picture_storage', 'works')
+    return answer
+  } catch (error) {
+    serviceAnswered('picture_storage', storeProblem(error))
+    throw error
   } finally {
     clearTimeout(timer)
   }
 }
+
+/** What a failure says about the store itself, by the sentences of its client (tests/infrastructure/file-store-limit.test.mjs compares them with the installed one). A file
+ * that is not there, is there already or has the wrong form says nothing. */
+const STORE_SAYS: [RegExp, ServiceAnswer][] = [
+  [/access denied|store (?:does not exist|has been suspended)/i, 'credentials'], [/too many requests/i, 'rate_limited'], [/currently not available|unknown error/i, 'unavailable'],
+]
+export const storeProblem = (error: unknown): ServiceAnswer => (error instanceof DOMException && error.name === 'AbortError' ? 'timeout'
+  : error instanceof Error ? STORE_SAYS.find(([said]) => said.test(error.message))?.[1] ?? null : null)
 
 /** True only for an https URL inside the trusted store. */
 export function isManagedBlobUrl(value: string | null | undefined): value is string {

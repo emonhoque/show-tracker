@@ -1,5 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
+import { answerOf, serviceAnswered } from '@/lib/admin-alerts/services.server'
 import { requestProvider } from '@/lib/integrations/request.server'
 import type { Coordinates } from '@/lib/weather/places.server'
 import { ForecastNotRead, type Forecast } from '@/lib/weather/service.server'
@@ -36,6 +37,7 @@ export async function fetchForecastAbroad({ lat, lon }: Coordinates): Promise<Fo
     timeoutMs: PATIENCE_MS, parse: (body) => answer.parse(body),
     init: { headers: { apikey: key, Accept: 'application/json' }, cache: 'no-store', redirect: 'error' },
   })
+  serviceAnswered('weather_abroad', answerOf(read))
   if (!read.ok) throw new ForecastNotRead(read.failure.kind)
   return {
     timeZone: read.value.timezone,

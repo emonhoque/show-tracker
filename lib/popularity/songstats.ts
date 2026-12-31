@@ -2,6 +2,8 @@
 // identity and a name is never searched. Only the six stored figures are read from the answer; the rest is dropped.
 // A figure the provider did not return is null (unknown), never zero. The key is passed in and is never part of a result.
 
+import { answerOfStatus, serviceAnswered } from '@/lib/admin-alerts/services.server'
+
 export interface PopularityValues {
   spotify_listeners: number | null
   spotify_followers: number | null
@@ -57,6 +59,7 @@ export async function fetchSongstatsPopularity(
       `https://${SONGSTATS_HOST}/artists/stats?spotify_artist_id=${encodeURIComponent(spotifyId)}`,
       { headers: { 'x-rapidapi-key': key, 'x-rapidapi-host': SONGSTATS_HOST }, cache: 'no-store', signal: AbortSignal.timeout(8000) },
     )
+    serviceAnswered('songstats', answerOfStatus(response.status))
     if (response.status === 429) return { kind: 'rate_limited' }
     const header = Number(response.headers.get('x-ratelimit-requests-remaining'))
     const remaining = response.headers.get('x-ratelimit-requests-remaining') !== null && Number.isFinite(header) ? header : null
@@ -67,7 +70,8 @@ export async function fetchSongstatsPopularity(
     if (!Array.isArray(body?.stats)) return { kind: 'error' }
     const values = parseSongstatsStats(body)
     return values ? { kind: 'ok', values, remaining } : { kind: 'unknown', remaining }
-  } catch {
+  } catch (error) {
+    serviceAnswered('songstats', (error as Error)?.name === 'TimeoutError' ? 'timeout' : 'unavailable')
     return { kind: 'error' }
   }
 }

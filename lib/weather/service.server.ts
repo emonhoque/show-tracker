@@ -1,5 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
+import { answerOf, serviceAnswered } from '@/lib/admin-alerts/services.server'
 import { requestProvider } from '@/lib/integrations/request.server'
 import type { Coordinates } from '@/lib/weather/places.server'
 import type { ForecastHour } from '@/lib/weather/show-weather'
@@ -38,10 +39,14 @@ export class ForecastNotRead extends Error {}
 /** The forecast, null for a place the service does not cover. A failure is thrown, so that it is not kept in its place. */
 export async function fetchForecast({ lat, lon }: Coordinates): Promise<Forecast | null> {
   const signal = AbortSignal.timeout(PATIENCE_MS)
-  const ask = <T>(url: string, answer: z.ZodType<T>) => requestProvider({
-    provider: 'National Weather Service', url, timeoutMs: PATIENCE_MS, parse: (body) => answer.parse(body),
-    init: { headers: { 'User-Agent': userAgent(), Accept: 'application/geo+json' }, cache: 'no-store', redirect: 'error', signal },
-  })
+  const ask = async <T>(url: string, answer: z.ZodType<T>) => {
+    const read = await requestProvider({
+      provider: 'National Weather Service', url, timeoutMs: PATIENCE_MS, parse: (body) => answer.parse(body),
+      init: { headers: { 'User-Agent': userAgent(), Accept: 'application/geo+json' }, cache: 'no-store', redirect: 'error', signal },
+    })
+    serviceAnswered('weather', answerOf(read))
+    return read
+  }
   const point = await ask(`${HOST}/points/${lat},${lon}`, pointAnswer)
   if (!point.ok && point.failure.kind === 'not_found') return null
   if (!point.ok) throw new ForecastNotRead(point.failure.kind)

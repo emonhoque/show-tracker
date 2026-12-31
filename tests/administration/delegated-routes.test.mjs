@@ -24,6 +24,7 @@ const imports = (path) => [...source(path).matchAll(/^(?:import|export)\s+(?!typ
 // Files that create the key's client and are loaded beside a delegated handler, each with the reason it is no way round a rule.
 const REVIEWED = {
   'lib/supabase/admin.ts': 'makes the client; nothing here calls it',
+  'lib/admin-alerts/index.server.ts': 'after a request to an outside service, where alerts are set up: a fixed word for the service and for how it answered, no record and no member',
   'lib/admin.ts': 'requireAdmin and isAdministrator ask app_admins; requirePermission asks on the own session',
 }
 

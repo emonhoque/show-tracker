@@ -7,6 +7,7 @@ import 'server-only'
 // Outcomes are worded for what is known: "submitted" means Resend accepted the message for delivery, not that it arrived.
 // Confirmed delivery would need Resend webhooks, which are not part of B-122 (D-2).
 
+import { serviceAnswered } from '@/lib/admin-alerts/services.server'
 import { EMAIL_SENDER } from '@/lib/email/layout'
 
 export type SendFailure = 'rejected' | 'provider_auth' | 'rate_limited' | 'provider_quota'
@@ -72,7 +73,16 @@ async function attempt(email: OutgoingEmail, fetchImpl: typeof fetch, timeoutMs:
   return { status: 'retry', failure: 'provider_error' }
 }
 
+/** What an outcome says about Resend itself. A refused message (an address it does not take) says nothing. */
+const SAYS = { rejected: null, provider_auth: 'credentials', rate_limited: 'rate_limited', provider_quota: 'rate_limited', timeout: 'timeout', network: 'unavailable', provider_error: 'unavailable' } as const
+
 export async function sendWithResend(email: OutgoingEmail, options: SendOptions = {}): Promise<SendOutcome> {
+  const outcome = await send(email, options)
+  serviceAnswered('invitation_email', outcome.status === 'submitted' ? 'works' : SAYS[outcome.failure])
+  return outcome
+}
+
+async function send(email: OutgoingEmail, options: SendOptions): Promise<SendOutcome> {
   const fetchImpl = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? 8000
   const first = await attempt(email, fetchImpl, timeoutMs)

@@ -69,7 +69,7 @@ const stubs = {
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
   '@/app/auth/actions': 'export const signOut = async () => globalThis.routeSignOut?.()',
   // Only the Registration Settings server-render test uses these.
-  '@/lib/admin': 'const ask = async () => ({ access: { administrator: true, permissions: [] }, ...(globalThis.routeStatesAccess ?? { ok: true, userId: "fixture-admin" }) }); export const requireAdmin = ask, requirePermission = ask',
+  '@/lib/admin': 'const ask = async () => ({ access: { administrator: true, permissions: [] }, ...(globalThis.routeStatesAccess ?? { ok: true, userId: "fixture-admin" }) }); export const isAdministrator = async () => false; export const requireAdmin = ask, requirePermission = ask',
   // The reset page reads the isolated recovery session, not the ordinary one (AUTH-D02).
   '@/lib/supabase/link-session': 'export const getRecoverySession = async () => ({ user: globalThis.routeStatesRecovery ?? null })\nexport const createLinkOnlyClient = () => ({ auth: {} })',
   // A server component: the browser suites render what is inside it, which then reads its data itself (tests/ui/page-answers.test.mjs covers given answers).

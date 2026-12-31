@@ -90,17 +90,22 @@ test('a category starts on only by the decision named here, takes only fixed wor
   }
 })
 
+// Turned active with the code that reports it (tests/administration/alert-connections.test.mjs). The other two wait for the owner's decision.
+const CONNECTED = ['correction_requests', 'scheduled_jobs', 'integrations', 'administrator_access', 'operations']
+
 test('nothing in the list is about Pushover itself, and only what is reported is active', () => {
   for (const [category, { subjects, status }] of Object.entries(ADMIN_ALERTS)) {
     assert.ok(!/pushover/i.test(category + Object.keys(subjects)), category)
-    assert.equal(status, category === 'scheduled_jobs' ? 'active' : 'reserved', `${category}: turned active with the code that reports it`)
+    assert.equal(status, CONNECTED.includes(category) ? 'active' : 'reserved', category)
   }
 })
 
 test('the sending side does not know the reporting side, so a failure to send cannot become an alert', () => {
   const folder = new URL('../../lib/admin-alerts/', import.meta.url)
   const users = readdirSync(folder).filter((name) => name.endsWith('.ts') && /admin-alerts\/index\.server/.test(readFileSync(new URL(name, folder), 'utf8')))
-  assert.deepEqual(users, [])
+  // What the answers of outside services say is told from beside the engine. Pushover's own requests are not among them: the guarded request tells nobody.
+  assert.deepEqual(users, ['services.server.ts'])
+  for (const file of ['../integrations/request.server.ts', 'pushover.server.ts', '../monitoring/heartbeat.server.ts']) assert.doesNotMatch(readFileSync(new URL(file, folder), 'utf8'), /services\.server/, file)
   assert.doesNotMatch(readFileSync(new URL('pushover.server.ts', folder), 'utf8') + readFileSync(new URL('supabase-store.server.ts', folder), 'utf8'), /createAdminAlerts|reportAdminAlert/)
 })
 
@@ -303,7 +308,7 @@ test('the settings list the active categories by themselves, with the choice or 
   assert.deepEqual(shown.attempts.map(({ subject }) => subject), ['Jobs: Nightly job', 'An earlier category', 'Test'])
   assert.ok(!JSON.stringify(shown).includes(TOKEN) && !JSON.stringify(shown).includes('facts'))
   const empty = alertSettings('not_configured', null)
-  assert.deepEqual([empty.enabled, empty.categories.map(({ id, enabled }) => [id, enabled]), empty.attempts], [false, [['scheduled_jobs', true]], []], 'reserved ones are not offered')
+  assert.deepEqual([empty.enabled, empty.categories.map(({ id, enabled }) => [id, enabled]), empty.attempts], [false, CONNECTED.map((id) => [id, true]), []], 'reserved ones are not offered')
 })
 
 const patch = (body) => route.PATCH(new Request('http://localhost/api/admin/monitoring', { method: 'PATCH', body: typeof body === 'string' ? body : JSON.stringify(body) }))

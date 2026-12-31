@@ -8,7 +8,8 @@ import { INTEGRATIONS_PATH } from '@/lib/admin-integrations-tabs'
  * something is said, and the words. Adding one is a change here and one call where it happens (README.md, "A new category"); the database, the
  * sender and the settings need nothing.
  *
- * `reserved`: the contract stands, and nothing in the application reports to it yet. The scheduled jobs are reported (lib/monitoring), so they are active.
+ * `reserved`: the contract stands, and nothing in the application reports to it yet. Usage limits and data checks are: whether they are connected is the owner's decision.
+ * Where the others are reported from is in README.md, "Who reports what".
  *
  * Five start on by the owner's decision of 2026-12-29, two start off. Nothing is recorded or sent for any of them until Pushover's two keys are set AND a full
  * administrator turned the channel on.
@@ -25,12 +26,11 @@ export const ADMIN_ALERTS = {
   correction_requests: defineAlert({
     label: 'Correction requests',
     description: 'A member asks for a correction. Several within half an hour arrive as one alert.',
-    status: 'reserved', onByDefault: APPROVED, severity: 'info',
+    status: 'active', onByDefault: APPROVED, severity: 'info',
     rule: { kind: 'news', cooldownMinutes: 30, forgetAfterHours: 72 },
     subjects: { requests: 'Corrections' },
     facts: z.strictObject({ record: z.enum(['show', 'artist', 'venue', 'group', 'release']) }),
-    // The page of 2.3.6 when it exists.
-    path: '/profile/settings/admin',
+    path: '/profile/settings/admin/corrections',
     words: ({ count, facts }) => count === 1
       ? { title: 'New correction request', message: `A member asked for a correction of ${facts.record === 'artist' ? 'an' : 'a'} ${facts.record}.` }
       : { title: `${count} new correction requests`, message: `Members asked for ${count} corrections since the last alert.` },
@@ -48,11 +48,13 @@ export const ADMIN_ALERTS = {
   integrations: defineAlert({
     label: 'Integrations',
     description: 'An outside service keeps refusing or not answering, so that something no longer works. One failed request is never enough.',
-    status: 'reserved', onByDefault: APPROVED, severity: 'warning',
+    status: 'active', onByDefault: APPROVED, severity: 'warning',
     rule: { kind: 'failure', after: { reports: 5, orMinutes: 30 }, cooldownMinutes: 120, remindAfterHours: 72, tellRecovery: true, forgetAfterHours: 48 },
     subjects: {
-      spotify: 'Spotify', apple_music: 'Apple Music', songstats: 'Songstats', weather: 'The weather service', nearby_places: 'The search for nearby places',
-      picture_storage: 'Picture storage', invitation_email: 'Invitation email', web_push: 'Web Push', discord: 'Discord announcements',
+      spotify: 'Spotify', apple_music: 'Apple Music', songstats: 'Songstats', weather: 'The weather service', weather_abroad: 'The weather service for cities abroad',
+      nearby_places: 'The search for nearby places', picture_storage: 'Picture storage', invitation_email: 'Email to members', web_push: 'Web Push',
+      // Nothing reports it: the bot talks to Discord by itself, the application never does.
+      discord: 'Discord announcements',
     },
     // The kinds of lib/integrations/request.server.ts, and a key that is no longer accepted.
     facts: z.strictObject({ problem: z.enum(['timeout', 'rate_limited', 'not_found', 'rejected', 'unavailable', 'bad_response', 'credentials']) }),
@@ -88,7 +90,7 @@ export const ADMIN_ALERTS = {
   administrator_access: defineAlert({
     label: 'Administrator access',
     description: 'Somebody becomes or stops being a full administrator, or single permissions of an administrator change. The Audit Log says who.',
-    status: 'reserved', onByDefault: APPROVED, severity: 'critical',
+    status: 'active', onByDefault: APPROVED, severity: 'critical',
     rule: { kind: 'news', cooldownMinutes: 5, forgetAfterHours: 72 },
     subjects: { full_administrators: 'Full administrators', permissions: 'Administrator permissions' },
     facts: z.strictObject({}),
@@ -98,7 +100,7 @@ export const ADMIN_ALERTS = {
   operations: defineAlert({
     label: 'Maintenance',
     description: 'Clean-up or a check of the application itself does not work. You are told when it works again.',
-    status: 'reserved', onByDefault: APPROVED, severity: 'critical',
+    status: 'active', onByDefault: APPROVED, severity: 'critical',
     rule: { kind: 'failure', after: { reports: 2 }, cooldownMinutes: 6 * 60, remindAfterHours: 48, tellRecovery: true, forgetAfterHours: 72 },
     subjects: { retention: 'Clean-up of old records', journal_files: 'Clean-up of Journal photos', usage_counting: 'Counting of new entries' },
     facts: z.strictObject({}),
