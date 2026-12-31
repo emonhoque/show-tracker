@@ -79,7 +79,8 @@ async function attempt(force: boolean): Promise<SyncOutcome> {
   }
   // The service worker's offline reply for /api/* (public/sw.js) and every other failure: keep what is there.
   if (response.status === 304 && current) {
-    const result = await saveOfflineCopy({ ...current, syncedAt: new Date().toISOString() }, epoch)
+    // The tag may say more than the one that was sent (app/api/offline/snapshot): the next check is then answered without building the copy.
+    const result = await saveOfflineCopy({ ...current, syncedAt: new Date().toISOString(), etag: response.headers.get('ETag') ?? current.etag }, epoch)
     if (result !== 'saved') return result === 'stale' ? 'skipped' : 'failed'
     await writeSyncState({ lastOutcome: 'unchanged', lastSuccessAt: new Date().toISOString(), unchangedStreak: state.unchangedStreak + 1 })
     return 'unchanged'

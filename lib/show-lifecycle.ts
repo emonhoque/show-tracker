@@ -85,7 +85,7 @@ export const DEFAULT_SHOW_HOURS = 6
 export const COMPANION_GRACE_HOURS = 2
 
 const HOUR = 3_600_000
-const LATEST_END_HOURS = 36 + 24
+export const LATEST_END_HOURS = 36 + 24
 
 export interface TimedEntry {
   kind: 'doors' | 'set' | 'other'
