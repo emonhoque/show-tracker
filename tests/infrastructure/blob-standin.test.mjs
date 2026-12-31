@@ -9,7 +9,7 @@ import '../helpers/app/load-app-typescript.mjs'
 import { installRedirect, standinUrl } from '../../scripts/blob-standin-preload.mjs'
 import { STANDIN_HOST, STANDIN_TOKEN, assertLocalOnly, standinEnvironment, startStandin } from '../../scripts/blob-standin.mjs'
 
-const { BlobNotFoundError, del, head, put } = await import('@vercel/blob')
+const { BlobNotFoundError, del, head, list, put } = await import('@vercel/blob')
 const { isTrustedBlobUrl, resolveBlobWriteTarget } = await import('../../lib/blob-store.ts')
 
 const dir = mkdtempSync(join(tmpdir(), 'blob-standin-'))
@@ -54,6 +54,22 @@ test('an existing object is never replaced, and another token is refused', async
   await assert.rejects(put('merch/2026/12/2-abc.png', Buffer.from('other'), options), /already exists/)
   assert.deepEqual(Buffer.from(await (await stored(`https://${STANDIN_HOST}/merch/2026/12/2-abc.png`)).arrayBuffer()), bytes)
   await assert.rejects(put('merch/2026/12/3-abc.png', bytes, { ...options, token: `${STANDIN_TOKEN}x` }))
+})
+
+test('objects are listed by page and prefix, each with the cache time it was stored with', async () => {
+  for (const n of [1, 2, 3]) await put(`venues/2026/12/${n}-abc.png`, bytes, { ...options, ...(n === 2 && { cacheControlMaxAge: 3600 }) })
+  await put('venues-other/1-abc.png', bytes, options)
+  const names = []
+  let cursor
+  do {
+    const page = await list({ token: STANDIN_TOKEN, prefix: 'venues/', limit: 2, cursor })
+    assert.ok(page.blobs.length <= 2 && page.blobs.every((blob) => blob.url === `https://${STANDIN_HOST}/${blob.pathname}` && blob.size === bytes.length))
+    names.push(...page.blobs.map((blob) => blob.pathname))
+    cursor = page.hasMore ? page.cursor : undefined
+  } while (cursor)
+  assert.deepEqual(names, [1, 2, 3].map((n) => `venues/2026/12/${n}-abc.png`))
+  const cached = async (n) => (await head(`https://${STANDIN_HOST}/venues/2026/12/${n}-abc.png`, { token: STANDIN_TOKEN })).cacheControl
+  assert.deepEqual([await cached(1), await cached(2)], ['public, max-age=31536000', 'public, max-age=3600'])
 })
 
 test('a pathname cannot leave the stand-in folder', async () => {
