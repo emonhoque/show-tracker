@@ -15,11 +15,14 @@ const MEMBER = ['getAuthenticatedUser(', 'getActiveMember(', 'readAuthenticatedU
 const ADMIN = ['requireAdmin(', 'adminSession(', 'importAdminSession(', 'requirePermission(', 'permissionSession(']
 /** No session, a secret of its own. Nothing is added here without a decision. */
 const SECRET = { 'badges/backfill': 'isAuthorizedCronRequest(', 'calendar/feed': 'calendarBearerToken(' }
+/** Open to anybody, by the owner's decision (DEC-1054): whether the application and its database answer, for a monitor outside. Not there until it is turned on, and
+ *  they say yes or no and nothing else (tests/administration/monitoring.test.mjs). */
+const OPEN = { 'health': 'healthChecksOn(', 'health/database': 'healthChecksOn(' }
 
 const METHODS = 'GET|HEAD|POST|PUT|PATCH|DELETE'
 /** Each exported handler with its text, and the functions of the same file it may hand over to. */
 function handlers(source) {
-  const starts = [...source.matchAll(new RegExp(`^export (?:async function|const) (${METHODS})\\b|^(?:async )?function (\\w+)|^const (\\w+) = `, 'gm'))]
+  const starts = [...source.matchAll(new RegExp(`^export (?:(?:async )?function|const) (${METHODS})\\b|^(?:async )?function (\\w+)|^const (\\w+) = `, 'gm'))]
   const blocks = starts.map((start, index) => ({ method: start[1], name: start[2] ?? start[3], text: source.slice(start.index, starts[index + 1]?.index) }))
   const helpers = blocks.filter((block) => !block.method)
   return blocks.filter((block) => block.method).map(({ method, text }) => {
@@ -41,7 +44,7 @@ test('every API handler asks for a session, an administrator or its own secret',
     const found = handlers(readFileSync(new URL(file, api), 'utf8'))
     assert.ok(found.length, `${file} exports no handler this test can read`)
     for (const { method, text } of found) {
-      const guarded = path.startsWith('cron/') ? text.includes('cronRoute(') : path in SECRET ? text.includes(SECRET[path]) : uses(text, [...MEMBER, ...ADMIN])
+      const guarded = path.startsWith('cron/') ? text.includes('cronRoute(') : path in SECRET ? text.includes(SECRET[path]) : path in OPEN ? text.includes(OPEN[path]) : uses(text, [...MEMBER, ...ADMIN])
       if (!guarded) open.push(`${method} /api/${path}`)
     }
   }
