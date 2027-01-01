@@ -11,10 +11,10 @@
 // project that is not on this machine, so a stand-in URL cannot be written into a hosted database.
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { TRUSTED_BLOB_STORE_IDS, blobHostForStore } from '../lib/blob-store.ts'
 
@@ -25,6 +25,7 @@ export const STANDIN_HOST = blobHostForStore(STORE_ID)
 export const STANDIN_TOKEN = ['vercel', 'blob', 'rw', STORE_ID, 'localstandin'].join('_')
 export const DEFAULT_PORT = 3190
 const MAX_BYTES = 10 * 1024 * 1024
+const DEFAULT_CACHE_SECONDS = 31536000
 const PATHNAME = /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
@@ -58,6 +59,17 @@ export async function startStandin({ dir, port = DEFAULT_PORT }) {
       if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null
       throw error
     }
+  }
+
+  /** Every object's pathname that begins with `prefix`, sorted. */
+  async function pathnames(prefix) {
+    const entries = await readdir(join(folder, 'objects'), { recursive: true, withFileTypes: true }).catch((error) => {
+      if (error.code === 'ENOENT') return []
+      throw error
+    })
+    return entries.filter((entry) => entry.isFile())
+      .map((entry) => relative(join(folder, 'objects'), join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
+      .filter((name) => name.startsWith(prefix)).sort()
   }
 
   async function body(request) {
@@ -105,9 +117,21 @@ export async function startStandin({ dir, port = DEFAULT_PORT }) {
         if (error.code === 'EEXIST') return refuse(response, 400, 'bad_request', 'This blob already exists')
         throw error
       }
-      const stored = { contentType, uploadedAt: new Date().toISOString(), etag: `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"` }
+      const seconds = request.headers['x-cache-control-max-age'] ?? DEFAULT_CACHE_SECONDS
+      const stored = { contentType, cacheControl: `public, max-age=${seconds}`, uploadedAt: new Date().toISOString(), etag: `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"` }
       await writeFile(meta, JSON.stringify(stored))
       return send(response, 200, describe(name, bytes, stored))
+    }
+
+    if (request.method === 'GET' && route === '/api' && !searchParams.has('url')) {
+      const names = await pathnames(searchParams.get('prefix') ?? '')
+      const from = Number(searchParams.get('cursor') ?? 0), to = from + Number(searchParams.get('limit') ?? 1000)
+      const blobs = []
+      for (const name of names.slice(from, to)) {
+        const found = await read(name)
+        if (found) blobs.push(describe(name, found.bytes, found.meta))
+      }
+      return send(response, 200, { blobs, hasMore: to < names.length, ...(to < names.length && { cursor: String(to) }) })
     }
 
     if (request.method === 'GET' && route === '/api') {
@@ -134,7 +158,7 @@ export async function startStandin({ dir, port = DEFAULT_PORT }) {
   function describe(pathname, bytes, meta) {
     const url = urlFor(pathname)
     return { url, downloadUrl: `${url}?download=1`, pathname, size: bytes.length, contentType: meta.contentType,
-      contentDisposition: 'inline', cacheControl: 'public, max-age=31536000', uploadedAt: meta.uploadedAt, etag: meta.etag }
+      contentDisposition: 'inline', cacheControl: meta.cacheControl ?? `public, max-age=${DEFAULT_CACHE_SECONDS}`, uploadedAt: meta.uploadedAt, etag: meta.etag }
   }
 
   const server = createServer((request, response) => {
