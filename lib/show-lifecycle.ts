@@ -118,19 +118,34 @@ export function ongoingListCutoff(now: Date): string {
   return new Date(now.getTime() - LATEST_END_HOURS * HOUR).toISOString()
 }
 
-/** Listing status uses published performance ends. Attendance and companion access use their own existing clocks. */
+/**
+ * Until when a started show stays in Upcoming, or null when it has not started, is over, or does not take place. Attendance and companion
+ * access use their own existing clocks.
+ *
+ * The timetable decides only when it says how the evening ends: the performance that starts last has an end. Then the latest end counts, on
+ * whatever stage. Otherwise (no performances, or the last one without an end) the show stays for four hours after its start, and never less
+ * than the timetable already promises: the latest end it does give, and an hour for a last performance that starts late, as everywhere else.
+ * Only sets are performances here: the end of the doors or of a meet and greet is not the end of the show. An end that cannot belong to its
+ * set counts as none, and so do entries left behind when a show was moved.
+ */
 export function ongoingListEnd(show: ShowLifecycle, entries: readonly TimedEntry[], now: Date): string | null {
   if (!goesAhead(show)) return null
   const start = time(show.date_time)
   const current = now.getTime()
   if (!Number.isFinite(start) || start > current) return null
-  const scheduled = scheduledEnd(entries.filter((entry) => {
-    const from = time(entry.starts_at)
-    const until = entry.ends_at ? time(entry.ends_at) : NaN
-    return from >= start - 24 * HOUR && from <= start + 36 * HOUR
-      && until > Math.max(start, from) && until <= from + 24 * HOUR
-  }))
-  const end = scheduled ?? start + LIST_FALLBACK_HOURS * HOUR
+
+  const sets = entries
+    .filter(({ kind }) => kind === 'set')
+    .map((entry) => {
+      const from = time(entry.starts_at)
+      const until = entry.ends_at ? time(entry.ends_at) : NaN
+      return { from, until: until > Math.max(start, from) && until <= from + 24 * HOUR ? until : null }
+    })
+    .filter(({ from }) => from >= start - 24 * HOUR && from <= start + 36 * HOUR)
+  const lastStart = Math.max(...sets.map(({ from }) => from))
+  const complete = sets.length > 0 && sets.every(({ from, until }) => from < lastStart || until !== null)
+  const ends = sets.flatMap(({ until }) => until ?? [])
+  const end = complete ? Math.max(...ends) : Math.max(start + LIST_FALLBACK_HOURS * HOUR, lastStart + HOUR, ...ends)
   return current < end ? new Date(end).toISOString() : null
 }
 

@@ -35,6 +35,53 @@ test('listing end uses a real performance end or four hours, independent of atte
   assert.equal(isAttended(show, 'going', date('2027-01-02T04:00:00Z')), true)
 })
 
+test('a timetable that does not say when the last performance ends never moves a show to Past early', () => {
+  const START = Date.parse('2027-01-02T01:00:00Z') // 8 pm in New York
+  const at = (minutes) => new Date(START + minutes * 60_000).toISOString()
+  const entry = (kind) => (from, until = null) => ({ kind, starts_at: at(from), ends_at: until === null ? null : at(until) })
+  const set = entry('set'), other = entry('other'), doors = entry('doors')
+  const show = { date_time: at(0) }
+  const FOUR_HOURS = 240
+  for (const [name, timetable, ends] of [
+    ['an opener with an end, a headliner without one', [set(0, 45), set(75)], FOUR_HOURS],
+    ['the same, listed the other way round', [set(75), set(0, 45)], FOUR_HOURS],
+    ['the headliner gets an end', [set(0, 45), set(75, 165)], 165],
+    ['no set has an end', [set(0), set(75)], FOUR_HOURS],
+    ['only the opener has none: the evening still ends with the headliner', [set(0), set(75, 165)], 165],
+    ['a known end later than four hours counts although the last set has none', [set(0, 300), set(75)], 300],
+    ['two stages: the last start without an end leaves the timetable open', [set(60, 120), set(90)], FOUR_HOURS],
+    ['two stages starting last together, one without an end', [set(90, 150), set(90)], FOUR_HOURS],
+    ['two stages, both with ends: the later end', [set(0, 200), set(90, 150)], 200],
+    ['a last set that starts after the four hours counts one hour, as in the companion', [set(0, 60), set(420, 510), set(540)], 600],
+    ['a meet and greet is not a performance', [other(-30, 15)], FOUR_HOURS],
+    ['an entry of another kind never ends the show before its sets', [set(0, 45), set(75), other(240, 250)], FOUR_HOURS],
+    ['nor after them', [set(0, 45), set(75, 165), other(165, 400)], 165],
+    ['doors alone', [doors(-60, 0)], FOUR_HOURS],
+    ['an end before its own start is no end', [set(0, 45), set(75, 60)], FOUR_HOURS],
+    ['an end more than a day after its start is no end', [set(0, 45), set(75, 75 + 25 * 60)], FOUR_HOURS],
+    ['a timetable left behind when the show moved a week', [set(-7 * 1440, -7 * 1440 + 60), set(7 * 1440)], FOUR_HOURS],
+  ]) {
+    const last = (minutes) => ongoingListEnd(show, timetable, new Date(START + minutes * 60_000 - 1))
+    assert.equal(last(ends), at(ends), `${name}: still there just before the end`)
+    assert.equal(ongoingListEnd(show, timetable, new Date(at(ends))), null, `${name}: over at the end`)
+  }
+})
+
+test('overnight, across a clock change and in another zone, the list end stays an instant', () => {
+  const set = (starts_at, ends_at = null) => ({ kind: 'set', starts_at, ends_at })
+  for (const [name, start, timetable, ends] of [
+    ['forward, no timetable: four hours, five by the clock', '2027-03-14T04:00:00Z', [], '2027-03-14T08:00:00.000Z'],
+    ['forward, last set without an end', '2027-03-14T04:00:00Z', [set('2027-03-14T04:00:00Z', '2027-03-14T05:00:00Z'), set('2027-03-14T05:30:00Z')], '2027-03-14T08:00:00.000Z'],
+    ['back, no timetable', '2027-11-07T03:00:00Z', [], '2027-11-07T07:00:00.000Z'],
+    ['back, a set over the repeated hour', '2027-11-07T03:00:00Z', [set('2027-11-07T05:30:00Z', '2027-11-07T07:30:00Z')], '2027-11-07T07:30:00.000Z'],
+    ['Los Angeles, past midnight there', '2027-06-12T04:00:00Z', [set('2027-06-12T04:00:00Z', '2027-06-12T05:00:00Z'), set('2027-06-12T06:00:00Z', '2027-06-12T08:30:00Z')], '2027-06-12T08:30:00.000Z'],
+    ['Tokyo, last set without an end', '2027-06-12T09:00:00Z', [set('2027-06-12T09:00:00Z', '2027-06-12T09:40:00Z'), set('2027-06-12T10:00:00Z')], '2027-06-12T13:00:00.000Z'],
+  ]) {
+    assert.equal(ongoingListEnd({ date_time: start }, timetable, new Date(Date.parse(ends) - 1)), ends, name)
+    assert.equal(ongoingListEnd({ date_time: start }, timetable, new Date(ends)), null, name)
+  }
+})
+
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const sources = ['lib', 'app', 'components'].flatMap((folder) => readdirSync(join(root, folder), { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
