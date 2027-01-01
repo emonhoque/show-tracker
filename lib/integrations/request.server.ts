@@ -10,6 +10,8 @@ export type ProviderFailure = {
   status?: number
   /** Whole seconds to wait, when a rate-limited answer gives them. */
   retryAfter?: number
+  /** True when a 429 answer specifically reports QUOTA_EXCEEDED (daily developer quota used up). */
+  quotaExceeded?: boolean
 }
 export type ProviderResult<T> = { ok: true; value: T } | { ok: false; failure: ProviderFailure }
 
@@ -23,17 +25,51 @@ export interface ProviderRequest<T> {
   timeoutMs: number
   /** `none`: the status is the whole answer, and what comes with it is not read; `parse` is then given null. */
   answer?: 'json' | 'none'
+  /** When true, reads a bounded 429 body only to distinguish `QUOTA_EXCEEDED` from a short rate limit. Never logged. */
+  readRateLimitReason?: boolean
   /** Turns the JSON answer into the value. Throwing means the answer is not what the service documents. */
   parse: (body: unknown) => T
   fetch?: typeof fetch
 }
 
-function failureOf(response: Response): ProviderFailure {
+function parseRetryAfter(header: string | null): number | undefined {
+  if (!header) return undefined
+  const seconds = Number(header)
+  if (Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds)
+  const dateMs = Date.parse(header)
+  if (Number.isFinite(dateMs)) {
+    const diff = Math.ceil((dateMs - Date.now()) / 1000)
+    if (diff > 0) return diff
+  }
+  return undefined
+}
+
+async function readQuotaExceeded(response: Response): Promise<boolean> {
+  try {
+    const text = await response.text()
+    if (!text || text.length > 8192) return text.includes('QUOTA_EXCEEDED')
+    const parsed = JSON.parse(text) as { reason?: unknown; error?: { reason?: unknown } }
+    return parsed?.error?.reason === 'QUOTA_EXCEEDED' || parsed?.reason === 'QUOTA_EXCEEDED'
+  } catch {
+    return false
+  }
+}
+
+async function failureOf(response: Response, readRateLimitReason?: boolean): Promise<ProviderFailure> {
   const { status } = response
   if (status === 429) {
-    const seconds = Number(response.headers.get('retry-after'))
-    return { kind: 'rate_limited', status, ...(Number.isFinite(seconds) && seconds > 0 ? { retryAfter: Math.ceil(seconds) } : {}) }
+    const retryAfter = parseRetryAfter(response.headers.get('retry-after'))
+    let quotaExceeded = false
+    if (readRateLimitReason) quotaExceeded = await readQuotaExceeded(response)
+    else await response.body?.cancel().catch(() => {})
+    return {
+      kind: 'rate_limited',
+      status,
+      ...(retryAfter ? { retryAfter } : {}),
+      ...(quotaExceeded ? { quotaExceeded: true } : {}),
+    }
   }
+  await response.body?.cancel().catch(() => {})
   if (status === 404) return { kind: 'not_found', status }
   return { kind: status >= 500 ? 'unavailable' : 'rejected', status }
 }
@@ -52,9 +88,8 @@ export async function requestProvider<T>(input: ProviderRequest<T>): Promise<Pro
   try {
     const response = await (input.fetch ?? fetch)(input.url, { ...input.init, signal })
     if (!response.ok) {
-      // The rest of a refused answer is not read: it can hold anything, and nothing here uses it.
-      await response.body?.cancel().catch(() => {})
-      return fail(failureOf(response))
+      // The rest of a refused answer is not read (except a bounded 429 reason check when requested): it can hold anything.
+      return fail(await failureOf(response, input.readRateLimitReason))
     }
     if (input.answer === 'none') {
       await response.body?.cancel().catch(() => {})

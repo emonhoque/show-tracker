@@ -77,6 +77,8 @@ export const FUNCTIONS = {
   'public.admin_feature_usage': 'administrator',
   // MIG-193: the member list with the time of the last activity.
   'public.admin_member_directory': 'administrator',
+  // FT-0414: unified Spotify metadata refresh (full administrators only).
+  'public.admin_spotify_refresh_status': 'administrator', 'public.set_spotify_refresh_enabled': 'administrator', 'public.admin_spotify_refresh_daily_totals': 'administrator',
 }
 
 /** What a function asks besides its rule, only to leave something out of its answer (never to let somebody in). */

@@ -36,6 +36,7 @@ const ARTIST_REFERENCES = {
   'discord_artist_follows.artist_id': 'an old table nothing uses (MIG-177): the rows go with the removed artist',
   'artist_identity_decisions.artist_id': 'immutable record: the link is cleared by the foreign key, the Spotify id stays',
   'private.artist_picture_checks.artist_id': 'removed with the merged artist (MIG-119): it only says when that artist\'s own Spotify picture was last read',
+  'private.spotify_refresh_artist_state.artist_id': 'removed with the merged artist (FT-0414): it only holds that artist\'s own Spotify refresh outcome or differing name',
   'private.correction_requests.artist_id': 'repointed, and so is the other record of "is a duplicate" (MIG-159)',
   'artist_popularity.artist_id': 'removed with the merged artist (MIG-100): a snapshot belongs to that artist\'s own Spotify identity, so the kept artist\'s snapshots stand and the next import fills any gap',
 }

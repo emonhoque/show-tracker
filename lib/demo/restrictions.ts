@@ -13,6 +13,7 @@ export const DEMO_RESTRICTIONS = {
   calendarFeed: 'Calendar subscriptions are not connected in the demo, because a calendar application cannot reach a visitor\'s private copy.',
   notifications: 'Notifications are not connected in the demo. The demo has no notification history and sends nothing to a device.',
   monitoring: 'Monitoring and alerts to administrators are not connected in the demo. It sends nothing to a device.',
+  spotifyRefresh: 'Spotify metadata refresh is not connected in the demo. The demo never requests Spotify.',
 } as const
 
 /** A refusal for this operation in Demo Mode (403, never cached), or null elsewhere. */

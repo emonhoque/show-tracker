@@ -55,6 +55,14 @@ export async function storeArtistReleases(
       .select('spotify_id')
     if (updateError) return { inserted: insertedIds.size, error: updateError }
   }
+  // Mark these releases fresh for FT-0414 so the weekly refresh does not re-fetch what a member just refreshed.
+  if (typeof db.rpc === 'function') {
+    const marked = await db.rpc('mark_spotify_releases_checked', {
+      p_spotify_ids: usable.map((release) => release.id),
+      p_source: 'manual',
+    })
+    if (marked?.error) console.warn('Could not mark refreshed releases as checked:', marked.error.message)
+  }
   return { inserted: insertedIds.size, error: null }
 }
 

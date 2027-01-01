@@ -23,12 +23,14 @@ export class SpotifyError extends Error {
   readonly kind: ProviderFailure['kind']
   readonly status?: number
   readonly retryAfter?: number
+  readonly quotaExceeded: boolean
   constructor(failure: ProviderFailure, asked: 'token' | 'catalog') {
     super(asked === 'token' ? 'Spotify gave no access token'
       : failure.status ? `Spotify API error: ${failure.status}`
       : failure.kind === 'timeout' ? 'Spotify did not answer in time' : 'Spotify could not be reached')
     this.name = 'SpotifyError'
     this.kind = failure.kind
+    this.quotaExceeded = Boolean(failure.quotaExceeded)
     if (asked === 'catalog') {
       this.status = failure.status
       this.retryAfter = failure.retryAfter
@@ -53,6 +55,7 @@ async function requestToken(): Promise<string> {
       body: 'grant_type=client_credentials'
     },
     timeoutMs: TOKEN_TIMEOUT_MS,
+    readRateLimitReason: true,
     parse: (body) => {
       const { access_token: token, expires_in: seconds } = body as { access_token?: unknown; expires_in?: unknown }
       if (typeof token !== 'string' || !token) throw new Error('no token')
@@ -96,7 +99,7 @@ async function readSpotify<T>(url: string, timeoutMs: number, signal: AbortSigna
   for (let attempt = 0; ; attempt++) {
     const token = await getAccessToken(signal)
     const result = await requestProvider({
-      provider: 'Spotify', url, init: { headers: { 'Authorization': `Bearer ${token}` }, signal }, timeoutMs, parse,
+      provider: 'Spotify', url, init: { headers: { 'Authorization': `Bearer ${token}` }, signal }, timeoutMs, readRateLimitReason: true, parse,
     })
     // A caller who gave up (another letter typed, a run at its end) says nothing about Spotify, and the first 401 is a token that ended early.
     if (!signal?.aborted && !(attempt === 0 && !result.ok && result.failure.status === 401)) serviceAnswered('spotify', answerOf(result))
@@ -128,6 +131,18 @@ export async function getArtist(artistId: string, signal?: AbortSignal): Promise
   return readSpotify(`https://api.spotify.com/v1/artists/${artistId}`, REQUEST_TIMEOUT_MS, signal, (body) => {
     if (!body || typeof body !== 'object') throw new Error('no artist')
     return body as SpotifyArtist
+  })
+}
+
+/** One album or single (GET /v1/albums/{id}?market=US) with its full catalog metadata for metadata refresh (FT-0414). */
+export async function getAlbum(albumId: string, signal?: AbortSignal): Promise<SpotifyRelease> {
+  return readSpotify(`https://api.spotify.com/v1/albums/${albumId}?market=US`, REQUEST_TIMEOUT_MS, signal, (body) => {
+    if (!body || typeof body !== 'object') throw new Error('no album')
+    const album = body as Partial<SpotifyRelease>
+    if (typeof album.id !== 'string' || typeof album.name !== 'string' || typeof album.album_type !== 'string' || typeof album.release_date !== 'string') {
+      throw new Error('incomplete album')
+    }
+    return album as SpotifyRelease
   })
 }
 

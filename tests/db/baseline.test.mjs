@@ -80,6 +80,7 @@ import { accountConsolidationChecks } from './features/account-consolidation-dat
 import { consolidationV22Checks } from './features/consolidation-v22-data-database.mjs'
 import { artistPopularityChecks } from './features/artist-popularity-database.mjs'
 import { artistPictureChecks } from './features/artist-pictures-database.mjs'
+import { spotifyRefreshChecks } from './features/spotify-refresh-database.mjs'
 import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
 import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
@@ -2280,6 +2281,11 @@ console.log('Corrections members ask for, and who answers them (V2.3.6, FT-0408)
 const corrections = await installed()
 await correctionsChecks(corrections, ok)
 await corrections.close()
+
+console.log('Unified Spotify metadata refresh (FT-0414, DEC-1083)')
+const spotifyRefresh = await installed()
+await spotifyRefreshChecks(spotifyRefresh, ok)
+await spotifyRefresh.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
