@@ -225,10 +225,11 @@ test('the repository declares exactly the revision this test generates its succe
   assert.equal(initializationOf(schemaText).length, 3)
   assert.equal(initialization[3], 'insert into private.journal_settings default values;')
   // The account functions that wait for the owner (V2.3.7): all of them off.
-  assert.deepEqual(initialization.slice(-5, -2), ['deletion', 'linking', 'picture_cleanup'].map((name) => `insert into private.account_functions (name) values ('${name}') on conflict (name) do nothing;`))
-  assert.equal(initialization.at(-1), 'insert into private.usage_limits default values;')
-  assert.equal(initialization.at(-2), 'insert into private.account_record_check (id) values (true) on conflict (id) do nothing;')
-  const written = initialization.slice(4, -5).map((line) => /^insert into (private\.\w+) \([^)]*\) values \('(\w+)', '(\w+)/.exec(line).slice(1, 4).join(' '))
+  assert.deepEqual(initialization.slice(-6, -3), ['deletion', 'linking', 'picture_cleanup'].map((name) => `insert into private.account_functions (name) values ('${name}') on conflict (name) do nothing;`))
+  assert.equal(initialization.at(-1), 'insert into private.spotify_refresh_settings default values;')
+  assert.equal(initialization.at(-2), 'insert into private.usage_limits default values;')
+  assert.equal(initialization.at(-3), 'insert into private.account_record_check (id) values (true) on conflict (id) do nothing;')
+  const written = initialization.slice(4, -6).map((line) => /^insert into (private\.\w+) \([^)]*\) values \('(\w+)', '(\w+)/.exec(line).slice(1, 4).join(' '))
   const feature = (x) => `private.feature_settings ${x}`
   assert.deepEqual(written, ['explore Explore', 'venue_guides Venue', 'journal Journal', 'studio Studio', 'ticket_stubs Ticket', 'dream_festivals Dream'].concat(
     ['spending Spending', 'merch Merch', 'goals Goals', 'bucket_list Bucket', 'top_picks Top', 'help_me_choose Help', 'set_of_the_night Set', 'recap Recap', 'passport Passport', 'badges Badges', 'profile_card Profile',

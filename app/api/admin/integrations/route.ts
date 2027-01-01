@@ -5,6 +5,7 @@ import { auditHeadline, type AuditPage } from '@/lib/audit'
 import type { MatchingStatus } from '@/lib/release-apple-music'
 import { ledgerRun, mergeRuns, type FrequentJob, type LedgerRun } from '@/lib/job-runs'
 import { isSpotifyConfigured } from '@/lib/spotify'
+import type { SpotifyRefreshStatus } from '@/lib/spotify-refresh'
 import { calendarFeedBaseUrl } from '@/lib/calendar-feed'
 import { scheduledNotificationsActive } from '@/lib/notifications/availability.server'
 import { readVapidConfig } from '@/lib/notifications/push.server'
@@ -32,6 +33,12 @@ function pickRun(row: unknown): IntegrationFacts['notifications']['scheduler']['
 }
 
 const listed = (rows: unknown): LedgerRun[] => (Array.isArray(rows) ? rows.flatMap((row) => ledgerRun(row) ?? []) : [])
+
+function normalizeSpotifyRefresh(data: unknown): SpotifyRefreshStatus | null {
+  if (!data || typeof data !== 'object') return null
+  const raw = data as SpotifyRefreshStatus & { runs?: unknown }
+  return { ...raw, runs: listed(raw.runs) }
+}
 
 /** The scheduled jobs from their shared list, and what became of push deliveries. */
 async function jobFacts(supabase: Reader): Promise<IntegrationFacts['notifications']['jobs']> {
@@ -92,7 +99,8 @@ export async function GET(request?: Request) {
       Promise.resolve(query).then(({ count: n, error }) => { if (error) throw error; return n ?? 0 })
     const head = { count: 'exact' as const, head: true }
 
-    const [artists, tracked, appleLinked, newest, oldest, matching, backfill, imports] = await Promise.all([
+    const demo = isDemoMode()
+    const [artists, tracked, appleLinked, newest, oldest, matching, spotifyRefresh, backfill, imports] = await Promise.all([
       count(supabase.from('artists').select('id', head)),
       count(supabase.from('artists').select('id', head).eq('is_active', true).not('spotify_id', 'is', null)),
       count(supabase.from('artists').select('id', head).not('apple_music_artist_id', 'is', null)),
@@ -101,10 +109,11 @@ export async function GET(request?: Request) {
       supabase.from('artists').select('last_checked').eq('is_active', true).not('spotify_id', 'is', null).not('last_checked', 'is', null)
         .order('last_checked', { ascending: true }).limit(1).maybeSingle(),
       supabase.rpc('admin_apple_music_release_status'),
+      demo ? Promise.resolve({ data: null, error: null }) : supabase.rpc('admin_spotify_refresh_status'),
       supabase.rpc('admin_audit_log', { p_filter: { record: 'badge_backfill' } }),
       supabase.rpc('admin_audit_log', { p_filter: { record: 'show_import' } }),
     ])
-    const failure = newest.error ?? oldest.error ?? matching.error ?? backfill.error ?? imports.error
+    const failure = newest.error ?? oldest.error ?? matching.error ?? spotifyRefresh.error ?? backfill.error ?? imports.error
     if (failure) {
       if (failure.code === '42501') return adminReply({ error: 'Only administrators can see integrations.' }, 403)
       console.error('Error reading integrations:', failure.code ?? 'unexpected')
@@ -126,6 +135,7 @@ export async function GET(request?: Request) {
         oldest_check: (oldest.data as { last_checked: string | null } | null)?.last_checked ?? null,
       },
       cron_secret_configured: Boolean(process.env.CRON_SECRET),
+      spotify_refresh: normalizeSpotifyRefresh(spotifyRefresh.data),
       apple_music: { artists, linked: appleLinked },
       release_matching: (matching.data as MatchingStatus | null) ?? null,
       badge_backfill: { last: ((backfill.data as AuditPage | null)?.events ?? []).slice(0, 1).map(run)[0] ?? null },

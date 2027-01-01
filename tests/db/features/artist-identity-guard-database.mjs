@@ -251,10 +251,10 @@ export async function artistIdentityGuardChecks(db, ok) {
     from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind in ('f', 'p') and p.prorettype <> 'trigger'::regtype
       and p.prosrc ~* '(insert\\s+into|update)\\s+(public\\.)?artists\\y' and p.prosrc ~* 'spotify_id' order by p.proname`)
   ok('exactly the known functions write artists.spotify_id, and each asks for an administrator or an artist permission inside, or is service-role only',
-    JSON.stringify(writers.map((w) => w.proname)) === JSON.stringify(['admin_merge_artists', 'apply_directory_change', 'create_artist_with_decision', 'link_artist_spotify', 'record_artist_picture', 'set_artist_platform_absent', 'unlink_artist_spotify']) &&
+    JSON.stringify(writers.map((w) => w.proname)) === JSON.stringify(['admin_merge_artists', 'apply_directory_change', 'create_artist_with_decision', 'link_artist_spotify', 'record_artist_picture', 'record_spotify_artist_refresh', 'set_artist_platform_absent', 'unlink_artist_spotify']) &&
     writers.every((w) => ((w.admin_gated || w.needs) && !w.n) || (w.s && !w.a && !w.n)), JSON.stringify(writers))
   // apply_directory_change (V2.2.5) saves what an administrator approved in a file, compared with the value they saw, never a profile another artist holds.
-  // record_artist_picture (FT-0396) writes the picture alone; it reads the profile to write nothing for an artist linked elsewhere since.
+  // record_artist_picture (FT-0396) and record_spotify_artist_refresh (FT-0414) write the picture alone; they read the profile to write nothing for an artist linked elsewhere since.
   // admin_merge_artists (FT-0138) only moves a profile one artist already held to the artist that stays, after a preview and an explicit choice.
   // set_artist_platform_absent (MIG-141) reads spotify_id only, to refuse marking a linked artist as not on Spotify; it never writes it.
   // unlink_artist_spotify (MIG-160) takes a wrong profile off an artist; only link_artist_spotify, for full administrators, puts one on.

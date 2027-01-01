@@ -50,7 +50,12 @@ export type InfrastructureReading =
     files?: number
   }
   | { state: 'unavailable'; why: Unavailable }
-export interface InfrastructureUsage { read_at: string; days: number; figures: Record<InfrastructureId, InfrastructureReading> }
+export interface InfrastructureUsage {
+  read_at: string
+  days: number
+  figures: Record<InfrastructureId, InfrastructureReading>
+  spotify?: { days: number; requests: number; taken_from_bot: number; daily: { day: string; requests: number; taken_from_bot: number }[] } | null
+}
 
 export const UNAVAILABLE_WORDS: Record<Unavailable, string> = {
   not_set_up: 'No key is set up for it',

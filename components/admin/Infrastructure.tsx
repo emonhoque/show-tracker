@@ -67,7 +67,7 @@ function Usage() {
       </div>
       {stale && <Alert tone="danger">The usage could not be read again. What you see is from the last time that worked.</Alert>}
       {(Object.keys(PROVIDERS) as Provider[]).map((provider) => <Section key={provider} provider={provider} usage={usage} />)}
-      <Estimates />
+      <Estimates spotify={usage.spotify} />
     </div>
   )
 }
@@ -107,7 +107,7 @@ function Figure({ figure, reading, days }: { figure: InfrastructureFigure; readi
 }
 
 /** What looking after the application costs by itself, before something is changed outside. Nothing here is measured. */
-function Estimates() {
+function Estimates({ spotify }: { spotify?: InfrastructureUsage['spotify'] }) {
   const [minutes, setMinutes] = useState<number>(MONITORING_APPROVED.minutes)
   const [places, setPlaces] = useState<number>(MONITORING_APPROVED.places)
   const now = monitoringRequests(MONITORING_APPROVED.minutes, MONITORING_APPROVED.places), chosen = monitoringRequests(minutes, places), more = chosen - now
@@ -125,8 +125,11 @@ function Estimates() {
       </div>
       <Facts rows={[
         ['Health addresses', `About ${number(chosen)} function calls a month${more === 0 ? ', the approved setting' : `, ${number(Math.abs(more))} ${more > 0 ? 'more' : 'fewer'} than the approved setting`}`],
-        // Notifications and Apple Music every five minutes, artist pictures once a day.
+        // Notifications and Apple Music every five minutes, Spotify metadata refresh once a day.
         ['Scheduled jobs', `About ${number(jobRequests(2 * JOB_CALLS_PER_DAY + 1))} function calls a month`],
+        ...(spotify ? [
+          [`Spotify refresh requests (${spotify.days}d)`, `${number(spotify.requests)} requests · ${number(spotify.taken_from_bot)} taken over from Music Bot`],
+        ] as [string, string][] : []),
       ]} />
     </>
   )

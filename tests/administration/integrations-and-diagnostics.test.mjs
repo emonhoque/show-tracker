@@ -13,6 +13,7 @@ const integrations = await import('../../lib/admin-integrations.ts')
 const time = await import('../../lib/admin-time.ts')
 const diagnostics = await import('../../lib/data-diagnostics.ts')
 const runs = await import('../../lib/job-runs.ts')
+const spotifyRefresh = await import('../../lib/spotify-refresh.ts')
 const integrationsRoute = await import('../../app/api/admin/integrations/route.ts')
 const dataRoute = await import('../../app/api/admin/data/route.ts')
 
@@ -54,6 +55,19 @@ test('states: each integration reports one honest state from existing facts', ()
   assert.equal(integrations.stateForBackfill({ last: null }, true), 'never_run')
   assert.equal(integrations.stateForBackfill({ last: { at: 'x', by: null, summary: 'Ran the badge backfill: 3 members, 2 awards added' } }, true), 'successful')
   assert.equal(integrations.stateForBackfill({ last: { at: 'x', by: null, summary: 'Ran the badge backfill: 3 members, 0 awards added, 1 failure' } }, true), 'failed')
+  const sr = (over = {}) => ({
+    enabled: false, paused_until: null, pause_reason: null, changed_at: null, changed_by: null, running: false,
+    last_success_at: null, bot_last_claim_at: null,
+    coverage: { artists: { total: 5, fresh_7d: 5, overdue: 0, failed: 0, gone: 0, name_mismatches: 0 }, releases: { total: 5, fresh_7d: 5, overdue: 0, failed: 0, gone: 0, from_bot_7d: 0 }, references: { total: 0, fresh_7d: 0, overdue: 0, failed: 0, gone: 0 } },
+    name_mismatches: [], runs: [], requests: { today: 0, last_7d: 0, taken_from_bot_today: 0, taken_from_bot_7d: 0, daily: [] }, ...over,
+  })
+  assert.equal(spotifyRefresh.stateForSpotifyRefresh(null, true, now), 'unknown')
+  assert.equal(spotifyRefresh.stateForSpotifyRefresh(sr({ running: true }), true, now), 'running')
+  assert.equal(spotifyRefresh.stateForSpotifyRefresh(sr(), false, now), 'not_configured')
+  assert.equal(spotifyRefresh.stateForSpotifyRefresh(sr(), true, now), 'disabled')
+  assert.equal(spotifyRefresh.stateForSpotifyRefresh(sr({ enabled: true, last_success_at: '2026-12-09T11:00:00Z' }), true, now), 'successful')
+  assert.equal(spotifyRefresh.stateForSpotifyRefresh(sr({ enabled: true, paused_until: '2026-12-09T13:00:00Z', pause_reason: 'quota_exceeded' }), true, now), 'attention')
+  assert.equal(spotifyRefresh.spotifyRefreshFlag(sr({ runs: [{ job: 'artist-pictures', status: 'failed', started_at: now, finished_at: now, error_code: 'spotify_busy', counts: {}, failed_steps: [] }] }), true, now).tone, 'danger')
   for (const state of integrations.INTEGRATION_STATES) assert.ok(integrations.INTEGRATION_STATE_LABELS[state])
 })
 
@@ -151,6 +165,7 @@ test('route: read only, built from existing records, configuration as booleans, 
     changes: [{ entity_type, entity_id: 'e', entity_label: 'x', entity_detail: null, operation: 'created', replaced: null, changes }] })
   t().rpc = (name, args) => {
     if (name === 'admin_apple_music_release_status') return { data: { enabled: false, changed_at: null, changed_by: null, running: false, counts: { all: 0 }, runs: [], budget: { total: 1, background: 0, paused: false } }, error: null }
+    if (name === 'admin_spotify_refresh_status') return { data: { enabled: false, paused_until: null, pause_reason: null, changed_at: null, changed_by: null, running: false, last_success_at: null, bot_last_claim_at: null, coverage: { artists: { total: 3, fresh_7d: 1, overdue: 2, failed: 0, gone: 0, name_mismatches: 0 }, releases: { total: 0, fresh_7d: 0, overdue: 0, failed: 0, gone: 0, from_bot_7d: 0 }, references: { total: 0, fresh_7d: 0, overdue: 0, failed: 0, gone: 0 } }, name_mismatches: [], runs: [], requests: { today: 0, last_7d: 0, taken_from_bot_today: 0, taken_from_bot_7d: 0, daily: [] } }, error: null }
     if (name === 'admin_audit_log' && args.p_filter.record === 'badge_backfill') return { data: { events: [event(1, 'badge_backfill', { members: { to: 3 }, awards: { to: 2 }, failures: { to: 0 } })], more: false }, error: null }
     if (name === 'admin_audit_log' && args.p_filter.record === 'show_import') return { data: { events: [event(2, 'show_import', { shows: { to: 5 } })], more: false }, error: null }
     if (name === 'admin_notification_summary') return { data: { deliveries: {}, errors: {}, members_reached: 0, runs: [] }, error: null }
@@ -174,7 +189,8 @@ test('route: read only, built from existing records, configuration as booleans, 
   assert.equal(facts.notifications.calendar.configured, false, 'no gateway address in the test environment')
   assert.equal(facts.badge_backfill.last.summary, 'Ran the badge backfill: 3 members, 2 awards added')
   assert.equal(facts.bulk_import.recent[0].summary, 'Bulk imported 5 shows: No new venues, artists or groups')
-  assert.deepEqual(t().rpcCalls.map(([name]) => name).sort(), ['admin_apple_music_release_status', 'admin_audit_log', 'admin_audit_log', 'admin_notification_summary'])
+  assert.equal(facts.spotify_refresh.enabled, false)
+  assert.deepEqual(t().rpcCalls.map(([name]) => name).sort(), ['admin_apple_music_release_status', 'admin_audit_log', 'admin_audit_log', 'admin_notification_summary', 'admin_spotify_refresh_status'])
   for (const secret of [process.env.CRON_SECRET, process.env.DISCORD_BOT_API_URL, 'hook-value', 'maint22-test']) assert.ok(!raw.includes(secret), `the answer never contains ${secret}`)
   // The route reads configuration only as booleans and never names a credential variable it would print.
   const code = source('app/api/admin/integrations/route.ts')

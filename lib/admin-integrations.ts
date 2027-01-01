@@ -4,6 +4,7 @@
 // header or provider error is ever part of these types.
 import type { FrequentJob, LedgerRun } from '@/lib/job-runs'
 import { matchingAttention, matchingScheduler, type MatchingRun, type MatchingStatus } from '@/lib/release-apple-music'
+import type { SpotifyRefreshStatus } from '@/lib/spotify-refresh'
 
 export const INTEGRATION_STATES = ['not_configured', 'disabled', 'never_run', 'running', 'successful', 'failed', 'unknown', 'on_demand', 'configured', 'delivered', 'verified', 'attention', 'unmonitored'] as const
 export type IntegrationState = (typeof INTEGRATION_STATES)[number]
@@ -61,6 +62,7 @@ export interface IntegrationFacts {
   }
   /** Whether the scheduled endpoints' shared secret is set (a boolean; the value is never read here). */
   cron_secret_configured: boolean
+  spotify_refresh?: SpotifyRefreshStatus | null
   apple_music: { artists: number; linked: number }
   release_matching: MatchingStatus | null
   badge_backfill: { last: JobRun | null }

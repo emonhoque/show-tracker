@@ -176,6 +176,30 @@ test('an answer without its list is a failure, never an empty catalog, track lis
   }
   // The second page breaks off: what the first one held is no whole catalog either.
   let page = 0
-  spotify({ onRequest: () => Response.json(page++ === 0 ? { items: [{ id: 'one', album_type: 'album' }], next: 'more', total: 20 } : { next: null }) })
+  const secondPage = { items: [{ id: 'one', album_type: 'album' }], next: 'more', total: 20 }
+  spotify({ onRequest: () => Response.json(page++ === 0 ? secondPage : { next: null }) })
   assert.equal((await failure((await freshClient()).getArtistAlbums(ARTIST))).kind, 'bad_response')
+})
+
+test('getAlbum fetches full release metadata and distinguishes 429 QUOTA_EXCEEDED from rate limits', async () => {
+  const ALBUM = 'B'.repeat(22)
+  spotify({
+    onRequest: () => Response.json({
+      id: ALBUM, name: 'Test EP', album_type: 'ep', release_date: '2026-05-01', total_tracks: 5,
+      external_urls: { spotify: `https://open.spotify.com/album/${ALBUM}` },
+      images: [{ url: 'https://i.scdn.co/image/ep' }],
+      artists: [{ id: ARTIST, name: 'Anyone' }],
+    }),
+  })
+  const album = await (await freshClient()).getAlbum(ALBUM)
+  assert.equal(album.name, 'Test EP')
+  assert.equal(album.release_date, '2026-05-01')
+
+  spotify({ onRequest: () => Response.json({ error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } }, { status: 429 }) })
+  const quotaErr = await failure((await freshClient()).getArtist(ARTIST))
+  assert.deepEqual([quotaErr.status, quotaErr.kind, quotaErr.quotaExceeded], [429, 'rate_limited', true])
+
+  spotify({ onRequest: () => Response.json({ error: { status: 429, message: 'Too many requests' } }, { status: 429, headers: { 'retry-after': '42' } }) })
+  const rateErr = await failure((await freshClient()).getArtist(ARTIST))
+  assert.deepEqual([rateErr.status, rateErr.kind, rateErr.quotaExceeded, rateErr.retryAfter], [429, 'rate_limited', false, 42])
 })

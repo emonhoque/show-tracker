@@ -26,6 +26,7 @@ import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
 import { IntegrationsOverview } from './IntegrationsOverview'
 import { PopularityCard } from './PopularityCard'
 import { ReleaseMatchingCard } from './ReleaseMatchingCard'
+import { SpotifyRefreshCard } from './SpotifyRefreshCard'
 import './admin-directories.css'
 
 // MAINT-22 (22C): Integrations & Jobs. One card per real integration or job, each saying what the records
@@ -137,6 +138,7 @@ function Dashboard() {
           {facts ? (
             <ul className="admin-cards">
               <SpotifyCard facts={facts} />
+              {facts.spotify_refresh !== undefined && <SpotifyRefreshCard facts={facts} onChanged={reload} />}
               <AppleMusicCard facts={facts} />
               <ReleaseMatchingCard facts={facts} onChanged={reload} />
               <PopularityCard />
@@ -245,7 +247,7 @@ function JobRunsCard({ facts }: { facts: IntegrationFacts }) {
     <Card title="Scheduled job runs" icon={<ListChecks aria-hidden="true" />}
       summary={jobs ? `Last 24 hours: ${jobs.last_day.notifications} notification runs, ${jobs.last_day['apple-music-releases']} Apple Music runs${jobs.failed_last_day ? ` · ${jobs.failed_last_day} failed` : ''}` : 'No list of runs to show'}
       lede={jobs
-        ? `Every five minutes the scheduler calls the notification and Apple Music jobs, which makes ${JOB_CALLS_PER_DAY} runs of each in a full day. A lower number means that calls did not arrive or that a run was cut off. Artist pictures are read from Spotify again once a day, each about once a week.`
+        ? `Every five minutes the scheduler calls the notification and Apple Music jobs, which makes ${JOB_CALLS_PER_DAY} runs of each in a full day. A lower number means that calls did not arrive or that a run was cut off. Spotify metadata is refreshed once a day in daily parts, each item about once a week.`
         : 'The list of runs could not be read, or this copy has no scheduled jobs.'}>
       {jobs && (jobs.runs.length === 0 ? <p className="admin-card-lede">No run has been recorded.</p> : (
         <div className="admin-runs-wrap">

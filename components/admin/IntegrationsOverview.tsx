@@ -9,6 +9,7 @@ import { INTEGRATION_TAB_LABELS, type IntegrationTab } from '@/lib/admin-integra
 import { adminAgo } from '@/lib/admin-time'
 import { DISCORD_KINDS, attentionCounts, effectiveChannel, presalesHaveNoChannel, type DiscordSettings } from '@/lib/discord-admin'
 import { alertsLine, monitoringNotices } from '@/lib/admin-monitoring'
+import { spotifyRefreshNotices } from '@/lib/spotify-refresh'
 import type { MonitoringLoad } from './AlertsAdmin'
 import type { DiscordLoad } from './DiscordAdmin'
 import './admin-directories.css'
@@ -24,6 +25,7 @@ export function attentionItems(facts: IntegrationFacts, discord: DiscordLoad, mo
   const items: Item[] = []
   const add = (tab: IntegrationTab, key: string, tone: StateTone, text: string) => items.push({ key, text, tab, tone })
   if (stateForSpotify(facts.spotify) === 'not_configured') add('music', 'spotify', 'warning', 'Spotify credentials are not set, so artist search and release sync are unavailable.')
+  if (facts.spotify_refresh) spotifyRefreshNotices(facts.spotify_refresh, facts.spotify.configured, facts.generated_at).forEach(({ tone, text }, index) => add('music', `spotify-refresh-${index}`, tone, text))
   matchingNotices(facts.release_matching, facts.generated_at).forEach(({ tone, text }, index) => add('music', `matching-${index}`, tone, text))
   const backfill = stateForBackfill(facts.badge_backfill, facts.cron_secret_configured)
   if (backfill === 'failed') add('system', 'backfill', 'danger', 'The last badge backfill had failures.')
