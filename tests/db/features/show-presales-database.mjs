@@ -320,4 +320,30 @@ export async function showPresaleChecks(db, ok) {
     const claimed = await bot.claim(50)
     return claimed.length > 0 && claimed.every((c) => c.kind === 'announcement' && ['post', 'edit', 'retract'].includes(c.action))
   })
+
+  await step('DR-560: a cancelled show refuses new or edited presales, drops unposted deliveries, and still retracts posted announcements (postponed shows still accept presales)', async () => {
+    const cancelledShow = (await one(`insert into public.shows (title, date_time, time_local, venue, lifecycle_status, lifecycle_changed_at) values ('Cancelled Presale Show', now() + interval '90 days', '20:00', 'Hall', 'cancelled', now()) returning id`)).id
+    const postponedShow = (await one(`insert into public.shows (title, date_time, time_local, venue, lifecycle_status, lifecycle_changed_at) values ('Postponed Presale Show', now() + interval '95 days', '20:00', 'Hall', 'postponed', now()) returning id`)).id
+    const toCancelShow = (await one(`insert into public.shows (title, date_time, time_local, venue) values ('To Cancel Show', now() + interval '98 days', '20:00', 'Hall') returning id`)).id
+    const blockedAdd = await failure(() => save(BEN, { provider: 'CancelledBlocked' }, null, cancelledShow))
+    const postponedId = await save(BEN, { provider: 'PostponedAllowed' }, null, postponedShow)
+    const editTargetId = await save(BEN, { provider: 'WillCancel' }, null, toCancelShow)
+    // Editing an existing presale after its show was cancelled is also refused.
+    await db.query(`update public.shows set lifecycle_status = 'cancelled', lifecycle_changed_at = now() where id = $1`, [toCancelShow])
+    const blockedEdit = await failure(() => save(BEN, { provider: 'AfterCancel' }, editTargetId, toCancelShow))
+    await db.query(`insert into public.presales (id, show_id, presale_type, starts_at, time_zone, provider, cancelled_at, created_by) values ('f3149000-0000-4000-8000-000000000001', $1, 'artist', $2, 'America/New_York', 'UnpostedCancelled', null, $3)`, [cancelledShow, inDays(5), BEN])
+    await db.query(`select private.schedule_presale_deliveries('f3149000-0000-4000-8000-000000000001', $1)`, [inDays(5)])
+    await db.query(`insert into public.presales (id, show_id, presale_type, starts_at, time_zone, provider, cancelled_at, created_by) values ('f3149000-0000-4000-8000-000000000002', $1, 'artist', $2, 'America/New_York', 'PostedCancelled', now(), $3)`, [cancelledShow, inDays(5), BEN])
+    const [{ guild_id: guildId }] = await q('select guild_id from private.discord_server')
+    await db.query(`insert into public.presale_deliveries (presale_id, kind, status, scheduled_for, guild_id, channel_id, message_id) values ('f3149000-0000-4000-8000-000000000002', 'announcement', 'pending', now(), $1, '611111111111111112', '611111111111111113')`, [guildId])
+    const claimed = await bot.claim(50)
+    const dropped = await q(`select kind, status, last_error from public.presale_deliveries where presale_id = 'f3149000-0000-4000-8000-000000000001' order by kind`)
+    return code(blockedAdd) === '55000' && blockedAdd.message === 'presale_show_cancelled' && code(blockedEdit) === '55000' && blockedEdit.message === 'presale_show_cancelled'
+      && claimed.some((c) => c.presale_id === postponedId && c.action === 'post')
+      && claimed.some((c) => c.presale_id === 'f3149000-0000-4000-8000-000000000002' && c.action === 'retract')
+      && !claimed.some((c) => c.presale_id === 'f3149000-0000-4000-8000-000000000001')
+      && dropped.length === 2 && dropped.find((r) => r.kind === 'announcement')?.status === 'cancelled' && dropped.find((r) => r.kind === 'announcement')?.last_error === 'obsolete'
+      && dropped.find((r) => r.kind === 'reminder')?.status === 'cancelled' && dropped.find((r) => r.kind === 'reminder')?.last_error === 'stale'
+      || JSON.stringify({ blockedAdd: code(blockedAdd), blockedEdit: code(blockedEdit), claimed, dropped })
+  })
 }
