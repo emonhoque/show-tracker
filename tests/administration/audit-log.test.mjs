@@ -201,6 +201,17 @@ test('audit wording: field rows never invent private text, and long values are m
   assert.equal(by.poster_url.long, true)
 })
 
+test('audit wording: moved festival pictures are drawn, and pictures in a billing are named with their artist', () => {
+  const look = change('group', { festival_look: { redacted: true, from: 'set', to: 'set' }, logo_url: { from: `${STORE_URL}/posters/l.png`, to: `${STORE_URL}/festivals/l.png` }, banner_url: { from: `${STORE_URL}/posters/b.jpg`, to: `${STORE_URL}/festivals/b.jpg` } })
+  assert.deepEqual(audit.auditFieldRows(look).map((r) => [r.label, r.before, r.after]), [
+    ['Logo', { image: `${STORE_URL}/posters/l.png` }, { image: `${STORE_URL}/festivals/l.png` }],
+    ['Banner', { image: `${STORE_URL}/posters/b.jpg` }, { image: `${STORE_URL}/festivals/b.jpg` }],
+    ['Festival look', null, null],
+  ])
+  const [row] = audit.auditFieldRows(change('show', { billing_pictures: { from: [`Guest · ${STORE_URL}/posters/g.webp`], to: [`Guest · ${STORE_URL}/artists/g.webp`] } }))
+  assert.deepEqual([row.label, row.before, row.after, row.long], ['Pictures in the billing', { text: `Guest · ${STORE_URL}/posters/g.webp` }, { text: `Guest · ${STORE_URL}/artists/g.webp` }, true])
+})
+
 test('audit wording: each event reads as one sentence', () => {
   const headline = (changes, extra) => audit.auditHeadline(event(changes, extra))
   assert.deepEqual(headline([change('show', { notes: {}, venue: {}, venue_id: {} }), change('lineup', { from: [], to: [] })]),

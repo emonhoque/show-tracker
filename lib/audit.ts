@@ -130,9 +130,11 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
     day_of: 'Concert Day details', presale: 'Presale of another member',
     // MIG-184: that an announcement of the show was asked for.
     discord_announcement: 'Discord announcement',
+    // DR-557: pictures of artists without a record, moved to another folder of the store. Each is "artist · address".
+    billing_pictures: 'Pictures in the billing',
   },
-  // MIG-163: that a festival's look or information was changed, without the text.
-  group: { name: 'Name', type: 'Type', description: 'Description', artwork_url: 'Artwork', festival_look: 'Festival look', festival_information: 'Festival information' },
+  // MIG-163: that a festival's look or information was changed, without the text. The two addresses only when pictures were moved (DR-557).
+  group: { name: 'Name', type: 'Type', description: 'Description', artwork_url: 'Artwork', logo_url: 'Logo', banner_url: 'Banner', festival_look: 'Festival look', festival_information: 'Festival information' },
   artist: {
     artist_name: 'Name', disambiguation: 'Disambiguation', spotify_id: 'Spotify ID', spotify_url: 'Spotify link',
     // MAINT-20 (MIG-050): the Apple Music profile, an administrator-only link.
@@ -191,7 +193,7 @@ const NOUN: Record<AuditEntityType, string> = {
   feature_access: 'feature access', member_permissions: 'permissions', administrator: 'administrator', correction: 'correction', account: 'account', account_appeal: 'appeal',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
-const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
+const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url', 'logo_url', 'banner_url'])
 const LINK_FIELDS = new Set(['ticket_url', 'spotify_url', 'apple_music_url', 'soundcloud_url', 'google_photos_url'])
 
 const quoted = (label: string) => `“${label}”`
