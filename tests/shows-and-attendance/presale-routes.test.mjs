@@ -126,6 +126,7 @@ test('the database\'s refusals become the right status without echoing any presa
     const response = await single.PUT(request('PUT', valid, singlePath), singleContext)
     assert.equal(response.status, status, error.message)
     const body = JSON.stringify(await response.json())
+    if (error.message === 'presale_show_cancelled') assert.match(body, /can no longer be added or changed/, 'true for a new presale and for an edit')
     assert.ok(!body.includes('Ticketmaster') && !body.includes('FAN2027'), 'no presale detail in an error')
   }
 })
