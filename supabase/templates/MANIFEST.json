@@ -5,14 +5,14 @@
       "file": "confirm-signup.html",
       "dashboard": "Confirm sign up",
       "kind": "Authentication",
-      "subject": "{{ .Token }} is your Show Tracker code",
+      "subject": "Confirm your Show Tracker email address",
       "variables": [
         ".Email",
         ".SiteURL",
         ".Token",
         ".TokenHash"
       ],
-      "sha256": "ed7af3c35698064e4b8daf9e58bd41f336810d8a1272d23f806d98abd736798e"
+      "sha256": "bd46aeb061e7397f331a69d6cb936f93271961a25f72bb088c6fe37c656dd8d3"
     },
     {
       "file": "reset-password.html",

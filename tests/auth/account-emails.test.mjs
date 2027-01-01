@@ -50,6 +50,8 @@ test('who may still change a deletion is said truthfully, and backups are not pr
   // Whoever is suspended cannot sign in, so no email tells them to.
   for (const kind of ['reminder', 'released']) for (const byMember of [true, false]) { const { text } = build({ kind, due: DUE, byMember, suspended: true }); assert.doesNotMatch(text, /sign in/i); assert.match(text, /\/auth\/suspended/) }
   assert.match(build({ kind: 'deleted' }).text, /protected backups until those are replaced, normally within 90 days/)
+  assert.match(build({ kind: 'deleted' }).text, /Discord announcements that were already posted may still include your name/)
+  assert.match(build({ kind: 'deleted' }).text, /registration rules at that time will apply/)
 })
 
 test('an answer to an appeal says how the account stands now, whichever answer it is (A-08), and a deletion on hold names no day (A-05)', () => {

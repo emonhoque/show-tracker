@@ -74,7 +74,8 @@ function compose(email: AccountEmail, site: string): Message {
         note('Didn’t ask for this?', 'Message an administrator.'), ...(email.suspended ? [link('See your options', open('/auth/suspended'))] : [])], reason: account }
     case 'deleted': return { subject: 'Your Show Tracker account was deleted', preview: 'This is the last email about it.', eyebrow: 'Account', heading: 'Your account was deleted',
       parts: [say('Your account and your personal data were deleted. Shows, artists and venues you added stay, without your name.'), say('Copies can remain in our protected backups until those are replaced, normally within 90 days. They are used only to recover the service.'),
-        say('You can join again with this address at any time. It will be a new account.')], reason: 'You got this email because the account with this address was deleted. It is the last one.' }
+        say('Discord announcements that were already posted may still include your name.'),
+        say('If you join again, you can use this address for a new account. The registration rules at that time will apply.')], reason: 'You got this email because the account with this address was deleted. It is the last one.' }
     case 'suspended': return { subject: 'Your Show Tracker account was suspended', preview: 'You can appeal the decision.', eyebrow: 'Account', heading: 'Your account was suspended',
       parts: [say('An administrator suspended your account, and you were signed out on every device. Nothing was deleted.'), say('If you think this is a mistake, you can appeal the decision.'), ...(email.held ? [say(ON_HOLD)] : []), link('Appeal decision', open('/auth/suspended'))], reason: account }
     case 'lifted': return email.deletion

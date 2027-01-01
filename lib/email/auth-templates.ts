@@ -50,9 +50,9 @@ function template(t: Omit<AuthTemplate, 'variables'>): AuthTemplate {
 export const AUTH_TEMPLATES: AuthTemplate[] = [
   template({
     file: 'confirm-signup.html', dashboard: 'Confirm sign up', kind: 'Authentication',
-    subject: `${TOKEN} is your Show Tracker code`,
+    subject: 'Confirm your Show Tracker email address',
     html: renderEmail({
-      subject: `${TOKEN} is your Show Tracker code`,
+      subject: 'Confirm your Show Tracker email address',
       preheaderHtml: esc('Confirm this address to finish creating your account. The code expires in 1 hour.'),
       eyebrow: 'Account',
       headingHtml: 'Confirm your email address',

@@ -381,7 +381,7 @@ test('Supabase templates: existing link handling, the right variables for each t
     if (t.file !== 'change-email.html') assert.ok(!text.includes('.NewEmail'), t.file)
     if (t.file !== 'email-changed.html') assert.ok(!text.includes('.OldEmail'), t.file)
     if (!t.file.startsWith('identity-')) assert.ok(!text.includes('.Provider'), t.file)
-    const codes = { 'reauthentication.html': 1, 'confirm-signup.html': 3, 'reset-password.html': 1 } // confirming: the subject, the title and the body
+    const codes = { 'reauthentication.html': 1, 'confirm-signup.html': 1, 'reset-password.html': 1 }
     assert.equal((text.match(/\{\{ \.Token \}\}/g) ?? []).length, codes[t.file] ?? 0, t.file)
     assert.match(t.html, /Discord server/, `${t.file}: support goes to the community Discord (D-10)`)
   }

@@ -186,6 +186,7 @@ export default function PrivacyPolicy() {
           records keep the action but not who you were. What an administrator wrote as a reason is kept as written. If you tell us why you are leaving,
           we keep your words, not your name or the date, and administrators see them only together with those of others. Merchandise photo files can remain
           in storage at their unlisted addresses until they are cleaned up.</p>
+        <p><strong>Discord announcements.</strong> Announcements posted before your account was deleted may still include your name.</p>
         <p><strong>Backups.</strong> Copies remain in protected backups until those are replaced, normally within 90 days; the newest backup is always kept.
           Backups are used only to recover the service, and accounts that were deleted are deleted again before a restored copy is used. For that we keep
           a scrambled account number, without your name or address. When you ask for a code to appeal a suspension, we keep a scrambled form of your network
