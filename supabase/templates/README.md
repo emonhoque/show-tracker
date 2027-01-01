@@ -22,7 +22,7 @@ into **Message body** (Source). `MANIFEST.json` lists the same subjects with eac
 
 | File | Dashboard template | Type | Subject | Variables |
 | --- | --- | --- | --- | --- |
-| `confirm-signup.html` | Confirm sign up | Authentication | `{{ .Token }} is your Show Tracker code` | `.SiteURL`, `.TokenHash`, `.Token`, `.Email` |
+| `confirm-signup.html` | Confirm sign up | Authentication | Confirm your Show Tracker email address | `.SiteURL`, `.TokenHash`, `.Token`, `.Email` |
 | `reset-password.html` | Reset password | Authentication | Reset your Show Tracker password | `.SiteURL`, `.TokenHash`, `.Token`, `.Email` |
 | `change-email.html` | Change email address | Authentication | Confirm the change to your Show Tracker email | `.SiteURL`, `.TokenHash`, `.Email`, `.NewEmail` |
 | `reauthentication.html` | Reauthentication | Authentication | Your Show Tracker verification code | `.SiteURL`, `.Token` |
