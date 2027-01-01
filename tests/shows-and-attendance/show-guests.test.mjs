@@ -205,6 +205,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     migrationRel('20270125000000_answer_visibility.sql'), 'tests/db/features/answer-visibility-database.mjs',
     // MIG-192 (FT-0412) counts how many members bring guests, for full administrators: a number of answers, never how many guests, whose, or for which show. The benchmark beside it uses made-up members.
     migrationRel('20270129000000_feature_usage.sql'), 'scripts/perf/feature-usage/seed.sql', 'scripts/perf/feature-usage/sources.mjs',
+    // One made-up guest count, so that new migrations are tried on a database that holds one.
+    'tests/db/existing-data.test.mjs',
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])
