@@ -28,7 +28,7 @@ comment on table private.spotify_refresh_settings is
 alter table private.spotify_refresh_settings enable row level security;
 revoke all on table private.spotify_refresh_settings from public, anon, authenticated, service_role;
 
-insert into private.spotify_refresh_settings (id, enabled) values (true, false);
+insert into private.spotify_refresh_settings default values;
 
 create table private.spotify_refresh_artist_state (
   artist_id    uuid primary key references public.artists (id) on delete cascade,

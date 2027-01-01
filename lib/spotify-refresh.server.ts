@@ -1,5 +1,6 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { ADMIN_TIME_ZONE } from '@/lib/admin-time'
 import { getAlbum, getArtist, getSpotifyItem, SpotifyError } from '@/lib/spotify'
 import type { SpotifyRelease } from '@/lib/types'
 
@@ -68,7 +69,7 @@ interface BeginAnswer {
 /** Whole seconds until the next 00:05 America/New_York (minimum 1h, maximum 48h), respecting any larger Retry-After. */
 export function quotaWaitSeconds(nowMs: number, retryAfter?: number): number {
   const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York',
+    timeZone: ADMIN_TIME_ZONE,
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',
