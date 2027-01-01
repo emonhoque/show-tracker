@@ -8,8 +8,8 @@
 --      full administrator, after its first seven days, and the audit log says so (public.end_spotify_refresh_wait).
 --   4. A release whose old date is corrected to a day still to come is announced on that day; one corrected to a day already here stays quiet.
 --
--- Replaces five functions of MIG-195 with the same signatures, owners and grants, and adds one. Order: after 20270201000000. Independent of
--- 20270202000100. The application of this release expects it: without it the card shows the refresh as not approved.
+-- Replaces five functions of MIG-195 with the same signatures, owners and grants, and adds one. Order: after 20270201000000, nothing
+-- else. The application of this release expects it: without it the card shows the refresh as not approved.
 begin;
 set local lock_timeout = '5s';
 
