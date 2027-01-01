@@ -8,7 +8,7 @@ import { stubResolution } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 
 registerHooks({ resolve: (specifier, context, next) => stubResolution({ 'server-only': '' }, specifier) ?? next(specifier, context) })
-const { parseSongstatsStats, fetchSongstatsPopularity } = await import('../../lib/popularity/songstats.ts')
+const { configuredSongstatsKey, parseSongstatsStats, fetchSongstatsPopularity } = await import('../../lib/popularity/songstats.ts')
 const { runPopularityBatch } = await import('../../lib/popularity/batch.ts')
 const { popularityByArtist, compareWithPopularity } = await import('../../lib/popularity/order.ts')
 const { recapArtworkInput } = await import('../../lib/artwork/recap/input.ts')
@@ -23,6 +23,13 @@ const answer = {
     { source: 'youtube', data: { subscribers_total: 1 } },
   ],
 }
+
+test('empty and template credentials are unavailable before a Songstats batch', () => {
+  for (const key of [undefined, '', '   ', '<your-key>', '${SONGSTATS_API_KEY}', 'replace-me', 'first\nsecond']) {
+    assert.equal(configuredSongstatsKey(key), null)
+  }
+  assert.equal(configuredSongstatsKey('  synthetic-value_123  '), 'synthetic-value_123')
+})
 
 test('the six figures are read and everything else is dropped', () => {
   assert.deepEqual(parseSongstatsStats(answer), {

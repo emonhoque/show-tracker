@@ -23,6 +23,13 @@ export const SONGSTATS_HOST = 'songstats.p.rapidapi.com'
 /** The provider's limit is one request a second; the import waits longer between two. */
 export const SONGSTATS_SPACING_MS = 1500
 
+/** Reject empty and placeholder values before a provider batch claims its first request. */
+export function configuredSongstatsKey(value: string | undefined): string | null {
+  const key = value?.trim()
+  if (!key || /[\s<>{}]/.test(key) || /^(?:your[-_].*|example|placeholder|replace[-_]?me)$/i.test(key)) return null
+  return key
+}
+
 const whole = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 

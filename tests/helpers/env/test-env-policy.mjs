@@ -5,7 +5,7 @@
 // reach a host that is not this machine.
 
 /** Variables the application reads. Present in the caller's environment, they are removed before any test runs. */
-export const APPLICATION_ENV = /^(NEXT_PUBLIC_)?SUPABASE_|^SPOTIFY_|^DISCORD_|^BLOB_READ_WRITE_TOKEN$|^CRON_SECRET$|^NEXT_PUBLIC_BADGE_IMAGE_BASE$|^NEXT_PUBLIC_BASE_URL$|^VERCEL_|^PUSHOVER_|^HEALTHCHECKS_|^HEALTH_CHECKS_|^DATABASE_URL$|^POSTGRES_/
+export const APPLICATION_ENV = /^(NEXT_PUBLIC_)?SUPABASE_|^SPOTIFY_|^SONGSTATS_|^DISCORD_|^BLOB_READ_WRITE_TOKEN$|^CRON_SECRET$|^NEXT_PUBLIC_BADGE_IMAGE_BASE$|^NEXT_PUBLIC_BASE_URL$|^VERCEL_|^PUSHOVER_|^HEALTHCHECKS_|^HEALTH_CHECKS_|^DATABASE_URL$|^POSTGRES_/i
 
 // A value that identifies a hosted project or carries a live credential. These stop the run; they are never printed.
 const HOSTED_VALUE = [

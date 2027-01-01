@@ -1,6 +1,6 @@
 import { adminReply, adminSession } from '@/lib/admin-session.server'
 import { appYear } from '@/lib/show-calendar'
-import { fetchSongstatsPopularity } from '@/lib/popularity/songstats'
+import { configuredSongstatsKey, fetchSongstatsPopularity } from '@/lib/popularity/songstats'
 import { runPopularityBatch } from '@/lib/popularity/batch'
 import { parsePopularityRequest } from '@/lib/popularity/request'
 
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     const fallback = before.done > 0 && before.done < before.tracked ? current - 1 : current
     const year = asked === current - 1 || asked === current ? asked : fallback
     const full = year === current ? now : before
-    return adminReply({ ...full, years: [current - 1, current], configured: Boolean(process.env.SONGSTATS_API_KEY) })
+    return adminReply({ ...full, years: [current - 1, current], configured: Boolean(configuredSongstatsKey(process.env.SONGSTATS_API_KEY)) })
   } catch {
     return adminReply({ error: 'Could not read the popularity import' }, 500)
   }
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   const { supabase } = session
   let leased = false
   try {
-    const key = process.env.SONGSTATS_API_KEY
+    const key = configuredSongstatsKey(process.env.SONGSTATS_API_KEY)
     if (!key) return adminReply({ error: 'The popularity provider is not configured' }, 409)
     const parsed = parsePopularityRequest(await request.json().catch(() => null), appYear(new Date()))
     if (!parsed) return adminReply({ error: 'Choose the year and whether to resume or refresh' }, 400)

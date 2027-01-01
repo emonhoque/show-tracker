@@ -32,8 +32,8 @@ test('local and synthetic values pass, and unrelated variables are ignored', () 
 })
 
 test('application variables are removed from the environment object; others stay', () => {
-  const env = { SUPABASE_URL: 'x', NEXT_PUBLIC_SUPABASE_URL: 'x', SPOTIFY_CLIENT_ID: 'x', DISCORD_BOT_API_URL: 'x', CRON_SECRET: 'x', VERCEL_ENV: 'x', TZ: 'UTC', PATH: '/bin' }
-  assert.deepEqual(scrubApplicationEnvironment(env), ['CRON_SECRET', 'DISCORD_BOT_API_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SPOTIFY_CLIENT_ID', 'SUPABASE_URL', 'VERCEL_ENV'])
+  const env = { SUPABASE_URL: 'x', NEXT_PUBLIC_SUPABASE_URL: 'x', SPOTIFY_CLIENT_ID: 'x', Songstats_Api_Key: 'fixture', DISCORD_BOT_API_URL: 'x', CRON_SECRET: 'x', VERCEL_ENV: 'x', TZ: 'UTC', PATH: '/bin' }
+  assert.deepEqual(scrubApplicationEnvironment(env), ['CRON_SECRET', 'DISCORD_BOT_API_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SPOTIFY_CLIENT_ID', 'SUPABASE_URL', 'Songstats_Api_Key', 'VERCEL_ENV'])
   assert.deepEqual(env, { TZ: 'UTC', PATH: '/bin' })
 })
 
@@ -54,13 +54,13 @@ test('the guarded fetch refuses a hosted address before any connection and passe
 
 test('the preload stops a test process whose environment holds a hosted credential, and scrubs a clean one', () => {
   const run = (extra) => spawnSync(process.execPath, ['--import', new URL('../helpers/env/test-env-guard.mjs', import.meta.url).href, '-e',
-    'console.log(JSON.stringify({ cron: process.env.CRON_SECRET ?? null, guarded: globalThis.fetch.guarded === true }))'],
+    'console.log(JSON.stringify({ cron: process.env.CRON_SECRET ?? null, provider: process.env.SONGSTATS_API_KEY ?? null, guarded: globalThis.fetch.guarded === true }))'],
   { encoding: 'utf8', env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...extra } })
   const refused = run({ SUPABASE_SECRET_KEY: SECRET })
   assert.notEqual(refused.status, 0)
   assert.match(refused.stderr, /Refusing to run the test suite: SUPABASE_SECRET_KEY/)
   assert.ok(!refused.stderr.includes(SECRET) && !refused.stdout.includes(SECRET))
-  const clean = run({ CRON_SECRET: 'synthetic', SUPABASE_URL: 'http://127.0.0.1:54421' })
+  const clean = run({ CRON_SECRET: 'synthetic', SUPABASE_URL: 'http://127.0.0.1:54421', SONGSTATS_API_KEY: 'synthetic-inherited-value' })
   assert.equal(clean.status, 0, clean.stderr)
-  assert.deepEqual(JSON.parse(clean.stdout), { cron: null, guarded: true })
+  assert.deepEqual(JSON.parse(clean.stdout), { cron: null, provider: null, guarded: true })
 })
