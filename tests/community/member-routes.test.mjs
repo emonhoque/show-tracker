@@ -2066,9 +2066,14 @@ test('past show date sort is validated and applied before pagination', async () 
   for (const [input, expected] of [['', 'date_time.desc,id.asc'], ['&sort=soonest', 'date_time.asc,id.asc']]) {
     handleRequest = (url, init) => {
       assert.equal(url.pathname, '/rest/v1/shows')
+      assert.equal(init.method, 'GET')
+      if (url.searchParams.get('select')?.includes('schedule:show_schedule_items')) {
+        assert.ok(url.searchParams.getAll('date_time').some((value) => value.startsWith('gte.')))
+        assert.equal(url.searchParams.get('offset'), '0')
+        return Response.json([], { headers: { 'Content-Range': '*/0' } })
+      }
       assert.equal(url.searchParams.get('order'), expected)
       assert.equal(url.searchParams.get('offset'), '20')
-      assert.equal(init.method, 'GET')
       return Response.json([], { headers: { 'Content-Range': '*/20' } })
     }
     const result = await getPastShows(new NextRequest('http://localhost/api/shows/past?page=2' + input))
