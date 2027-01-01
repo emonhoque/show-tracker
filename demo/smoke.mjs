@@ -21,6 +21,7 @@
 // Run it from a checkout of the commit being verified (the update procedure's isolated environment): it uses that
 // commit's page addresses and controls, so an older deployment can fail where its routes differ.
 import { mkdirSync } from 'node:fs'
+import { signIn } from './sign-in.mjs'
 
 const args = process.argv.slice(2)
 const option = (name) => { const at = args.indexOf(name); return at === -1 ? null : args.splice(at, 2)[1] }
@@ -72,13 +73,8 @@ async function visit(role, viewport = { width: 1280, height: 900 }) {
   const context = await browser.newContext({ viewport })
   const page = await context.newPage()
   page.on('dialog', (dialog) => dialog.dismiss().catch(() => {}))
-  await signIn(page, role)
+  await signIn(page, base, role)
   return { context, page }
-}
-async function signIn(page, role) {
-  await page.goto(`${base}/auth/login`)
-  await page.getByRole('button', { name: role === 'admin' ? /Continue as an administrator/ : /Continue as a member/ }).click()
-  await page.waitForURL((u) => !u.pathname.startsWith('/auth'), { timeout: 60000 })
 }
 const welcomeOpens = (page, timeout = 30000) => page.getByRole('dialog').getByRole('heading', { name: 'Say Going, and Home builds around it' })
   .waitFor({ state: 'visible', timeout }).then(() => true, () => false)
@@ -189,7 +185,7 @@ await replay.close()
 
 // --- 4. Administrator, same visit ----------------------------------------------------------------------------------
 stage = 'administrator'
-await signIn(a.page, 'admin')
+await signIn(a.page, base, 'admin')
 const theme = await a.page.locator('html').getAttribute('data-color-theme')
 check(theme === 'lemonade', 'the appearance chosen as the member is kept', String(theme))
 check(!(await welcomeOpens(a.page, 4000)), 'the introduction does not reappear')
@@ -222,7 +218,7 @@ await a.page.getByRole('button', { name: 'Reset demo' }).click()
 await a.page.getByRole('dialog').getByRole('button', { name: 'Reset demo' }).click()
 check(await a.page.waitForURL((u) => u.pathname === '/auth/login', { timeout: 60000 }).then(() => true, () => false), 'Reset demo returns to the chooser')
 check(await a.page.getByText('The demo was reset').isVisible(), 'the chooser confirms the reset')
-await signIn(a.page, 'member')
+await signIn(a.page, base, 'member')
 check(await welcomeOpens(a.page), 'after the reset the introduction offers the appearance choice again')
 if (free) check(status(await api(a.page, `/api/rsvps/${free.id}`), me) === null, 'after the reset the visit is back to the baseline')
 await a.page.keyboard.press('Escape')

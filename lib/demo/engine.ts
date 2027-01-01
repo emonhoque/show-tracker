@@ -51,6 +51,7 @@ let instance: { shift: number; db: Promise<PGliteLike> } | null = null
 let queue: Promise<unknown> = Promise.resolve()
 
 async function boot(shift: number): Promise<PGliteLike> {
+  const began = performance.now()
   const [{ PGlite }, { pgcrypto }, { uuid_ossp }, { unaccent }] = await Promise.all([
     import('@electric-sql/pglite'),
     import('@electric-sql/pglite/contrib/pgcrypto'),
@@ -61,6 +62,8 @@ async function boot(shift: number): Promise<PGliteLike> {
   const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent }, loadDataDir: new Blob([snapshot]) }) as unknown as PGliteLike & { waitReady: Promise<void> }
   await db.waitReady
   if (shift) await db.query('select demo.shift_dates($1)', [shift])
+  // The slowest part of a server's first sign-in: demo/sign-in.mjs prints the other parts.
+  console.info(`Demo database ready after ${Math.round(performance.now() - began)} ms`)
   return db
 }
 

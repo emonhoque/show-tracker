@@ -9,6 +9,7 @@
 //   DEMO_PLAYWRIGHT=file:///…/playwright-core/index.mjs  CHROMIUM_PATH=…/chrome.exe  node demo/verify.mjs [base] [--shots dir]
 // Loopback addresses only: the script refuses any other target.
 import { mkdirSync } from 'node:fs'
+import { signIn } from './sign-in.mjs'
 
 const args = process.argv.slice(2)
 const shotsAt = args.indexOf('--shots')
@@ -33,14 +34,8 @@ async function visitor(role, viewport = { width: 1280, height: 900 }) {
   const context = await browser.newContext({ viewport })
   const page = await context.newPage()
   page.on('dialog', (d) => d.accept().catch(() => {}))
-  await signIn(page, role)
+  await signIn(page, base, role)
   return { context, page }
-}
-
-async function signIn(page, role) {
-  await page.goto(`${base}/auth/login`)
-  await page.getByRole('button', { name: role === 'admin' ? /Continue as an administrator/ : /Continue as a member/ }).click()
-  await page.waitForURL((u) => !u.pathname.startsWith('/auth'), { timeout: 60000 })
 }
 
 async function signOut(page) {
@@ -156,7 +151,7 @@ check(crossSite.status() === 403, 'a cross-site demo sign-in is refused', String
 // --- Role switch: changes made as the member are visible to the administrator of the same visitor --------------------
 const memberSession = (await a.context.cookies()).filter((c) => c.name.startsWith('sb-'))
 await signOut(a.page)
-await signIn(a.page, 'admin')
+await signIn(a.page, base, 'admin')
 const asAdmin = await api(a.page, `/api/rsvps/${target.id}`)
 check(going(asAdmin, 'jordan'), 'the administrator sees the member\'s RSVP (same visitor)')
 const carried = await htmlTheme(a.page)
@@ -179,7 +174,7 @@ await replay.close()
 const adminLook = await api(a.page, '/api/profile/preferences', { method: 'PATCH', body: JSON.stringify({ theme_id: 'prism', appearance_mode: 'dark' }) })
 check(adminLook.status === 200, 'the administrator changes the appearance', JSON.stringify(adminLook))
 await signOut(a.page)
-await signIn(a.page, 'member')
+await signIn(a.page, base, 'member')
 const backLook = await htmlTheme(a.page)
 check(backLook[0] === 'prism' && backLook[1] === 'dark', 'the appearance follows the visitor back to the member', JSON.stringify(backLook))
 await a.page.reload()
@@ -220,7 +215,7 @@ await a.page.getByRole('button', { name: 'Reset demo' }).click()
 await a.page.getByRole('dialog').getByRole('button', { name: 'Reset demo' }).click()
 await a.page.waitForURL((u) => u.pathname === '/auth/login', { timeout: 60000 })
 check(await a.page.getByText('The demo was reset').isVisible(), 'reset returns to the chooser with a confirmation')
-await signIn(a.page, 'member')
+await signIn(a.page, base, 'member')
 check(await welcomeOpens(a.page), 'after reset the introduction offers the appearance choice again')
 check((await api(a.page, '/api/profile/preferences')).body?.theme_id === null, 'after reset no theme is chosen')
 await a.page.keyboard.press('Escape')
