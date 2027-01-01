@@ -80,8 +80,8 @@ export function FestivalLookDialog({ festivalId, name, branding, days, onClose, 
     setSaving(true)
     setError('')
     try {
-      const logoUrl = logo.file ? await uploadImage('poster', logo.file) : logo.url
-      const bannerUrl = banner.file ? await uploadImage('poster', banner.file) : banner.url
+      const logoUrl = logo.file ? await uploadImage('festival', logo.file) : logo.url
+      const bannerUrl = banner.file ? await uploadImage('festival', banner.file) : banner.url
       const response = await fetch(`/api/series/${festivalId}/festival/branding`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ logo_url: logoUrl, banner_url: bannerUrl, stage_colors: colours }),

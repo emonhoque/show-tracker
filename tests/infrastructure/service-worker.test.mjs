@@ -456,6 +456,16 @@ test('a poster or a Spotify picture is asked for once, and then shown from the d
   assert.equal(box.log.fetched.length, 3, 'a replaced poster has another address and is asked for')
 })
 
+test('the pictures of artists, venues, groups and festivals are kept like posters, now that each has a folder of its own', async () => {
+  const box = boot()
+  box.world.next = () => optimized()
+  const folders = ['posters', 'artists', 'venues', 'groups', 'festivals']
+  for (const folder of folders) for (let times = 0; times < 2; times++) await show(box, picture(POSTER.replace('/posters/', `/${folder}/`)))
+  assert.equal(box.log.fetched.length, folders.length)
+  for (const near of ['/artists-private/', '/x/artists/', '/preview-artwork/']) await show(box, picture(POSTER.replace('/posters/', near)))
+  assert.equal(box.log.puts.filter((entry) => entry.cache === PICTURES).length, folders.length)
+})
+
 test('no other picture is kept: merchandise, avatars, files of this site, other hosts, or an address with anything more in it', async () => {
   const box = boot()
   box.world.next = () => optimized()

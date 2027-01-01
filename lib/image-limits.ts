@@ -37,6 +37,7 @@ export const UPLOAD_HINT = `JPEG, PNG, WebP (up to ${ORIGINAL_LIMIT_LABEL}; larg
  */
 export const UPLOAD_SERVER_MESSAGES = {
   noFile: 'No file provided',
+  unknownKind: 'That image cannot be uploaded here. Reload the page and try again.',
   invalidType: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.',
   tooLarge: `The image is too large to upload (${UPLOAD_LIMIT_LABEL} maximum after resizing).`,
   notReceived: 'The image did not arrive. Choose it again, then retry.',

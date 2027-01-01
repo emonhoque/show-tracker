@@ -90,22 +90,23 @@ test('new names are <prefix>/YYYY/MM/<unique> using the UPLOAD time in UTC, acro
   ]
   for (const [instant, expected] of cases) {
     assert.equal(paths.uploadMonthSegment(new Date(instant)), expected, instant)
-    for (const [kind, prefix] of [['poster', 'posters'], ['merch', 'merch']]) {
-      const name = paths.newUploadPath(kind, 'jpg', new Date(instant), () => 0.123456789)
-      assert.equal(name, `${prefix}/${expected}/${new Date(instant).getTime()}-${(0.123456789).toString(36).substring(2)}.jpg`)
+    for (const [kind, prefix] of Object.entries(paths.UPLOAD_PREFIX)) {
+      const name = paths.newUploadPath(kind, 'jpg', new Date(instant), () => '0af3')
+      assert.equal(name, `${prefix}/${expected}/${new Date(instant).getTime()}-0af3.jpg`)
       assert.deepEqual(paths.parseUploadPath(name), { kind, layout: 'nested' })
     }
   }
 })
 
-test('names stay unique and poster and merchandise follow one convention', () => {
+test('names stay unique and every kind follows one convention', () => {
   const at = new Date('2026-12-11T12:00:00Z')
   const names = new Set()
-  for (let i = 0; i < 500; i++) for (const kind of ['poster', 'merch']) names.add(paths.newUploadPath(kind, 'png', at))
-  assert.equal(names.size, 1000, 'same millisecond, same month: the random part keeps every name distinct')
+  const kinds = Object.keys(paths.UPLOAD_PREFIX)
+  for (let i = 0; i < 500; i++) for (const kind of kinds) names.add(paths.newUploadPath(kind, 'png', at))
+  assert.equal(names.size, 500 * kinds.length, 'same millisecond, same month: the random part keeps every name distinct')
   const shape = (name) => name.replace(/^[a-z]+/, 'X').replace(/\d+-[a-z0-9]+/, 'N')
-  assert.equal(shape(paths.newUploadPath('poster', 'webp', at)), shape(paths.newUploadPath('merch', 'webp', at)))
-  assert.notEqual(paths.newUploadPath('poster', 'png', at, () => 0.5), paths.newUploadPath('poster', 'png', new Date(at.getTime() + 1), () => 0.5))
+  assert.equal(new Set(kinds.map((kind) => shape(paths.newUploadPath(kind, 'webp', at)))).size, 1)
+  assert.notEqual(paths.newUploadPath('poster', 'png', at, () => 'a'), paths.newUploadPath('poster', 'png', new Date(at.getTime() + 1), () => 'a'))
 })
 
 test('legacy flat names and new nested names are both recognised; avatars, imports and anything odd are not', () => {
@@ -114,6 +115,7 @@ test('legacy flat names and new nested names are both recognised; avatars, impor
   assert.deepEqual(paths.parseUploadPath('posters/2026/12/1733900000000-abc123.jpg'), { kind: 'poster', layout: 'nested' })
   assert.deepEqual(paths.parseUploadPath('merch/2027/01/1733900000000-abc123.png'), { kind: 'merch', layout: 'nested' })
   for (const odd of [
+    'artists/1733900000000-abc123.png', 'groups/1-a.png', // never stored flat
     'posters/import-3f2a6a0e-0000-4000-8000-000000000000-0123456789abcdef.png', // Bulk Import objects keep their own flat convention
     `avatars/${'a'.repeat(64)}/3f2a6a0e-0000-4000-8000-000000000000.webp`,
     'posters/2026/13/1-a.png', 'posters/2026/00/1-a.png', 'posters/26/12/1-a.png', 'posters/2026/12/extra/1-a.png',
@@ -178,6 +180,7 @@ test('the processed-image limit is enforced on the server: 4,000,000 bytes pass,
 test('an oversized request is refused from Content-Length before its body is read', async () => {
   let read = false
   const request = {
+    url: 'http://localhost/api/upload',
     headers: new Headers({ 'content-length': String(limits.MAX_UPLOAD_REQUEST_BYTES + 1) }),
     formData: async () => { read = true; return new FormData() },
   }
@@ -213,7 +216,7 @@ test('a body that did not arrive says so, never "too large", and a signed-out ca
     globalThis.uploadTest.puts.length = 0
     let read = false
     for (const route of [uploadPoster, uploadMerch]) {
-      const response = await route({ headers: new Headers(), formData: async () => { read = true; return new FormData() } })
+      const response = await route({ url: 'http://localhost/api/upload', headers: new Headers(), formData: async () => { read = true; return new FormData() } })
       assert.equal(response.status, 401)
       assert.equal((await response.json()).error, 'Unauthorized')
       assert.equal((await route(form(file(sized(100))))).status, 401)

@@ -62,6 +62,7 @@ const stubs = {
   '@/components/DuplicateShowDialog': 'export const DuplicateShowDialog = () => null',
   '@vercel/blob': `
     export const list = async () => ({ blobs: [], hasMore: false });
+    export const head = async () => { throw new Error('no such file') };
     export const put = (...args) => globalThis.routeTestBlob.put(...args)
     export const del = (...args) => globalThis.routeTestBlob.del(...args)
     export const head = async () => { throw new Error("no such file") }

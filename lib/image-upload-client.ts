@@ -197,7 +197,11 @@ export async function prepareImageForUpload(file: File): Promise<PreparedImage> 
 
 // ---- Sending it -------------------------------------------------------------------------------------------------------
 
-const ROUTES: Record<UploadKind, string> = { poster: '/api/upload-poster', merch: '/api/upload-merch-image' }
+/** Where each kind is sent. The server decides the folder from the kind (lib/blob-paths.ts). */
+const ROUTES: Record<UploadKind, string> = {
+  poster: '/api/upload-poster', artist: '/api/upload-poster?kind=artist', venue: '/api/upload-poster?kind=venue', group: '/api/upload-poster?kind=group',
+  festival: '/api/upload-poster?kind=festival', merch: '/api/upload-merch-image',
+}
 const KNOWN_SERVER_MESSAGES: ReadonlySet<string> = new Set(Object.values(UPLOAD_SERVER_MESSAGES))
 
 function failureFor(status: number, serverMessage: unknown): ImageUploadError {

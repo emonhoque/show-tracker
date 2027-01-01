@@ -92,7 +92,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
     try {
       let artwork = artworkUrl
       if (selectedFile) {
-        artwork = await uploadImage('poster', selectedFile)
+        artwork = await uploadImage('group', selectedFile)
       }
       const response = await (series ? fetch : fetchNew)(series ? `/api/series/${series.id}` : '/api/series', {
         method: series ? 'PATCH' : 'POST',

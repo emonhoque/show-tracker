@@ -436,7 +436,10 @@ const KEPT_SIZE = 'X-Kept-Size';
 // In the assets cache: when the pictures were last cleaned up, so that a worker started again does not do it at once.
 const PICTURES_CLEANED = '/__pictures-cleaned';
 
-/** The key of a picture that may be kept: one of this site's optimized posters or Spotify pictures, whatever deployment asks. Else null. */
+// The folders of pictures everybody sees (lib/blob-paths.ts): shows, artists, venues, groups and festivals. Never merchandise or profile pictures.
+const SHARED_PICTURES = /^\/(?:posters|artists|venues|groups|festivals)\//;
+
+/** The key of a picture that may be kept: one of this site's optimized shared or Spotify pictures, whatever deployment asks. Else null. */
 function pictureKey(url) {
   if (url.pathname !== '/_next/image') return null;
   const names = [...url.searchParams.keys()].filter((name) => name !== 'dpl');
@@ -444,8 +447,8 @@ function pictureKey(url) {
   let source;
   try { source = new URL(url.searchParams.get('url')); } catch { return null; } // a file of this site
   if (source.protocol !== 'https:' || source.search) return null;
-  const poster = /\.public\.blob\.vercel-storage\.com$/.test(source.hostname) && source.pathname.startsWith('/posters/');
-  if (!poster && !(source.hostname === 'i.scdn.co' && source.pathname.startsWith('/image/'))) return null;
+  const shared = /\.public\.blob\.vercel-storage\.com$/.test(source.hostname) && SHARED_PICTURES.test(source.pathname);
+  if (!shared && !(source.hostname === 'i.scdn.co' && source.pathname.startsWith('/image/'))) return null;
   return url.origin + '/_next/image?' + ['url', 'w', 'q'].map((name) => name + '=' + encodeURIComponent(url.searchParams.get(name))).join('&');
 }
 
