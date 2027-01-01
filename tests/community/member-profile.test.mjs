@@ -2,9 +2,12 @@
 // the page says and leaves out for members with much, little or nothing to show. Rendered with the shared jsdom harness; the reads are
 // covered in tests/shows-and-attendance/attendance-finance.test.mjs and against the real database functions in tests/db.
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { mock } from 'node:test'
 import { createElement } from 'react'
 import { root, json, mount } from '../helpers/ui/route-harness.mjs'
+
+// A fixed day late in a year: on the real one these checks would fail around New Year and while the year's shows are still to come.
+mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-15T17:00:00Z') })
 
 const load = (path) => import(new URL(path, root).href)
 const { RECENT, SHOWN_WHOLE, featuredEntries, profileBadges } = await load('lib/achievements/featured.ts')

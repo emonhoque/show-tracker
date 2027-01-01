@@ -161,7 +161,7 @@ export async function personalExportChecks(db, ok) {
 
   // The profile card (FT-0213) reads the same two members: what the picture may be drawn from, under the same grants and RLS.
   const { readProfileCardSource } = await import('../../../lib/artwork/profile-card/source.server.ts')
-  const cardOf = (user, asked = user) => readProfileCardSource(api.client('authenticated', user), asked)
+  const cardOf = (user, asked = user) => readProfileCardSource(api.client('authenticated', user), asked, new Date('2026-12-15T17:00:00Z'))
   await step('a profile card is drawn from the member’s own shows, favorites, artists they really saw, goals and bucket list', async () => {
     api.requests.length = 0
     const card = await cardOf(BEN)

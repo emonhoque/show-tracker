@@ -1,8 +1,11 @@
 // Recap 2.0 rendering: Personal and Community views, tabs, rankings, badges, the month chart, all-time, empty states and stale-response handling.
 // Rendered with the shared jsdom harness (tests/helpers/ui/route-harness.mjs): real pages, stubbed fetch, no network.
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { mock } from 'node:test'
 import { root, profile, json, pending, mount, failure, page, alertText, selectTab, selectedTab } from '../helpers/ui/route-harness.mjs'
+
+// A fixed day late in a year: on the real one these checks would fail around New Year and while the year's shows are still to come.
+mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-15T17:00:00Z') })
 
 // ---- Recap (Phase 8 and its refinement) -----------------------------------------------------------------------------
 

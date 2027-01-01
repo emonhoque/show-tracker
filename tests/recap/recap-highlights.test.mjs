@@ -1,8 +1,11 @@
 // Recap's highlights, poster stacks and count groups (V2.2): who leads and who is tied, what is left unsaid, which shows a
 // highlight lights up, one poster for one attended show, and the size of a stack. Synthetic fixtures only.
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { mock } from 'node:test'
 import { page, mount, json, profile } from '../helpers/ui/route-harness.mjs'
+
+// A fixed day late in a year: on the real one these checks would fail around New Year and while the year's shows are still to come.
+mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-15T17:00:00Z') })
 
 const { buildRecap, buildLifetimeRecap } = await import('../../lib/recap-stats.ts')
 const { groupRanking, hiddenCounts } = await import('../../lib/recap-ranking.ts')
