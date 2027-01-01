@@ -225,6 +225,22 @@ const PINNED_INCREMENTAL = {
   '20270123000600_old_discord_tables.sql': '0c01651511fc7c1ec36a06443058ee27d7829113b6e75dc75716fd082ba1e23b',
   '20270123000700_account_records.sql': '4f32bd635c1db02ef1cd92834bbfd687ad20b587d707aa6f15614fd20870a6e8',
   '20270124000000_presale_reminders.sql': '6afc828cb5414f2c2f6cd463c2c9fc2b3c4525f793cc256d9f5c748594d86a11',
+  '20270125000000_answer_visibility.sql': '8d4c7e49c1a4b19b920ac10d9a66f29000c7dac2b5b2ff88b946e70ccd72897f',
+  '20270125000100_field_rules.sql': '9761de3ce2d567b8cea4e06a680ee9183021b5e329a25897199b904df5598d93',
+  '20270125000200_member_usage.sql': '463a0b6fafbf41bfb3db81ec70edfbcbec9645c6712ce1119c98682d559268ba',
+  '20270125000300_unused_functions.sql': '5cfc525cd8b50bc2ca9980c4f8c291876f609f9ca3db131eb5f9662aa6bd9459',
+  '20270125000400_announcements_on_request.sql': 'e8b5441964da986fcc205d4f6735c6a782bf212e441ac72c9a36cdb4fa390ad1',
+  '20270126000000_removal_waits_for_review.sql': '01daecf9c56f54784ee61a1c8d41e7089b6b48408753e2004ac49e83bafa6ecd',
+  '20270126000100_account_record_order.sql': 'e2341fa9e110176603fa601b9d51efbef54e6e8e6aa5f9690391deeeec400436',
+  '20270126000200_stop_deletion_at_request.sql': '3dc7c298d064fad56205f4092c985abaa6d14cea337b5fc3dcaf9a236794ec47',
+  '20270126000300_account_records_seal.sql': 'c3ecdcfbde2a0d5577e9dc9defeaf01e8ea8333136970a4379e35e0c76f83164',
+  '20270127000000_offline_copy_version.sql': '780c58f7dad7014aacd923783a212e238b079d1b766dc5601e217f5e7435a5f7',
+  '20270127000100_admin_alerts.sql': '81c25e1a9dbdbd8526f0a61cbc2adf6b083a3c6657baf8194a8d242f1ba1ecc7',
+  '20270128000000_member_goals_concurrency.sql': '2d4e3a44bc0353765c51abb7b4d1fa3d37e9c744eea9d10c24c9429965a8d35f',
+  '20270129000000_feature_usage.sql': 'ba0d89b79e3ae0d6fc5ac0d0e1c80e1af71f617b7ebe0a10f7461d28195e1db4',
+  '20270130000000_last_active.sql': '7fd2def572f6a4c0109c1d8611d52a01970d74c51e034b1e013003bcee93c41e',
+  '20270131000000_presale_cancelled_show.sql': '541504093ee71f0ef52262464c06fcdd40371f1936f91eee56ac7a3020554f2c',
+  '20270201000000_spotify_metadata_refresh.sql': 'c4f66f7852f8c0485b5325923bd907bf784491f6b7bcadae62731451ded09c23',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

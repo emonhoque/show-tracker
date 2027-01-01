@@ -1,4 +1,4 @@
--- MIG-195 (provisional; after provisional presale migration 20270131000000_presale_cancelled_show.sql):
+-- MIG-195 (V2.3.9, after MIG-194):
 -- Spotify Metadata Refresh (FT-0414, DEC-1083): extends FT-0396 (MIG-119) into one unified refresh job for
 -- artists (pictures, plus differing Spotify names shown to administrators), releases (name, kind, date, track count,
 -- picture and credits, preserving artist_id and Apple Music links), and Top Picks music_references (name, artists,
@@ -171,7 +171,8 @@ begin
     where d.status = 'pending' and not exists (
       select 1 from public.releases r
         where r.spotify_id = d.release_spotify_id and r.release_date between v_today - 2 and v_today
-          and private.release_credits_tracked_artist(r.artist_id, r.artists));
+          and private.release_credits_tracked_artist(r.artist_id, r.artists)
+          and not exists (select 1 from private.spotify_refresh_release_checks c where c.release_id = r.id and c.suppress_announcement));
 
   select t.guild_id, t.channel_id, t.announce_from into v_guild, v_channel, v_from from private.discord_destination('releases') t;
   if v_guild is null or v_channel is null or v_from is null then
@@ -643,10 +644,18 @@ begin
   if p_pause_reason is not null and p_pause_reason not in ('rate_limited', 'quota_exceeded') then
     raise exception using errcode = '22023', message = 'Invalid pause reason.';
   end if;
+  -- Begin locks settings before taking a lease. Use the same order when finishing.
+  perform 1 from private.spotify_refresh_settings s where s.id for update;
+  if not exists (select 1 from public.job_runs r where r.id = p_run_id and r.job = 'artist-pictures') then
+    return false;
+  end if;
   v_done := public.finish_job_run(p_run_id, p_status, p_summary, p_error);
+  if not v_done then
+    return false;
+  end if;
   if p_pause_reason is not null and p_pause_seconds is not null and p_pause_seconds > 0 then
     update private.spotify_refresh_settings s
-       set paused_until = greatest(coalesce(s.paused_until, '-infinity'::timestamptz), now() + make_interval(secs => least(p_pause_seconds, 172800))),
+       set paused_until = greatest(coalesce(s.paused_until, '-infinity'::timestamptz), now() + make_interval(secs => p_pause_seconds)),
            pause_reason = p_pause_reason
      where s.id;
   end if;

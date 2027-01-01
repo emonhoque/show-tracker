@@ -187,7 +187,9 @@ export async function spotifyRefreshChecks(db, ok) {
     ))).r
     const retryRun = await begin('administrator', true)
     const hasFailed = retryRun.items.some((item) => item.id === refTrack && item.kind === 'reference')
-    await finish(retryRun.run_id, 'failed', { failed: 1 }, 'spotify_quota_exceeded', 3600, 'quota_exceeded', 1, { failed_count: 1 })
+    await finish(retryRun.run_id, 'failed', { failed: 1 }, 'spotify_quota_exceeded', 259200, 'quota_exceeded', 1, { failed_count: 1 })
+    const duplicate = await finish(retryRun.run_id, 'failed', { failed: 1 }, 'spotify_quota_exceeded', 259200, 'quota_exceeded', 1, { failed_count: 1 })
+    const pause = await one("select paused_until > now() + interval '71 hours' as respects_provider from private.spotify_refresh_settings")
     const blockedScheduled = await begin('scheduled', false)
     const blockedManual = await begin('administrator', false)
     const blockedRetry = await begin('administrator', true)
@@ -195,6 +197,7 @@ export async function spotifyRefreshChecks(db, ok) {
     const totals = (await member(ADMIN, () => one('select public.admin_spotify_refresh_daily_totals(30) r'))).r
     return f === 'failed' && hasFailed
       && blockedScheduled.status === 'disabled'
+      && duplicate === false && pause.respects_provider === true
       && blockedManual.status === 'waiting' && blockedManual.pause_reason === 'quota_exceeded'
       && blockedRetry.status === 'waiting' && blockedRetry.pause_reason === 'quota_exceeded'
       && status.coverage.artists.name_mismatches === 1 && status.name_mismatches[0].spotify_name === 'Linked Act (New Name)'

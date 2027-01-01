@@ -45,13 +45,29 @@ function parseRetryAfter(header: string | null): number | undefined {
 }
 
 async function readQuotaExceeded(response: Response): Promise<boolean> {
+  const reader = response.body?.getReader()
+  if (!reader) return false
+  const decoder = new TextDecoder()
+  let text = ''
+  let bytes = 0
   try {
-    const text = await response.text()
-    if (!text || text.length > 8192) return text.includes('QUOTA_EXCEEDED')
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      if (bytes > 8192) {
+        await reader.cancel().catch(() => {})
+        return false
+      }
+      text += decoder.decode(value, { stream: true })
+    }
+    text += decoder.decode()
     const parsed = JSON.parse(text) as { reason?: unknown; error?: { reason?: unknown } }
     return parsed?.error?.reason === 'QUOTA_EXCEEDED' || parsed?.reason === 'QUOTA_EXCEEDED'
   } catch {
     return false
+  } finally {
+    reader.releaseLock()
   }
 }
 

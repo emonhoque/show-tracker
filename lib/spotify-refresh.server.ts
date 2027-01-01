@@ -1,6 +1,8 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { ADMIN_TIME_ZONE } from '@/lib/admin-time'
+import { shiftDay } from '@/lib/show-calendar'
 import { getAlbum, getArtist, getSpotifyItem, SpotifyError } from '@/lib/spotify'
 import type { SpotifyRelease } from '@/lib/types'
 
@@ -66,22 +68,16 @@ interface BeginAnswer {
   pause_reason?: 'rate_limited' | 'quota_exceeded' | null
 }
 
-/** Whole seconds until the next 00:05 America/New_York (minimum 1h, maximum 48h), respecting any larger Retry-After. */
+/** Whole seconds until the next 00:05 America/New_York, with a one-hour minimum and any longer Retry-After. */
 export function quotaWaitSeconds(nowMs: number, retryAfter?: number): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: ADMIN_TIME_ZONE,
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(new Date(nowMs))
-  const num = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? '0')
-  const hour = num('hour') % 24
-  const minute = num('minute')
-  const second = num('second')
-  const elapsedToday = hour * 3600 + minute * 60 + second
-  const untilNextDay = Math.max(3600, 24 * 3600 - elapsedToday + 300)
-  return Math.min(48 * 3600, Math.max(untilNextDay, retryAfter ?? 0))
+  const today = formatInTimeZone(nowMs, ADMIN_TIME_ZONE, 'yyyy-MM-dd')
+  const next = fromZonedTime(`${shiftDay(today, 1)}T00:05:00`, ADMIN_TIME_ZONE).getTime()
+  return Math.max(3600, Math.ceil((next - nowMs) / 1000), providerWaitSeconds(retryAfter ?? 0))
+}
+
+function providerWaitSeconds(seconds: number): number {
+  // The database takes a PostgreSQL integer. Honour provider waits throughout its supported range.
+  return Math.min(seconds, 2_147_483_647)
 }
 
 function normalizeReleaseDate(date: string): string | null {
@@ -211,7 +207,7 @@ async function processItems(
             return { pauseSeconds: quotaWaitSeconds(clock(), error.retryAfter), pauseReason: 'quota_exceeded' }
           }
           run.error = 'spotify_busy'
-          const wait = Math.max(60, Math.min(error.retryAfter ?? 300, 48 * 3600))
+          const wait = Math.max(60, providerWaitSeconds(error.retryAfter ?? 300))
           return { pauseSeconds: wait, pauseReason: 'rate_limited' }
         }
         if (error.status === 401 || error.status === 403 || (error.kind === 'rejected' && error.status === undefined)) {

@@ -1,4 +1,4 @@
--- Provisional migration (unassigned number after MIG-193, V2.3.9 DR-560 point 4).
+-- MIG-194 (V2.3.9, DR-560 point 4): cancelled-show presales.
 --
 -- Refuse creating or editing presales for cancelled shows (matching set_my_rsvp / set_my_guests and
 -- sync_show_lifecycle, which cancels upcoming presales when a show is cancelled), and ensure
@@ -35,7 +35,8 @@ begin
   if not (select private.is_member()) then
     raise exception 'Show not found' using errcode = 'P0002';
   end if;
-  select s.lifecycle_status into v_lifecycle from public.shows s where s.id = p_show_id;
+  -- Serialize with the lifecycle update, which locks the show before cancelling its presales.
+  select s.lifecycle_status into v_lifecycle from public.shows s where s.id = p_show_id for share;
   if not found then
     raise exception 'Show not found' using errcode = 'P0002';
   end if;

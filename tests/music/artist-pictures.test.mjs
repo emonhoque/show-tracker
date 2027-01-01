@@ -148,6 +148,8 @@ test('rate limit (429) vs QUOTA_EXCEEDED: stops immediately and sets the appropr
   assert.deepEqual([rateLimited.result.status, rateLimited.result.error, rateLimited.result.pauseReason, rateLimited.asked.length], ['failed', 'spotify_busy', 'rate_limited', 1])
   assert.equal(rateLimited.finished.p_pause_seconds, 120)
   assert.equal(rateLimited.finished.p_pause_reason, 'rate_limited')
+  const longWait = await run([artistItem(1)], { onArtist: () => failure(429, { retryAfter: 259_200 }) })
+  assert.equal(longWait.finished.p_pause_seconds, 259_200)
 
   const quota = await run([artistItem(1), releaseItem(1)], {
     onArtist: () => failure(429, { quotaExceeded: true }),
@@ -160,6 +162,12 @@ test('rate limit (429) vs QUOTA_EXCEEDED: stops immediately and sets the appropr
   const nyNoon = Date.parse('2026-12-31T17:00:00Z') // 12:00 EST -> ~12h 5m until next NY day
   const wait = quotaWaitSeconds(nyNoon)
   assert.ok(wait > 12 * 3600 && wait < 12.2 * 3600, `expected ~12h wait, got ${wait}`)
+  // The clocks move forward between this afternoon and tomorrow in New York.
+  const beforeSpringChange = Date.parse('2026-03-08T04:00:00Z')
+  assert.equal(quotaWaitSeconds(beforeSpringChange), 3900)
+  const springChange = Date.parse('2026-03-08T05:00:00Z')
+  assert.equal(quotaWaitSeconds(springChange), 23 * 3600 + 300)
+  assert.equal(quotaWaitSeconds(nyNoon, 259_200), 259_200)
 })
 
 test('credential refusal stops immediately without marking items gone', async () => {
