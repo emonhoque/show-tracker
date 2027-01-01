@@ -52,7 +52,7 @@ function PlanTags({ show }: { show: MyShow }) {
   return (
     <span className="night-tags">
       {show.status === 'maybe' && <Badge variant="outline">Maybe</Badge>}
-      <Badge variant="info">{formatDaysUntilShow(show.date_time)}</Badge>
+      <Badge variant="info">{show.ongoingUntil ? 'Happening now' : formatDaysUntilShow(show.date_time)}</Badge>
       {show.ticket === 'secured' && <Badge variant="neutral"><TicketCheck aria-hidden="true" />Ticket secured</Badge>}
       {show.ticket === 'not_yet' && show.status === 'going' && <Badge variant="warning">No ticket yet</Badge>}
     </span>
@@ -102,7 +102,7 @@ export const Night = memo(function Night({ show, isPast, memberId, chosen, onCho
         </div>
         {beside ? <ChevronRight aria-hidden="true" className="night-chevron" /> : <ChevronDown aria-hidden="true" className="night-chevron" data-open={open ? '' : undefined} />}
       </div>
-      {!beside && open && <div id={panelId} className="night-inside"><NightDetails show={show} isPast={isPast} onAddMerch={onAddMerch} /></div>}
+      {!beside && open && <div id={panelId} className="night-inside"><NightDetails show={show} isPast={isPast || Boolean(show.ongoingUntil)} onAddMerch={onAddMerch} /></div>}
     </li>
   )
 })
@@ -124,7 +124,7 @@ export function ChosenNight({ show, isPast, onAddMerch }: { show: MyShow; isPast
           {!isPast && <PlanTags show={show} />}
         </div>
       </div>
-      <NightDetails key={show.id} show={show} isPast={isPast} beside onAddMerch={onAddMerch} />
+      <NightDetails key={show.id} show={show} isPast={isPast || Boolean(show.ongoingUntil)} beside onAddMerch={onAddMerch} />
     </>
   )
 }

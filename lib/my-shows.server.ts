@@ -10,7 +10,8 @@ import { nightNotes } from '@/lib/night-notes'
 import { VENUE_PLACE_EMBED, type VenuePlace } from '@/lib/place-label'
 import { rsvpDisplayName } from '@/lib/rsvp-display'
 import { showYear } from '@/lib/show-calendar'
-import { isPending, LIFECYCLE_COLUMNS, type LifecycleStatus } from '@/lib/show-lifecycle'
+import { isPending, LIFECYCLE_COLUMNS, ongoingListCutoff, type LifecycleStatus } from '@/lib/show-lifecycle'
+import { readShowListTiming } from '@/lib/show-list-timing.server'
 import { LINEUP_LINKS, withCurrentLineupArtists } from '@/lib/show-read'
 import { bySlot, LINEUP_COLUMNS, memberDirectory, readAll, readAttendanceMembers, type StatisticsLineupRow } from '@/lib/statistics-read'
 import type { TicketStatus } from '@/lib/tickets'
@@ -35,8 +36,8 @@ interface Row {
  */
 export async function readMyShows(db: SupabaseClient, userId: string, year: number | 'all', now: Date): Promise<MyShows> {
   void memberDirectory(db)
-  const when = periodFilter(year, now)
-  const [facts, rows] = await Promise.all([
+  const when = periodFilter(year, new Date(ongoingListCutoff(now)))
+  const [facts, rows, { ongoing }] = await Promise.all([
     readAttendedFacts(db, userId, now),
     readAll<Row>((from, to) => {
       let query = db.from('shows')
@@ -45,13 +46,14 @@ export async function readMyShows(db: SupabaseClient, userId: string, year: numb
       if (when) query = query.or(`${when},lifecycle_status.eq.postponed`)
       return query.order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: { message: string } | null; count: number | null }>
     }, (row) => row.id),
+    readShowListTiming(db, now),
   ])
-  const ahead = rows.filter((row) => isAhead(row, now))
+  const ahead = rows.filter((row) => isAhead(row, now) || ongoing.has(row.id))
   const pending = rows.filter((row) => isPending(row, now))
-  const went = rows.filter((row) => row.mine[0]?.status === 'going' && tookPlace(row, now) && (year === 'all' || showYear(row.date_time, row.zone?.time_zone) === year))
+  const went = rows.filter((row) => !ongoing.has(row.id) && row.mine[0]?.status === 'going' && tookPlace(row, now) && (year === 'all' || showYear(row.date_time, row.zone?.time_zone) === year))
   const people = await readAttendanceMembers(db, [...ahead, ...pending, ...went].flatMap((row) => row.going ?? []))
   const names = new Map(Array.from(people, ([id, member]) => [id, member.display_name]))
-  const notes = nightNotes(facts, ahead.map((row) => ({ id: row.id, startsAt: row.date_time, lead: artistsAtShow([...(row.lineup ?? [])].sort(bySlot))[0] ?? null, going: row.mine[0].status === 'going' })))
+  const notes = nightNotes(facts, ahead.filter((row) => !ongoing.has(row.id)).map((row) => ({ id: row.id, startsAt: row.date_time, lead: artistsAtShow([...(row.lineup ?? [])].sort(bySlot))[0] ?? null, going: row.mine[0].status === 'going' })))
 
   const present = (list: Row[], isAhead: boolean): MyShow[] => withCurrentLineupArtists(list).map((row) => ({
     id: row.id, slug: row.slug, title: row.title, date_time: row.date_time, lifecycle_status: row.lifecycle_status, rescheduled_from: row.rescheduled_from, time_local: row.time_local, venue: row.venue, city: row.city,
@@ -62,6 +64,7 @@ export async function readMyShows(db: SupabaseClient, userId: string, year: numb
     going: [...(row.going ?? [])].sort((a, b) => (a.updated_at === b.updated_at ? (a.id < b.id ? -1 : 1) : a.updated_at < b.updated_at ? -1 : 1))
       .map((rsvp) => ({ userId: rsvp.user_id, displayName: rsvpDisplayName({ ...rsvp, show_id: row.id } as Parameters<typeof rsvpDisplayName>[0], names), ...(rsvp.user_id ? { username: people.get(rsvp.user_id)?.username ?? null } : {}) })),
     festival: row.series?.type === 'festival' ? { id: row.series.id, slug: row.series.slug, name: row.series.name } : null,
+    ongoingUntil: ongoing.get(row.id),
     note: notes.get(row.id) ?? null,
   }))
   return { upcoming: present(ahead, true), past: present(went.reverse(), false), pending: present(pending, true) }

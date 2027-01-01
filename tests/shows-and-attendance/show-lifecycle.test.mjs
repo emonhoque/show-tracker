@@ -9,7 +9,7 @@ import { LIFECYCLE_CASES } from '../helpers/fixtures/show-lifecycle-cases.mjs'
 
 const { hasShowStarted, isAttended } = await import('../../lib/attendance.ts')
 const { showDay } = await import('../../lib/show-calendar.ts')
-const { scheduledEnd } = await import('../../lib/show-lifecycle.ts')
+const { ongoingListEnd, scheduledEnd } = await import('../../lib/show-lifecycle.ts')
 
 test('the table of cases holds in the application', () => {
   for (const { name, start, day, past, ahead, timetable, ends } of LIFECYCLE_CASES) {
@@ -18,6 +18,21 @@ test('the table of cases holds in the application', () => {
     assert.deepEqual([isAttended({ date_time: start }, 'going', new Date(past)), isAttended({ date_time: start }, 'maybe', new Date(past)), isAttended({ date_time: start }, 'going', new Date(ahead))], [true, false, false], name)
     assert.equal(scheduledEnd(timetable), ends === null ? null : Date.parse(ends), name)
   }
+})
+
+test('listing end uses a real performance end or four hours, independent of attendance', () => {
+  const show = { date_time: '2027-01-02T03:00:00Z' } // 10 pm in New York
+  const date = (value) => new Date(value)
+  const hall = { kind: 'set', starts_at: '2027-01-02T03:30:00Z', ends_at: '2027-01-02T04:30:00Z' }
+  const lateStage = { kind: 'set', starts_at: '2027-01-03T03:30:00Z', ends_at: '2027-01-03T07:30:00Z' }
+  const doors = { kind: 'doors', starts_at: show.date_time, ends_at: '2027-01-02T03:30:00Z' }
+  assert.equal(ongoingListEnd(show, [doors], date('2027-01-02T06:59:59Z')), '2027-01-02T07:00:00.000Z')
+  assert.equal(ongoingListEnd(show, [], date('2027-01-02T07:00:00Z')), null)
+  assert.equal(ongoingListEnd(show, [hall], date('2027-01-02T04:22:00Z')), '2027-01-02T04:30:00.000Z')
+  assert.equal(ongoingListEnd(show, [hall, lateStage], date('2027-01-03T07:00:00Z')), '2027-01-03T07:30:00.000Z')
+  assert.equal(ongoingListEnd({ ...show, lifecycle_status: 'cancelled' }, [hall], date('2027-01-02T04:00:00Z')), null)
+  assert.equal(ongoingListEnd({ ...show, lifecycle_status: 'postponed' }, [hall], date('2027-01-02T04:00:00Z')), null)
+  assert.equal(isAttended(show, 'going', date('2027-01-02T04:00:00Z')), true)
 })
 
 const root = fileURLToPath(new URL('../../', import.meta.url))

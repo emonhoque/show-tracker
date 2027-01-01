@@ -7,6 +7,7 @@ import { memberGet } from '@/lib/supabase/member-get'
 import { SERIES_COLUMNS } from '@/lib/series'
 import { seriesPatchSchema } from '@/lib/series-schemas'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
+import { markOngoingShows, readShowListTiming } from '@/lib/show-list-timing.server'
 import { memberDirectory, readAll } from '@/lib/statistics-read'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
@@ -43,8 +44,9 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
 
     // Every show of the group (MAINT-15 part B): complete pages, verified against the exact count, or a visible error.
     let rows: Array<Record<string, unknown> & { id: string }>
+    let timing: Awaited<ReturnType<typeof readShowListTiming>>
     try {
-      rows = await showsRead
+      ;[rows, timing] = await Promise.all([showsRead, readShowListTiming(supabase, new Date(), id.data)])
     } catch (showsError) {
       console.error('Database error:', showsError)
       return NextResponse.json({ error: 'Could not load shows in this group' }, { status: 500 })
@@ -52,7 +54,7 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     const shows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id)
     const branding = series.type === 'festival' ? brandingRead.data ?? null : null
     // `viewerId` is the caller's own id, so the page can write "You" for them.
-    return NextResponse.json({ series, shows, branding, viewerId: user.id }, { headers: PRIVATE })
+    return NextResponse.json({ series, shows: markOngoingShows(shows, timing.ongoing), branding, viewerId: user.id }, { headers: PRIVATE })
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

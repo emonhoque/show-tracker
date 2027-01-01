@@ -29,6 +29,7 @@ import { seriesPath } from '@/lib/show-share'
 import { venuePath } from '@/lib/entities'
 import { useRemembered } from '@/lib/page-memory'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
+import { Badge } from '@/components/ui/badge'
 
 interface ShowCardProps {
   show: Show
@@ -72,7 +73,8 @@ interface ShowCardProps {
 
 export function ShowCard({ show, isPast: started, rsvps, isAdmin = false, mayRecycle = isAdmin, onEdit, onDelete, onChangeStatus, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate, menuPlace }: ShowCardProps) {
   // A postponed show is still to come, whatever its old date. `went`: it is over and took place (FT-0293).
-  const isPast = started && show.lifecycle_status !== 'postponed'
+  const happening = Boolean(show.ongoingUntil)
+  const isPast = (started || happening) && show.lifecycle_status !== 'postponed'
   const goes = goesAhead(show), went = isPast && goes, cancelled = show.lifecycle_status === 'cancelled'
   const {
     loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, guestOffer, communityRef,
@@ -163,7 +165,8 @@ export function ShowCard({ show, isPast: started, rsvps, isAdmin = false, mayRec
             <div className="show-title-row">
               <Heading id={titleId} className="show-title">
                 {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link" prefetch={false}>{show.title}</Link> : show.title}
-                {went && <span className="show-past-label">Past</span>}
+                {went && !happening && <span className="show-past-label">Past</span>}
+                {happening && <Badge variant="info" className="ml-1.5 align-middle">Happening now</Badge>}
                 <ShowStatusBadge show={show} className="ml-1.5 align-middle" />
               </Heading>
               {!collapsed && menuPlace !== 'row' && <div className="show-menu-top"><ShowActionsMenu {...menu} placement="top" /></div>}

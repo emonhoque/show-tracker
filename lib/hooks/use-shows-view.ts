@@ -53,7 +53,8 @@ export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: b
   // Date order, then id (the server's own tie-break), so a series date fetched early sits where it belongs.
   const direction = sort === 'soonest' ? 1 : -1
   if (!viewingPast || groupingActive) {
-    displayShows.sort((a, b) => (Date.parse(a.date_time) - Date.parse(b.date_time)) * direction || a.id.localeCompare(b.id))
+    displayShows.sort((a, b) => (!viewingPast ? Number(Boolean(b.ongoingUntil)) - Number(Boolean(a.ongoingUntil)) : 0)
+      || (Date.parse(a.date_time) - Date.parse(b.date_time)) * direction || a.id.localeCompare(b.id))
   }
   // What each month of the whole list holds, in its direction. Upcoming is all here; Past comes counted from the server, since
   // most of it is not loaded. Null when that read failed and more is still to load: a count of part of a month would be wrong.

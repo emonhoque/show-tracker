@@ -14,6 +14,7 @@ export interface MyShow {
   slug: string | null
   title: string
   date_time: string
+  ongoingUntil?: string
   lifecycle_status?: LifecycleStatus | null
   rescheduled_from?: string | null
   /** The start time as entered for the venue ("20:00"). */

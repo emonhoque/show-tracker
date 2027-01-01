@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { NOT_POSTPONED, pastShowMonths, pastShowPage } from '@/lib/past-shows.server'
 import { logStatisticsError, memberDirectory } from '@/lib/statistics-read'
 import { PAST_RSVP_FILTERS } from '@/lib/show-list-filters'
+import { readShowListTiming } from '@/lib/show-list-timing.server'
 
 const sortModes = z.enum(['soonest', 'latest'])
 
@@ -31,20 +32,23 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
     const rsvp = PAST_RSVP_FILTERS.find((value) => value === rsvpParam)
     if (!rsvp) return NextResponse.json({ error: 'Invalid answer filter' }, { status: 400 })
     const narrowed = search !== '' || rsvp !== 'all'
-    const now = new Date().toISOString()
+    const instant = new Date()
+    const now = instant.toISOString()
+    const timing = await readShowListTiming(supabase, instant)
+    const ongoingIds = [...timing.ongoing.keys()]
 
     void memberDirectory(supabase)
     // `months=1` with the first page: what every month of the same list holds, in the same answer instead of a request of its
     // own, and read at the same time as the page. Without it the list still loads; the headings only lose their counts.
     const monthsRead = searchParams.get('months') === '1' && page === 1
-      ? pastShowMonths(supabase, user.id, { search, rsvp, now }).catch((error) => { logStatisticsError('past months', error); return null })
+      ? pastShowMonths(supabase, user.id, { search, rsvp, now, ongoing: timing.ongoing }).catch((error) => { logStatisticsError('past months', error); return null })
       : null
 
     let narrowedPage: { ids: string[]; total: number } | null = null
     if (narrowed) {
       try {
         // One database call answers the page and the total (MIG-098); a database without it reads every match, as before.
-        narrowedPage = await pastShowPage(supabase, user.id, { search, rsvp, sort: sort.data, now, offset, limit })
+        narrowedPage = await pastShowPage(supabase, user.id, { search, rsvp, sort: sort.data, now, offset, limit }, timing)
       } catch (error) {
         console.error('Database error:', error)
         return NextResponse.json({ error: 'Could not load past shows' }, { status: 500 })
@@ -53,13 +57,15 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
     const pageIds = narrowedPage?.ids ?? null
 
     // Sort across the full past list before paginating.
+    const past = () => {
+      const query = supabase.from('shows').select(SHOW_WITH_PEOPLE, { count: 'exact' }).lt('date_time', now).or(NOT_POSTPONED)
+      return ongoingIds.length ? query.not('id', 'in', `(${ongoingIds.join(',')})`) : query
+    }
     const { data: read, error: showsError, count: readCount } = pageIds && pageIds.length === 0
       ? { data: [], error: null, count: 0 }
       : await (pageIds
         ? supabase.from('shows').select(SHOW_WITH_PEOPLE, { count: 'exact' }).in('id', pageIds)
-        : supabase.from('shows').select(SHOW_WITH_PEOPLE, { count: 'exact' })
-          .lt('date_time', now)
-          .or(NOT_POSTPONED)
+        : past()
           .order('date_time', { ascending: sort.data === 'soonest' })
           .order('id', { ascending: true })
           .range(offset, offset + limit - 1))
@@ -92,9 +98,9 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
           .from('shows')
           .select(SHOW_WITH_PEOPLE)
           .in('series_id', seriesIds)
-          .lt('date_time', new Date().toISOString())
+          .lt('date_time', now)
           .or(NOT_POSTPONED)
-          .not('id', 'in', `(${rows.map((show) => show.id).join(',')})`)
+          .not('id', 'in', `(${[...rows.map((show) => show.id), ...ongoingIds].join(',')})`)
           .order('date_time', { ascending: sort.data === 'soonest' })
           .order('id', { ascending: true })
           .limit(SERIES_COMPLETION_LIMIT + 1)

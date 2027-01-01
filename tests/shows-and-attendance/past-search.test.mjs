@@ -59,6 +59,20 @@ test('a failure of the database function is raised', async () => {
   for (const code of ['PGRST202', 'XX000']) await assert.rejects(() => page(withFunction(() => [], { code, message: 'boom' })))
 })
 
+test('an ongoing match disappears before calculating filtered Past offsets and totals in both orders', async () => {
+  const timing = {
+    recent: new Map([['ongoing', '2027-01-01T22:00:00Z'], ['ended', '2027-01-01T21:00:00Z']]),
+    ongoing: new Map([['ongoing', '2027-01-02T01:00:00Z']]),
+  }
+  const options = { search: 'show', rsvp: 'going', now: '2027-01-02T00:00:00Z', limit: 2 }
+  const client = withFunction(({ p_sort, p_offset, p_limit }) => {
+    const ids = p_sort === 'latest' ? ['ongoing', 'ended', 'yesterday', 'old'] : ['old', 'yesterday', 'ended', 'ongoing']
+    return ids.slice(p_offset, p_offset + p_limit).map((id) => ({ id, total: ids.length }))
+  })
+  assert.deepEqual(await pastShowPage(client, 'me', { ...options, sort: 'latest', offset: 0 }, timing), { ids: ['ended', 'yesterday'], total: 3 })
+  assert.deepEqual(await pastShowPage(client, 'me', { ...options, sort: 'soonest', offset: 1 }, timing), { ids: ['yesterday', 'ended'], total: 3 })
+})
+
 // V2.2: what every month of the Past list holds, for the same search and answer filter.
 const { pastShowMonths } = await import(new URL('lib/past-shows.server.ts', root).href)
 const dated = (id, title, date_time, status, zone = null) => ({ ...show(id, title), date_time, venue_zone: zone && { time_zone: zone }, rsvps: status ? [{ status }] : [] })

@@ -1,7 +1,7 @@
 import { hasShowStarted, isAhead, tookPlace } from '@/lib/attendance'
 import { artistKey } from '@/lib/artist-attendance'
 import { selectAttendeeNames } from '@/lib/attendee-names'
-import { currentEdition, festivalEditions, goesAhead, type ShowLifecycle } from '@/lib/show-lifecycle'
+import { currentEdition, festivalEditions, goesAhead, isUpcomingListShow, type ShowLifecycle } from '@/lib/show-lifecycle'
 import { dayText } from '@/lib/day-text'
 import { displayPerformances, tagLabel } from '@/lib/lineup-display'
 import { showDay, appDay } from '@/lib/show-calendar'
@@ -74,8 +74,8 @@ export function groupForList(shows: readonly Show[], grouped: boolean): ShowList
 export function seriesArtwork(series: Pick<SeriesRef, 'artwork_url'>, shows: readonly Show[], now: Date = new Date()): string | null {
   if (series.artwork_url) return series.artwork_url
   const byTime = (a: Show, b: Show) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id)
-  const upcoming = shows.filter((show) => isAhead(show, now)).sort(byTime)
-  const rest = shows.filter((show) => !isAhead(show, now)).sort((a, b) => byTime(b, a))
+  const upcoming = shows.filter((show) => isUpcomingListShow(show, now)).sort(byTime)
+  const rest = shows.filter((show) => !isUpcomingListShow(show, now)).sort((a, b) => byTime(b, a))
   return [...upcoming, ...rest].find((show) => show.poster_url)?.poster_url ?? null
 }
 
@@ -131,11 +131,11 @@ const dayCount = (shows: readonly Show[]) => new Set(shows.map((show) => showDay
 export function summarizeSeries(all: readonly Show[], now: Date = new Date()): SeriesSummary {
   const held = all.filter(goesAhead)
   const shows = held.length > 0 ? held : all
-  const upcomingShows = held.filter((show) => isAhead(show, now))
+  const upcomingShows = held.filter((show) => isUpcomingListShow(show, now))
   const inOrder = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
   const placed = shows.filter(cityOf)
   const cities = new Set(placed.map(cityOf))
-  const going = upcomingShows.filter((show) => show.myStatus === 'going')
+  const going = held.filter((show) => isAhead(show, now) && show.myStatus === 'going')
   const attended = held.filter((show) => tookPlace(show, now) && show.myStatus === 'going')
   return {
     count: held.length,

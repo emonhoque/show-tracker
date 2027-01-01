@@ -38,8 +38,8 @@ import { ShowCard } from '@/components/ShowCard'
 import { ShowLineup } from '@/components/ShowLineup'
 import { useShowManagement } from '@/components/ShowManagement'
 import { dayText } from '@/lib/day-text'
-import { hasShowStarted, isAhead, tookPlace } from '@/lib/attendance'
-import { goesAhead, isPending } from '@/lib/show-lifecycle'
+import { hasShowStarted, tookPlace } from '@/lib/attendance'
+import { goesAhead, isPending, isUpcomingListShow } from '@/lib/show-lifecycle'
 import { offDates } from '@/lib/show-lifecycle-text'
 import { CompanionEntry } from '@/components/companion/CompanionEntry'
 import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
@@ -173,7 +173,7 @@ function FestivalYears({ years, current, viewerId, currentYear, lineupLast, rend
   const undecided = useIsClient() ? undefined : 'cards'
   const past = years.flatMap(entry => entry.shows).filter(show => tookPlace(show))
   const mine = asked && past.length > 0
-  const keep = (show: LoadedShow) => !mine || !tookPlace(show) || I_WENT.matches(show)
+  const keep = (show: LoadedShow) => !mine || !tookPlace(show) || isUpcomingListShow(show) || I_WENT.matches(show)
   const later = years.filter(entry => entry.year > current.year).flatMap(entry => entry.shows)
   const earlier = years.filter(entry => entry.year < current.year).reverse()
     .map(entry => ({ ...entry, shows: entry.shows.filter(keep) })).filter(entry => entry.shows.length > 0)
@@ -313,11 +313,12 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const accent = state.data.branding?.accent ?? null
     const viewerId = state.data.viewerId ?? null
     const orderedShows = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
-    const upcoming = orderedShows.filter(show => isAhead(show))
+    const now = new Date()
+    const upcoming = orderedShows.filter(show => isUpcomingListShow(show, now))
     // A postponed date has no day of its own until it gets one; a cancelled day of a festival stays on its day, marked.
     const festival = series.type === 'festival'
     const pending = orderedShows.filter(show => isPending(show) && (!festival || show.lifecycle_status === 'postponed'))
-    const past = orderedShows.filter(show => !isAhead(show) && !isPending(show))
+    const past = orderedShows.filter(show => !isUpcomingListShow(show, now) && !isPending(show, now))
     const dated = festival ? orderedShows.filter(show => !pending.includes(show)) : orderedShows
     const TypeIcon = TYPE_ICON[series.type ?? 'other'] ?? Layers
     const typeLabel = seriesTypeLabel(series.type)

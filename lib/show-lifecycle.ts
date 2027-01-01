@@ -111,6 +111,34 @@ export function scheduledEnd(entries: readonly TimedEntry[]): number | null {
   return end
 }
 
+const LIST_FALLBACK_HOURS = 4
+
+/** The first start that could still belong in Upcoming at this instant. */
+export function ongoingListCutoff(now: Date): string {
+  return new Date(now.getTime() - LATEST_END_HOURS * HOUR).toISOString()
+}
+
+/** Listing status uses published performance ends. Attendance and companion access use their own existing clocks. */
+export function ongoingListEnd(show: ShowLifecycle, entries: readonly TimedEntry[], now: Date): string | null {
+  if (!goesAhead(show)) return null
+  const start = time(show.date_time)
+  const current = now.getTime()
+  if (!Number.isFinite(start) || start > current) return null
+  const scheduled = scheduledEnd(entries.filter((entry) => {
+    const from = time(entry.starts_at)
+    const until = entry.ends_at ? time(entry.ends_at) : NaN
+    return from >= start - 24 * HOUR && from <= start + 36 * HOUR
+      && until > Math.max(start, from) && until <= from + 24 * HOUR
+  }))
+  const end = scheduled ?? start + LIST_FALLBACK_HOURS * HOUR
+  return current < end ? new Date(end).toISOString() : null
+}
+
+export function isUpcomingListShow(show: ShowLifecycle & { ongoingUntil?: string }, now: Date = new Date()): boolean {
+  const current = now.getTime()
+  return goesAhead(show) && (time(show.date_time) >= current || Boolean(show.ongoingUntil && time(show.ongoingUntil) > current))
+}
+
 /**
  * When a show is over, as an instant in milliseconds: the end its timetable gives, else `defaultHours` after the start.
  * A timetable that ends before the start (a data slip) never ends the show before it begins, and one left behind when the

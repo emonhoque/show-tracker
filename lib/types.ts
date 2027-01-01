@@ -45,6 +45,8 @@ export interface Show {
   slug?: string | null
   title: string
   date_time: string
+  /** Present in Upcoming for a show already in progress. */
+  ongoingUntil?: string
   time_local: string
   /** Postponed or cancelled by an administrator; null or absent means the show takes place (lib/show-lifecycle.ts, FT-0293). */
   lifecycle_status?: LifecycleStatus | null

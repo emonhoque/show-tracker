@@ -245,6 +245,23 @@ export function useShowLists({ enabled = true, pastSort, restoredPastPages, onSi
     }
   }, [fetchShows, wanted, first])
 
+  useEffect(() => {
+    if (!wanted || !enabled) return
+    const now = Date.now()
+    let next = Infinity
+    for (const show of upcomingShows) {
+      if (show.lifecycle_status) continue
+      const boundary = Date.parse(show.ongoingUntil ?? show.date_time)
+      if (boundary > now || show.ongoingUntil) next = Math.min(next, boundary)
+    }
+    if (!Number.isFinite(next) || next - now > 2_147_483_000) return
+    const timer = setTimeout(() => {
+      quiet.current = true
+      void fetchShows(pastShowsPagination.page)
+    }, Math.max(0, next - now) + 200)
+    return () => clearTimeout(timer)
+  }, [enabled, fetchShows, pastShowsPagination.page, upcomingShows, wanted])
+
   // A new search or answer filter reads the past list again from its first page, on the server.
   useEffect(() => {
     if (pastQuery.current.search === typed && pastQuery.current.rsvp === pastRsvp) return

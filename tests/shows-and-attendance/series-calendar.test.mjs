@@ -749,6 +749,7 @@ test('series page route: a missing series is 404; shows come back in date order 
   handleRequest = (url) => {
     seen.push(url)
     if (url.pathname.endsWith('/show_series')) return Response.json([{ id: SERIES, name: 'Tour', description: null, artwork_url: null }])
+    if (read(url).get('select')?.includes('schedule:show_schedule_items')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
     if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps') || url.pathname.endsWith('/rpc/my_show_self_delete_windows')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     // MAINT-15 part B: every show of the group, in complete pages verified against the exact count.
@@ -767,6 +768,7 @@ test('series page route: a missing series is 404; shows come back in date order 
   // A count the pages cannot reach is a visible error, never a silently shortened list.
   handleRequest = (url) => {
     if (url.pathname.endsWith('/show_series')) return Response.json([{ id: SERIES, name: 'Tour', description: null, artwork_url: null }])
+    if (read(url).get('select')?.includes('schedule:show_schedule_items')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     return Response.json([{ id: SHOW, title: 'T', date_time: '2030-01-01T00:00:00Z', rsvps: [], show_ticket_status: [], show_ticket_private: [], series: null }],
       { headers: { 'Content-Range': '0-0/2' } })
   }
@@ -901,17 +903,19 @@ test('past shows route: the grouped view adds series dates apart from the page, 
     // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
     if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps') || url.pathname.endsWith('/rpc/my_show_self_delete_windows')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     queries.push(url)
+    if (read(url).get('select')?.includes('schedule:show_schedule_items')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     if (read(url).get('series_id')?.startsWith('in.')) return Response.json([pageRow('extra1', SERIES), pageRow('extra2', SERIES)])
     return Response.json([pageRow('p1', SERIES), pageRow('p2', null)], { headers: { 'content-range': '0-1/45' } })
   }
   const plain = await (await pastRoute.GET(new Request('http://x/api/shows/past?page=1&limit=20&sort=latest'))).json()
-  assert.equal(queries.length, 1, 'the ungrouped request makes no extra query')
+  assert.equal(queries.length, 2, 'the ungrouped request reads ongoing timing and one page')
+  assert.ok(read(queries[0]).getAll('date_time').some((value) => value.startsWith('gte.')), 'timing uses a bounded recent window')
   assert.equal('seriesShows' in plain, false)
   queries.length = 0
   const grouped = await (await pastRoute.GET(new Request('http://x/api/shows/past?page=1&limit=20&sort=latest&group=1'))).json()
   assert.deepEqual(grouped.shows.map((s) => s.id), plain.shows.map((s) => s.id), 'the page and its pagination are identical')
   assert.deepEqual(grouped.pagination, plain.pagination)
-  assert.equal(queries.length, 2, 'one query for the page plus one for all series on it, never one per series')
+  assert.equal(queries.length, 3, 'the grouped view adds one query for all series on the page')
   assert.deepEqual(grouped.seriesShows.map((s) => s.id), ['extra1', 'extra2'])
   assert.equal(grouped.seriesShowsTruncated, false)
   const extraQuery = queries.find((url) => read(url).get('series_id')?.startsWith('in.'))
@@ -922,6 +926,7 @@ test('past shows route: the grouped view adds series dates apart from the page, 
   handleRequest = (url) => {
     // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
     if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps') || url.pathname.endsWith('/rpc/my_show_self_delete_windows')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    if (read(url).get('select')?.includes('schedule:show_schedule_items')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     return read(url).get('series_id')?.startsWith('in.')
       ? Response.json(Array.from({ length: 301 }, (_, i) => pageRow('e' + i, SERIES)))
       : Response.json([pageRow('p1', SERIES)], { headers: { 'content-range': '0-0/1' } })
