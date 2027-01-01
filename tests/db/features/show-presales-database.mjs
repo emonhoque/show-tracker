@@ -17,13 +17,13 @@ const MISSING = 'f3141000-0000-4000-8000-0000000000ff'
 const MESSAGE = '611111111111111111'
 const PEOPLE = [{ id: ADA, email: 'ft314-0@example.test', name: 'Ada Admin' }, { id: BEN, email: 'ft314-1@example.test', name: 'Ben Member' }, { id: CAL, email: 'ft314-2@example.test', name: 'Cal Member' }]
 
-export async function showPresaleChecks(db, ok) {
+export async function showPresaleChecks(db, ok, roles) {
   const { q, one, member, as, failure } = dbSession(db)
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
   await seedMembers(db, PEOPLE, [ADA])
   await db.query(`insert into public.shows (id, title, date_time, time_local, venue, city) values
     ($1, 'Presale Fixture', now() + interval '60 days', '20:00', 'Hall', 'City'), ($2, 'Other Fixture', now() + interval '70 days', '20:00', 'Hall', 'City')`, [SHOW, OTHER_SHOW])
-  const bot = discordBot(db)
+  const bot = discordBot(db, roles)
 
   const inDays = (days, minutes = 0) => new Date(Date.now() + days * 86400000 + minutes * 60000).toISOString()
   let provider = 0

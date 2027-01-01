@@ -27,14 +27,15 @@ const BOT_FUNCTIONS = ['claim_presale_deliveries', 'finish_presale_delivery', 'b
   'claim_release_announcements', 'finish_release_announcement', 'recover_stale_announcement_claims', 'bot_get_discord_settings', 'bot_set_presale_settings']
 const ADMIN_FUNCTIONS = ['admin_discord_settings', 'admin_set_discord_server', 'admin_set_discord_destination', 'admin_discord_deliveries']
 
-function harness(db, ok) {
+function harness(db, ok, roles) {
   const session = dbSession(db)
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
-  return { ...session, step, bot: discordBot(db) }
+  return { ...session, step, bot: discordBot(db, roles) }
 }
 
-export async function botContractChecks(db, ok) {
-  const { q, one, member, as, failure, step, bot } = harness(db, ok)
+/** `roles`: the roles the bot's calls run as (BOT_ROLES); service_role if left out. */
+export async function botContractChecks(db, ok, roles) {
+  const { q, one, member, as, failure, step, bot } = harness(db, ok, roles)
   await seedMembers(db, PEOPLE, [ADA])
   const iso = (days, minutes = 0) => new Date(Date.now() + days * DAY + minutes * 60000).toISOString()
   const code = (e) => e?.code ?? e?.message

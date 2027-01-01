@@ -6,7 +6,7 @@
 // (so a NEW object with default privileges is flagged, not just known ones), and the hard rules hold whatever ALLOW says.
 // A new object that is correctly locked down (nothing granted to anyone but its owner) needs no entry. One that the
 // application uses needs an entry here in the same change as its migration, which is the point: the grant is deliberate.
-export const API_ROLES = ['PUBLIC', 'anon', 'authenticated', 'service_role']
+export const API_ROLES = ['PUBLIC', 'anon', 'authenticated', 'service_role', 'bot_music', 'bot_presale']
 export const PRIV = { SELECT: 'r', INSERT: 'a', UPDATE: 'w', DELETE: 'd', TRUNCATE: 'D', REFERENCES: 'x', TRIGGER: 't', MAINTAIN: 'm', USAGE: 'U', EXECUTE: 'X', CREATE: 'C' }
 export const ACL_SQL = `
 with ns as (select oid, nspname from pg_namespace where nspname in ('public', 'private')),
@@ -144,6 +144,13 @@ for (const [t, [ins, upd]] of Object.entries({
 })) {
   for (const c of new Set([...ins, ...upd, ...(READ_COLUMNS[t] ?? [])])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : '') + (READ_COLUMNS[t]?.includes(c) ? 'r' : ''))
 }
+// 20270203000000: the music bot reads the catalogue, notes when an artist was checked, adds releases and corrects their facts, and keeps the yearly posts.
+// The presale bot has no table. What both may run is in ROUTINES. tests/db/bot-roles.test.mjs compares the same lists with what the roles can really do.
+for (const c of ['id', 'artist_name', 'spotify_id', 'spotify_url', 'image_url', 'is_active', 'last_checked']) allow('col', `public.artists.${c}`, 'bot_music', c === 'last_checked' ? 'rw' : 'r')
+for (const t of ['releases', 'discord_annual_posts']) allow('rel', 'public.' + t, 'bot_music', t === 'releases' ? 'r' : 'rd')
+for (const c of ['artist_id', 'spotify_id']) allow('col', `public.releases.${c}`, 'bot_music', 'a')
+for (const c of ['name', 'release_type', 'release_date', 'spotify_url', 'image_url', 'total_tracks', 'external_urls', 'artists']) allow('col', `public.releases.${c}`, 'bot_music', 'aw')
+for (const c of ['id', 'event_key', 'event_year', 'guild_id', 'channel_id']) allow('col', `public.discord_annual_posts.${c}`, 'bot_music', 'a')
 // Routine execution. Intentional exceptions: anon runs only the pre-authentication registration-mode lookup and what an invitation link says
 // about itself (MIG-108); Auth runs only the hook.
 export const ROUTINES = {
@@ -390,6 +397,16 @@ export const ROUTINES = {
     // The Journal's tidying (MIG-135): files that belong to no photo, for the scheduled job. It names no member and no card.
     'public.take_journal_files_to_delete(integer)', 'public.finish_journal_tidying(uuid[], integer)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
+  // 20270203000000: what each Discord bot calls, and nothing else.
+  bot_music: ['public.bot_get_discord_settings()', 'public.recover_stale_announcement_claims()', 'public.claim_release_announcements(integer)',
+    'public.finish_release_announcement(uuid, text, text, text, text)', 'public.release_links_waiting()', 'public.claim_release_link_updates(integer)',
+    'public.finish_release_link_update(uuid, text, text, text)', 'public.bot_mark_spotify_releases_read(text[])'],
+  bot_presale: ['public.bot_get_discord_settings()', 'public.recover_stale_announcement_claims()', 'public.bot_set_presale_settings(text, text, boolean, text, text, text)',
+    'public.bot_create_presale(text, text, text, timestamp with time zone, text, text)', 'public.bot_set_presale_code(text, integer, text, boolean, text)',
+    'public.bot_list_presales(text, integer)', 'public.bot_subscribe_presale(text, text, text)', 'public.bot_unsubscribe_presale(text, text, text)',
+    'public.bot_list_presale_subscribers(text, text)', 'public.bot_cancel_presale_reminder(text, integer, text, boolean)', 'public.claim_presale_deliveries(integer)',
+    'public.finish_presale_delivery(uuid, text, text, text)', 'public.claim_requested_show_announcements(integer)', 'public.show_announcement_payload(uuid)',
+    'public.finish_show_announcement_job(uuid, text, text, text)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
 for (const role of ['authenticated', 'service_role']) allow('nsp', 'private', role, 'U') // the private schema is not exposed; no table in it is granted to anyone

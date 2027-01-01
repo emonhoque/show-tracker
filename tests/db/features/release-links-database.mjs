@@ -9,14 +9,14 @@ const ADA = 'fe228000-0000-4000-8000-000000000001'
 const RELEASES = '423456789012345678'
 const link = (n) => `https://music.apple.com/us/album/${n}`
 
-export async function releaseLinkChecks(db, ok) {
+export async function releaseLinkChecks(db, ok, roles) {
   const { q, one, as, member, failure } = dbSession(db)
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.message) } }
-  const bot = discordBot(db)
-  const claim = (limit = 50) => bot.service(() => q('select * from public.claim_release_link_updates(p_limit => $1)', [limit]))
+  const bot = discordBot(db, roles)
+  const claim = (limit = 50) => bot.asMusic(() => q('select * from public.claim_release_link_updates(p_limit => $1)', [limit]))
   const finish = (id, outcome, shown = null, error = null) =>
-    bot.service(() => one('select public.finish_release_link_update(p_id => $1, p_outcome => $2, p_shown_link => $3, p_error => $4) r', [id, outcome, shown, error])).then((row) => row.r)
-  const waiting = () => bot.service(() => one('select public.release_links_waiting() r')).then((row) => row.r)
+    bot.asMusic(() => one('select public.finish_release_link_update(p_id => $1, p_outcome => $2, p_shown_link => $3, p_error => $4) r', [id, outcome, shown, error])).then((row) => row.r)
+  const waiting = () => bot.asMusic(() => one('select public.release_links_waiting() r')).then((row) => row.r)
   const row = (id) => one('select *, extract(epoch from next_attempt_at - now())::int as wait from private.release_message_links where post_id = $1', [id])
   const setLink = (release, n) => q(`update public.releases set apple_music_id = $2, apple_music_kind = case when $2::text is null then null else 'album' end, apple_music_url = $3 where spotify_id = $1`,
     [release, n === null ? null : String(n), n === null ? null : link(n)])
@@ -29,7 +29,7 @@ export async function releaseLinkChecks(db, ok) {
     const [claimed] = await bot.claimReleases()
     const message = String(messages += 1n)
     if (shown === undefined) await bot.finishRelease(claimed.id, 'sent', message)
-    else await bot.service(() => one('select public.finish_release_announcement(p_id => $1, p_outcome => $2, p_message_id => $3, p_apple_music_url => $4) r', [claimed.id, 'sent', message, shown]))
+    else await bot.asMusic(() => one('select public.finish_release_announcement(p_id => $1, p_outcome => $2, p_message_id => $3, p_apple_music_url => $4) r', [claimed.id, 'sent', message, shown]))
     return { id: claimed.id, message }
   }
 
@@ -60,7 +60,7 @@ export async function releaseLinkChecks(db, ok) {
     await newRelease('relTwo')
     await setLink('relTwo', 12)
     const [claimed] = await bot.claimReleases()
-    await bot.service(() => one('select public.finish_release_announcement(p_id => $1, p_outcome => $2, p_message_id => $3, p_apple_music_url => $4) r', [claimed.id, 'sent', '700000000000000950', claimed.apple_music_url]))
+    await bot.asMusic(() => one('select public.finish_release_announcement(p_id => $1, p_outcome => $2, p_message_id => $3, p_apple_music_url => $4) r', [claimed.id, 'sent', '700000000000000950', claimed.apple_music_url]))
     const none = (await claim()).length
     const odd = await post('relOdd', 'https://example.test/album/9')
     return (none === 0 && (await row(odd.id)).shown_link === null && (await one('select status from public.discord_release_posts where id = $1', [odd.id])).status === 'sent') || JSON.stringify({ none })

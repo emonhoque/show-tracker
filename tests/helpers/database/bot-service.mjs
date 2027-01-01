@@ -1,5 +1,6 @@
 // What the bot service and an administrator do to the database (BOT-SERVICE-CONTRACT.md version 4), for the database check
-// modules: every bot call runs as service_role with named arguments, the shape a Data API RPC call takes. Synthetic data only.
+// modules: every bot call runs as service_role, or as the role of the bot that makes it (BOT_ROLES), with named arguments, the shape a Data API RPC
+// call takes. Synthetic data only.
 import { dbSession } from './db-session.mjs'
 
 export const GUILD = '123456789012345678'
@@ -25,14 +26,18 @@ export async function requestAnnouncement(db, admin, show, againOf = null) {
   return member(admin, () => one('select public.request_show_announcement($1, $2) r', [show, againOf])).then((row) => row.r)
 }
 
+/** The role of each bot (20270203000000). The same checks pass with them as with service_role. */
+export const BOT_ROLES = { music: 'bot_music', presale: 'bot_presale' }
+
 /** @param {import('@electric-sql/pglite').PGlite} db */
-export function discordBot(db) {
+export function discordBot(db, { music = 'service_role', presale = 'service_role' } = {}) {
   const { q, one, as } = dbSession(db)
   const service = (fn) => as('service_role', null, fn)
-  const value = (sql, params) => service(() => one(sql, params)).then((row) => row.r)
-  const rows = (sql, params) => service(() => q(sql, params))
+  const asMusic = (fn) => as(music, null, fn)
+  const value = (sql, params, role = presale) => as(role, null, () => one(sql, params)).then((row) => row.r)
+  const rows = (sql, params, role = presale) => as(role, null, () => q(sql, params))
   return {
-    service,
+    service, asMusic,
     claim: (limit = 1) => rows('select * from public.claim_presale_deliveries(p_limit => $1)', [limit]),
     finish: (id, outcome, message = null, error = null) =>
       value('select public.finish_presale_delivery(p_id => $1, p_outcome => $2, p_message_id => $3, p_error => $4) r', [id, outcome, message, error]),
@@ -51,10 +56,10 @@ export function discordBot(db) {
     finishJob: (id, outcome, message = null, error = null) =>
       value('select public.finish_show_announcement_job(p_id => $1, p_outcome => $2, p_message_id => $3, p_error => $4) r', [id, outcome, message, error]),
     payload: (id) => rows('select * from public.show_announcement_payload(p_job_id => $1)', [id]),
-    claimReleases: (limit = 1) => rows('select * from public.claim_release_announcements(p_limit => $1)', [limit]),
+    claimReleases: (limit = 1) => rows('select * from public.claim_release_announcements(p_limit => $1)', [limit], music),
     finishRelease: (id, outcome, message = null, error = null) =>
-      value('select public.finish_release_announcement(p_id => $1, p_outcome => $2, p_message_id => $3, p_error => $4) r', [id, outcome, message, error]),
-    recover: () => service(() => one('select * from public.recover_stale_announcement_claims()')),
+      value('select public.finish_release_announcement(p_id => $1, p_outcome => $2, p_message_id => $3, p_error => $4) r', [id, outcome, message, error], music),
+    recover: () => as(presale, null, () => one('select * from public.recover_stale_announcement_claims()')),
     settings: () => rows('select * from public.bot_get_discord_settings()'),
     setSettings: (actor, canManage, { guild = GUILD, channel = null, role = null, zone = null } = {}) =>
       rows('select public.bot_set_presale_settings(p_guild_id => $1, p_actor_user_id => $2, p_actor_can_manage => $3, p_channel_id => $4, p_role_id => $5, p_time_zone => $6)',
