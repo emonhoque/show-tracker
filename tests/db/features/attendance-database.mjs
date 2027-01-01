@@ -141,6 +141,12 @@ export async function attendanceDatabaseChecks(db, ok) {
     await refused('a member cannot write the lineup revision', 'update public.shows set lineup_revision = 0 where id = $1', [show(1)], '42501')
     await refused('a member cannot run the id synchronization', 'select private.sync_billing_entry_ids()', [], '42501')
   })
+  // What an import runs after loading billings that know nothing of the lineup's entries.
+  const billings = () => q('select id, show_artists from public.shows order by id'), linked = await billings()
+  await db.exec("update public.shows set show_artists = (select jsonb_agg(e.value - 'entry_id' order by e.ord) from jsonb_array_elements(show_artists) with ordinality e(value, ord)) where jsonb_typeof(show_artists) = 'array' and jsonb_array_length(show_artists) > 0")
+  const unlinked = await billings(), sync = async () => (await q('select private.sync_billing_entry_ids() n'))[0].n, firstRun = await sync(), synced = await billings(), secondRun = await sync()
+  ok('the id synchronization gives every billing entry its id back, and a second run changes nothing',
+    firstRun > 0 && firstRun === unlinked.filter((s, i) => JSON.stringify(s) !== JSON.stringify(linked[i])).length && secondRun === 0 && JSON.stringify(synced) === JSON.stringify(linked) && JSON.stringify(await billings()) === JSON.stringify(linked), JSON.stringify({ firstRun, secondRun }))
   await server(() => refused('service_role cannot write a lineup through the function', "select public.set_show_lineup($1, '[]')", [show(1)], '42501'))
   await insertShow(4, '-7 days')
   const many = Array.from({ length: 200 }, (_, i) => ({ name: `Act ${i + 1}`, position: i < 5 ? 'Headliner' : i < 150 ? 'Support' : 'Local' }))

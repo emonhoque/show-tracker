@@ -790,6 +790,10 @@ await as('anon', null, async () => { await expectError('anon cannot write the pr
 
 // -- Privileges and catalog (MIG-022)
 ok('both ticket tables have RLS on', (await q(`select count(*)::int c from pg_class where oid in ('public.show_ticket_status'::regclass, 'public.show_ticket_private'::regclass) and relrowsecurity`))[0].c === 2)
+ok('their policies are these ten and no other', JSON.stringify((await q(`select format('%s %s %s', policyname, lower(cmd), lower(permissive)) p from pg_policies where schemaname = 'public' and tablename in ('show_ticket_status', 'show_ticket_private') and roles = '{authenticated}' order by 1`)).map((r) => r.p)) === JSON.stringify([
+  'show_ticket_private_hide_recycled_show all restrictive', 'show_ticket_private_insert_own insert permissive', 'show_ticket_private_select_own select permissive', 'show_ticket_private_update_own update permissive',
+  'show_ticket_status_delete_own delete permissive', 'show_ticket_status_hide_leaving select restrictive', 'show_ticket_status_hide_recycled_show all restrictive', 'show_ticket_status_insert_own insert permissive',
+  'show_ticket_status_select_members select permissive', 'show_ticket_status_update_own update permissive']) && (await q("select count(*)::int c from pg_policies where tablename in ('show_ticket_status', 'show_ticket_private')"))[0].c === 10)
 const grants = async (table) => JSON.stringify(await q(`select grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name = $1 and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role') order by 1, 2`, [table]))
 ok('status: members select and delete at table level; nobody else holds anything', await grants('show_ticket_status') === JSON.stringify([{ grantee: 'authenticated', privilege_type: 'DELETE' }, { grantee: 'authenticated', privilege_type: 'SELECT' }]))
 ok('private: members select at table level and nothing else (no delete, so a member cannot reopen the question)', await grants('show_ticket_private') === JSON.stringify([{ grantee: 'authenticated', privilege_type: 'SELECT' }]))
