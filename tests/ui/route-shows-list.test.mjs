@@ -687,3 +687,67 @@ test('Shows: a filter changed before Upcoming has arrived still loads it, and a 
     assert.equal(upcomingReads, reads, 'Upcoming is not read again once it is loaded')
   })
 })
+
+// --- Shows that are going on ------------------------------------------------------------------------------------
+
+const MINUTE = 60_000
+/** Runs `run` with long waits held back: `due()` lists them in milliseconds, `pass()` lets the shortest one pass. */
+async function withHeldTimers(run) {
+  const real = globalThis.setTimeout, clear = globalThis.clearTimeout
+  const held = new Map()
+  globalThis.setTimeout = (work, ms = 0, ...rest) => {
+    if (ms < 150) return real(work, ms, ...rest)
+    const timer = real(() => {}, 0)
+    held.set(timer, { work, ms })
+    return timer
+  }
+  globalThis.clearTimeout = (timer) => { held.delete(timer); clear(timer) }
+  const due = () => [...held.values()].map(({ ms }) => Math.round(ms)).sort((a, b) => a - b)
+  const pass = async (view, ms) => {
+    const [timer, { work }] = [...held].find(([, entry]) => Math.abs(entry.ms - ms) <= (ms < 30 * MINUTE ? 0 : 3_000)) ?? assert.fail(`nothing waits ${ms}: ${due()}`)
+    held.delete(timer)
+    await act(async () => { work() })
+    await view.settle()
+  }
+  try { await run({ due, pass }) } finally { globalThis.setTimeout = real; globalThis.clearTimeout = clear }
+}
+const happening = (view) => view.text().includes('Happening now')
+
+test('Shows: the lists are read again when a show that is going on ends, by the server\'s clock on a device whose own is wrong', async (t) => {
+  const { noteServerTime } = await import(new URL('lib/server-clock.ts', root).href)
+  const given = (at) => noteServerTime({ headers: new Headers({ date: new Date(at).toUTCString() }) })
+  t.after(() => given(Date.now()))
+  for (const [name, wrongBy] of [['right', 0], ['two hours ahead', 120 * MINUTE], ['two hours behind', -120 * MINUTE]]) {
+    const server = () => Date.now() - wrongBy
+    const end = new Date(server() + 30 * MINUTE).toISOString()
+    given(server())
+    let over = false
+    const show = listShow(upcomingFixture[0].id, 'On Tonight', '10', { date_time: new Date(server() - 60 * MINUTE).toISOString(), ongoingUntil: end })
+    await withHeldTimers(async ({ pass }) => mount(t, page('app/shows/ShowsPage.tsx'), {
+      '/api/shows/upcoming': () => json(over ? [] : [show]), '/api/shows/past': () => json(none),
+    }, async (view) => {
+      assert.ok(happening(view), `${name}: marked`)
+      const before = view.requests.length
+      over = true
+      await pass(view, 30 * MINUTE)
+      assert.ok(view.requests.length > before && !happening(view), `${name}: gone once it is over`)
+    }, { [GROUPING_KEY]: 'off' }))
+  }
+})
+
+test('Shows: when the server does not think a show is over yet, the lists are read again later, a few times and no more', async (t) => {
+  const show = listShow(upcomingFixture[0].id, 'On Tonight', '10', { date_time: new Date(Date.now() - 60 * MINUTE).toISOString(), ongoingUntil: new Date(Date.now() - 1).toISOString() })
+  let over = false
+  await withHeldTimers(async ({ due, pass }) => mount(t, page('app/shows/ShowsPage.tsx'), {
+    '/api/shows/upcoming': () => json(over ? [] : [show]), '/api/shows/past': () => json(none),
+  }, async (view) => {
+    for (const wait of [200, 30_000, 60_000, 120_000]) {
+      await pass(view, wait)
+      assert.ok(happening(view))
+    }
+    over = true
+    await pass(view, 240_000)
+    assert.ok(!happening(view), 'the mark goes with the first answer that says so')
+    assert.deepEqual(due().filter((ms) => ms >= 30_000), [], 'and nothing is asked any more')
+  }, { [GROUPING_KEY]: 'off' }))
+})

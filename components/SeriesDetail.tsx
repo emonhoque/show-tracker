@@ -39,6 +39,7 @@ import { ShowLineup } from '@/components/ShowLineup'
 import { useShowManagement } from '@/components/ShowManagement'
 import { dayText } from '@/lib/day-text'
 import { hasShowStarted, tookPlace } from '@/lib/attendance'
+import { serverNow } from '@/lib/server-clock'
 import { goesAhead, isPending, isUpcomingListShow } from '@/lib/show-lifecycle'
 import { offDates } from '@/lib/show-lifecycle-text'
 import { CompanionEntry } from '@/components/companion/CompanionEntry'
@@ -313,7 +314,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const accent = state.data.branding?.accent ?? null
     const viewerId = state.data.viewerId ?? null
     const orderedShows = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
-    const now = new Date()
+    const now = new Date(serverNow())
     const upcoming = orderedShows.filter(show => isUpcomingListShow(show, now))
     // A postponed date has no day of its own until it gets one; a cancelled day of a festival stays on its day, marked.
     const festival = series.type === 'festival'
@@ -329,7 +330,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const door = festival ? festivalDoor(orderedShows) : null
     // A festival's header and table are about the year the page is on; every other group's are about all of it.
     const about = held?.shows ?? orderedShows
-    const summary = summarizeSeries(about)
+    const summary = summarizeSeries(about, now)
     const count = seriesCountLabel(series.type, about)
     const metaSpan = about.length === 0 ? 'No shows yet' : [
       !festival && past.length > 0 && upcoming.length > 0 ? `${count}, ${upcoming.length} ahead` : count,

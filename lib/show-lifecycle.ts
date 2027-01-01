@@ -1,4 +1,5 @@
 import { fromZonedTime } from 'date-fns-tz'
+import { serverNow } from '@/lib/server-clock'
 import { SHOW_TIME_ZONE, appDay } from '@/lib/show-calendar'
 
 /*
@@ -149,7 +150,8 @@ export function ongoingListEnd(show: ShowLifecycle, entries: readonly TimedEntry
   return current < end ? new Date(end).toISOString() : null
 }
 
-export function isUpcomingListShow(show: ShowLifecycle & { ongoingUntil?: string }, now: Date = new Date()): boolean {
+/** Upcoming or Past, as the server sorted it: by the server's clock, also on a device whose own is wrong. */
+export function isUpcomingListShow(show: ShowLifecycle & { ongoingUntil?: string }, now: Date = new Date(serverNow())): boolean {
   const current = now.getTime()
   return goesAhead(show) && (time(show.date_time) >= current || Boolean(show.ongoingUntil && time(show.ongoingUntil) > current))
 }

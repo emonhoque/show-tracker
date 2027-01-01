@@ -4,13 +4,19 @@
 // each show, and the updates after an RSVP or a saved ticket. What is filtered and shown is `useShowsView`.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { serverNow } from '@/lib/server-clock'
 import { showUpdates } from '@/lib/show-client'
+import { goesAhead } from '@/lib/show-lifecycle'
 import { answerKeeper, useFirstAnswer, useFirstAnswers } from '@/lib/page-answers'
 import { MAX_RESTORED_PAST, PAST_PAGE, UPCOMING_LIST_URL, pastListUrl, pastRequests } from '@/lib/show-list-filters'
 import type { MonthCount } from '@/lib/show-months'
 import type { Show, RSVPSummary } from '@/lib/types'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import type { ShowListSort } from '@/lib/show-list-filters'
+
+/** The lists are read again when the next show starts or ends. If that changed nothing: after this long, then twice as long, a few times. */
+const RECHECK_MS = 30_000
+const MAX_RECHECKS = 5
 
 // A list request answered 401: the session ended, so the member signs in again instead of seeing an error.
 const signInRequired = new Error('Sign in required')
@@ -92,6 +98,8 @@ export function useShowLists({ enabled = true, pastSort, restoredPastPages, onSi
   const restorePages = useRef(restoredPastPages)
   // The next read replaces lists that are on screen: they stay there until it answers, so nobody loses their place.
   const quiet = useRef(false)
+  // How often the lists were read again at the next start or end and it was still to come.
+  const [rechecks, setRechecks] = useState({ of: 0, count: 0 })
   // Whether the Upcoming list has arrived since it was last asked for: a past-only read that replaces a full one must fetch it too.
   const upcomingArrived = useRef(first.upcoming !== null)
   // The search waits for a pause in typing; the list is then read again from the first page with it (the upcoming list is not).
@@ -247,20 +255,18 @@ export function useShowLists({ enabled = true, pastSort, restoredPastPages, onSi
 
   useEffect(() => {
     if (!wanted || !enabled) return
-    const now = Date.now()
-    let next = Infinity
-    for (const show of upcomingShows) {
-      if (show.lifecycle_status) continue
-      const boundary = Date.parse(show.ongoingUntil ?? show.date_time)
-      if (boundary > now || show.ongoingUntil) next = Math.min(next, boundary)
-    }
+    const now = serverNow()
+    const next = Math.min(...upcomingShows.filter(goesAhead).map((show) => Date.parse(show.ongoingUntil ?? show.date_time)))
     if (!Number.isFinite(next) || next - now > 2_147_483_000) return
+    // The lists were read again at this moment and it is still the next one: the server's clock is not there yet. Asked again, ever later.
+    const tries = rechecks.of === next ? rechecks.count : 0
+    if (next <= now && tries >= MAX_RECHECKS) return
     const timer = setTimeout(() => {
       quiet.current = true
-      void fetchShows(pastShowsPagination.page)
-    }, Math.max(0, next - now) + 200)
+      void fetchShows(pastShowsPagination.page).finally(() => setRechecks({ of: next, count: tries + 1 }))
+    }, next > now ? next - now + 200 : tries === 0 ? 200 : RECHECK_MS * 2 ** (tries - 1))
     return () => clearTimeout(timer)
-  }, [enabled, fetchShows, pastShowsPagination.page, upcomingShows, wanted])
+  }, [enabled, fetchShows, pastShowsPagination.page, upcomingShows, wanted, rechecks])
 
   // A new search or answer filter reads the past list again from its first page, on the server.
   useEffect(() => {

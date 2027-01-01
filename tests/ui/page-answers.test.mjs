@@ -298,3 +298,16 @@ test('a request that waits for an answer ends when its page is left', async (t) 
   await assert.rejects(asked, { name: 'AbortError' })
   assert.deepEqual(app.requests, [])
 })
+
+test('the time an API answer was given corrects a device whose clock is wrong; a page or an answer without a time says nothing', async (t) => {
+  const { serverNow } = await import(new URL('lib/server-clock.ts', root).href)
+  const app = await tab(t)
+  await app.signIn(ANN)
+  const off = () => Math.round((serverNow() - Date.now()) / 60_000)
+  const dated = (minutes) => () => new Response('{}', { headers: { date: new Date(Date.now() + minutes * 60_000).toUTCString() } })
+  answers = { '/api/a': dated(-120), '/api/b': dated(90), '/api/c': dated(0), '/shows': dated(600), '/api/d': {} }
+  for (const [path, minutes] of [['/api/a', -120], ['/shows', -120], ['/api/d', -120], ['/api/b', 90], ['/api/c', 0]]) {
+    await window.fetch(path)
+    assert.equal(off(), minutes, path)
+  }
+})

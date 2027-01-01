@@ -30,6 +30,7 @@ import { dropKept, onKeptEnded, openKept, putKept, touchKept } from '@/lib/kept/
 import { anotherMemberHere, memberHeld, pageIsCurrent, pageMember, sessionEnded } from '@/lib/member-session'
 import { OTHER_MEMBER_HEADER, PAGE_MEMBER_HEADER } from '@/lib/page-member'
 import { HELD_HEADER } from '@/lib/account-state'
+import { noteServerTime } from '@/lib/server-clock'
 
 /** Answers a page was given, by the address the browser would have asked, as the JSON text the route answered with. */
 export type PageAnswerTexts = Readonly<Record<string, string>>
@@ -367,6 +368,7 @@ function watchRequests() {
       const member = pageMember() ?? account
       if (member) headers.set(PAGE_MEMBER_HEADER, member)
       const response = await send.call(window, input, { ...init, headers })
+      if (pathname.startsWith('/api/')) noteServerTime(response)
       if (response.headers.has(OTHER_MEMBER_HEADER)) { forgetAnswers(); anotherMemberHere() }
       if (response.status === 401 && pathname.startsWith('/api/')) { forgetAnswers(); void dropKept(null); sessionEnded() }
       if (response.headers.has(HELD_HEADER)) { forgetAnswers(); void dropKept(null); memberHeld(response.headers.get(HELD_HEADER)) }
