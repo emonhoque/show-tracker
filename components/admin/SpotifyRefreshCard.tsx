@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Play, RotateCcw } from 'lucide-react'
+import { Play, RotateCcw, TimerOff } from 'lucide-react'
 import Link from '@/components/PressLink'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { Alert } from '@/components/ui/alert'
@@ -15,7 +15,7 @@ import { useSpotifyRefresh } from '@/lib/hooks/use-spotify-refresh'
 import { runWords } from '@/lib/job-runs'
 import {
   isSpotifyRefreshWaiting, spotifyRefreshFlag, spotifyRefreshNotices, spotifyRefreshPauseLabel, spotifyRefreshTotals,
-  spotifyRefreshWords, type SpotifyRefreshStatus,
+  spotifyRefreshWords, unusualSpotifyWait, type SpotifyRefreshStatus,
 } from '@/lib/spotify-refresh'
 import { Card, Facts, ago, setLabel } from './IntegrationCard'
 import '@/components/releases/release-management.css'
@@ -54,11 +54,15 @@ function RefreshCard({ known, configured, cronConfigured, onChanged }: {
   cronConfigured: boolean
   onChanged: () => void
 }) {
-  const { load, busy, error, clearError, toggle, run, retry } = useSpotifyRefresh({ known, onChanged })
-  const [confirmPause, setConfirmPause] = useState(false)
+  const { load, busy, error, clearError, toggle, run, retry, endWait } = useSpotifyRefresh({ known, onChanged })
+  const [confirming, setConfirming] = useState<'pause' | 'end_wait' | null>(null)
   const { status, at: now } = load.phase === 'ready' ? load : known
   const totals = spotifyRefreshTotals(status)
   const waiting = isSpotifyRefreshWaiting(status, now)
+  const unusual = unusualSpotifyWait(status, now)
+  const idle = busy === null && !status.running && !waiting && configured && status.approved
+  const ask = (what: 'pause' | 'end_wait') => { clearError(); setConfirming(what) }
+  const close = (open: boolean) => { if (!open) setConfirming(null) }
   const notices = spotifyRefreshNotices(status, configured, now)
   const { artists, releases, references } = status.coverage
 
@@ -70,18 +74,25 @@ function RefreshCard({ known, configured, cronConfigured, onChanged }: {
       summary={`${spotifyRefreshWords(status, configured, now)} · ${totals.fresh} of ${totals.covered} fresh in 7d${totals.failed ? ` · ${totals.failed} failed` : ''}`}
       lede={status.enabled
         ? 'Refreshes linked artists, releases and Top Picks references from Spotify about once every seven days in daily parts, reusing what the Music Bot already read.'
-        : 'Off: no scheduled refresh runs until turned on. You can still run the next daily part or retry failed items by hand within Spotify’s limits.'}
+        : status.approved
+          ? 'Off: no scheduled refresh runs until turned on. You can still run the next daily part or retry failed items by hand within Spotify’s limits.'
+          : 'Refreshes linked artists, releases and Top Picks references from Spotify about once every seven days in daily parts. Spotify’s terms are still to be reviewed: until the refresh is approved nothing is asked of Spotify, by schedule or by hand.'}
       actions={(
         <>
           {status.enabled
-            ? <Button variant="outline" onClick={() => { clearError(); setConfirmPause(true) }} disabled={busy !== null}>Pause automatic refresh</Button>
-            : <Button onClick={() => void toggle(true)} loading={busy === 'switch'} disabled={busy !== null}>Resume automatic refresh</Button>}
-          <Button variant="outline" onClick={() => void run()} loading={busy === 'run'} disabled={busy !== null || status.running || waiting || !configured}>
+            ? <Button variant="outline" onClick={() => ask('pause')} disabled={busy !== null}>Pause automatic refresh</Button>
+            : <Button onClick={() => void toggle(true)} loading={busy === 'switch'} disabled={busy !== null || !status.approved}>Resume automatic refresh</Button>}
+          <Button variant="outline" onClick={() => void run()} loading={busy === 'run'} disabled={!idle}>
             <Play aria-hidden="true" />Run next part
           </Button>
           {totals.failed > 0 && (
-            <Button variant="outline" onClick={() => void retry()} loading={busy === 'retry'} disabled={busy !== null || status.running || waiting || !configured}>
+            <Button variant="outline" onClick={() => void retry()} loading={busy === 'retry'} disabled={!idle}>
               <RotateCcw aria-hidden="true" />Retry failed
+            </Button>
+          )}
+          {unusual && (
+            <Button variant="outline" onClick={() => ask('end_wait')} disabled={busy !== null || !unusual.endable}>
+              <TimerOff aria-hidden="true" />End the wait
             </Button>
           )}
         </>
@@ -113,8 +124,9 @@ function RefreshCard({ known, configured, cronConfigured, onChanged }: {
       <Facts rows={[
         ['Automatic refresh', `${status.enabled ? 'On' : 'Off (paused)'}${status.changed_at ? ` since ${formatAdminTimestamp(status.changed_at)}${status.changed_by ? ` (${status.changed_by})` : ''}` : ''}`],
         ['Last successful run', status.last_success_at ? `${formatAdminTimestamp(status.last_success_at)} (${ago(status.last_success_at, now)})` : 'None recorded'],
-        ['Next scheduled run', waiting ? `Waiting until ${formatAdminTimestamp(status.paused_until!)}` : status.enabled ? 'At the next scheduled daily run' : 'Paused (off)'],
+        ['Next scheduled run', waiting ? `Waiting until ${formatAdminTimestamp(status.paused_until!)}` : !status.approved ? 'None before the refresh is approved' : status.enabled ? 'At the next scheduled daily run' : 'Paused (off)'],
         ['Spotify asking to wait', waiting ? `Yes, until ${formatAdminTimestamp(status.paused_until!)} (${spotifyRefreshPauseLabel(status.pause_reason)})` : 'No'],
+        ...(unusual ? [['This wait began', `${formatAdminTimestamp(status.paused_at!)}. It can be ended here from ${formatAdminTimestamp(unusual.from)}`] as [string, string]] : []),
         ['Music Bot waiting time', status.bot_last_claim_at ? `Unknown (not reported by bot · last claim ${ago(status.bot_last_claim_at, now)})` : 'Unknown (not reported by bot)'],
         ['Job secret', setLabel(cronConfigured)],
       ]} />
@@ -161,18 +173,29 @@ function RefreshCard({ known, configured, cronConfigured, onChanged }: {
         </div>
       ) : <p className="admin-card-lede">No refresh run has been recorded.</p>}
 
-      {error && !confirmPause && <Alert tone="danger">{error}</Alert>}
+      {error && !confirming && <Alert tone="danger">{error}</Alert>}
 
       <ConfirmDialog
-        open={confirmPause}
-        onOpenChange={setConfirmPause}
+        open={confirming === 'pause'}
+        onOpenChange={close}
         title="Pause automatic Spotify refresh?"
         description="Scheduled daily runs will stop until you resume. Stored artists, releases and Top Picks stay as they are, and you can still run parts by hand."
         confirmLabel="Pause"
         loadingLabel="Pausing…"
         loading={busy === 'switch'}
         error={error}
-        onConfirm={() => { void toggle(false).then((done) => { if (done) setConfirmPause(false) }) }}
+        onConfirm={() => { void toggle(false).then((done) => { if (done) setConfirming(null) }) }}
+      />
+      <ConfirmDialog
+        open={confirming === 'end_wait'}
+        onOpenChange={close}
+        title="End this Spotify wait?"
+        description="Spotify set an end for it that has not come yet. Do this only when the wait looks like a mistake in Spotify’s answer. The next run asks once and stops again if Spotify still refuses. The audit log records it."
+        confirmLabel="End the wait"
+        loadingLabel="Ending…"
+        loading={busy === 'end_wait'}
+        error={error}
+        onConfirm={() => { void endWait().then((done) => { if (done) setConfirming(null) }) }}
       />
     </Card>
   )

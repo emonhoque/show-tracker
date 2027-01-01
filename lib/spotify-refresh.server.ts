@@ -17,8 +17,12 @@ export const SPOTIFY_REFRESH_JOB = 'artist-pictures'
 const BUDGET_MS = 40_000
 /** Polite pause between Spotify requests so member searches and Music Bot share the quota smoothly. */
 const PAUSE_MS = 100
-/** Three consecutive unexpected errors mean Spotify is not answering rather than one odd item. */
+/** So many requests in a row without an answer mean that Spotify is not answering, not that one item is odd. */
 const FAILURES_IN_A_ROW = 3
+/** More failed items than this in one run are no longer single odd ones, whatever the reason: the quota is not spent on the rest. */
+const MAX_FAILED = 20
+/** SQLSTATE of a write that was refused because of this row: its data (22), a rule about it (23), or another writer at the same moment. */
+const ABOUT_THIS_ROW = /^(?:22|23|40)|^55P03$/
 const DATE = /^\d{4}(-\d{2}){0,2}$/
 const RELEASE_TYPES = new Set(['album', 'single', 'compilation', 'ep'])
 const ARTIST_IMAGE_PATTERN = /^https:\/\/i\.scdn\.co\/\S+$/i
@@ -31,7 +35,7 @@ type RefreshItem =
   | { kind: 'reference'; id: string; spotify_id: string; ref_kind: 'artist' | 'track' | 'album'; artist_name: string; name: string | null; image_url: string | null }
 
 export interface SpotifyRefreshRun {
-  status: 'succeeded' | 'failed' | 'skipped' | 'busy' | 'disabled' | 'waiting'
+  status: 'succeeded' | 'failed' | 'skipped' | 'busy' | 'disabled' | 'not_approved' | 'waiting'
   checked: number
   changed: number
   gone: number
@@ -46,6 +50,7 @@ export interface SpotifyRefreshRun {
     | 'spotify_quota_exceeded'
     | 'spotify_credentials'
     | 'spotify_not_answering'
+    | 'too_many_failures'
     | 'database_error'
 }
 
@@ -61,7 +66,7 @@ export interface SpotifyRefreshDeps {
 }
 
 interface BeginAnswer {
-  status: 'disabled' | 'busy' | 'waiting' | 'started'
+  status: 'disabled' | 'not_approved' | 'busy' | 'waiting' | 'started'
   run_id?: string
   items?: RefreshItem[]
   paused_until?: string | null
@@ -83,14 +88,24 @@ function providerWaitSeconds(seconds: number): number {
 function normalizeReleaseDate(date: string): string | null {
   if (!DATE.test(date)) return null
   const normalized = `${date}-01-01`.slice(0, 10)
-  return Number.isFinite(Date.parse(normalized)) ? normalized : null
+  // A day the calendar has (not 30 February) in a year it has: Spotify gives 0000 for some releases, which no database takes.
+  const day = new Date(`${normalized}T00:00:00Z`)
+  return normalized >= '0001' && Number.isFinite(day.getTime()) && day.toISOString().startsWith(normalized) ? normalized : null
 }
 
 function safeImage(url: unknown, pattern: RegExp): string | null {
   return typeof url === 'string' && pattern.test(url) ? url : null
 }
 
+/** The SQLSTATE when the database refused this row and nothing else is wrong with it; null for everything that concerns more than one item. */
+function refusedRow(error: unknown): string | null {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) && ABOUT_THIS_ROW.test(code) ? code : null
+}
+
 function errorCodeOf(error: unknown): string {
+  const refused = refusedRow(error)
+  if (refused) return `write_refused_${refused.toLowerCase()}`
   if (error instanceof SpotifyError) {
     if (error.kind === 'timeout') return 'spotify_timeout'
     if (error.kind === 'bad_response') return 'spotify_bad_response'
@@ -119,8 +134,7 @@ export async function runSpotifyRefresh(db: SupabaseClient, deps: SpotifyRefresh
 
   const started = begin.data as BeginAnswer | null
   if (!started) throw new Error('spotify_refresh_begin returned no payload')
-  if (started.status === 'disabled') return { ...run, status: 'disabled' }
-  if (started.status === 'busy') return { ...run, status: 'busy' }
+  if (started.status === 'disabled' || started.status === 'not_approved' || started.status === 'busy') return { ...run, status: started.status }
   if (started.status === 'waiting') {
     return { ...run, status: 'waiting', pausedUntil: started.paused_until ?? null, pauseReason: started.pause_reason ?? null }
   }
@@ -146,7 +160,8 @@ export async function runSpotifyRefresh(db: SupabaseClient, deps: SpotifyRefresh
       const outcome = await processItems(db, started.items ?? [], run, stats, { fetchArtist, fetchAlbum, fetchItem, clock, pause })
       pauseSeconds = outcome.pauseSeconds
       pauseReason = outcome.pauseReason
-    } catch {
+    } catch (error) {
+      console.error('Spotify refresh stopped by the database:', (error as { code?: string } | null)?.code ?? 'unexpected')
       run.error = 'database_error'
     }
     if (run.error) run.status = 'failed'
@@ -181,27 +196,30 @@ async function processItems(
 ): Promise<{ pauseSeconds: number | null; pauseReason: 'rate_limited' | 'quota_exceeded' | null }> {
   const { fetchArtist, fetchAlbum, fetchItem, clock, pause } = deps
   const end = clock() + BUDGET_MS
+  const over = { pauseSeconds: null, pauseReason: null }
   run.left = items.length
 
-  let inARow = 0
+  // Requests in a row that got no answer, and items whose write the database refused.
+  let unanswered = 0, refused = 0
   for (const [index, item] of items.entries()) {
     if (index > 0) await pause(PAUSE_MS)
     const remaining = end - clock()
-    if (remaining <= 0) return { pauseSeconds: null, pauseReason: null }
+    if (remaining <= 0) break
 
     const signal = AbortSignal.timeout(remaining)
     run.requests += 1
 
     try {
       const result = await refreshOne(db, item, signal, { fetchArtist, fetchAlbum, fetchItem })
-      inARow = 0
+      unanswered = 0
       run.left -= 1
       run.checked += 1
       if (result === 'changed') run.changed += 1
       incrementStats(stats, item.kind, result === 'changed')
     } catch (error) {
       if (error instanceof SpotifyError) {
-        if (error.status === 429) {
+        // From the catalog or from the address that gives the access token: Spotify asks to wait either way.
+        if (error.kind === 'rate_limited') {
           if (error.quotaExceeded) {
             run.error = 'spotify_quota_exceeded'
             return { pauseSeconds: quotaWaitSeconds(clock(), error.retryAfter), pauseReason: 'quota_exceeded' }
@@ -212,33 +230,44 @@ async function processItems(
         }
         if (error.status === 401 || error.status === 403 || (error.kind === 'rejected' && error.status === undefined)) {
           run.error = 'spotify_credentials'
-          return { pauseSeconds: null, pauseReason: null }
+          return over
         }
         if (error.status === 404 || error.status === 400) {
-          await recordOutcome(db, item, 'gone', 'not_found')
-          inARow = 0
+          unanswered = 0
+          if (!await recordOutcome(db, item, 'gone', 'not_found')) continue
           run.left -= 1
           run.checked += 1
           run.gone += 1
           stats.gone_count += 1
           continue
         }
-        if (clock() >= end) return { pauseSeconds: null, pauseReason: null }
-        await recordOutcome(db, item, 'failed', errorCodeOf(error))
-        run.left -= 1
-        run.failed += 1
-        stats.failed_count += 1
-        if (++inARow >= FAILURES_IN_A_ROW) {
-          run.error = 'spotify_not_answering'
-          return { pauseSeconds: null, pauseReason: null }
+        if (clock() >= end) break
+        unanswered = error.kind === 'timeout' || error.kind === 'unavailable' ? unanswered + 1 : 0
+        // Without an access token nothing was asked about this item: it stays as it is and keeps its place.
+        if (error.asked === 'token') {
+          if (unanswered >= FAILURES_IN_A_ROW) break
+          continue
         }
-        continue
+      } else if (refusedRow(error)) {
+        unanswered = 0
+        refused += 1
+        console.error('Spotify refresh: the database refused one item:', item.kind, refusedRow(error))
+      } else {
+        throw error
       }
-      throw error
+      await recordOutcome(db, item, 'failed', errorCodeOf(error))
+      run.left -= 1
+      run.failed += 1
+      stats.failed_count += 1
+      if (unanswered >= FAILURES_IN_A_ROW || run.failed >= MAX_FAILED) break
     }
   }
 
-  return { pauseSeconds: null, pauseReason: null }
+  if (unanswered >= FAILURES_IN_A_ROW) run.error = 'spotify_not_answering'
+  // One refused item is that item's matter as long as the database takes others. If it took none, the fault is not in the items.
+  else if (refused > 0 && run.checked === 0) run.error = 'database_error'
+  else if (run.failed >= MAX_FAILED) run.error = 'too_many_failures'
+  return over
 }
 
 function incrementStats(stats: Record<string, number>, kind: RefreshItem['kind'], changed: boolean) {
@@ -337,45 +366,17 @@ async function refreshOne(
   return String(res.data ?? 'unchanged')
 }
 
-async function recordOutcome(db: SupabaseClient, item: RefreshItem, outcome: 'gone' | 'failed', errorCode: string): Promise<void> {
-  if (item.kind === 'artist') {
-    const res = await db.rpc('record_spotify_artist_refresh', {
-      p_artist_id: item.id,
-      p_spotify_id: item.spotify_id,
-      p_expected_image: item.image_url,
-      p_image: null,
-      p_spotify_name: null,
-      p_outcome: outcome,
-      p_error_code: errorCode,
-    })
-    if (res.error) throw res.error
-    return
-  }
-  if (item.kind === 'release') {
-    const res = await db.rpc('record_spotify_release_refresh', {
-      p_release_id: item.id,
-      p_spotify_id: item.spotify_id,
-      p_name: null,
-      p_release_type: null,
-      p_release_date: null,
-      p_total_tracks: null,
-      p_image: null,
-      p_spotify_url: null,
-      p_artists: null,
-      p_outcome: outcome,
-      p_error_code: errorCode,
-    })
-    if (res.error) throw res.error
-    return
-  }
-  const res = await db.rpc('record_spotify_reference_refresh', {
-    p_reference_id: item.id,
-    p_spotify_id: item.spotify_id,
-    p_name: null,
-    p_artists: null,
-    p_image: null,
-    p_outcome: outcome,
-    p_error_code: errorCode,
-  })
-  if (res.error) throw res.error
+/** Notes that an item failed or is gone. False when the database refused just that, as for a release deleted this moment: the run goes on. */
+async function recordOutcome(db: SupabaseClient, item: RefreshItem, outcome: 'gone' | 'failed', errorCode: string): Promise<boolean> {
+  const about = { p_spotify_id: item.spotify_id, p_outcome: outcome, p_error_code: errorCode, p_image: null }
+  const { error } = item.kind === 'artist'
+    ? await db.rpc('record_spotify_artist_refresh', { p_artist_id: item.id, p_expected_image: item.image_url, p_spotify_name: null, ...about })
+    : item.kind === 'release'
+      ? await db.rpc('record_spotify_release_refresh', {
+        p_release_id: item.id, p_name: null, p_release_type: null, p_release_date: null, p_total_tracks: null, p_spotify_url: null, p_artists: null, ...about,
+      })
+      : await db.rpc('record_spotify_reference_refresh', { p_reference_id: item.id, p_name: null, p_artists: null, ...about })
+  if (!error) return true
+  if (refusedRow(error)) return false
+  throw error
 }

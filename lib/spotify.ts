@@ -17,10 +17,12 @@ const PAGE_TIMEOUT_MS = 10_000
 /**
  * A failed request to Spotify. `kind` says what happened. `status` is Spotify's answer about the thing asked for, and
  * `retryAfter` its pause in whole seconds. A failure to get an access token has no `status`: a refused token says nothing
- * about the artist or album, so it must not read as "no such artist".
+ * about the artist or album, so it must not read as "no such artist". A rate limit of the token address is one all the same:
+ * `kind` and `retryAfter` say so.
  */
 export class SpotifyError extends Error {
   readonly kind: ProviderFailure['kind']
+  readonly asked: 'token' | 'catalog'
   readonly status?: number
   readonly retryAfter?: number
   readonly quotaExceeded: boolean
@@ -30,11 +32,10 @@ export class SpotifyError extends Error {
       : failure.kind === 'timeout' ? 'Spotify did not answer in time' : 'Spotify could not be reached')
     this.name = 'SpotifyError'
     this.kind = failure.kind
+    this.asked = asked
+    this.retryAfter = failure.retryAfter
     this.quotaExceeded = Boolean(failure.quotaExceeded)
-    if (asked === 'catalog') {
-      this.status = failure.status
-      this.retryAfter = failure.retryAfter
-    }
+    if (asked === 'catalog') this.status = failure.status
   }
 }
 

@@ -84,6 +84,14 @@ test('a refused, rate-limited or empty access token never reads as an unknown ar
   }
 })
 
+test('a rate limit of the token address says so, with its pause, and is still no answer about the artist', async () => {
+  spotify({ onToken: answer(429, { 'retry-after': '30' }), onRequest: () => assert.fail('nothing is asked without a token') })
+  const limited = await failure((await freshClient()).getArtist(ARTIST))
+  assert.deepEqual([limited.kind, limited.asked, limited.status, limited.retryAfter], ['rate_limited', 'token', undefined, 30])
+  spotify({ onToken: () => Response.json({ error: { reason: 'QUOTA_EXCEEDED' } }, { status: 429 }), onRequest: () => assert.fail('nothing is asked without a token') })
+  assert.equal((await failure((await freshClient()).getArtist(ARTIST))).quotaExceeded, true)
+})
+
 test('requests at the same moment share one access token, and a failed one is asked for again', async () => {
   let working = false
   const seen = spotify({ onToken: () => (working ? token() : answer(503)()), onRequest: () => Response.json({ id: ARTIST, name: 'Anyone' }) })

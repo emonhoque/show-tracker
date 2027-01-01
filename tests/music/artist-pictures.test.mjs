@@ -13,8 +13,8 @@ const { SpotifyError } = await import('../../lib/spotify.ts')
 const route = await import('../../app/api/cron/artist-pictures/route.ts')
 
 const sp = (c) => c.repeat(22)
-const failure = (status, { quotaExceeded = false, retryAfter, kind } = {}) =>
-  new SpotifyError({ kind: kind ?? (status === 429 ? 'rate_limited' : status === 404 ? 'not_found' : status ? 'unavailable' : 'timeout'), status, retryAfter, quotaExceeded }, 'catalog')
+const failure = (status, { quotaExceeded = false, retryAfter, kind, asked = 'catalog' } = {}) =>
+  new SpotifyError({ kind: kind ?? (status === 429 ? 'rate_limited' : status === 404 ? 'not_found' : status ? 'unavailable' : 'timeout'), status, retryAfter, quotaExceeded }, asked)
 
 const artistItem = (n, image = `https://i.scdn.co/image/old${n}`) => ({
   kind: 'artist', id: `artist-${n}`, spotify_id: sp(String(n)), image_url: image, artist_name: `Artist ${n}`,
@@ -36,6 +36,8 @@ async function run(items, {
   pausedUntil = null,
   pauseReason = null,
   broken = null,
+  /** The SQLSTATE with which the database refuses a write, if it does. */
+  refuse = () => null,
   tick = 0,
   startNow = Date.parse('2026-12-31T15:00:00Z'),
   onArtist = (id) => ({ id, name: 'Artist 1', images: [{ url: 'https://i.scdn.co/image/new1' }] }),
@@ -53,6 +55,8 @@ async function run(items, {
     async rpc(name, args) {
       calls.push([name, args])
       if (name === broken) return { data: null, error: { code: 'XX000' } }
+      const refusal = refuse(name, args)
+      if (refusal !== null) return { data: null, error: { code: refusal, message: 'refused' } }
       if (name === 'spotify_refresh_begin') {
         if (beginStatus !== 'started') return { data: { status: beginStatus, paused_until: pausedUntil, pause_reason: pauseReason }, error: null }
         return { data: { status: 'started', run_id: 'run-1', items }, error: null }
@@ -195,8 +199,84 @@ test('disabled, busy, waiting, unconfigured, or database error handle safely wit
   const off = await run([artistItem(1)], { configured: false })
   assert.deepEqual([off.result.status, off.asked.length, off.finished.p_status, off.finished.p_error], ['skipped', 0, 'skipped', 'spotify_not_set_up'])
 
+  const unapproved = await run([artistItem(1)], { trigger: 'administrator', beginStatus: 'not_approved' })
+  assert.deepEqual([unapproved.result.status, unapproved.asked.length, unapproved.calls.length], ['not_approved', 0, 1])
+})
+
+const items5 = () => [releaseItem(1), artistItem(2), releaseItem(3), refItem(1), artistItem(4)]
+/** Refuses what belongs to one item; `also` its failure note too. */
+const refusing = (id, code, also = false) => (name, args) =>
+  ([args.p_artist_id, args.p_release_id, args.p_reference_id].includes(id) && (also || args.p_outcome === 'ok') ? code : null)
+
+test('a write the database refuses for one item is that item\'s failure: it is noted with its reason and the others go on', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  for (const code of ['22008', '22023', '23514', '23505', '40001', '40P01', '55P03']) {
+    for (const id of ['release-1', 'artist-2', 'ref-1']) {
+      const seen = await run(items5(), { refuse: refusing(id, code) })
+      assert.deepEqual([seen.result.status, seen.result.error, seen.asked.length, seen.result.checked, seen.result.failed, seen.result.left], ['succeeded', undefined, 5, 4, 1, 0], `${code} ${id}`)
+      const noted = seen.calls.filter(([, args]) => args.p_outcome === 'failed').map(([, args]) => args.p_error_code)
+      assert.deepEqual(noted, [`write_refused_${code.toLowerCase()}`])
+      assert.equal(seen.finished.p_stats.failed_count, 1)
+    }
+  }
+  // A release deleted while it was read: its failure cannot be noted either, and the rest still has its turn.
+  const deleted = await run(items5(), { refuse: refusing('release-1', '23503', true) })
+  assert.deepEqual([deleted.result.status, deleted.asked.length, deleted.result.checked, deleted.result.failed], ['succeeded', 5, 4, 1])
+  const gone = await run(items5(), { onArtist: () => failure(404), refuse: refusing('artist-2', '23503', true) })
+  assert.deepEqual([gone.result.status, gone.asked.length, gone.result.gone, gone.result.checked], ['succeeded', 5, 1, 4])
+})
+
+test('a fault of the database itself ends the run at once and the run says so', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  // No connection, no function, no permission, no resources, a statement that took too long, a broken query.
+  for (const code of ['', '08006', 'PGRST202', 'PGRST301', '42501', '42883', '42P01', '53300', '57014', '57P03', '58030', 'XX000']) {
+    const seen = await run(items5(), { refuse: refusing('artist-2', code, true) })
+    assert.deepEqual([seen.result.status, seen.result.error, seen.finished.p_error, seen.asked.length, seen.result.checked, seen.result.left], ['failed', 'database_error', 'database_error', 2, 1, 4], code || 'no code')
+  }
   const broken = await run([artistItem(1)], { broken: 'record_spotify_artist_refresh' })
   assert.deepEqual([broken.result.status, broken.finished.p_error], ['failed', 'database_error'])
+  // A failure that cannot be noted because the database is gone by then.
+  const late = await run(items5(), { onArtist: () => failure(500), refuse: (_, args) => (args.p_outcome === 'failed' ? '08006' : null) })
+  assert.deepEqual([late.result.status, late.result.error, late.asked.length], ['failed', 'database_error', 2])
+})
+
+test('a database that takes none of the items is at fault, whatever it says of each', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const seen = await run(items5(), { refuse: (_, args) => (args.p_outcome === 'ok' ? '23514' : null) })
+  assert.deepEqual([seen.result.status, seen.result.error, seen.result.failed, seen.result.checked], ['failed', 'database_error', 5, 0])
+  const many = Array.from({ length: 60 }, (_, index) => ({ ...artistItem(1), id: `artist-${index}` }))
+  const mostly = await run(many, { refuse: (_, args) => (args.p_outcome === 'ok' && args.p_artist_id !== 'artist-0' ? '23514' : null) })
+  assert.deepEqual([mostly.result.status, mostly.result.error, mostly.asked.length, mostly.result.failed], ['failed', 'too_many_failures', 21, 20])
+})
+
+test('answers Spotify gives but nobody can use fail one by one; only requests without an answer mean that Spotify is down', async () => {
+  const unusable = await run([1, 2, 3, 4, 5].map((n) => releaseItem(n)), { onAlbum: (id) => ({ id, name: 'X', album_type: 'unknown', release_date: '2026' }) })
+  assert.deepEqual([unusable.result.status, unusable.asked.length, unusable.result.failed, unusable.result.error], ['succeeded', 5, 5, undefined])
+  // Two without an answer, one unusable, two without an answer: never three in a row.
+  let n = 0
+  const mixed = await run([1, 2, 3, 4, 5].map((index) => artistItem(index)), { onArtist: () => failure(...(++n === 3 ? [200, { kind: 'bad_response' }] : [503])) })
+  assert.deepEqual([mixed.asked.length, mixed.result.failed, mixed.result.error], [5, 5, undefined])
+})
+
+test('a release date no calendar has is refused before the database is asked', async () => {
+  for (const [given, stored] of [['0000', null], ['0000-00-00', null], ['2026-02-30', null], ['2026-13', null], ['2026-02-29', null], ['2028-02-29', '2028-02-29'], ['0001', '0001-01-01'], ['1999', '1999-01-01'], ['2026-07', '2026-07-01']]) {
+    const seen = await run([releaseItem(1)], { onAlbum: (id) => ({ id, name: 'X', album_type: 'single', release_date: given }) })
+    const [written] = seen.named('record_spotify_release_refresh')
+    assert.deepEqual([written.p_outcome, written.p_release_date, written.p_error_code], stored ? ['ok', stored, null] : ['failed', null, 'spotify_bad_response'], given)
+  }
+})
+
+test('the address that gives the access token can ask to wait too, and its failures are never an item\'s', async () => {
+  const limited = await run(items5(), { onArtist: () => failure(429, { asked: 'token', retryAfter: 900 }) })
+  assert.deepEqual([limited.result.status, limited.result.error, limited.finished.p_pause_reason, limited.finished.p_pause_seconds, limited.asked.length], ['failed', 'spotify_busy', 'rate_limited', 900, 2])
+  const quota = await run([artistItem(1)], { onArtist: () => failure(429, { asked: 'token', quotaExceeded: true }) })
+  assert.equal(quota.finished.p_pause_reason, 'quota_exceeded')
+  for (const status of [503, undefined]) {
+    const down = await run([1, 2, 3, 4, 5].map((n) => artistItem(n)), { onArtist: () => failure(status, { asked: 'token' }) })
+    assert.deepEqual([down.result.status, down.result.error, down.asked.length, down.result.failed, down.result.left, down.named('record_spotify_artist_refresh').length], ['failed', 'spotify_not_answering', 3, 0, 5, 0])
+  }
+  const refused = await run([artistItem(1)], { onArtist: () => failure(400, { asked: 'token', kind: 'rejected' }) })
+  assert.deepEqual([refused.result.error, refused.named('record_spotify_artist_refresh').length], ['spotify_credentials', 0])
 })
 
 test('cron route requires CRON_SECRET, fails closed, and maps run status cleanly', async () => {
@@ -206,7 +286,7 @@ test('cron route requires CRON_SECRET, fails closed, and maps run status cleanly
     assert.equal((await call(headers)).status, 401)
     assert.equal(t().serviceClients, 0)
   }
-  for (const [status, http] of [['disabled', 200], ['busy', 200], ['waiting', 200]]) {
+  for (const [status, http] of [['disabled', 200], ['not_approved', 200], ['busy', 200], ['waiting', 200]]) {
     reset()
     t().rpc = (name) => (name === 'spotify_refresh_begin' ? { data: { status }, error: null } : assert.fail(name))
     const response = await call({ authorization: `Bearer ${process.env.CRON_SECRET}` })

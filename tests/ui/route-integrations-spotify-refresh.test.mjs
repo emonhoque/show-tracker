@@ -23,7 +23,9 @@ const route = await import('../../app/api/admin/spotify-refresh/route.ts')
 
 const makeStatus = (over = {}) => ({
   enabled: false,
+  approved: true,
   paused_until: null,
+  paused_at: null,
   pause_reason: null,
   changed_at: null,
   changed_by: null,
@@ -45,10 +47,17 @@ async function rpc(name, args = {}) {
   lab.calls.push([name, args])
   if (name === 'admin_spotify_refresh_status') return { data: lab.status, error: null }
   if (name === 'set_spotify_refresh_enabled') {
+    if (args.p_enabled && !lab.status.approved) return { data: null, error: { code: '55000', message: 'spotify_refresh_not_approved' } }
     lab.status = { ...lab.status, enabled: args.p_enabled, changed_at: '2026-12-31T12:00:00Z', changed_by: 'Ada' }
     return { data: { status: 'updated', enabled: args.p_enabled }, error: null }
   }
+  if (name === 'end_spotify_refresh_wait') {
+    if (lab.waitHolds) return { data: null, error: { code: '55000', message: 'spotify_wait_holds' } }
+    lab.status = { ...lab.status, paused_until: null, pause_reason: null, paused_at: null }
+    return { data: { status: 'ended' }, error: null }
+  }
   if (name === 'spotify_refresh_begin') {
+    if (!lab.status.approved) return { data: { status: 'not_approved' }, error: null }
     if (lab.status.paused_until && Date.parse(lab.status.paused_until) > Date.parse('2026-12-31T12:00:00Z')) {
       return { data: { status: 'waiting', paused_until: lab.status.paused_until, pause_reason: lab.status.pause_reason }, error: null }
     }
@@ -61,7 +70,7 @@ async function rpc(name, args = {}) {
 }
 
 beforeEach(() => {
-  Object.assign(lab, { demo: false, rpc, calls: [], status: makeStatus() })
+  Object.assign(lab, { demo: false, waitHolds: false, rpc, calls: [], status: makeStatus() })
   globalThis.routeStatesAccess = { ok: true, userId: 'admin-1', supabase: { rpc } }
   globalThis.routeStatesToasts = []
 })
@@ -158,6 +167,55 @@ test('waiting window disables Run next part and Retry failed, and route rejects 
   }))
   assert.equal(res.status, 429)
   assert.equal((await res.json()).status, 'waiting')
+})
+
+const card = (t, run) => mount(t, async () => {
+  window.history.replaceState(null, '', '/profile/settings/admin/integrations?tab=music')
+  return page('components/admin/IntegrationsJobs.tsx')()
+}, table(), run)
+const post = (action) => route.POST(new NextRequest('http://localhost/api/admin/spotify-refresh', { method: 'POST', body: JSON.stringify({ action }) }))
+
+test('before the review of Spotify\'s terms nothing can be started: not in the card, and not at the route', async (t) => {
+  lab.status = makeStatus({ approved: false })
+  await card(t, async (view) => {
+    assert.match(panel(view).textContent, /Spotify’s terms are still to be reviewed/)
+    for (const name of ['Resume automatic refresh', 'Run next part', 'Retry failed']) assert.equal(button(view, name).disabled, true, name)
+  })
+  for (const action of ['run', 'retry_failed']) {
+    const response = await post(action)
+    assert.deepEqual([response.status, (await response.json()).status], [409, 'not_approved'], action)
+  }
+  const on = await route.PATCH(new NextRequest('http://localhost/api/admin/spotify-refresh', { method: 'PATCH', body: JSON.stringify({ enabled: true }) }))
+  assert.equal(on.status, 409)
+  assert.ok(!lab.calls.some(([name]) => name.startsWith('record_') || name === 'spotify_refresh_finish'), 'no run was opened')
+  // An answer without the field, as from a database that lacks it, counts as not approved.
+  delete lab.status.approved
+  await card(t, async (view) => assert.equal(button(view, 'Run next part').disabled, true))
+})
+
+test('a wait far beyond Spotify\'s usual limits is shown as such and can be ended after its first seven days', async (t) => {
+  // The card's clock is 2026-12-31T12:00Z.
+  const wait = (began, until) => { lab.status = makeStatus({ paused_at: began, paused_until: until, pause_reason: 'rate_limited' }) }
+  wait('2026-12-31T00:00:00Z', '2027-01-06T00:00:00Z')
+  await card(t, async (view) => assert.equal(button(view, 'End the wait'), undefined, 'a usual wait has no way around it'))
+
+  wait('2026-12-28T00:00:00Z', '2027-02-10T00:00:00Z')
+  await card(t, async (view) => {
+    assert.match(panel(view).textContent, /a wait of 44 days/)
+    assert.equal(button(view, 'End the wait').disabled, true)
+  })
+
+  wait('2026-12-20T00:00:00Z', '2094-01-01T00:00:00Z')
+  await card(t, async (view) => {
+    await press(view, button(view, 'End the wait'))
+    const dialog = view.window.document.querySelector('[role="dialog"]')
+    assert.match(dialog.textContent, /only when the wait looks like a mistake/)
+    await press(view, button(view, 'End the wait', dialog))
+    assert.equal(lab.status.paused_until, null)
+    assert.ok(!lab.calls.some(([name]) => name === 'spotify_refresh_begin'), 'ending the wait asks nothing of Spotify')
+  })
+  lab.waitHolds = true
+  assert.equal((await post('end_wait')).status, 409)
 })
 
 test('Demo Mode refuses admin spotify-refresh endpoints with 403', async () => {

@@ -105,6 +105,24 @@ export async function spotifyRefreshChecks(db, ok) {
     return b.status === 'disabled' && runs === 0 && status.enabled === false
   })
 
+  await step('before the owner approved the refresh no run starts, by hand neither, and it cannot be turned on', async () => {
+    const byHand = await begin('administrator', false), retry = await begin('administrator', true)
+    const on = await failure(() => member(ADMIN, () => q('select public.set_spotify_refresh_enabled(true)')))
+    const off = (await member(ADMIN, () => one('select public.set_spotify_refresh_enabled(false) r'))).r
+    await db.query('update private.spotify_refresh_settings set enabled = true') // as if set past the function
+    const scheduled = await begin('scheduled', false)
+    await db.query('update private.spotify_refresh_settings set enabled = false')
+    const runs = (await one("select count(*)::int n from public.job_runs where job = 'artist-pictures'")).n
+    const status = (await member(ADMIN, () => one('select public.admin_spotify_refresh_status() r'))).r
+    // What the activation script does, run by the owner; nothing an application role may call sets it.
+    await db.query('update private.spotify_refresh_settings set approved_at = now() where id')
+    const after = (await member(ADMIN, () => one('select public.admin_spotify_refresh_status() r'))).r
+    return byHand.status === 'not_approved' && retry.status === 'not_approved' && scheduled.status === 'not_approved' && !byHand.items
+      && on?.code === '55000' && on.message === 'spotify_refresh_not_approved' && off.status === 'unchanged' && runs === 0
+      && status.approved === false && after.approved === true
+      || { byHand, retry, scheduled, on, off, runs, status: status.approved, after: after.approved }
+  })
+
   await step('set_spotify_refresh_enabled toggles switch and records an audit event', async () => {
     const on = (await member(ADMIN, () => one('select public.set_spotify_refresh_enabled(true) r'))).r
     const same = (await member(ADMIN, () => one('select public.set_spotify_refresh_enabled(true) r'))).r
@@ -202,5 +220,104 @@ export async function spotifyRefreshChecks(db, ok) {
       && blockedRetry.status === 'waiting' && blockedRetry.pause_reason === 'quota_exceeded'
       && status.coverage.artists.name_mismatches === 1 && status.name_mismatches[0].spotify_name === 'Linked Act (New Name)'
       && status.coverage.references.failed === 1 && totals.requests === 3
+  })
+  // ---- The queue, over several days ----------------------------------------------------------------------------------
+
+  const clearDue = async () => {
+    await db.query("update private.spotify_refresh_settings set paused_until = null, pause_reason = null, paused_at = null")
+    await db.exec('delete from private.artist_picture_checks; delete from private.spotify_refresh_artist_state')
+  }
+  /** A day passes: every time the queue goes by moves back. */
+  const nextDay = () => db.exec(`
+    update private.artist_picture_checks set checked_at = checked_at - interval '1 day';
+    update private.spotify_refresh_artist_state set failed_at = failed_at - interval '1 day';
+    update private.spotify_refresh_release_checks set checked_at = checked_at - interval '1 day', failed_at = failed_at - interval '1 day';
+    update private.spotify_refresh_reference_checks set checked_at = checked_at - interval '1 day', failed_at = failed_at - interval '1 day'`)
+
+  await step('items that fail every time never keep the others from their turn, and each is tried at most once a day', async () => {
+    await clearDue()
+    await db.query(`insert into public.artists (artist_name, spotify_id, is_active)
+      select 'Queue Act ' || n, 'Q' || lpad(n::text, 21, '0'), false from generate_series(1, 70) n`)
+    const queued = (await q("select id, spotify_id from public.artists where artist_name like 'Queue Act %' order by id"))
+    const broken = new Set(queued.slice(0, 3).map((row) => row.id)) // the first in the queue
+    const checked = new Set(), tries = new Map()
+    for (let day = 0; day < 8; day++) {
+      const started = await begin('administrator', false)
+      if (started.status !== 'started') return started
+      const today = new Set()
+      let inARow = 0, done = 0
+      for (const item of started.items.filter((entry) => entry.kind === 'artist')) {
+        const fails = broken.has(item.id)
+        if (fails) { tries.set(item.id, (tries.get(item.id) ?? 0) + 1); today.add(item.id) }
+        await server(() => q('select public.record_spotify_artist_refresh($1, $2, $3, null, null, $4, $5)', [item.id, item.spotify_id, item.image_url, fails ? 'failed' : 'ok', fails ? 'spotify_503' : null]))
+        if (fails) { if (++inARow === 3) break } else { inARow = 0; checked.add(item.id) }
+        if (++done === 12) break // the time of one run
+      }
+      // A second part on the same day does not ask for the failed ones again.
+      await finish(started.run_id, 'succeeded', {})
+      const again = await begin('administrator', false)
+      if (again.items.some((item) => today.has(item.id))) return 'a failed item was due again on the same day'
+      await finish(again.run_id, 'succeeded', {})
+      await nextDay()
+    }
+    const missing = queued.filter((row) => !broken.has(row.id) && !checked.has(row.id)).length
+    const failed = (await member(ADMIN, () => one('select public.admin_spotify_refresh_status() r'))).r.coverage.artists.failed
+    return missing === 0 && [...tries.values()].every((n) => n >= 2 && n <= 8) && failed === 3 || { missing, tries: [...tries.values()], failed }
+  })
+
+  await step('releases and references wait their turn after a failure in the same way', async () => {
+    const due = async () => {
+      const started = await begin('administrator', false)
+      await finish(started.run_id, 'succeeded', {})
+      return started.items.map((item) => item.id)
+    }
+    await db.exec(`update private.spotify_refresh_release_checks set checked_at = now() - interval '30 days';
+      update private.spotify_refresh_reference_checks set checked_at = now() - interval '30 days', status = 'ok', failed_at = null`)
+    const other = (await one(`insert into public.music_references (kind, spotify_id, name, artists) values ('track', $1, 'Newer Pick', 'Artist') returning id`, [sp('f')])).id
+    await db.query("insert into private.spotify_refresh_reference_checks (reference_id, checked_at) values ($1, now() - interval '8 days')", [other])
+    const before = await due()
+    await server(() => q("select public.record_spotify_release_refresh($1, $2, null, null, null, null, null, null, null, 'failed', 'write_refused_22008')", [release, sp('c')]))
+    await server(() => q("select public.record_spotify_reference_refresh($1, $2, null, null, null, 'failed', 'spotify_timeout')", [refTrack, sp('e')]))
+    const sameDay = await due()
+    await nextDay()
+    const nextDue = await due()
+    const placed = (list, id) => list.indexOf(id)
+    return before.includes(release) && placed(before, refTrack) < placed(before, other)
+      && !sameDay.includes(release) && !sameDay.includes(refTrack) && sameDay.includes(other)
+      && nextDue.includes(release) && placed(nextDue, refTrack) > placed(nextDue, other)
+      || { before, sameDay, nextDue, release, refTrack, other }
+  })
+
+  await step('an old release corrected to a day still to come is announced then; one corrected to a day already here stays quiet', async () => {
+    const day = async (offset) => (await one("select to_char((now() at time zone 'America/New_York')::date + $1::int, 'YYYY-MM-DD') d", [offset])).d
+    const move = (to) => server(() => q("select public.record_spotify_release_refresh($1, $2, 'Bot Release', 'album', $3::date, 10, null, null, null, 'ok')", [botRelease, sp('d'), to]))
+    const quiet = async () => (await one('select suppress_announcement s from private.spotify_refresh_release_checks where release_id = $1', [botRelease])).s
+    const seen = []
+    for (const offset of [-1, 20]) { await move(await day(offset)); seen.push(await quiet()) }
+    await db.query("update public.releases set release_date = '2025-01-01' where id = $1", [botRelease])
+    for (const offset of [30, 0, -10]) { await move(await day(offset)); seen.push(await quiet()) }
+    return JSON.stringify(seen) === '[true,false,false,false,false]' || seen
+  })
+
+  await step('a usual wait holds; one far beyond the usual limits can be ended after seven days, by a full administrator, and is logged', async () => {
+    const wait = (days, began) => db.query("update private.spotify_refresh_settings set pause_reason = 'rate_limited', paused_at = now() - $2::interval, paused_until = now() - $2::interval + $1::interval", [`${days} days`, `${began} days`])
+    const end = (who = ADMIN) => member(who, () => one('select public.end_spotify_refresh_wait() r')).then((x) => x.r.status)
+    const held = async (days, began) => { await wait(days, began); return (await failure(() => end()))?.message }
+    await clearDue()
+    const none = await end()
+    const started = await begin('administrator', false)
+    await finish(started.run_id, 'failed', {}, 'spotify_busy', 2147483647, 'rate_limited', 1)
+    const kept = await one("select paused_at > now() - interval '1 minute' as began, paused_until > now() + interval '60 years' as whole from private.spotify_refresh_settings")
+    const answers = [await held(6, 5), await held(7, 6.9), await held(24000, 6)]
+    await wait(24000, 7.1)
+    const refused = [(await failure(() => end(MEMBER)))?.code, (await failure(() => end(SUSPENDED)))?.code, (await failure(() => server(() => q('select public.end_spotify_refresh_wait()'))))?.code]
+    const status = (await member(ADMIN, () => one('select public.admin_spotify_refresh_status() r'))).r
+    const ended = await end()
+    const logged = (await one("select count(*)::int n from private.audit_changes where entity_type = 'feature_setting' and changes ? 'spotify_wait'")).n
+    const next = await begin('administrator', false)
+    await finish(next.run_id, 'succeeded', {})
+    return none === 'no_wait' && kept.began && kept.whole && answers.every((message) => message === 'spotify_wait_holds') && refused.every((c) => c === '42501')
+      && status.paused_at !== null && ended === 'ended' && logged === 1 && next.status === 'started'
+      || { none, kept, answers, refused, ended, logged, next: next.status }
   })
 }

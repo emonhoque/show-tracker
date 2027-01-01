@@ -8,18 +8,22 @@ import { spotifyRefreshPauseLabel, type SpotifyRefreshStatus } from '@/lib/spoti
 import { runSpotifyRefresh } from '@/lib/spotify-refresh.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
-// FT-0414: Spotify metadata refresh status and administrator controls (pause/resume, run next part, retry failed).
-// Full administrators only (checked by adminSession() and again by each database function). No button bypasses the
-// single-flight lease or any active Spotify wait window.
+// FT-0414: Spotify metadata refresh status and administrator controls (pause/resume, run next part, retry failed, end an unusual wait).
+// Full administrators only (checked by adminSession() and again by each database function). No button bypasses the approval after the
+// review of Spotify's terms (DR-543), the single-flight lease or a wait Spotify set within its usual limits.
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 const patchSchema = z.strictObject({ enabled: z.boolean() })
-const postSchema = z.strictObject({ action: z.enum(['run', 'retry_failed']) })
+const postSchema = z.strictObject({ action: z.enum(['run', 'retry_failed', 'end_wait']) })
 
-const failed = (error: { code?: string }, what: string) => {
+const NOT_APPROVED = 'Spotify’s terms are still to be reviewed. The refresh is not approved yet.'
+
+const failed = (error: { code?: string; message?: string }, what: string) => {
   if (error.code === '42501') return adminReply({ error: 'Only administrators can manage Spotify refresh.' }, 403)
+  if (error.code === '55000' && error.message === 'spotify_refresh_not_approved') return adminReply({ error: NOT_APPROVED, status: 'not_approved' }, 409)
+  if (error.code === '55000' && error.message === 'spotify_wait_holds') return adminReply({ error: 'This wait holds. Only one far longer than Spotify’s usual limits can be ended, after its first seven days.' }, 409)
   console.error(`Error ${what}:`, error.code ?? 'unexpected')
   return adminReply({ error: 'Something went wrong. Try again.' }, 500)
 }
@@ -67,6 +71,13 @@ export async function POST(request: NextRequest) {
     const body = postSchema.safeParse(await request.json().catch(() => null))
     if (!body.success) return adminReply({ error: 'Invalid request' }, 400)
 
+    // Asks nothing of Spotify: the next run does, once, and stops again if Spotify still refuses.
+    if (body.data.action === 'end_wait') {
+      const { data, error } = await session.supabase.rpc('end_spotify_refresh_wait')
+      if (error) return failed(error, 'ending a Spotify wait')
+      return adminReply(data)
+    }
+
     // Retained elevation (E3): the refresh worker RPCs are service_role only after full administrator verification above.
     const summary = await runSpotifyRefresh(createSupabaseAdminClient(), {
       trigger: 'administrator',
@@ -91,6 +102,7 @@ export async function POST(request: NextRequest) {
         },
       )
     }
+    if (summary.status === 'not_approved') return adminReply({ error: NOT_APPROVED, status: 'not_approved' }, 409)
     if (summary.status === 'skipped') {
       return adminReply({ error: 'Spotify credentials are not configured.', status: 'skipped' }, 503)
     }

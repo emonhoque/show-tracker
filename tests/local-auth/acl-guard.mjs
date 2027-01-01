@@ -189,7 +189,7 @@ export const ROUTINES = {
     // MIG-193: the caller's own last activity, noted and read; the member list requires a full administrator inside.
     'public.note_my_activity()', 'public.my_last_active()', 'public.admin_member_directory(integer, text)',
     // FT-0414: Spotify metadata refresh status, switch and daily request totals (full administrators only).
-    'public.admin_spotify_refresh_status()', 'public.set_spotify_refresh_enabled(boolean)', 'public.admin_spotify_refresh_daily_totals(integer)',
+    'public.admin_spotify_refresh_status()', 'public.set_spotify_refresh_enabled(boolean)', 'public.end_spotify_refresh_wait()', 'public.admin_spotify_refresh_daily_totals(integer)',
     // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
     'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
     'private.lock_checked_show_write()',

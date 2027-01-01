@@ -147,6 +147,9 @@ test('audit wording: manual release link changes and the matching switch read as
   assert.equal(audit.auditHeadline(event([change('release', { apple_music_search: { from: 'automatic', to: 'off' } })])).title, "Set release “Golden Hour” to Don't search")
   assert.equal(audit.auditHeadline(event([change('release_matching', { enabled: { from: false, to: true } }, 'Automatic Apple Music matching')])).title, 'Turned on automatic Apple Music matching')
   assert.equal(audit.auditHeadline(event([change('feature_setting', { alerts: { from: false, to: true } }, 'Pushover alerts: scheduled jobs')])).title, 'Turned on Pushover alerts: scheduled jobs')
+  assert.equal(audit.auditHeadline(event([change('feature_setting', { spotify_refresh: { from: false, to: true } }, 'Spotify metadata refresh')])).title, 'Turned on the automatic Spotify metadata refresh')
+  assert.equal(audit.auditHeadline(event([change('feature_setting', { spotify_refresh: { from: true, to: false } }, 'Spotify metadata refresh')])).title, 'Turned off the automatic Spotify metadata refresh')
+  assert.equal(audit.auditHeadline(event([change('feature_setting', { spotify_wait: { from: '2094-01-01T00:00:00+00:00', to: null } }, 'Spotify metadata refresh')])).title, 'Ended the wait Spotify had asked for')
   assert.equal(audit.auditHeadline(event([change('feature_setting', { alert_test: { from: null, to: true } }, 'Pushover alerts')])).title, 'Sent a test of Pushover alerts')
   assert.deepEqual(audit.auditFieldRows(change('release', { apple_music_search: { from: 'automatic', to: 'off' } })).map((r) => [r.label, r.before?.text, r.after?.text]),
     [['Automatic Apple Music search', 'Automatic', "Don't search"]])

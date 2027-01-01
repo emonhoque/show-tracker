@@ -8,7 +8,7 @@ import { spotifyRefreshRunSentence, type SpotifyRefreshStatus } from '@/lib/spot
 // FT-0414: hook for the Spotify metadata refresh card in Integrations & Jobs.
 // Shares the same route, single-flight lease and Spotify wait window as the scheduled job.
 
-export type SpotifyRefreshAction = 'switch' | 'run' | 'retry'
+export type SpotifyRefreshAction = 'switch' | 'run' | 'retry' | 'end_wait'
 export type SpotifyRefreshLoad = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; status: SpotifyRefreshStatus; at: string }
 
 const URL = '/api/admin/spotify-refresh'
@@ -93,5 +93,11 @@ export function useSpotifyRefresh({ known, onChanged }: {
       : { title: 'Failed items retried', description: spotifyRefreshRunSentence(data), type: 'success', duration: 6000 })
   }
 
-  return { load, busy, error, clearError: () => setError(''), reload, toggle, run, retry }
+  const endWait = async () => {
+    if (!await send('end_wait', { method: 'POST', body: JSON.stringify({ action: 'end_wait' }) })) return false
+    showToast({ title: 'Wait ended', description: 'The next run asks Spotify once and stops again if it still refuses.', type: 'success', duration: 6000 })
+    return true
+  }
+
+  return { load, busy, error, clearError: () => setError(''), reload, toggle, run, retry, endWait }
 }
