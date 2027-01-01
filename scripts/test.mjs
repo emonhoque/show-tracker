@@ -49,6 +49,12 @@ const windowsReferenceSeconds = new Map([
   ['art', 144], ['build', 62], ['auth', 243], ['demo-full', 117],
 ])
 
+/**
+ * The median of three full manual CI runs of one commit on 2027-01-01: 347, 359 and 451 s from start to end. With or without the artwork: its
+ * job runs beside the two test groups and ends long before them. So the warning starts at 467 s. Measure again when the workflow changes.
+ */
+const ciReferenceSeconds = 359
+
 function warnSlow(label, seconds, reference) {
   if (reference !== undefined && seconds > reference + Math.max(15, reference * 0.3)) {
     console.log(`Warning: ${label} took ${Math.round(seconds)} s (reference ${reference} s).`)
@@ -237,7 +243,7 @@ async function verification() {
       for (const [step, seconds] of Object.entries(timing.suites)) console.log(`  ${step}: ${seconds} s`)
       if (timing.elapsed !== null) {
         console.log(`  CI: ${timing.elapsed} s elapsed, ${verdict.seconds} s across jobs`)
-        warnSlow('CI elapsed', timing.elapsed, ran.includes('art') ? 337 : 315)
+        warnSlow('CI elapsed', timing.elapsed, ciReferenceSeconds)
       }
       console.log(`Recorded CI run ${candidate.id} (${candidate.event}) as verification of ${commit.slice(0, 7)}: ${ran.join(', ')}. CI does not run the demo check.`)
       return 0
