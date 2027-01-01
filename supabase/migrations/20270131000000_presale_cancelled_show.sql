@@ -1,7 +1,7 @@
 -- MIG-194 (V2.3.9, DR-560 point 4): cancelled-show presales.
 --
--- Refuse creating or editing presales for cancelled shows (matching set_my_rsvp / set_my_guests and
--- sync_show_lifecycle, which cancels upcoming presales when a show is cancelled), and ensure
+-- Refuse creating or editing presales for cancelled shows, consistent with the lifecycle trigger
+-- that cancels upcoming presales, and ensure
 -- claim_presale_deliveries drops any pending unposted/reminder delivery for a cancelled show while
 -- still permitting retractions for already-posted announcements.
 --
