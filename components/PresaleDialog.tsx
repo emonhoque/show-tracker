@@ -46,7 +46,7 @@ function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDi
 
     setSaving(true)
     try {
-      await savePresaleDraft(showId, draft, presale?.id)
+      await savePresaleDraft(showId, draft, presale ? { id: presale.id, opened: initial } : undefined)
       onSaved()
       onOpenChange(false)
     } catch (caught) {

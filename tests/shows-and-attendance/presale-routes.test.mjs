@@ -94,6 +94,27 @@ test('correcting a presale names the presale and the show, and cancelling goes t
   assert.deepEqual(globalThis.presaleRoutes.calls[1], ['cancel_show_presale', { p_presale_id: PRESALE }])
 })
 
+test('a correction keeps what somebody else changed while the form was open; the same detail changed twice keeps the last save', async () => {
+  const opened = { type: 'fan_club', startsLocal: '2027-02-12T10:00', timeZone: 'America/New_York', provider: 'Ticketmaster', link: 'https://example.test/sale', code: 'FAN2027' }
+  // Meanwhile the presale was moved by an hour and a half (with its time zone), got another provider and lost its code.
+  const now = { id: PRESALE, presale_type: 'fan_club', starts_at: '2027-02-12T17:30:00+00:00', time_zone: 'America/Chicago', provider: 'AXS', link: 'https://example.test/sale', shareable_code: null }
+  const save = async (over, stored = [{ ...now, id: SHOW, provider: 'Another presale' }, now]) => {
+    reset({ rpc: (name) => ({ data: name === 'list_show_presales' ? stored : PRESALE, error: null }) })
+    const response = await single.PUT(request('PUT', { ...valid, opened, ...over }, singlePath), singleContext)
+    const written = globalThis.presaleRoutes.calls.find(([name]) => name === 'save_show_presale')?.[1]
+    return [response.status, written && [written.p_type, written.p_starts_at, written.p_time_zone, written.p_provider, written.p_link, written.p_code]]
+  }
+  assert.deepEqual(await save({ link: 'https://example.test/new' }), [200, ['fan_club', now.starts_at, 'America/Chicago', 'AXS', 'https://example.test/new', null]])
+  assert.deepEqual(await save({ type: 'venue', link: '' }), [200, ['venue', now.starts_at, 'America/Chicago', 'AXS', null, null]])
+  assert.deepEqual(await save({ startsLocal: '2027-02-12T11:00' }), [200, ['fan_club', '2027-02-12T16:00:00.000Z', 'America/New_York', 'AXS', 'https://example.test/sale', null]])
+  assert.deepEqual(await save({ provider: 'Venue box office', code: 'NEW2027' }), [200, ['fan_club', now.starts_at, 'America/Chicago', 'Venue box office', 'https://example.test/sale', 'NEW2027']])
+  assert.deepEqual(await save({}, []), [404, undefined], 'a presale that is gone is not written')
+  assert.deepEqual((await save({ opened: { ...opened, created_by: 'x' } }))[0], 400)
+  reset({ rpc: () => ({ data: null, error: { code: 'XX000', message: 'boom' } }) })
+  assert.equal((await single.PUT(request('PUT', { ...valid, opened }, singlePath), singleContext)).status, 500)
+  assert.deepEqual(globalThis.presaleRoutes.calls.map(([name]) => name), ['list_show_presales'], 'nothing is saved over what could not be read')
+})
+
 test('every route refuses a signed-out caller before doing anything', async () => {
   reset({ user: null })
   for (const response of [

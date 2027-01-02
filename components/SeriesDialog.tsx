@@ -33,7 +33,9 @@ export function SeriesDialog(props: SeriesDialogProps) {
   return <SeriesDialogForm key={`${props.open}-${props.series?.id ?? 'new'}`} {...props} />
 }
 
-function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogProps) {
+function SeriesDialogForm({ open, onOpenChange, series: given, onSaved }: SeriesDialogProps) {
+  // As it stood when the form opened. The page may read its record again behind an open form, and a field nobody touched here must not then count as changed.
+  const [series] = useState(given)
   const [name, setName] = useState(series?.name ?? '')
   const [type, setType] = useState<string>(series?.type ?? '')
   const [description, setDescription] = useState(series?.description ?? '')

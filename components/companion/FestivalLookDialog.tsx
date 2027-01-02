@@ -26,7 +26,7 @@ const pictureOf = (url: string | null | undefined): Picture => ({ url: url ?? nu
 const sameColours = (a: Record<string, string>, b: Record<string, string>) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())
 const stop = { onDragOver: (event: React.DragEvent) => { event.preventDefault(); event.stopPropagation() }, onDragEnter: (event: React.DragEvent) => { event.preventDefault(); event.stopPropagation() }, onDragLeave: (event: React.DragEvent) => { event.preventDefault(); event.stopPropagation() } }
 
-export function FestivalLookDialog({ festivalId, name, branding, days, onClose, onSaved }: {
+export function FestivalLookDialog({ festivalId, name, branding: given, days, onClose, onSaved }: {
   festivalId: string
   name: string
   branding: FestivalBranding | null
@@ -35,6 +35,8 @@ export function FestivalLookDialog({ festivalId, name, branding, days, onClose, 
   onClose: () => void
   onSaved: () => void
 }) {
+  // As it stood when the form opened. The page may read its record again behind an open form, and what nobody touched here must not then count as changed.
+  const [branding] = useState(given)
   const saved = stageColorsOf(branding?.stage_colors)
   const [logo, setLogo] = useState<Picture>(pictureOf(branding?.logo_url))
   const [banner, setBanner] = useState<Picture>(pictureOf(branding?.banner_url))
@@ -77,6 +79,7 @@ export function FestivalLookDialog({ festivalId, name, branding, days, onClose, 
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
     event.stopPropagation()
+    if (!changed) return onClose()
     setSaving(true)
     setError('')
     try {
@@ -84,7 +87,11 @@ export function FestivalLookDialog({ festivalId, name, branding, days, onClose, 
       const bannerUrl = banner.file ? await uploadImage('festival', banner.file) : banner.url
       const response = await fetch(`/api/series/${festivalId}/festival/branding`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ logo_url: logoUrl, banner_url: bannerUrl, stage_colors: colours }),
+        // Only what was changed here, so it never puts back what somebody else changed meanwhile.
+        body: JSON.stringify({
+          logo_url: logoUrl !== (branding?.logo_url ?? null) ? logoUrl : undefined, banner_url: bannerUrl !== (branding?.banner_url ?? null) ? bannerUrl : undefined,
+          stage_colors: sameColours(colours, saved) ? undefined : colours,
+        }),
       })
       const body = await response.json().catch(() => ({})) as { error?: string }
       if (!response.ok) throw new Error(body.error || 'Could not save the branding.')

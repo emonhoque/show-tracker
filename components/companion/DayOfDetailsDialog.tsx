@@ -27,7 +27,9 @@ export function DayOfDetailsDialog(props: {
   return props.open ? <DayOfDetailsForm {...props} /> : null
 }
 
-function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details, autoTab, tabLabel = 'Concert', onSaved }: Parameters<typeof DayOfDetailsDialog>[0]) {
+function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details: detailsNow, autoTab: autoTabNow, tabLabel = 'Concert', onSaved }: Parameters<typeof DayOfDetailsDialog>[0]) {
+  // As it stood when the form opened. The page may read its record again behind an open form, and what nobody touched here must not then count as changed.
+  const [{ details, autoTab }] = useState({ details: detailsNow, autoTab: autoTabNow })
   const [text, setText] = useState(details ?? '')
   const [auto, setAuto] = useState(autoTab)
   const [saving, setSaving] = useState(false)
@@ -40,10 +42,12 @@ function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details, auto
     event.stopPropagation()
     setError('')
     if (text.trim().length > DAY_OF_DETAILS_MAX) return setError(`Keep it to ${DAY_OF_DETAILS_MAX.toLocaleString('en-US')} characters.`)
+    const changes = { details: text !== (details ?? '') ? text : undefined, auto_tab: auto !== autoTab ? auto : undefined }
+    if (changes.details === undefined && changes.auto_tab === undefined) return onOpenChange(false)
     setSaving(true)
     try {
       const response = await fetch(`/api/shows/${showId}/companion`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ details: text, auto_tab: auto }),
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes), // only what was changed here
       })
       const body = await response.json().catch(() => ({})) as { error?: string }
       if (!response.ok) throw new Error(body.error || 'Could not save the day-of information.')

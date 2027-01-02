@@ -57,6 +57,24 @@ export interface ShowPresale {
   announcement_state: PresaleAnnouncementState | null
 }
 
+/** What the presale form holds, as it is sent. */
+export interface PresaleDetails { type: string; startsLocal: string; timeZone: string; provider: string; link: string | null; code: string | null }
+
+/**
+ * The correction as it is saved: a detail the member left as it was `opened` stays as it is `now`, so nobody's change is undone. The start
+ * and its time zone are one detail, as a date and a time are on a show. The same detail changed by two people keeps the last save.
+ */
+export function withoutUntouched(asked: PresaleDetails & { startsAt: string }, opened: PresaleDetails, now: Pick<ShowPresale, 'presale_type' | 'starts_at' | 'time_zone' | 'provider' | 'link' | 'shareable_code'>) {
+  const sameStart = asked.startsLocal === opened.startsLocal && asked.timeZone === opened.timeZone
+  return {
+    type: asked.type === opened.type ? now.presale_type : asked.type,
+    startsAt: sameStart ? now.starts_at : asked.startsAt, timeZone: sameStart ? now.time_zone : asked.timeZone,
+    provider: asked.provider === opened.provider.trim() ? now.provider : asked.provider,
+    link: asked.link === (opened.link?.trim() || null) ? now.link : asked.link,
+    code: asked.code === (opened.code?.trim() || null) ? now.shareable_code : asked.code,
+  }
+}
+
 export const REMINDER_STATE_LABELS: Record<PresaleReminderState, string> = {
   scheduled: 'Discord reminder scheduled',
   delivering: 'Sending the Discord reminder',

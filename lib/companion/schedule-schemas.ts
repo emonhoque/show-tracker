@@ -30,8 +30,9 @@ export const scheduleSaveInput = z.strictObject({
   }).optional(),
 })
 
+/** What is left out stays as it is. */
 export const dayOfDetailsInput = z.strictObject({
   details: z.string().max(DAY_OF_DETAILS_MAX * 2).nullable().transform((value) => value?.trim() || null)
-    .refine((value) => value === null || value.length <= DAY_OF_DETAILS_MAX, { message: `Day-of information can be at most ${DAY_OF_DETAILS_MAX.toLocaleString('en-US')} characters.` }),
-  auto_tab: z.boolean(),
-})
+    .refine((value) => value === null || value.length <= DAY_OF_DETAILS_MAX, { message: `Day-of information can be at most ${DAY_OF_DETAILS_MAX.toLocaleString('en-US')} characters.` }).optional(),
+  auto_tab: z.boolean().optional(),
+}).refine((value) => value.details !== undefined || value.auto_tab !== undefined, 'Nothing to save.')

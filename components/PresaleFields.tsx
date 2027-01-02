@@ -14,12 +14,16 @@ import { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, presaleReque
 
 export { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, type PresaleDraft }
 
-/** Saves a draft as a new presale on `showId`, or corrects `presaleId`. Throws an Error with the server's message. */
-export async function savePresaleDraft(showId: string, draft: PresaleDraft, presaleId?: string): Promise<void> {
+/**
+ * Saves a draft as a new presale on `showId`, or corrects one: its id, and the draft its form opened with, so that only what was changed
+ * here is changed. Throws an Error with the server's message.
+ */
+export async function savePresaleDraft(showId: string, draft: PresaleDraft, existing?: { id: string; opened: PresaleDraft }): Promise<void> {
+  const presaleId = existing?.id
   const response = await (presaleId ? fetch : fetchNew)(presaleId ? `/api/shows/${showId}/presales/${presaleId}` : `/api/shows/${showId}/presales`, {
     method: presaleId ? 'PUT' : 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(presaleRequest(draft)),
+    body: JSON.stringify({ ...presaleRequest(draft), ...(existing ? { opened: { ...presaleRequest(existing.opened), codeIsShareable: undefined } } : {}) }),
   })
   const body = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(body.error || 'Could not save the presale')

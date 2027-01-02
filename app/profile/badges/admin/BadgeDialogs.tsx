@@ -329,14 +329,19 @@ export function EditBadgeDialog({ definition, onClose, onSaved, onCloseAutoFocus
       setError('Enter a badge name and description.')
       return
     }
+    if (!dirty) return onClose()
     setSaving(true)
     setError('')
     try {
       const response = await fetch('/api/badges/admin', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        // A locked unlock type is not sent, so it is never a change.
-        body: JSON.stringify({ id: definition.id, name: name.trim(), description: description.trim(), ...(definition.locked ? {} : { scope }) }),
+        // Only what was changed here, so it never puts back what somebody else changed meanwhile. A locked unlock type is never a change.
+        body: JSON.stringify({
+          id: definition.id, name: name.trim() !== definition.name ? name.trim() : undefined,
+          description: description.trim() !== definition.description ? description.trim() : undefined,
+          scope: !definition.locked && scope !== definition.scope ? scope : undefined,
+        }),
       })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))

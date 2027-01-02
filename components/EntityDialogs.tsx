@@ -87,7 +87,9 @@ export function ArtistEditDialog(props: DialogProps<ArtistIdentity> & { mayManag
   return <ArtistEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function ArtistEditForm({ open, onOpenChange, value, onSaved, mayManage = false }: DialogProps<ArtistIdentity> & { mayManage?: boolean }) {
+function ArtistEditForm({ open, onOpenChange, value: given, onSaved, mayManage = false }: DialogProps<ArtistIdentity> & { mayManage?: boolean }) {
+  // As it stood when the form opened. The page may read its record again behind an open form, and a field nobody touched here must not then count as changed.
+  const [value] = useState(given)
   const [name, setName] = useState(value.artist_name)
   const [note, setNote] = useState(value.disambiguation ?? '')
   const artwork = useArtwork('artist', value.image_url)
@@ -243,7 +245,9 @@ export function VenueEditDialog(props: VenueEditProps) {
   return <VenueEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false, mayManage = canSetTimeZone, startOn, proposed }: VenueEditProps) {
+function VenueEditForm({ open, onOpenChange, value: given, onSaved, canSetTimeZone = false, mayManage = canSetTimeZone, startOn, proposed }: VenueEditProps) {
+  // As it stood when the form opened, as in ArtistEditForm.
+  const [value] = useState(given)
   const [name, setName] = useState(value.name)
   const [city, setCity] = useState(value.city)
   const [address, setAddress] = useState(value.address ?? '')

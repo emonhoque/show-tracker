@@ -398,8 +398,15 @@ test('day-of information: the switch is stored as its opposite, hidden, and the 
   reset()
   assert.equal((await companionRoute.PUT(request('PUT', { details: '  Gate B  ', auto_tab: false }), showContext())).status, 200)
   assert.deepEqual(calls(), [{ rpc: 'save_show_companion', args: { p_show_id: SHOW, p_details: 'Gate B', p_hidden: true } }])
+  // One of the two alone: the other is not written, so what somebody else did to it stays.
+  for (const [sent, written] of [[{ details: ' Gate C ' }, { details: 'Gate C' }], [{ details: null }, { details: null }], [{ auto_tab: true }, { hidden: false }]]) {
+    reset({ answer: () => ({ data: [{ show_id: SHOW }], error: null }) })
+    assert.equal((await companionRoute.PUT(request('PUT', sent), showContext())).status, 200)
+    assert.deepEqual(calls().map(({ table, ops }) => [table, ops[0]]), [['show_companion', ['update', written]]])
+  }
   reset()
-  assert.equal((await companionRoute.PUT(request('PUT', { details: null }), showContext())).status, 400)
+  assert.equal((await companionRoute.PUT(request('PUT', {}), showContext())).status, 400)
+  assert.deepEqual(calls(), [])
   globalThis.companionRoutes.may = 'groups.manage'
   assert.equal((await companionRoute.PUT(request('PUT', { details: 'x', auto_tab: true }), showContext())).status, 403, 'only with the permission to manage shows')
   delete globalThis.companionRoutes.may

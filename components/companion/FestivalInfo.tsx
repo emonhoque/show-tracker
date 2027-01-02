@@ -208,9 +208,11 @@ function EntryForm({ festivalId, item, kind, onBusy, onDirty, onBack, onSaved }:
 }) {
   const [initial] = useState({ kind: item?.kind ?? kind, title: item?.title ?? '', body: item?.body ?? '', url: item?.url ?? '' })
   const [form, setFields] = useState(initial)
+  const changesOf = (next: typeof form) => (['kind', 'title', 'body', 'url'] as const).filter((key) => next[key] !== initial[key])
+  const changed = changesOf(form)
   const setForm = (next: typeof form) => {
     setFields(next)
-    onDirty(next.kind !== initial.kind || next.title !== initial.title || next.body !== initial.body || next.url !== initial.url)
+    onDirty(changesOf(next).length > 0)
   }
   const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -229,10 +231,13 @@ function EntryForm({ festivalId, item, kind, onBusy, onDirty, onBack, onSaved }:
     setError('')
     if (!form.title.trim()) return setError('Give the entry a title.')
     if (form.url.trim() && !isInfoUrl(form.url.trim())) return setError('Use a link that starts with https://.')
+    if (item && changed.length === 0) return onBack()
     setSaving(true)
     onBusy(true)
     try {
-      const payload = { kind: form.kind, title: form.title.trim(), body: form.body.trim() || null, url: form.url.trim() || null }
+      const entry = { kind: form.kind, title: form.title.trim(), body: form.body.trim() || null, url: form.url.trim() || null }
+      // An edit names only what was changed here, so it never puts back what somebody else changed meanwhile.
+      const payload = item ? Object.fromEntries(changed.map((key) => [key, entry[key]])) : entry
       await call(item ? `${base}/${item.id}` : base, { method: item ? 'PATCH' : 'POST', body: JSON.stringify(payload) })
       onSaved()
     } catch (caught) {

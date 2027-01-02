@@ -475,6 +475,11 @@ export async function showPermissionsChecks(db, ok) {
   const direct = (who) => member(who, () => q("update public.show_companion set details = 'x' where show_id = $1 returning show_id", [show]))
   for (const [who, name] of others) check(`${name} does neither, nor past the function`, (await code(() => list(who))) === '42501' && (await code(() => details(who, 'x'))) === '42501' && (await direct(who)).length === 0
     && (await code(() => member(who, () => q('insert into public.show_companion (show_id, details) values ($1, $2)', [second, 'x'])))) === '42501')
+  // One detail alone, as the dialog saves it when only one was changed: the other stays, and the log says the same.
+  await member(manager, () => q('update public.show_companion set hidden = true where show_id = $1', [show]))
+  const alone = await last(show)
+  check('one of the two Concert Day details is written alone, and noted the same', (await one('select details, hidden from public.show_companion where show_id = $1', [show])).details === 'Bring cash'
+    && alone.actor_id === manager && alone.permission === 'shows.manage' && alone.changes.day_of?.to === 'Changed', alone)
   await details(admin, 'Bring a coat')
   check('a full administrator writes them as before', (await last(show)).actor_id === admin && (await last(show)).permission === null)
 
