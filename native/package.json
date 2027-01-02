@@ -1,0 +1,11 @@
+{
+  "name": "show-tracker-native",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The native Show Tracker app and its porting ledger. Separate from the web application: nothing here is installed, built or deployed with it.",
+  "scripts": {
+    "ledger": "node porting/ledger.mjs",
+    "ledger:check": "node porting/ledger.mjs check",
+    "test:ledger": "node --test \"porting/tests/*.test.mjs\""
+  }
+}
