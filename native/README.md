@@ -34,10 +34,12 @@ generated and ignored by Git. The app has no bundle identifier yet; choose one b
 
 ## Living beside the PWA
 
-- Both apps may be installed in one checkout. The PWA's `tsconfig.json` leaves `native/` out (the one approved change outside this folder), so its type
+- Both apps may be installed in one checkout. The PWA's `tsconfig.json` leaves `native/` out (an approved change outside this folder), so its type
   check never reads the native app or React Native's types.
-- **Keep build output out of this folder.** The PWA's lint does not read `.gitignore`: a generated `native/dist/`, and probably `native/ios/` and
-  `native/android/`, fill `npm run lint` with errors about generated code. Give `expo export` an `--output-dir` elsewhere, as above, and run the PWA's
-  lint in a checkout without generated native projects.
+- Generated output may lie in this folder. The PWA's `eslint.config.mjs` leaves out exactly what `native/.gitignore` names: `.expo/`, `ios/`, `android/`, `dist/`
+  and `expo-env.d.ts`, each directly under `native/`. Everything else here is linted with the PWA's rules. Keep the two lists the same.
+- **Write nothing by hand in `native/ios/` or `native/android/`:** Git ignores them, lint does not read them, and the next `expo prebuild` may replace them. A widget
+  extension or a local module belongs in a folder of its own, such as `native/modules/<name>/`, whose own `ios/` and `android/` folders are linted as usual.
+- `expo prebuild` also edits `app.json` and `package.json`. Look at that difference before committing it.
 - `pwa-typecheck.d.ts` stood in for that exclusion. It is kept only so that the exclusion can be reviewed or dropped by itself. Delete it once the
   exclusion is adopted.

@@ -2,7 +2,8 @@
 
 Branch `feat/native-foundations`, from `feat/v2.3.9-pass3` at `b868ac9164b2209de956e611c733159098fe296e`. That baseline is **provisional**. Development is
 complete; the primary agent's independent review and the reconciliation with the approved Phase 3 Preview checkpoint are still to come. Nothing is merged, and no
-CI, hosted service or deployment was used. Everything is inside `native/` except one approved word in the root `tsconfig.json`.
+CI, hosted service or deployment was used. Everything is inside `native/` except two approved exclusions, in the root
+`tsconfig.json` and `eslint.config.mjs`, each in a commit of its own.
 
 ## Commits to review
 
@@ -15,9 +16,11 @@ Application repository, in order:
 | `e5f8bb0c98f46ae562c58c9bc6f8e258fdee377a` | Handoff only: where the assessment is |
 | `218d0ad6ac6234ef7dff02da0dca68e14d90e9c6` | The Expo app shell |
 | `1df92b2db286e685f17cdeafdef8467250ed8a20` | Handoff wording only |
-| **`1f8dadfe9f9866d34ffd78c0365de6536ead08da`** | **Integration review: `native` in `exclude` of the root `tsconfig.json`, and nothing else.** The only change outside `native/`; it can be dropped by itself |
+| **`1f8dadfe9f9866d34ffd78c0365de6536ead08da`** | **Integration review: `native` in `exclude` of the root `tsconfig.json`, and nothing else.** It can be dropped by itself |
 | `747aaae2e3ca118d3baa14dae478acc0fcd187e5` | The ledger no longer takes that change for an upstream change |
-| The commit after it, the head of the branch | This handoff and the two README files |
+| `cbce02f644caa0c2ac3311e4b618a45fea017a23` | The owner's decisions, in this handoff and the README |
+| **`481811ac863d37b8deeec65d80b061c0f231fcbe`** | **Integration review: generated native output in the ignores of the root `eslint.config.mjs`, and nothing else.** It can be dropped by itself |
+| The commit after it, the head of the branch | This handoff and the README, brought up to date |
 
 Private documentation repository, branch `docs/native-foundations`, from `ea4ab8b0d14a194c678e98c96e770e150f3eaefc`, both in
 `planning/native-foundations/COMPATIBILITY-ASSESSMENT.md`:
@@ -35,6 +38,8 @@ Private documentation repository, branch `docs/native-foundations`, from `ea4ab8
 4. Administration and Import & Export are later native workstreams, not permanently excluded.
 5. Automated ledger classifications are provisional until reviewed. A converted file is not an accepted feature.
 6. The iPhone, simulator and Live Activity feasibility test is approved as the next planned workstream. **It is not to begin yet.**
+7. Later the same day: a narrow change to `eslint.config.mjs` is approved, so that generated native build output is not linted. Native source keeps its lint, and the PWA's rules
+   and coverage stay as they are.
 
 For 3 and 4 the ledger was looked through. All 370 surfaces are `pending`, and so is every interface and logic file of artwork, Studio, Journal, Passport, Recap,
 Administration and Import & Export; only their API routes and server modules are `backend-only`. The 47 `web-only` entries are the development catalogue, icons, splash
@@ -56,16 +61,20 @@ other status is a default that a rule gave and **nobody has reviewed**.
 - Both apps installed from their lock files in one fresh checkout of `1f8dadfe`: the PWA's type check passes; its whole lint gives no error and the same 7 warnings as
   Pass 3, none in `native/`; its compiled Tailwind styles are byte for byte those of Pass 3; 69 tests in the eight files that scan the repository or select its tests
   pass; the native types and tests pass.
-- Without the exclusion and with `native/` not installed (as in CI), the PWA's type check passes too, through `pwa-typecheck.d.ts`.
+- Generated output beside the PWA, at `481811ac` with both apps installed. **Real:** the iOS and Android projects of `expo prebuild`, `expo export` for iOS, Android and web in
+  `native/dist/`, and the two release bundles of `expo export:embed` in the projects' build folders. **Stand-ins:** one file each for `.expo/`, `expo-env.d.ts`, CocoaPods and
+  Gradle's own output, because nothing was compiled: this machine has no Xcode, CocoaPods or Android SDK.
+  - Before the change lint failed on this output. After it lint passes, and the type check, the compiled styles and the 69 tests give the same results as without it.
+  - The PWA's lint reads the same 2,290 files as at Pass 3, with the same result for each. The rules of ten files of different kinds are the same too.
+  - A deliberate error was reported in `native/`, `native/src/`, `native/porting/`, and in folders called `ios`, `android` and `dist` deeper inside `native/`. The same error in
+    the generated folders was not.
+- Without the type check's exclusion and with `native/` not installed (as in CI), the PWA's type check passes too, through `pwa-typecheck.d.ts`.
 - **Not verified:** nothing ran on a simulator or phone, no native build or signing, no request to the API, no full PWA suite and no production build.
 
 ## Known limits
 
 - The ledger's own limits are in [porting/README.md](porting/README.md). Most important: buttons are listed by `checklist` and have no entries, and
   features and permissions are not read from the code.
-- **Found in the check with both apps installed:** native build output left in the folder (`native/dist/`) breaks the PWA's local lint with 9 errors in generated
-  code. Its type check has the folder excluded and its styles do not change. Nothing outside `native/` was changed for it: keep the output elsewhere
-  ([README.md](README.md), "Living beside the PWA"). `native/ios/` and `native/android/` will probably do the same once they are generated (not tried).
 - A pull request that touches `native/` runs the PWA's whole CI, and a push of it to `main` makes a deployment, because no rule in
   `scripts/lib/test-selection.mjs` and `scripts/vercel-ignore.mjs` names the folder. That is safe, only slow.
 
@@ -84,7 +93,6 @@ what `check` lists; today that can only be `lib/theme-registry.ts`.
 
 ## Outside `native/`, not approved and not done
 
-- ESLint: ignore `native/dist/`, `native/ios/` and `native/android/` in `eslint.config.mjs`. Worth asking for before the feasibility test, which generates `native/ios/`.
 - Optional: a rule for `native/` in `scripts/lib/test-selection.mjs` and `scripts/vercel-ignore.mjs`, so that native work neither runs the PWA's suites nor deploys it.
 
 ## Next
