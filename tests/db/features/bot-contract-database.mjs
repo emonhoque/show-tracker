@@ -20,7 +20,6 @@ const CREATOR = '622222222222222222'
 const PEOPLE = [{ id: ADA, email: 'ft306-0@example.test', name: 'Ada Admin' }, { id: BEN, email: 'ft306-1@example.test', name: 'Ben Brown' }, { id: CAL, email: 'ft306-2@example.test', name: 'Cal Cole' }]
 const DAY = 86400000
 const TABLES = ['public.presales', 'public.presale_deliveries', 'public.presale_subscribers', 'public.show_announcement_jobs', 'public.discord_release_posts',
-  'public.presale_reminders', 'public.presale_reminder_subscribers', 'public.presale_guild_settings', 'public.discord_artist_follows',
   'private.discord_server', 'private.discord_destinations', 'private.discord_activity']
 const BOT_FUNCTIONS = ['claim_presale_deliveries', 'finish_presale_delivery', 'bot_list_presales', 'bot_subscribe_presale', 'bot_unsubscribe_presale',
   'bot_list_presale_subscribers', 'bot_cancel_presale_reminder', 'bot_create_presale', 'bot_set_presale_code', 'claim_requested_show_announcements', 'show_announcement_payload', 'finish_show_announcement_job',
@@ -97,13 +96,12 @@ export async function botContractChecks(db, ok) {
     const current = (await bot.service(() => one('select current_user u'))).u
     return (current === 'service_role' && fns.length === BOT_FUNCTIONS.length && fns.every((f) => f.prosecdef && f.svc && !f.pub && f.proconfig.includes('search_path=""'))) || JSON.stringify(fns)
   })
-  await step('§8.12: service_role cannot write presales, deliveries, subscribers, jobs, release history, the configuration or the old tables', async () => {
+  await step('§8.12: service_role cannot write presales, deliveries, subscribers, jobs, release history or the configuration', async () => {
     const open = await q(`select t from unnest($1::text[]) t where has_table_privilege('service_role', t, 'insert,update,delete')`, [TABLES])
-    const old = await q(`select t from unnest(array['public.presale_reminders', 'public.presale_reminder_subscribers', 'public.presale_guild_settings', 'public.discord_artist_follows']) t where has_table_privilege('service_role', t, 'select')`)
     const read = (await one(`select has_table_privilege('service_role', 'public.discord_release_posts', 'select') r, has_table_privilege('service_role', 'public.show_announcement_jobs', 'select') j,
       has_table_privilege('service_role', 'public.discord_annual_posts', 'insert') b`))
     const e = await failure(() => bot.service(() => q(`insert into public.discord_release_posts (guild_id, channel_id, release_spotify_id) values ('1', '2', 'x')`)))
-    return (open.length === 0 && old.length === 0 && read.r && read.j && read.b && e?.code === '42501') || JSON.stringify({ open, old, read, e: code(e) })
+    return (open.length === 0 && read.r && read.j && read.b && e?.code === '42501') || JSON.stringify({ open, read, e: code(e) })
   })
 
   await presale()
@@ -702,17 +700,14 @@ export async function botContractChecks(db, ok) {
     return (retry.id === first.id && retry.channel_id === '523456789012345679' && retry.attempts === 1 && gone.length === 0 && rows.length === 1 && rows[0].status === 'cancelled' &&
       errors.join() === '55000,P0002,22023' && (await bot.claimReleases(50)).length === 0) || JSON.stringify({ retry, gone, rows, errors })
   })
-  await step('§8.16: tracking an artist writes no follow row, and an administrator can delete an eligible artist that has an old one', async () => {
-    const before = await count('public.discord_artist_follows')
+  await step('§8.16: an administrator can delete an artist that was tracked and is not any more, and nothing follows an artist by itself', async () => {
     const id = (await one(`insert into public.artists (artist_name, spotify_id) values ('New Tracked', 'spNewTrackedAAAAAAAAAA') returning id`)).id
     await bot.service(() => q('update public.artists set is_active = true where id = $1', [id]))
-    const after = await count('public.discord_artist_follows')
     await q(`update public.artists set is_active = false where id = $1`, [id])
-    await q(`insert into public.discord_artist_follows (artist_id) values ($1)`, [id])
     await member(ADA, () => q('select public.delete_unused_artist($1)', [id]))
     const gone = await count('public.artists where id = $1', [id])
     const triggers = await count(`pg_trigger where tgname = 'trigger_auto_follow_artist'`) + await count(`pg_proc where proname = 'auto_follow_new_artist'`)
-    return (after === before && gone === 0 && triggers === 0) || JSON.stringify({ before, after, gone, triggers })
+    return (gone === 0 && triggers === 0) || JSON.stringify({ gone, triggers })
   })
   await step('3A: the administrator reads the three ledgers in one shape, filtered by kind and status, with queue counts', async () => {
     const all = await member(ADA, () => q('select * from public.admin_discord_deliveries(p_limit => 200)'))
@@ -805,23 +800,5 @@ export async function botMigrationChecks(db, ok, migrate) {
     return (rem.presale_id === announced.id && rem.channel_id === '800000000000000001' && rem.subscriber_ids.join() === USER && edit.action === 'edit' &&
       edit.message_id === '810000000000000001' && edit.subscriptions_open === false && (await bot.claim(50)).length === 0 &&
       (await one(`select status from public.presale_deliveries where presale_id = $1 and kind = 'reminder'`, [elsewhere.id])).status === 'pending') || JSON.stringify({ rem, edit })
-  })
-
-  // The new service handles a release, then the owner returns to the old bots.
-  await q(`insert into public.releases (spotify_id, name, release_type, release_date, artist_id) values ('relNew', 'New', 'single', $1, $2)`, [today, artist])
-  const [handled] = await bot.claimReleases()
-  await bot.finishRelease(handled.id, 'sent', '830000000000000001')
-  await db.exec(readFileSync(new URL('../../../supabase/recovery/bot-contract-stage1-recovery.sql', import.meta.url), 'utf8'))
-  await step('§8.12: after recovery the old presale bot is offered no old reminder', async () =>
-    (await count(`public.presale_reminders where status <> 'cancelled'`)) === 0 && (await count('public.presale_reminders')) === 8)
-  await step('§8.12: after recovery every followed channel has a history row for the release the new service handled', async () =>
-    (await count(`public.discord_release_posts where release_spotify_id = 'relNew' and channel_id = '820000000000000001'`)) === 1 &&
-    (await count(`public.discord_release_posts where release_spotify_id = 'relKnown'`)) === 1)
-  await step('§8.12: recovery restores the old privileges and the auto-follow trigger', async () => {
-    const tables = ['presale_reminders', 'presale_reminder_subscribers', 'presale_guild_settings', 'discord_artist_follows', 'discord_release_posts']
-    const rows = await q(`select t from unnest($1::text[]) t where has_table_privilege('service_role', 'public.' || t, 'select') and has_table_privilege('service_role', 'public.' || t, 'insert')
-      and has_table_privilege('service_role', 'public.' || t, 'update') and has_table_privilege('service_role', 'public.' || t, 'delete')`, [tables])
-    const id = (await bot.service(() => one(`insert into public.artists (artist_name, spotify_id) values ('After Recovery', 'spAfterAAAAAAAAAAAAAAA') returning id`))).id
-    return rows.length === tables.length && (await count('public.discord_artist_follows where artist_id = $1', [id])) === 1
   })
 }

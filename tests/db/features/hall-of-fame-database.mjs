@@ -214,7 +214,7 @@ export async function hallOfFameChecks(db, ok) {
   await db.query(`insert into public.releases (id, spotify_id, name, release_type, release_date) values ($1, $2, 'Own Album', 'album', '2026-01-01')`, [RELEASE, sid('r')])
   const directory = () => one(`select (select count(*) from public.artists)::int artists, (select count(*) from public.artists where is_active)::int tracked, (select count(*) from public.releases)::int releases,
     (select count(*) from public.user_artists)::int follows, (select count(*) from public.artist_bucket_list)::int listed, (select count(*) from public.notification_deliveries)::int notices,
-    (select count(*) from public.discord_artist_follows)::int channels, (select count(*) from public.show_attendance_entries)::int seen`)
+    (select count(*) from public.show_attendance_entries)::int seen`)
   let song, album, far
   const lists = (value) => ['artists', 'songs', 'albums'].map((k) => (value[k] ?? []).map((pick) => Object.values(pick)[0]).join('+')).join('|')
   await step('Top Picks: artists, songs and albums are kept in the member\'s order, seen by others, and touch no follow, list, notice or directory', async () => {

@@ -217,10 +217,9 @@ await db.exec(`
   insert into public.secret_badge_definitions (key, spotify_id, name, description)
     values ('secret_one', 'sp-secret', 'Secret', 'Hidden');
 `)
-ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) + the timetable "last edited by" stamp (MIG-082) + Live Mode arrivals (MIG-087) + festival-wide expenses (MIG-089) + festival information and branding (MIG-091) + the artist bucket list (MIG-092) and its earlier listings (MIG-107) + personal goals (MIG-093) + Explore progress and its Home dismissal (MIG-097) + artist popularity snapshots (MIG-100) + Journal cards and their photos (MIG-135) + Sets of the Night (FT-0391) + shared music references of Top Picks (MIG-165) + the creations of Studio in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 69)
+ok('12 application tables of the first version + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) + the timetable "last edited by" stamp (MIG-082) + Live Mode arrivals (MIG-087) + festival-wide expenses (MIG-089) + festival information and branding (MIG-091) + the artist bucket list (MIG-092) and its earlier listings (MIG-107) + personal goals (MIG-093) + Explore progress and its Home dismissal (MIG-097) + artist popularity snapshots (MIG-100) + Journal cards and their photos (MIG-135) + Sets of the Night (FT-0391) + shared music references of Top Picks (MIG-165) + the creations of Studio in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 63)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -302,14 +301,6 @@ const r3 = (await q(`select private.apply_legacy_claims('${ALEX}') r`))[0].r
 ok('identity claimed by another account is not reassigned', r3.conflicting_identities.includes('Sam') && (await q(`select user_id from legacy_identities where legacy_name='Sam'`))[0].user_id === BOB, JSON.stringify(r3))
 ok('uninvited account claims nothing', (await q(`select private.apply_legacy_claims('${MAL}') r`))[0].r.identities_owned === 0)
 
-console.log('Discord RSVP synchronization is retired (MIG-054, DEC-352; the full checks are in the G-07a module)')
-await db.exec(`
-  insert into discord_user_mapping (discord_user_id, user_name, discord_username) values ('d1', 'Sam', 'samd');
-  insert into discord_rsvps (show_id, discord_user_id, discord_guild_id, status) values ('${S2}', 'd1', 'g', 'maybe');
-  update discord_rsvps set status = 'going' where discord_user_id = 'd1';
-`)
-ok('a Discord RSVP no longer writes the main rsvps table (retired no-op, MIG-054)', (await q(`select count(*)::int c from rsvps where show_id='${S2}' and name='Sam'`))[0].c === 0)
-
 const ownedRecords = async (userId) => {
   const snapshot = {}
   for (const table of ['rsvps', 'show_costs', 'merch_items', 'user_badges', 'legacy_identities', 'app_admins']) {
@@ -363,7 +354,6 @@ await as('authenticated', ALEX, async () => {
   await secretBadgesClosed('a member')
   await expectError('invitations hidden', 'select * from public.invitations', /permission denied/)
   await expectError('legacy identities hidden', 'select * from public.legacy_identities', /permission denied/)
-  await expectError('discord tables hidden', 'select * from public.discord_rsvps', /permission denied/)
   // DR-175 (MIG-062): RSVPs are written only through set_my_rsvp; a member holds no direct insert or update.
   await expectError('cannot RSVP as another user', `insert into rsvps (show_id, user_id, status) values ('${S2}', '${BOB}', 'going')`, /permission denied/)
   await expectError('cannot insert an own RSVP directly', `insert into rsvps (show_id, user_id, status) values ('${S2}', '${ALEX}', 'maybe')`, /permission denied/)
@@ -423,10 +413,7 @@ await as('service_role', null, async () => {
   ok('service_role still reads every badge row (B-22)', (await q('select count(*)::int c from user_badges'))[0].c === 4)
   ok('service_role reads secret badges', (await q('select count(*)::int c from secret_badge_definitions'))[0].c === 1)
   await q("insert into artists (artist_name, spotify_id) values ('Guard Test Artist', 'guardtest000000000000x')")
-  await expectError('the service role can no longer read the retired follow list', 'select 1 from discord_artist_follows', /permission denied/)
 })
-
-ok('an artist added by the server gets no follow row either', (await q("select count(*)::int c from discord_artist_follows df join artists a on a.id = df.artist_id where a.spotify_id = 'guardtest000000000000x'"))[0].c === 0)
 
 console.log('Profile editing and preferences')
 const beforeRename = await ownedRecords(ALEX)
@@ -1419,7 +1406,6 @@ await as('anon', null, async () => {
   await expectError('anonymous callers cannot save a lineup', `select public.set_show_lineup('${LN}', '[]')`, /permission denied/)
   await expectError('anonymous callers cannot delete an artist', `select public.delete_unused_artist('${localArtist.id}')`, /permission denied/)
 })
-ok('creating an untracked identity with a Spotify ID adds no Discord follow (tracking is separate)', (await q(`select count(*)::int c from public.discord_artist_follows where artist_id = '${spotifyIdentity.id}'`))[0].c === 0)
 const unused = (await q(`insert into public.artists (artist_name, is_active) values ('Unused Identity', false) returning id`))[0].id
 await as('authenticated', ALEX, async () => {
   await expectError('a member cannot delete even an unused identity', `select public.delete_unused_artist('${unused}')`, /^This needs a permission you do not have\.$/)
@@ -2021,10 +2007,12 @@ await botContract.close()
 
 // Contract 4.7 and section 9 on a database that holds what the old bots left: reminders, follows and announced releases.
 const V21 = '20261217140000'
+/** From this file on the old tables are gone (tests/db/old-discord-tables.test.mjs). */
+const OLD_TABLES_GONE = '20270204000000'
 const botMigration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await botMigration.exec(STUBS)
 for (const file of upgradeNames().filter((name) => name < V21)) await botMigration.exec(migrationText(file))
-await botMigrationChecks(botMigration, ok, async () => { for (const file of upgradeNames().filter((name) => name >= V21)) await botMigration.exec(migrationText(file)) })
+await botMigrationChecks(botMigration, ok, async () => { for (const file of upgradeNames().filter((name) => name >= V21 && name < OLD_TABLES_GONE)) await botMigration.exec(migrationText(file)) })
 await botMigration.close()
 
 console.log('Discord configuration in the Audit Log and the paged delivery history (FT-0317)')

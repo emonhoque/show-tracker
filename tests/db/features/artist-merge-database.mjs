@@ -33,7 +33,6 @@ const ARTIST_REFERENCES = {
   'private.bucket_list_alerts.artist_id': 'moved with the artist\'s addresses, so no alert is sent again (MIG-109)',
   'artist_bucket_history.artist_id': 'repointed; two entries of a member who listed either artist again become one closed and one open listing (MIG-107)',
   'member_goals.artist_id': 'repointed; a duplicate goal of the same member is dropped (MIG-093)',
-  'discord_artist_follows.artist_id': 'an old table nothing uses (MIG-177): the rows go with the removed artist',
   'artist_identity_decisions.artist_id': 'immutable record: the link is cleared by the foreign key, the Spotify id stays',
   'private.artist_picture_checks.artist_id': 'removed with the merged artist (MIG-119): it only says when that artist\'s own Spotify picture was last read',
   'private.spotify_refresh_artist_state.artist_id': 'removed with the merged artist (FT-0414): it only holds that artist\'s own Spotify refresh outcome or differing name',
@@ -52,7 +51,7 @@ export async function artistMergeChecks(db, ok) {
   const state = async () => JSON.stringify([
     await q('select id, artist_id, slot, billed_name from public.show_lineup order by id'),
     await q('select id, artist_id from public.releases order by id'), await q('select id, artist_id from public.merch_items order by id'),
-    await q('select id, artist_id, user_id, added_at from public.user_artists order by id'), await q('select id, artist_id, notify_types, is_paused, latest_posted_release_date from public.discord_artist_follows order by id'),
+    await q('select id, artist_id, user_id, added_at from public.user_artists order by id'),
     await q('select entity_type, slug, entity_id from public.entity_slugs where entity_type = $1 order by slug', ['artist']),
     await q('select id, show_artists, lineup_revision from public.shows order by id'), await q('select id, spotify_id, apple_music_artist_id, soundcloud_url, image_url, is_active from public.artists order by id')])
 
@@ -83,8 +82,6 @@ export async function artistMergeChecks(db, ok) {
   const picks = (user, list) => db.query('insert into public.member_preferences (user_id, hall_of_fame) values ($1, $2) on conflict (user_id) do update set hall_of_fame = excluded.hall_of_fame', [user, JSON.stringify({ artists: list.map((artist) => ({ artist })) })])
   await picks(BEN, [OTHER, SRC, TGT])
   await picks(CAL, [SRC])
-  await db.query(`insert into public.discord_artist_follows (guild_id, channel_id, artist_id, notify_types, is_paused, latest_posted_release_date, latest_posted_release_spotify_id) values
-    ('g1', 'c1', $1, array['album'], true, '2026-05-01', $3), ('g1', 'c1', $2, array['single'], false, '2026-02-01', $4), ('g2', 'c2', $1, array['album'], false, null, null)`, [SRC, TGT, 'S'.repeat(22), 'T'.repeat(22)])
   await db.query("insert into public.entity_slugs (entity_type, slug, entity_id) values ('artist', 'merge-fixture-band-old', $1) on conflict do nothing", [SRC])
   await db.query("insert into public.artist_identity_decisions (decided_role, decision, spotify_id, artist_id, candidates, status) values ('member', 'separate', $1, $2, '[{}]'::jsonb, 'open')", ['D'.repeat(22), SRC])
   // Attendance on the source's lineup entry of the past show, and a recycled show.
@@ -232,10 +229,6 @@ export async function artistMergeChecks(db, ok) {
   await step('Top Picks (MIG-165): a favorite artist follows into the kept one, once and in its place', async () => {
     const chosen = async (user) => (await one("select hall_of_fame->'artists' a from public.member_preferences where user_id = $1", [user])).a.map((pick) => pick.artist)
     return JSON.stringify([await chosen(BEN), await chosen(CAL)]) === JSON.stringify([[OTHER, TGT], [TGT]]) || JSON.stringify([await chosen(BEN), await chosen(CAL)])
-  })
-  await step('the old table of Discord follows, which nothing uses (MIG-177): the kept artist keeps its row, those of the removed one are gone', async () => {
-    const rows = await q('select guild_id, artist_id from public.discord_artist_follows order by guild_id')
-    return (rows.length === 1 && rows[0].guild_id === 'g1' && rows[0].artist_id === TGT) || JSON.stringify(rows)
   })
   await step('every old address of the source opens the target, and the source identity decision stays on record without an artist', async () => {
     const slugs = await q("select slug from public.entity_slugs where entity_type = 'artist' and entity_id = $1", [TGT])

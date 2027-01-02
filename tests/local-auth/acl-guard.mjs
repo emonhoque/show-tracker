@@ -38,13 +38,10 @@ const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'merch_item_images', 
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' || t === 'secret_badge_definitions' ? 'r' : 'arwd')
 allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
-// G-07a (MIG-054): the Discord RSVP bot is retired. Its two tables are preserved history, read-only for the service role; the
-// music and presale bots never write them.
-for (const t of ['discord_rsvps', 'discord_user_mapping']) allow('rel', 'public.' + t, 'service_role', 'r')
 // WP-02 (MIG-053): the decision record is insert-only for the server (public.create_artist_with_decision); nobody reads it directly.
 allow('rel', 'public.artist_identity_decisions', 'service_role', 'a')
 // Bot service contract 4: the show job queue and the release history are read by the bot service and changed only through the claim
-// and finish functions. Follows, the old reminder tables and the presale and configuration tables are granted to no API role.
+// and finish functions. The presale and configuration tables are granted to no API role.
 allow('rel', 'public.show_announcement_jobs', 'service_role', 'r')
 allow('rel', 'public.discord_release_posts', 'service_role', 'r')
 // MAINT-12 (MIG-040): the evaluator reads venue city and group type, nothing else of either table.

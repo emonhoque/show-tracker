@@ -317,7 +317,6 @@ export async function showSelfDeletionChecks(db, ok) {
       show_attendance_public_summary: 'a view over attendance already covered',
       journal_cards: 'a private card stays when the show is deleted; blocking the deletion would tell the show\'s creator that a card exists (MIG-135)',
       studio_creations: 'a private ticket stub stays when the show is deleted, as a Journal card does, and for the same reason does not block it',
-      discord_rsvps: 'retired (MIG-054): nothing writes it and no function may read it',
     }
     const READ = ['rsvps', 'rsvp_guests', 'show_costs', 'show_ticket_status', 'show_ticket_private', 'show_attendance_selections', 'show_attendance_entries', 'attendance_reviews',
       'companion_arrivals', 'companion_checklist_items', 'companion_set_picks', 'merch_items', 'presales', 'show_schedule_edits', 'sets_of_the_night']

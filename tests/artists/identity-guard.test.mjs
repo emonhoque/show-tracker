@@ -51,7 +51,6 @@ const client = (which) => ({
       if (table === 'show_lineup') return t.lineup
       if (table === 'app_admins') return t.who === 'admin' ? [{ user_id: ADMIN }] : []
       if (table === 'profiles') return [{ display_name: 'Test Person' }]
-      if (table === 'discord_artist_follows') return []
       return []
     }
     const builder = new Proxy({}, {

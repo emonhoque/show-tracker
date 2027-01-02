@@ -27,7 +27,7 @@ const SHOW_TABLES = {
   // signal that expires with the show's window, never a record an administrator needs counted before recycling.
   // Kept with the show; not hidden by policy because they are reached through the show or a service-only function:
   companion_arrivals: 'hidden',
-  presales: 'cancelled', merch_items: 'kept', show_announcement_jobs: 'cancelled', discord_rsvps: 'retired',
+  presales: 'cancelled', merch_items: 'kept', show_announcement_jobs: 'cancelled',
   // A view, read by the bot service and by show_attendee_summary: filtered to live shows.
   show_attendance_public_summary: 'view',
   // The timetable's "last edited by" stamp (MIG-082): hidden by policy with its show, written only by the row trigger of show_schedule_items
