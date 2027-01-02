@@ -20,6 +20,12 @@ const eslintConfig = defineConfig([
     ".local/**",
     // The private documentation repository (its own Git history, git-ignored here) may hold archived tooling.
     "docs/**",
+    // What Expo generates for the native app: exactly the entries of native/.gitignore. Its own source (native/src and the rest) is linted.
+    "native/.expo/**",
+    "native/android/**",
+    "native/dist/**",
+    "native/ios/**",
+    "native/expo-env.d.ts",
   ]),
 ]);
 
