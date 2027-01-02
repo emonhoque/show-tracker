@@ -106,7 +106,6 @@ database suite when it, or anything it imports, loads PGlite; nothing has to be 
 | `artists/` | The identity guard (no silent duplicates), Spotify linking |
 | `auth/` | Session kinds, the session cookie, recovery boundaries, the proxy's gates |
 | `community/` | Members, RSVPs, identities and profiles, the introduction |
-| `import/` | The V1 historical import on a synthetic snapshot |
 | `music/` | Release credits, an artist's recent releases |
 | `notifications/` | The notification engine, show-change and reminder consumers, the job, quiet hours and choices, the Web Push adapter and routes, the service worker's push handlers, the Notification Center and Settings → Notifications |
 | `recap/` | Recap calculations, stories and artwork |
@@ -117,7 +116,7 @@ database suite when it, or anything it imports, loads PGlite; nothing has to be 
 | `infrastructure/` | Safety nets: environment, Supabase and Blob guards, migrations, CI, test selection, image and cron boundaries |
 | `db/` | `baseline.test.mjs` is **one** test that applies every migration to PGlite and runs about 1,800 checks; the checks of each feature are in `db/features/` and called from it. Add the checks of a new migration there |
 | `helpers/` | Shared code that asserts no requirement: `env/` (the preloaded guard), `app/` (loading TypeScript, stubs for a feature's clients), `database/` (roles, members, the SQL adapter), `ui/` (jsdom, the route harness), `fixtures/` |
-| `local-auth/` | The real-Auth harness (`npm run test:auth`, its own README), not part of `npm test`. `import-claim.mjs` and `import-session-loss.mjs` are separate manual PostgreSQL 17 checks of the V1 importer (`scripts/lib/v1-import/README.md`) |
+| `local-auth/` | The real-Auth harness (`npm run test:auth`, its own README), not part of `npm test`. |
 
 Each test file is its own process and costs 2 to 5 s of loading, so add to the file of the behaviour unless it is hard to
 navigate. `helpers/database/db-session.mjs` is the one place that switches a database role and sets the JWT claims for a check.

@@ -37,7 +37,7 @@ test('scripts: only the explicitly named local generators and reporters are belo
   }
   // Authentication, security, database, migration, CI, upload and baseline tooling, test infrastructure and any script nobody classified.
   for (const path of ['scripts/backfill-badges.mjs', 'scripts/check-migration-history.mjs', 'scripts/generate-baseline.mjs', 'scripts/migration-pin.mjs',
-    'scripts/production-identity-marker.mjs', 'scripts/verify-supabase-env.mjs', 'scripts/v1-import.mjs', 'scripts/v1-import-production.mjs', 'scripts/lib/v1-import/executors.mjs',
+    'scripts/verify-supabase-env.mjs',
     'scripts/blob-standin.mjs', 'scripts/blob-standin-preload.mjs', 'scripts/email-templates.mjs', 'scripts/lib/email-template-files.mjs', 'scripts/lib/ci-checks.mjs',
     'scripts/lib/migration-lineage.mjs', 'scripts/lib/migration-function-bodies.mjs', 'scripts/lib/baseline-generator.mjs', 'scripts/lib/schema-equivalence/compare.mjs',
     'scripts/lib/test-selection.mjs', 'scripts/lib/test-weights.json', 'scripts/test.mjs', 'scripts/typecheck.mjs', 'scripts/update-version.mjs', 'scripts/a-script-nobody-classified.mjs',
