@@ -34,8 +34,10 @@ generated and ignored by Git. The app has no bundle identifier yet; choose one b
 
 ## Living beside the PWA
 
-- `pwa-typecheck.d.ts` exists because the PWA's `tsconfig.json` includes every TypeScript file of the repository. With it, the PWA's type
-  check and build pass on a clean checkout, where `native/` is not installed (as in CI and on Vercel).
-- **With `native/node_modules` installed in the same checkout, the PWA's `npm run typecheck` fails** in two PWA files: TypeScript then also loads
-  React Native's own `fetch` and `FormData` types. Use a separate clone or worktree for native work, or remove `native/node_modules` first. The clean cure is
-  one word in the PWA's `tsconfig.json`, `"native"` in `exclude`; that file lies outside this folder and waits for the owner's approval.
+- Both apps may be installed in one checkout. The PWA's `tsconfig.json` leaves `native/` out (the one approved change outside this folder), so its type
+  check never reads the native app or React Native's types.
+- **Keep build output out of this folder.** The PWA's lint does not read `.gitignore`: a generated `native/dist/`, and probably `native/ios/` and
+  `native/android/`, fill `npm run lint` with errors about generated code. Give `expo export` an `--output-dir` elsewhere, as above, and run the PWA's
+  lint in a checkout without generated native projects.
+- `pwa-typecheck.d.ts` stood in for that exclusion. It is kept only so that the exclusion can be reviewed or dropped by itself. Delete it once the
+  exclusion is adopted.

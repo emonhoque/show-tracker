@@ -1,15 +1,48 @@
 # Handoff: Workstream 0, foundations (2027-01-02)
 
-Branch `feat/native-foundations`, from `feat/v2.3.9-pass3` at `b868ac91`. That baseline is **provisional**. Everything is inside `native/`. Nothing is
-merged, and no CI, hosted service or deployment was used. The primary agent reviews this before it is adopted.
+Branch `feat/native-foundations`, from `feat/v2.3.9-pass3` at `b868ac9164b2209de956e611c733159098fe296e`. That baseline is **provisional**. Development is
+complete; the primary agent's independent review and the reconciliation with the approved Phase 3 Preview checkpoint are still to come. Nothing is merged, and no
+CI, hosted service or deployment was used. Everything is inside `native/` except one approved word in the root `tsconfig.json`.
 
-## Done
+## Commits to review
 
-| Priority | Commits | Result |
-| --- | --- | --- |
-| 1. Porting ledger and its checks | `d251affa`, `39aa438a` | 1,737 entries for files, 370 surfaces, commands and tests: [porting/README.md](porting/README.md) |
-| 2. Compatibility assessment | private documentation repository, branch `docs/native-foundations`, `49324fd6` | `planning/native-foundations/COMPATIBILITY-ASSESSMENT.md` |
-| 3. Expo foundations | `218d0ad6` | Expo SDK 58, TypeScript, Expo Router, Jest; four tabs with placeholders: [README.md](README.md) |
+Application repository, in order:
+
+| Commit | What it holds |
+| --- | --- |
+| `d251affa2ac669ad27ab702e9b71637341256136` | The porting ledger, its commands and tests |
+| `39aa438a8b37949afc9e3c9942977c09c0f9c411` | The ledger's `portable` command |
+| `e5f8bb0c98f46ae562c58c9bc6f8e258fdee377a` | Handoff only: where the assessment is |
+| `218d0ad6ac6234ef7dff02da0dca68e14d90e9c6` | The Expo app shell |
+| `1df92b2db286e685f17cdeafdef8467250ed8a20` | Handoff wording only |
+| **`1f8dadfe9f9866d34ffd78c0365de6536ead08da`** | **Integration review: `native` in `exclude` of the root `tsconfig.json`, and nothing else.** The only change outside `native/`; it can be dropped by itself |
+| `747aaae2e3ca118d3baa14dae478acc0fcd187e5` | The ledger no longer takes that change for an upstream change |
+| The commit after it, the head of the branch | This handoff and the two README files |
+
+Private documentation repository, branch `docs/native-foundations`, from `ea4ab8b0d14a194c678e98c96e770e150f3eaefc`, both in
+`planning/native-foundations/COMPATIBILITY-ASSESSMENT.md`:
+
+| Commit | What it holds |
+| --- | --- |
+| `49324fd66f17135e43030ae132e0ab341d5c92cf` | The compatibility assessment |
+| `c15c78cb1ac0eac7e8993fcfbbc3864996a1bd76` | The owner's decisions in it |
+
+## The owner's decisions (2027-01-02)
+
+1. `native` in the root `tsconfig.json` exclusion is approved, as a separate commit for integration review: a narrow exception to the isolation of `native/`.
+2. Cookie-based sign-in may be investigated for local prototypes only. The permanent authentication architecture is reviewed and approved separately before it is built.
+3. Drawing artwork natively is deferred at first. All affected features stay accounted for in the ledger.
+4. Administration and Import & Export are later native workstreams, not permanently excluded.
+5. Automated ledger classifications are provisional until reviewed. A converted file is not an accepted feature.
+6. The iPhone, simulator and Live Activity feasibility test is approved as the next planned workstream. **It is not to begin yet.**
+
+For 3 and 4 the ledger was looked through. All 370 surfaces are `pending`, and so is every interface and logic file of artwork, Studio, Journal, Passport, Recap,
+Administration and Import & Export; only their API routes and server modules are `backend-only`. The 47 `web-only` entries are the development catalogue, icons, splash
+pictures, web manifests, the service worker, the install script, the link preview picture and crawler files.
+
+## What is there
+
+[porting/README.md](porting/README.md) explains the ledger, and [README.md](README.md) the app: Expo SDK 58, TypeScript, Expo Router, Jest and four tabs with placeholders.
 
 No real screen is converted. The ledger has one decision, `lib/theme-registry.ts` as `shared`, because the shell takes its colours from it. Every
 other status is a default that a rule gave and **nobody has reviewed**.
@@ -20,22 +53,26 @@ other status is a default that a rule gave and **nobody has reviewed**.
   decisions, stale verifications, dead links). On this repository: a ledger made from `2412232a` (2026-12-19) with hand-set entries was updated to `b868ac91`
   (890 files added, 616 changed). Every decision was kept, each later change was reported, and the rest was the same as a ledger made fresh.
 - Native app: types, two Jest tests (each tab opens its own screen; an unknown address leads Home), and JavaScript bundles for iOS, Android and the web.
-- PWA on a clean checkout with `native/` in it: type check passes, and the compiled Tailwind styles are byte for byte the same. In the working checkout: lint of
-  `native/` is clean, and the 66 tests in seven files that scan the repository or select its tests pass.
+- Both apps installed from their lock files in one fresh checkout of `1f8dadfe`: the PWA's type check passes; its whole lint gives no error and the same 7 warnings as
+  Pass 3, none in `native/`; its compiled Tailwind styles are byte for byte those of Pass 3; 69 tests in the eight files that scan the repository or select its tests
+  pass; the native types and tests pass.
+- Without the exclusion and with `native/` not installed (as in CI), the PWA's type check passes too, through `pwa-typecheck.d.ts`.
 - **Not verified:** nothing ran on a simulator or phone, no native build or signing, no request to the API, no full PWA suite and no production build.
 
 ## Known limits
 
 - The ledger's own limits are in [porting/README.md](porting/README.md). Most important: buttons are listed by `checklist` and have no entries, and
   features and permissions are not read from the code.
-- Installing `native/` in the PWA's checkout breaks the PWA's local type check: [README.md](README.md), "Living beside the PWA".
+- **Found in the check with both apps installed:** native build output left in the folder (`native/dist/`) breaks the PWA's local lint with 9 errors in generated
+  code. Its type check has the folder excluded and its styles do not change. Nothing outside `native/` was changed for it: keep the output elsewhere
+  ([README.md](README.md), "Living beside the PWA"). `native/ios/` and `native/android/` will probably do the same once they are generated (not tried).
 - A pull request that touches `native/` runs the PWA's whole CI, and a push of it to `main` makes a deployment, because no rule in
   `scripts/lib/test-selection.mjs` and `scripts/vercel-ignore.mjs` names the folder. That is safe, only slow.
 
 ## Following the Phase 3 Preview baseline
 
 ```sh
-git fetch origin && git merge <the Preview commit>        # or rebase, before anybody else uses this branch
+git fetch origin && git merge <the Preview commit>        # once the owner approves it; a rebase would change the hashes above
 node native/porting/ledger.mjs diff --to <the Preview commit>
 node native/porting/ledger.mjs update --baseline <the Preview commit>
 node native/porting/ledger.mjs check                      # exit 1 on a file without a rule or an address without a route
@@ -45,15 +82,14 @@ npm run test:ledger --prefix native
 Commit the changed `ledger.json` by itself. An unknown file gets a rule in `porting/lib/rules.mjs`, not an entry by hand. Then `reconcile` or `set`
 what `check` lists; today that can only be `lib/theme-registry.ts`.
 
-## Changes outside `native/` that wait for the owner's approval
+## Outside `native/`, not approved and not done
 
-1. `"native"` in `exclude` of `tsconfig.json`; then `pwa-typecheck.d.ts` can go. Tried here without committing it: the check passes with `native/` installed.
-2. Optional: a rule for `native/` in `scripts/lib/test-selection.mjs` and `scripts/vercel-ignore.mjs`, so that native work neither runs the PWA's suites nor deploys it.
+- ESLint: ignore `native/dist/`, `native/ios/` and `native/android/` in `eslint.config.mjs`. Worth asking for before the feasibility test, which generates `native/ios/`.
+- Optional: a rule for `native/` in `scripts/lib/test-selection.mjs` and `scripts/vercel-ignore.mjs`, so that native work neither runs the PWA's suites nor deploys it.
 
-## Next workstream, recommended
+## Next
 
-**A proof on the phone, before any screen:** a development build on the owner's iPhone, signed with a free account together with a widget extension, and one local Live
-Activity with a countdown. It decides whether the main reason for the app works without a paid membership. It needs the owner's Mac or virtual machine and phone.
-
-After that, or beside it on development data: the session and request client with the gate for held accounts and onboarding, then the themes and basic parts, then Shows and
-Concert Day. The assessment gives the reasons and the decisions each one needs.
+1. The primary agent's review of the commits above.
+2. Reconciliation with the approved Phase 3 Preview checkpoint, as described above.
+3. **Only when the owner assigns it:** the feasibility test. A development build on the owner's iPhone, signed with a free account together with a widget extension, and one
+   local Live Activity with a countdown. It decides whether the main reason for the app works without a paid membership, and needs the owner's Mac or virtual machine and phone.
