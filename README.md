@@ -325,6 +325,7 @@ Now sign in and choose your name and username. Settings → Administration → R
 | `CRON_SECRET` | Always | Protects the scheduled and maintenance endpoints; the app won't start without it |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | For music features | Spotify artist search and new-release checks; the app runs without them |
 | `BLOB_READ_WRITE_TOKEN` | For uploads | Vercel Blob token for posters, merchandise and profile photos (see [Deploy your own copy](#deploy-your-own-copy)) |
+| `BLOB_STORE_ID` | Instead of the token, in production on Vercel | Set by Vercel when the store is connected to the project: uploads then use the project's own short-lived credentials. The token wins while it is set |
 | `SUPABASE_PRODUCTION_PROJECT_REF_SHA256` | Production only | Pins a production deployment to one Supabase project |
 | `RESEND_API_KEY` | For invitation emails | A [Resend](https://resend.com) sending key; without it invitations are created and their links copied by hand ([Email](#email)) |
 | `EMAIL_TEST_RECIPIENTS` | Outside production | Comma-separated addresses that a Preview or local deployment may email; every other invitation email is held back. Ignored in production |

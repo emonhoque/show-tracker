@@ -53,12 +53,12 @@ export async function processImportPoster(bytes: Uint8Array, declared: string): 
 /** Stores one processed poster under its operation name, or returns the existing object of a retried upload. */
 export async function storeImportPoster(path: string, data: Buffer, type: ImportPosterType): Promise<string> {
   const target = getBlobWriteTarget()
-  const existing = await withinStoreLimit((abortSignal) => head(path, { token: target.token, abortSignal })).catch((error) => {
+  const existing = await withinStoreLimit((abortSignal) => head(path, { ...target.credentials, abortSignal })).catch((error) => {
     if (error instanceof BlobNotFoundError) return null
     throw error
   })
   const url = existing ? existing.url
-    : (await withinStoreLimit((abortSignal) => put(path, data, { access: 'public', contentType: type, allowOverwrite: false, token: target.token, abortSignal }))).url
+    : (await withinStoreLimit((abortSignal) => put(path, data, { access: 'public', contentType: type, allowOverwrite: false, ...target.credentials, abortSignal }))).url
   if (!uploadLandedInTarget(url, target.host) || URL.parse(url)?.pathname !== `/${path}`) throw new Error('Unexpected store location')
   return url
 }
@@ -78,8 +78,8 @@ export async function deleteReleasedPosters(urls: readonly string[], operation: 
   const own = urls.filter((url) => isOperationPosterUrl(url, operation))
   if (!own.length) return urls.length
   try {
-    const { token } = getBlobWriteTarget()
-    await withinStoreLimit((abortSignal) => del(own, { token, abortSignal }))
+    const { credentials } = getBlobWriteTarget()
+    await withinStoreLimit((abortSignal) => del(own, { ...credentials, abortSignal }))
     return urls.length - own.length
   } catch {
     console.error('Could not clean up the posters of a failed show import')

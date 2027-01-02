@@ -12,7 +12,7 @@ const stubs = {
     export const adminSession = async () => (globalThis.infrastructureTest.administrator ? { ok: true } : { ok: false, response: adminReply({ error: 'no' }, 403) })`,
   '@/lib/supabase/project-guard': 'export const isDemoMode = () => globalThis.infrastructureTest.demo',
   '@/lib/blob-store.server': `export class BlobTargetError extends Error {}
-    export const getBlobWriteTarget = () => { if (globalThis.infrastructureTest.store === null) throw new BlobTargetError('x'); return { token: 't' } }
+    export const getBlobWriteTarget = () => { if (globalThis.infrastructureTest.store === null) throw new BlobTargetError('x'); return { credentials: { token: 't' } } }
     export const storeProblem = (error) => error.problem ?? null
     export const withinStoreLimit = (work) => work(AbortSignal.timeout(1000))`,
   '@vercel/blob': 'export const list = async ({ cursor }) => { const { store } = globalThis.infrastructureTest; store.asked++; if (store.problem) throw Object.assign(new Error("x"), { problem: store.problem }); return store.pages[cursor ?? "first"] }',

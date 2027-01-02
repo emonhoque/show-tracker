@@ -58,8 +58,8 @@ export async function deleteAvatarOf(url: string | null, userHash: string): Prom
   try {
     // The guard refuses a token for any other store. Passing the full URL lets
     // Vercel enforce the store boundary as well.
-    const { token } = getBlobWriteTarget()
-    await withinStoreLimit((abortSignal) => del(url, { token, abortSignal }))
+    const { credentials } = getBlobWriteTarget()
+    await withinStoreLimit((abortSignal) => del(url, { ...credentials, abortSignal }))
     return true
   } catch {
     console.error('Could not clean up a profile avatar blob')
@@ -105,7 +105,7 @@ export async function uploadProfilePhoto(bytes: Buffer, type: AvatarMimeType, us
       access: 'public',
       contentType: 'image/webp',
       allowOverwrite: false, // the name is a fresh UUID, and an existing object is never replaced
-      token: target.token,
+      ...target.credentials,
       abortSignal,
     }))
     if (!uploadLandedInTarget(blob.url, target.host)) {

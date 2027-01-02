@@ -24,8 +24,8 @@ async function deletePictures(service: SupabaseClient): Promise<number> {
     // A picture that stands on another host is not ours to delete: it only leaves the list.
     if (!isManagedBlobUrl(url) || !URL.parse(url)!.pathname.startsWith('/merch/')) { gone.push(url); continue }
     try {
-      const { token } = getBlobWriteTarget()
-      await withinStoreLimit((abortSignal) => del(url, { token, abortSignal }))
+      const { credentials } = getBlobWriteTarget()
+      await withinStoreLimit((abortSignal) => del(url, { ...credentials, abortSignal }))
       gone.push(url)
     } catch { console.error('An unused picture could not be deleted') }
   }

@@ -86,7 +86,7 @@ export const DEMO_PUBLISHABLE_KEY = 'sb_publishable_demo_mode_no_network'
 export const DEMO_SECRET_KEY = 'sb_secret_demo_mode_no_network'
 /** Variables that must be absent in Demo Mode: a real project, storage, email, music services or Discord. */
 export const DEMO_FORBIDDEN_VARIABLES = [
-  'SUPABASE_PRODUCTION_PROJECT_REF_SHA256', 'BLOB_READ_WRITE_TOKEN', 'ACCOUNT_RECORDS_BLOB_TOKEN', 'RESEND_API_KEY', 'EMAIL_TEST_RECIPIENTS',
+  'SUPABASE_PRODUCTION_PROJECT_REF_SHA256', 'BLOB_READ_WRITE_TOKEN', 'BLOB_STORE_ID', 'ACCOUNT_RECORDS_BLOB_TOKEN', 'RESEND_API_KEY', 'EMAIL_TEST_RECIPIENTS',
   'SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET', 'DISCORD_BOT_API_URL', 'DATABASE_URL', 'POSTGRES_URL',
   'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'CALENDAR_FEED_BASE_URL',
   // WS-H: the Songstats key is server-only and lives in Production scope; the Demo makes no provider call, so it must not hold it.

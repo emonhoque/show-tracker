@@ -2366,6 +2366,21 @@ test('uploads are validated, never overwrite, fail closed for an untrusted token
       await deleteOwnedBlob(trustedHost + prefix + show + '.webp', userId)
     }
     assert.deepEqual(calls, [])
+
+    // No token, but the trusted store is connected to the project: production uses its own credentials, every other deployment stays without uploads.
+    try {
+      Object.assign(process.env, { BLOB_STORE_ID: 'store_dorosdstv5ifoevu', VERCEL_ENV: 'preview' })
+      assert.equal((await uploadPoster(form())).status, 503)
+      await assert.rejects(uploadProfilePhoto(png, 'image/png', userId), { status: 503 })
+      assert.deepEqual(calls, [])
+      process.env.VERCEL_ENV = 'production'
+      for (const upload of [uploadPoster, uploadMerch]) assert.equal((await upload(form())).status, 200)
+      await uploadProfilePhoto(png, 'image/png', userId)
+      assert.deepEqual(calls.map(([, , options]) => [options.storeId, 'token' in options]), Array(3).fill(['dorosdstv5ifoevu', false]))
+    } finally {
+      delete process.env.BLOB_STORE_ID
+      delete process.env.VERCEL_ENV
+    }
     process.env.BLOB_READ_WRITE_TOKEN = goodToken
 
     // A store that answers with a different host than the trusted one is refused.

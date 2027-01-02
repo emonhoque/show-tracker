@@ -16,10 +16,10 @@ const none = (why: Extract<InfrastructureReading, { state: 'unavailable' }>['why
 /** Adds up the files the picture store lists, with the key the application has for its uploads anyway. A list that breaks off gives no number. */
 export async function readPictureStore(): Promise<InfrastructureReading> {
   try {
-    const { token } = getBlobWriteTarget()
+    const { credentials } = getBlobWriteTarget()
     let bytes = 0, files = 0, cursor: string | undefined
     for (let page = 0; page < MOST_PAGES; page++) {
-      const answer = await withinStoreLimit((abortSignal) => list({ token, abortSignal, limit: PAGE, cursor }), 8000)
+      const answer = await withinStoreLimit((abortSignal) => list({ ...credentials, abortSignal, limit: PAGE, cursor }), 8000)
       for (const { size } of answer.blobs) { if (!Number.isSafeInteger(size) || size < 0) return none('unreadable'); bytes += size; files++ }
       if (!answer.hasMore) return { state: 'read', kind: 'now', quantity: bytes / 1e6, unit: 'MB', files, course: [] }
       if (!answer.cursor || answer.cursor === cursor) return none('unreadable')

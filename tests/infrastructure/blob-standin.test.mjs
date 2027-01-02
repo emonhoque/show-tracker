@@ -12,11 +12,15 @@ import { STANDIN_HOST, STANDIN_TOKEN, assertLocalOnly, standinEnvironment, start
 const { BlobNotFoundError, del, head, list, put } = await import('@vercel/blob')
 const { isTrustedBlobUrl, resolveBlobWriteTarget } = await import('../../lib/blob-store.ts')
 
+/** Shaped like the short-lived token a Vercel deployment holds, made up here. */
+const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+const OWN_TOKEN = [part({ alg: 'none' }), part({ exp: 4102444800 }), 'made-up'].join('.')
 const dir = mkdtempSync(join(tmpdir(), 'blob-standin-'))
-const standin = await startStandin({ dir, port: 0 })
+const standin = await startStandin({ dir, port: 0, ownToken: OWN_TOKEN })
 process.env.VERCEL_BLOB_API_URL = `${standin.origin}/api`
 process.env.VERCEL_BLOB_RETRIES = '0'
 test.after(async () => {
+  delete process.env.VERCEL_OIDC_TOKEN
   delete process.env.VERCEL_BLOB_API_URL
   delete process.env.VERCEL_BLOB_RETRIES
   await standin.close()
@@ -28,7 +32,7 @@ const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
 const stored = (url) => fetch(`${standin.origin}/objects${new URL(url).pathname}`)
 
 test('the stand-in token passes the application write guard and names the trusted store', () => {
-  const target = resolveBlobWriteTarget(STANDIN_TOKEN)
+  const target = resolveBlobWriteTarget({ token: STANDIN_TOKEN })
   assert.equal(target.ok, true)
   assert.equal(target.host, STANDIN_HOST)
 })
@@ -109,4 +113,19 @@ test('a command receives the local address and the stand-in token, never a confi
   assert.equal(env.BLOB_READ_WRITE_TOKEN, STANDIN_TOKEN)
   assert.equal(env.VERCEL_BLOB_API_URL, `${standin.origin}/api`)
   assert.match(env.NODE_OPTIONS, /^--max-old-space-size=512 --import=file:.*blob-standin-preload\.mjs$/)
+})
+
+test('without a token the real SDK signs with the credentials of the deployment and names the trusted store; without those it writes nothing', async () => {
+  const settings = { storeId: `store_${STANDIN_HOST.split('.')[0]}`, production: true }
+  const { storeId } = resolveBlobWriteTarget(settings)
+  const own = { access: 'public', allowOverwrite: false, contentType: 'image/png', storeId }
+  await assert.rejects(put('posters/own/1.png', bytes, own), /No blob credentials|OIDC|oidc/)
+  process.env.VERCEL_OIDC_TOKEN = OWN_TOKEN
+  const { url } = await put('posters/own/1.png', bytes, own)
+  assert.equal(new URL(url).host, STANDIN_HOST)
+  assert.equal((await head(url, { storeId })).size, bytes.length)
+  assert.deepEqual((await list({ storeId, prefix: 'posters/own/' })).blobs.map((blob) => blob.url), [url])
+  await del(url, { storeId })
+  await assert.rejects(head(url, { storeId }), BlobNotFoundError)
+  await assert.rejects(put('posters/own/2.png', bytes, { ...own, storeId: 'someoneelsestore' }), 'another store takes nothing')
 })

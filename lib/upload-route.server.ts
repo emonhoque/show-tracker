@@ -47,7 +47,7 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind |
       if (!mayWith(access, needed)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    // Fail closed: the token must belong to the trusted store, so stored URLs always pass the read allow-list.
+    // Fail closed: it must be the trusted store, so stored URLs always pass the read allow-list.
     let target: ReturnType<typeof getBlobWriteTarget>
     try {
       target = getBlobWriteTarget()
@@ -112,11 +112,11 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind |
     const blob = await withinStoreLimit((abortSignal) => put(filename, new File([picture], file.name, { type: file.type }), {
       access: 'public',
       allowOverwrite: false, // never replace an existing object
-      token: target.token,
+      ...target.credentials,
       abortSignal,
     })).catch(async (error) => {
       // The same request may have stored it already: then that file is the answer. Any other failure stays one.
-      const stored = again ? await withinStoreLimit((abortSignal) => head(filename, { token: target.token, abortSignal }), 5_000).catch(() => null) : null
+      const stored = again ? await withinStoreLimit((abortSignal) => head(filename, { ...target.credentials, abortSignal }), 5_000).catch(() => null) : null
       if (!stored) throw error
       return stored
     })

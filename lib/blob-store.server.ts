@@ -1,6 +1,6 @@
 import 'server-only'
 import { serviceAnswered, type ServiceAnswer } from '@/lib/admin-alerts/services.server'
-import { describeBlobProblem, isTrustedBlobHost, resolveBlobWriteTarget } from '@/lib/blob-store'
+import { blobSettings, describeBlobProblem, isTrustedBlobHost, resolveBlobWriteTarget } from '@/lib/blob-store'
 
 /** Refusal to write to Blob. The message names the problem, never a value. */
 export class BlobTargetError extends Error {
@@ -11,14 +11,15 @@ export class BlobTargetError extends Error {
 }
 
 /**
- * The only way to obtain a Blob write token. Throws unless the configured token
- * belongs to the trusted store, so every stored URL passes the read allow-list.
+ * The only way to reach the store for writing. `credentials` goes into every call of the store's client: the token, or only the store, and then
+ * the client takes the short-lived credentials of this deployment by itself. Throws unless it is the trusted store, so every stored URL
+ * passes the read allow-list.
  */
-export function getBlobWriteTarget(): { token: string; storeId: string; host: string } {
-  const token = process.env.BLOB_READ_WRITE_TOKEN
-  const target = resolveBlobWriteTarget(token)
+export function getBlobWriteTarget(): { credentials: { token: string } | { storeId: string }; storeId: string; host: string } {
+  const settings = blobSettings(process.env)
+  const target = resolveBlobWriteTarget(settings)
   if (!target.ok) throw new BlobTargetError(describeBlobProblem(target.problem))
-  return { token: token as string, storeId: target.storeId, host: target.host }
+  return { credentials: settings.token ? { token: settings.token } : { storeId: target.storeId }, storeId: target.storeId, host: target.host }
 }
 
 /** The longest a page waits for the file store, all attempts of its client together. An upload is at most 4,000,000 bytes. */

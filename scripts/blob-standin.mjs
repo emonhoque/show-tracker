@@ -37,8 +37,8 @@ export function assertLocalOnly(env) {
   }
 }
 
-/** Starts the stand-in on a loopback port. `port: 0` picks a free one. */
-export async function startStandin({ dir, port = DEFAULT_PORT }) {
+/** Starts the stand-in on a loopback port. `port: 0` picks a free one. `ownToken` stands for the short-lived credentials of a deployment: they name the store beside them. */
+export async function startStandin({ dir, port = DEFAULT_PORT, ownToken }) {
   const folder = resolve(dir)
   const files = (pathname) => ({ object: join(folder, 'objects', pathname), meta: join(folder, 'meta', `${pathname}.json`) })
   const urlFor = (pathname) => `https://${STANDIN_HOST}/${pathname}`
@@ -100,7 +100,8 @@ export async function startStandin({ dir, port = DEFAULT_PORT }) {
       return response.end(found.bytes)
     }
 
-    if (request.headers.authorization !== `Bearer ${STANDIN_TOKEN}`) return refuse(response, 403, 'forbidden', 'Wrong token')
+    const own = Boolean(ownToken) && request.headers.authorization === `Bearer ${ownToken}` && request.headers['x-vercel-blob-store-id'] === STORE_ID
+    if (!own && request.headers.authorization !== `Bearer ${STANDIN_TOKEN}`) return refuse(response, 403, 'forbidden', 'Wrong token')
 
     if (request.method === 'PUT' && route === '/api/') {
       const name = pathnameOf(searchParams.get('pathname') ?? '')

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { NextConfig } from "next";
 import { assertV2SupabaseEnv, isDemoMode } from "./lib/supabase/project-guard";
 import { UI_KIT_ROOT } from "./lib/supabase/public-paths";
-import { assertBlobConfigConsistent, trustedBlobHosts } from "./lib/blob-store";
+import { assertBlobConfigConsistent, blobSettings, trustedBlobHosts } from "./lib/blob-store";
 
 // Fail `next dev` / `next build` unless all four modern Supabase variables
 // are present, well-formed, and target one known V2 project (never V1).
@@ -12,8 +12,8 @@ if (!process.env.CRON_SECRET?.trim()) {
 }
 
 // Blob store trust (DEC-076). All pictures are in one store. Stop
-// only if a token for some other store is configured. Reads use the exact trusted host.
-assertBlobConfigConsistent(process.env.BLOB_READ_WRITE_TOKEN);
+// only if some other store is configured. Reads use the exact trusted host.
+assertBlobConfigConsistent(blobSettings(process.env));
 const blobHosts = trustedBlobHosts();
 
 // Demo Mode (TD-01b, demo/README.md). isDemoMode() fails the build on any incomplete or conflicting demo configuration.
