@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Show Tracker Native",
+    "slug": "show-tracker-native",
+    "scheme": "show-tracker-native",
+    "version": "0.0.0",
+    "platforms": ["ios", "android", "web"],
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "plugins": ["expo-router"],
+    "web": { "bundler": "metro", "output": "single" }
+  }
+}

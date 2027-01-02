@@ -3,9 +3,43 @@
   "version": "0.0.0",
   "private": true,
   "description": "The native Show Tracker app and its porting ledger. Separate from the web application: nothing here is installed, built or deployed with it.",
+  "main": "expo-router/entry",
   "scripts": {
+    "start": "expo start",
+    "ios": "expo start --ios",
+    "android": "expo start --android",
+    "web": "expo start --web",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
     "ledger": "node porting/ledger.mjs",
     "ledger:check": "node porting/ledger.mjs check",
     "test:ledger": "node --test \"porting/tests/*.test.mjs\""
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "~58.0.19",
+    "expo": "~58.1.5",
+    "expo-constants": "~58.0.16",
+    "expo-linking": "~58.0.18",
+    "expo-router": "~58.1.2",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-web": "~0.21.4",
+    "react-native-worklets": "0.13.3"
+  },
+  "devDependencies": {
+    "@jest/globals": "^30.5.2",
+    "@react-native/jest-preset": "^0.88.2",
+    "@testing-library/react-native": "^14.2.0",
+    "@types/react": "~19.3.3",
+    "babel-preset-expo": "~58.0",
+    "jest": "^30.5.2",
+    "jest-expo": "~58.0.18",
+    "typescript": "~5.9.3"
   }
 }

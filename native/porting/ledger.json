@@ -1661,7 +1661,7 @@
     "lib/tab-answers.ts": {"status":"pending","rule":"app"},
     "lib/tab-reads.server.ts": {"status":"backend-only","rule":"server-module"},
     "lib/tabs-ahead.ts": {"status":"pending","rule":"app"},
-    "lib/theme-registry.ts": {"status":"pending","rule":"app"},
+    "lib/theme-registry.ts": {"status":"shared","native":["native/src/shell/usePalette.ts"],"note":"Read in place by Metro; only the default palette is used so far","reconciled":"2027-01-02","source":{"commit":"b868ac9164b2209de956e611c733159098fe296e","id":"f82ad7d8f6eff333c354b5c802f281bba733adc9"}},
     "lib/this-member.ts": {"status":"pending","rule":"app"},
     "lib/ticket-link-review.server.ts": {"status":"backend-only","rule":"server-module"},
     "lib/ticket-link-review.ts": {"status":"pending","rule":"app"},
