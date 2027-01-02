@@ -26,7 +26,8 @@ that a member can use the thing.
 | `deferred` | Wanted, later | `differences` (the reason) |
 
 An entry with a **`rule`** was classified by `lib/rules.mjs` and **nobody has looked at it**. An entry with a **`reconciled`** date is a
-decision. Reports count the two apart. Rules only ever say `pending`, `backend-only` or `web-only`, and say `pending` when in doubt.
+decision. Reports count the two apart. **A rule's classification is provisional until
+somebody reviews it, and a converted file is not an accepted feature** (the owner, 2027-01-02). Rules only ever say `pending`, `backend-only` or `web-only`, and say `pending` when in doubt.
 
 What Git knows is not typed: the source commit, the content id of the source, the date, and for a verification the native commit are
 filled in by `set`. `show <file>` reads the last native commit, the importers and the shared destinations from Git and the code.

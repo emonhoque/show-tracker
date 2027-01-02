@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Repo } from './lib/git.mjs'
-import { STATUSES } from './lib/rules.mjs'
+import { STATUSES, outside } from './lib/rules.mjs'
 import { boundTo, controlsOf, importsOf, withoutTypes } from './lib/scan.mjs'
 import { check, closure, decide, emptyLedger, follow, isDefault, navigation, nativeNavigation, progress, serialize, snapshot } from './lib/core.mjs'
 
@@ -116,8 +116,8 @@ export function run(argv, { root, out = console.log }) {
   if (command === 'check') {
     const { errors, reviews } = check(ledger, repo, next, root)
     // The branch itself may have moved on, for instance after merging the PWA's branch into it.
-    const head = new Map(repo.changes(ledger.baseline.commit, 'HEAD').filter(({ path }) => !path.startsWith('native/')).map(({ path }) => [path, 1]))
-    if (head.size) reviews.push(`this branch holds ${head.size} PWA files that differ from the baseline: run update --baseline <the PWA commit merged here>`)
+    const ahead = repo.changes(ledger.baseline.commit, 'HEAD').filter(({ path }) => !outside(path))
+    if (ahead.length) reviews.push(`this branch holds ${ahead.length} PWA files that differ from the baseline: run update --baseline <the PWA commit merged here>`)
     print([...lines('Errors', errors, 200), ...lines('To review', reviews, 200), `\n${errors.length} errors, ${reviews.length} to review`])
     return errors.length || (values.strict && reviews.length) ? 1 : 0
   }

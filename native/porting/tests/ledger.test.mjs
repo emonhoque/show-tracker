@@ -203,6 +203,8 @@ test('a native link that opens no native screen is an error', (t) => {
 
 test('a file no rule names fails the check, and a stale branch asks for an update', (t) => {
   const { commit, ledger } = project(t)
+  commit({ 'tsconfig.json': '{}' })
+  assert.match(ledger('check').text, /0 errors, 0 to review/, 'tool configuration is no part of what the ledger follows')
   const next = commit({ 'widgets/new.ts': 'x' })
   assert.match(ledger('check').text, /1 PWA files that differ from the baseline/)
   ledger('update', '--baseline', next)
