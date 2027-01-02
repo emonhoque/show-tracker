@@ -5,7 +5,8 @@ import { createClient } from '@supabase/supabase-js'
 import { INTROSPECT_SQL } from '../../../demo/database.mjs'
 import { PostgrestError, statusForPgError, Translator } from '../../../lib/demo/postgrest.ts'
 
-export async function memberRest(db, userId) {
+/** `role`: `service_role`, with no member, for what the server does with its own key. */
+export async function memberRest(db, userId, role = 'authenticated') {
   const translator = new Translator((await db.query(INTROSPECT_SQL)).rows[0].schema)
   let queue = Promise.resolve()
   const answer = (status, body) => Response.json(body, { status })
@@ -19,8 +20,8 @@ export async function memberRest(db, userId) {
     try {
       const rows = await db.transaction(async (tx) => {
         await tx.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true), set_config('request.headers', $3, true)",
-          [userId, JSON.stringify({ sub: userId, role: 'authenticated' }), JSON.stringify(Object.fromEntries(new Headers(init.headers)))])
-        await tx.exec('set local role authenticated')
+          [userId ?? '', JSON.stringify({ sub: userId ?? undefined, role }), JSON.stringify(Object.fromEntries(new Headers(init.headers)))])
+        await tx.exec(`set local role ${role}`)
         return (await tx.query(statement.sql, statement.params)).rows
       })
       const { shape, status } = statement
