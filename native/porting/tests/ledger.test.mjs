@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { run } from '../ledger.mjs'
-import { controlsOf, linksOf, matchRoute, nativeRouteOf, routeOf, surfacesOf, withoutComments } from '../lib/scan.mjs'
+import { boundTo, controlsOf, linksOf, matchRoute, nativeRouteOf, routeOf, surfacesOf, withoutComments } from '../lib/scan.mjs'
 
 const PWA = {
   'README.md': 'x', 'tests/a.test.mjs': 'x',
@@ -234,4 +234,18 @@ test('reading source text', () => {
   assert.equal(withoutComments('a\n/* b\nc */\nd').split('\n').length, 4)
   assert.deepEqual(surfacesOf('lib/tabs.ts', "export const registrationTabs = ['overview', 'members'] as const\n"), ['tab:lib/tabs.ts#registrationTabs.overview', 'tab:lib/tabs.ts#registrationTabs.members'])
   assert.deepEqual(controlsOf('<Button onClick={() => a > b} aria-label="Close" />\n<Link href="/x"><b>All</b> shows</Link>'), [{ line: 1, kind: 'Button', words: 'Close' }, { line: 2, kind: 'Link', words: 'All shows' }])
+})
+
+test('portable names the modules that reach no platform, and what binds the others', (t) => {
+  const { commit, ledger } = project(t)
+  ledger('update', '--baseline', commit({
+    'lib/share.ts': "import { when } from './time'\nexport const share = () => navigator.share({ text: when() })\n",
+    'lib/uses-share.ts': "import { share } from '@/lib/share'\nexport const go = share\n",
+    'lib/typed.ts': "import type { Share } from '@/lib/share'\nexport const x = 1\n",
+  }))
+  const { text } = ledger('portable')
+  assert.match(text, /Free \(3\)\n {2}lib\/price\.ts\n {2}lib\/time\.ts\n {2}lib\/typed\.ts/)
+  assert.match(text, /lib\/uses-share\.ts {3}through lib\/share\.ts \(browser\)/)
+  assert.deepEqual(boundTo('const window = show(a)\nreturn window.opensAt'), [])
+  assert.deepEqual(boundTo('// window.location\nreturn 1'), [])
 })

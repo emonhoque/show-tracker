@@ -42,6 +42,8 @@ node native/porting/ledger.mjs set route:/shows --status verified --native nativ
 node native/porting/ledger.mjs check
 ```
 
+`portable` lists the modules of `lib/` that the native app could use as they are, and what binds each of the others.
+
 One source may name several native files (`--native a,b`), and several sources the same one. `set` takes several files at once, and
 writes nothing when the result would be wrong.
 

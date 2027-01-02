@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Repo } from './lib/git.mjs'
 import { STATUSES } from './lib/rules.mjs'
-import { controlsOf } from './lib/scan.mjs'
+import { boundTo, controlsOf, importsOf, withoutTypes } from './lib/scan.mjs'
 import { check, closure, decide, emptyLedger, follow, isDefault, navigation, nativeNavigation, progress, serialize, snapshot } from './lib/core.mjs'
 
 const HELP = `The porting ledger: which PWA files and surfaces the native app covers, and what changed since.
@@ -19,6 +19,7 @@ const HELP = `The porting ledger: which PWA files and surfaces the native app co
   routes                       every route, what leads to it, and addresses no route answers
   show <file|surface>          one entry, with what Git knows about it
   checklist <file|route>       the controls in a source file, or in everything a route shows
+  portable [--under path]      modules of lib/ that reach no browser, React, Next.js or Node.js, and what binds the others
   list [--status s] [--under path] [--surfaces]
   set <file|surface>... --status <s> [--native a,b] [--evidence a,b] [--differences "..."] [--note "..."]
   reconcile <file|surface>...  looked at the upstream change; nothing else to record
@@ -165,6 +166,16 @@ export function run(argv, { root, out = console.log }) {
       const controls = controlsOf(next.text(path))
       if (controls.length) print([`\n${path}  [${ledger.files[path].status}]`, ...controls.map(({ line, kind, words }) => `  [ ] ${String(line).padStart(4)}  ${kind}: ${words}`)])
     }
+    return 0
+  }
+  if (command === 'portable') {
+    const source = [...next.imports.keys()], imports = new Map(source.map((path) => [path, importsOf(path, withoutTypes(next.text(path)), (file) => next.files.has(file))]))
+    const bound = new Map(source.map((path) => [path, boundTo(next.text(path))]))
+    const rows = source.filter((path) => path.startsWith(values.under ?? 'lib/') && ledger.files[path]?.status !== 'backend-only').sort()
+      .map((path) => [path, [...closure(imports, path)].filter((file) => bound.get(file)?.length)])
+    const free = rows.filter(([, by]) => !by.length)
+    print([`${free.length} of ${rows.length} modules reach nothing that is bound to a platform`, ...lines('Free', free.map(([path]) => path), 2000),
+      ...lines('Bound', rows.filter(([, by]) => by.length).map(([path, by]) => `${path}   ${by.includes(path) ? bound.get(path).join(', ') : `through ${by[0]} (${bound.get(by[0]).join(', ')})${by.length > 1 ? ` and ${by.length - 1} more` : ''}`}`), 2000)])
     return 0
   }
   if (command === 'list') {

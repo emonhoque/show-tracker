@@ -19,6 +19,23 @@ export function importsOf(path, text, known) {
   return [...found]
 }
 
+/** Source text without what disappears when it is compiled: types are never loaded, so they bind a module to nothing. */
+export const withoutTypes = (text) => withoutComments(text).replace(/^(?:import|export) type [^;'"]*? from ['"][^'"\n]+['"];?/gm, '').replace(/^export type \{[^}]*\};?$/gm, '')
+
+const BOUND = {
+  'Next.js': /from ['"]next(?:\/[^'"]*)?['"]/,
+  'Node.js': /(?:from|import) ['"](?:node:[^'"]*|crypto|sharp|web-push)['"]/,
+  'server-only': /['"]server-only['"]/,
+  'React': /from ['"]react['"]/,
+  'React DOM': /from ['"](?:react-dom|@radix-ui|lucide-react|recharts)[^'"]*['"]/,
+  'browser': /\b(?:document|window|navigator|localStorage|sessionStorage|caches|indexedDB)\s*(?:\?\.|[.[])|typeof (?:window|document|navigator)\b|\b(?:HTML\w*Element|CanvasRenderingContext2D|createImageBitmap|OffscreenCanvas|ResizeObserver|IntersectionObserver|MutationObserver|requestAnimationFrame|CustomEvent|BroadcastChannel|FileReader|matchMedia|getComputedStyle)\b/,
+}
+/** What a module itself is bound to. A module's own variable called `window` is not the browser's. */
+export function boundTo(text) {
+  const clean = withoutTypes(text), own = /\b(?:const|let) window\b/.test(clean) ? clean.replace(/\bwindow\b/g, 'own') : clean
+  return Object.keys(BOUND).filter((name) => BOUND[name].test(own))
+}
+
 /** `app/(legal)/terms/page.tsx` -> `/terms`; null for anything that is no page. */
 export function routeOf(path, root = 'app/') {
   if (!path.startsWith(root)) return null
