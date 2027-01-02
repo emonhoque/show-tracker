@@ -78,6 +78,23 @@ test('an answered read is let go at once: nothing waits for the limit any more',
   assert.deepEqual(limits.map((limit) => getEventListeners(limit, 'abort').length), [0, 0], 'a listener would keep the whole answer in memory for 30 seconds')
 })
 
+test('a change that the database took back for another one is asked for once more, the same; any other refusal, and a read, is not', async (t) => {
+  const refusal = (code, status = 500) => Response.json({ code, message: 'fixture', details: null, hint: null }, { status })
+  const asked = []
+  let answers
+  t.mock.method(globalThis, 'fetch', async (url, init) => { asked.push([init.method, String(url), init.body, init.headers.get?.('Idempotency-Key') ?? null]); return answers.shift() })
+  const client = createClient(BASE, 'fixture-key', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: limitedFetch } })
+  const call = async (query, ...given) => { asked.length = 0; answers = given; const { data, error } = await query; return [data, error?.code ?? null, asked.length] }
+  const save = () => client.rpc('save_show_checked', { p_show_id: 'x' }).setHeader('Idempotency-Key', 'k')
+  assert.deepEqual(await call(save(), refusal('40P01'), Response.json({ id: 'x' })), [{ id: 'x' }, null, 2])
+  assert.deepEqual(asked[0], asked[1], 'the same request, with its key')
+  assert.deepEqual(await call(client.from('shows').update({ notes: 'x' }).eq('id', 1), refusal('40P01'), new Response(null, { status: 204 })), [null, null, 2])
+  assert.deepEqual(await call(save(), refusal('40P01'), refusal('40P01'), Response.json({})), [null, '40P01', 2], 'once, not until it works')
+  for (const [code, status] of [['PT409', 409], ['23505', 409], ['57014', 500], ['40001', 500], ['XX000', 500]]) assert.deepEqual(await call(save(), refusal(code, status), Response.json({})), [null, code, 1], code)
+  assert.deepEqual((await call(save(), new Response('Bad gateway', { status: 502 }), Response.json({}))).at(-1), 1, 'no answer of the database')
+  assert.equal((await call(client.from('shows').select('id'), refusal('40P01', 400), Response.json([]))).at(-1), 1)
+})
+
 test('a caller\'s own signal still ends a request, and is not called a timeout', async (t) => {
   const { client } = silentService(t)
   const { error } = await client.from('shows').select('id').abortSignal(AbortSignal.abort())

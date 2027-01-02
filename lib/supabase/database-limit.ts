@@ -41,10 +41,25 @@ async function limitedRead(input: RequestInfo | URL, init: RequestInit | undefin
   return new Response(await until(limit, response.arrayBuffer()), { status: response.status, statusText: response.statusText, headers: response.headers })
 }
 
+/** Two changes that wait for each other (40P01): the database ends one of them, takes all of it back and lets the other go on. */
+async function endedForAnother(response: Response): Promise<boolean> {
+  if (response.status < 400) return false
+  const answer = await response.clone().json().catch(() => null) as { code?: unknown } | null
+  return answer?.code === '40P01'
+}
+
+/** A change, asked for once more when the database ended it for another one that is through by then. Nothing of it was saved, so nothing is doubled. */
+async function change(input: RequestInfo | URL, init: RequestInit): Promise<Response> {
+  const response = await fetch(input, init)
+  const again = (typeof input === 'string' || input instanceof URL) && (init.body == null || typeof init.body === 'string')
+  return again && await endedForAnother(response) ? fetch(input, init) : response
+}
+
 /**
  * `fetch` for the two server clients. Database requests (`/rest/v1/`), the photo store (`/storage/v1/`) and the check of a session are limited,
  * nothing else: stopping the renewal of a session halfway could sign a member out. What was stopped reads as a failed request, so a caller
  * answers "could not", never "not signed in". A stopped write may have been saved all the same, so nothing may repeat it by itself.
+ * The one change that is repeated, once, is one that the database took back itself (`change`).
  */
 export const limitedFetch: typeof fetch = async (input, init) => {
   const address = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -57,7 +72,8 @@ export const limitedFetch: typeof fetch = async (input, init) => {
   const limit = AbortSignal.timeout(longest)
   try {
     if (!init?.signal && (method === 'GET' || method === 'HEAD')) return await limitedRead(input, init, limit)
-    return await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit })
+    const limited = { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit }
+    return await (address.pathname.startsWith('/rest/v1/') ? change(input, limited) : fetch(input, limited))
   } catch (error) {
     if (!limit.aborted) throw error
     console.error(`${service.log} stopped after ${longest / 1000} seconds`)
