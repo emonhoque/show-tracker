@@ -9,7 +9,7 @@ merged, and no CI, hosted service or deployment was used. The primary agent revi
 | --- | --- | --- |
 | 1. Porting ledger and its checks | `d251affa`, `39aa438a` | 1,737 entries for files, 370 surfaces, commands and tests: [porting/README.md](porting/README.md) |
 | 2. Compatibility assessment | private documentation repository, branch `docs/native-foundations`, `49324fd6` | `planning/native-foundations/COMPATIBILITY-ASSESSMENT.md` |
-| 3. Expo foundations | the commit "Native: an Expo app shell…" | Expo SDK 58, TypeScript, Expo Router, Jest; four tabs with placeholders: [README.md](README.md) |
+| 3. Expo foundations | `218d0ad6` | Expo SDK 58, TypeScript, Expo Router, Jest; four tabs with placeholders: [README.md](README.md) |
 
 No real screen is converted. The ledger has one decision, `lib/theme-registry.ts` as `shared`, because the shell takes its colours from it. Every
 other status is a default that a rule gave and **nobody has reviewed**.
@@ -20,8 +20,8 @@ other status is a default that a rule gave and **nobody has reviewed**.
   decisions, stale verifications, dead links). On this repository: a ledger made from `2412232a` (2026-12-19) with hand-set entries was updated to `b868ac91`
   (890 files added, 616 changed). Every decision was kept, each later change was reported, and the rest was the same as a ledger made fresh.
 - Native app: types, two Jest tests (each tab opens its own screen; an unknown address leads Home), and JavaScript bundles for iOS, Android and the web.
-- PWA on a clean checkout with `native/` in it: type check passes, compiled Tailwind styles are byte for byte the same, lint of `native/` is clean, and the 66
-  tests in the seven files that scan the repository or select its tests pass.
+- PWA on a clean checkout with `native/` in it: type check passes, and the compiled Tailwind styles are byte for byte the same. In the working checkout: lint of
+  `native/` is clean, and the 66 tests in seven files that scan the repository or select its tests pass.
 - **Not verified:** nothing ran on a simulator or phone, no native build or signing, no request to the API, no full PWA suite and no production build.
 
 ## Known limits
